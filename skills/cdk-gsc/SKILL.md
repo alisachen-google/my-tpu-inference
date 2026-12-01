@@ -89,7 +89,10 @@ was evicted once on the default cluster before that request was added. Not seen 
   2026-12-01 it admitted 8-chip jobs within a minute with 460 chips in use.
 - **A "cdk" booking** appears as LocalQueue and ClusterQueue `r-xxxxx` in `cloud-devkit-jobs` only during its window.
   Jobs of the booking's owners are routed there with no change to the command. Jobs still pending at the end go back
-  to the shared queue. What happens to a running job at the end of the window is not documented.
+  to the shared queue. **A job still running at the end of the window is stopped and restarted from the
+  beginning in the shared queue** (seen on 2026-12-01 at the end of `r-e0f62`: three jobs, 30 to 70 minutes in, were
+  torn down about 12 minutes after the window closed and re-admitted 10 minutes later). Submit only what finishes
+  inside the window, or submit without relying on the booking.
 - **A "normal" booking** is a namespace `r-xxxxx` with LocalQueue `multislice-queue`, outside cdk: submit a JobSet
   with kubectl or xpk, name of 20 characters or fewer, and the annotation
   `cloud.google.com/gke-tpu-slice-topology: <shape>` on the JobSet and its pod template (without it the workload

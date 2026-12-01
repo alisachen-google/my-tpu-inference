@@ -228,9 +228,12 @@ The owner books capacity and passes on the notice. Times in notices are PST: add
 | `r-2a049` | 16:00 to 17:45 | "normal" (not cdk), 64 chips, gsc | namespace `r-2a049`, LocalQueue `multislice-queue`. Submit a JobSet with kubectl or xpk: name of 20 characters or fewer, annotation `cloud.google.com/gke-tpu-slice-topology: <shape>` on the JobSet and on its pod template. **Not exercised yet from this VM.** 1 h 45 min holds a 600 s run, not a 3600 s point |
 
 - A cdk booking only decides which queue admits the job. With no booking the job goes to the shared queue, which
-  has worked equally well so far. Jobs still pending when a window ends return to the shared queue; what happens
-  to a running job at the end of a window is not documented, and none of ours has crossed one yet
-  (`j-369a7961-accd-4d65-bbdb`, `j-be59f085-239e-4acf-98f2` and `j-136ea185-c86d-4bf9-92d3` will, at 10:30).
+  has worked equally well so far. Jobs still pending when a window ends return to the shared queue. **A job still
+  running when the window ends is stopped and restarted from zero in the shared queue**: at the end of `r-e0f62`
+  (10:30) `j-be59f085-239e-4acf-98f2`, `j-136ea185-c86d-4bf9-92d3` and `j-6d3e276e-21eb-403f-bd38` were torn down at
+  10:42 and running again at 10:53, losing 30 to 70 minutes each. A serving benchmark has nothing to checkpoint.
+  Rule: a job submitted into a booking must finish before the window ends; otherwise submit it when no booking of
+  ours is open, so that it starts in the shared queue.
 - To use `r-2a049`, start from `/mnt/disks/scratch/alisachen/ubench-muse/ubench_port.py`: it turns a rendered cdk
   JobSet into one that runs outside cdk (weights from a gcsfuse mount, outputs to a bucket, a launcher ConfigMap as
   owner). It was written for `bodaborg-tpu7x-nap`; namespace, queue, buckets and the slice annotation have to be
