@@ -536,6 +536,54 @@ Outcome: **blocked, not pursued further** (three failures; the owner's rule). It
 prefill of that branch, or a port of the write-back tree's whole prefill role. Consequence: there is still no step
 table of the v2 decode under load, and `MUSE_PD_QBLOCK=256` cannot be tested in P/D.
 
+### Entry 14: the prefix cache is at its ceiling; the aggregated reference verifies 4 tokens, we verify 8 (2026-12-01, 14:40 UTC)
+
+**Cache: closed.** The client prints the ceiling itself. In the bench log of the control
+`j-be59f085-239e-4acf-98f2` (concurrency 48, cap 8): `Theoretical Prefix Cache Hit (%) 97.36` and
+`Overall Usage Prompt Cache Read % 96.48`. The server is 0.9 points under what any cache could reach, so most
+"no cached prefix" requests of entry 8c are trajectories that start cold (the replay starts each trajectory at 25% to
+75% of its length), not evictions. Interim readings 26 minutes into the two capacity runs agree: a full-KV host pool
+of 10.2M tokens instead of 8.06M gives a server-side hit rate of 95.6% (`j-d6a71b96-588d-4c8c-9cd1`) and 95.2%
+(`j-46cb0aff-1867-4899-b29a`) against 95.1%. Entry 8f is therefore **wrong**: capacity is not the limit either.
+Read `Theoretical Prefix Cache Hit` in the bench log before any further cache work.
+
+Final hour of the three cache runs against the control (17,021 tok/s per chip, p90 interactivity 114.3, TTFT 31.2 s,
+client cache read 96.48% of a theoretical 97.36%):
+
+| Run | tok/s per chip | Gain | p90 interactivity | Gain | TTFT mean | Client cache read |
+|---|---|---|---|---|---|---|
+| `j-d6a71b96-588d-4c8c-9cd1` host pool 76 GB per rank | 17,319 | +1.7% | 111.8 | -2.2% | 29.8 s | 96.55% |
+| `j-46cb0aff-1867-4899-b29a` window share 0.30, sessions off | 17,178 | +0.9% | 113.0 | -1.1% | 30.3 s | 96.54% |
+| `j-bafb8044-1ef2-4346-9fbf` session header and `SGLANG_SESSION_ID_DEFERS_CHUNKS=1` (8g) | 16,825 | -1.2% | 114.5 | +0.2% | 31.6 s | not read |
+
+All within about the 1% spread. 8g: the deferral switch recovers the 7.5% that the session header alone cost, and
+gains nothing over not delivering the header. Leave the prefill cache configuration as it is.
+
+**Verify width: reopened (idea 7 was dropped on a wrong reading).** `agentx.py` of both trees serves the aggregated
+points from concurrency 16 on with a **4-token verify** and the golden acceptance of that width
+(`GOLDEN_AL[3] = 3.06`); concurrency 22 is `(16 running, verify 4)`, concurrency 32 is adaptive `3:4` (4 tokens once
+3 requests decode). The P/D config pins 8 tokens at 4.05 (`agentic.py`, `DRAFT_TOKENS`). So the aggregated reference
+we compare against already runs the narrower block, and using it in P/D with its own golden acceptance is the same
+benchmark rule. A megakernel step costs by rows: 8 requests of 8 rows and 16 requests of 4 rows are both 64 rows.
+With `step = 7 + 3.2 ms per 8 rows`:
+
+| Decode setting | Rows | Step | Output tok/s | Per-request tok/s |
+|---|---|---|---|---|
+| 8 tokens, cap 8 (the landed point) | 64 | 32.6 ms | 994 | 124 |
+| 4 tokens, cap 12 | 48 | 26.2 ms | 1,402 (+41%) | 117 |
+| 4 tokens, cap 16 | 64 | 32.6 ms | 1,502 (+51%) | 94 |
+
+Prediction: at concurrency 48 the decode stops being the bound and the prefill (about 1.3 requests per s) takes
+over, so throughput rises 15% to 40% at about the same interactivity. Falsifier: step time per row is not what
+sets the cost (attention per request does not halve with the rows), or the prefill saturates first.
+
+Runs (gsc, shared queue, 3600 s, write-back tree, no code change: decode
+`MUSE_PD_ARGS_JSON={"speculative_num_draft_tokens":4,"torch_compile_max_bs":16,"tpu_compile_bs":[1..12,16]}`,
+`MUSE_PD_ENV_JSON={"SGLANG_SIMULATE_ACC_LEN":"3.06","SGLANG_TPU_MUSE_MK_MAX_ROWS":"64"}`, prefill
+`speculative_num_draft_tokens` 4): `j-953e47df-16d6-4239-bf34` (concurrency 48, cap 12),
+`j-4be21d97-acd8-4188-907d` (48, cap 16), `j-ba548fba-0f20-45cc-bf75` (32, cap 12),
+`j-51d7e39b-f816-46e1-9765` (64, cap 16). Sheets `alisachen-muse-tpu7x-pd-pp8tp8-agentx-wb-q4-run12` and `-run16`.
+
 ### Mistakes worth keeping
 
 - Four probes went into a TP8 megakernel prefill that the branch's own README shows to be slower than PP8.
