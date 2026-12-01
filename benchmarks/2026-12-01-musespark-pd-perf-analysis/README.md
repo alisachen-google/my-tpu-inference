@@ -6,27 +6,33 @@ over Raiden, AgentX trace replay), against TPU aggregated serving and the VR200 
 
 The step-by-step record of every idea tried, including the wrong ones, is in [JOURNAL.md](JOURNAL.md).
 
-**Status: working draft.** Sections 6 and 7 list runs that were in flight when this was written; their results are
-not in the tables.
+**Status (2026-12-01 22:30 UTC):** sections 1, 2.4, 2.3, 5.4, 6 and 7 are current. Sections 3 to 5.3 were written
+for 8-token verify; their numbers are kept as the baseline and are marked where 4-token verify changes them. Two runs
+are in flight (section 7).
 
 ## 1. Summary
 
-- **Landed:** a cap on the decode's running requests moves the right end of the P/D curve from p90 interactivity
-  62.6 to 118.6 tok/s for 4.1% of throughput (concurrency 32, cap 8). It is one server argument.
-- **The gap that remains** at equal interactivity (about 107 to 119 tok/s): P/D 17,928 tok/s per chip, TPU aggregated
-  33,860 (1.9x), VR200 137,647 (7.7x).
-- **Throughput is set by requests per second**, and both stages cap it: the decode at about 1.0 request per s (total
-  output saturates near 1,000 to 1,100 tok/s whatever the batch), the prefill at about 1.3.
-- **Decode:** a step costs about 7 ms plus 3.2 ms per running request. xprof at 6 and at 20 running requests: the
-  megakernel is 87% of the step; at 6 requests MoE is 73% of it and attention 26%; from 6 to 20 requests MoE grows
-  1.8x and attention 3.3x. Attention is the linear term and runs at about 20% of its KV-bandwidth bound.
-- **Prefill:** at concurrency 48 it computes 75% more tokens than at concurrency 32 for the same number of requests,
-  because cached prefixes are recomputed (203 recomputes of 32K tokens or more in an hour, against at most 75 new
-  sessions). At concurrency 32 the hit rate is at the theoretical value. Session handling and window eviction were
-  ruled out by experiment; the host pool of full KV (8.06M tokens) being smaller than the working set is under test.
-- **Aggregated parity** needs 1.8 requests per s on the 8 chips: a decode step 1.7x faster at 12 running requests,
-  and the prefill hit rate back at the theoretical value. **VR200 parity** needs about 7.3 requests per s, a factor
-  of 6 on both stages, which configuration cannot deliver.
+- **Landed, 1: 4-token verify on the decode** (golden acceptance 3.06, the setting the aggregated reference uses from
+  concurrency 16). Configuration only. At seven paired points: throughput +9.6% to +12.6%, p90 interactivity +14.2%
+  to +24.3%, TTFT 5% to 18% lower (section 2.4).
+- **Landed, 2: a cap on the decode's running requests** moves a point along the curve: cap 8 against cap 16 at
+  concurrency 32 is p90 interactivity 137.2 against 87.2 tok/s for 4.5% of throughput.
+- **Best points now** (8 chips): 20,648 tok/s per chip at p90 interactivity 87.2; 20,507 at 103.8; 19,715 at 137.2.
+- **The gap that remains** at p90 interactivity about 104 to 107: P/D 20,507, TPU aggregated 33,860 (1.65x), VR200
+  137,647 (6.7x). Before this work the P/D point at that interactivity was 17,928 (1.9x and 7.7x).
+- **Prefix cache: nothing left to gain.** The client's theoretical hit rate is 97.4% at concurrency 48 and the
+  measured cache read is 96.5% to 96.6%. Three cache changes (larger host pool, smaller window share, session id
+  with deferral) moved throughput by -1.2% to +1.7%. About 5% of requests (cold trajectory starts and partial hits)
+  compute about three quarters of all prefill tokens; that is the workload.
+- **Overload is a cliff, not a plateau.** At concurrency 64 throughput falls to 13,151: 60 requests sit between
+  prefill and decode holding decode KV reservations, the decode pool is 94% full and only 6.4 requests run on average
+  (section 5.4). Concurrency 32 to 48 is the range this pairing holds.
+- **What still limits requests per s** (about 1.1 on 8 chips) is not settled between the two stages: at concurrency
+  32 the decode runs 6.7 requests on average under a cap of 16 and is not the limit; the prefill's busy fraction in
+  steady state has not been measured directly (both profiles so far captured cold-phase batches). A profile placed in
+  the steady hour is running.
+- **Aggregated parity** needs 1.8 requests per s on the 8 chips, 1.65x from here. **VR200 parity** needs about 7.3,
+  which configuration cannot deliver.
 
 ## 2. Measured points
 
@@ -61,6 +67,33 @@ Short runs (600 s measured, xprof armed), for the trend only:
 - The cap 8 points ran on the gsc cluster, the others on the default cluster. The two clusters were not compared with
   an identical job.
 
+### 2.4 4-token verify (current configuration)
+
+gsc, 3600 s, write-back prefill, decode `speculative_num_draft_tokens=4` with `SGLANG_SIMULATE_ACC_LEN=3.06`. The
+8-token value of the same concurrency and cap (section 2.1) is in parentheses.
+
+| Concurrency / cap | Job | Tok/s per chip | Gain | p90 interactivity | Gain | TTFT mean |
+|---|---|---|---|---|---|---|
+| 32 / 8 | `j-0b4a072c-f021-4f6f-b55b` | 19,715 (17,928) | +10.0% | 137.2 (118.6) | +15.7% | 9.3 s (11.4 s) |
+| 32 / 12 | `j-ba548fba-0f20-45cc-bf75` | 20,507 (18,704) | +9.6% | 103.8 (88.7) | +17.0% | 6.8 s (7.7 s) |
+| 32 / 16 | `j-bab30a92-4f0c-4f8e-9f9f` | 20,648 (18,666) | +10.6% | 87.2 (70.1) | +24.3% | 6.0 s (6.3 s) |
+| 48 / 8 | `j-5cf7e168-a053-45be-99c8` | 18,773 (16,932) | +10.9% | 129.6 (112.9) | +14.8% | 26.4 s (31.1 s) |
+| 48 / 10 | `j-8b37a757-cba0-43fe-a2b0` | 18,460 (not run) | n/a | 103.1 | n/a | 25.3 s |
+| 48 / 12 | `j-953e47df-16d6-4239-bf34` | 19,807 (17,747) | +11.6% | 94.9 (83.1) | +14.2% | 21.1 s (24.9 s) |
+| 48 / 16 | `j-4be21d97-acd8-4188-907d` | 20,135 (17,876) | +12.6% | 79.6 (65.6) | +21.3% | 18.5 s (21.4 s) |
+| 64 / 16 | `j-be801cbb-1d19-4f66-b69e` | 13,151 (not run) | n/a | 98.7 | n/a | 75.7 s |
+
+- The 8-token baselines at caps 12 and 16 ran on the default cluster, the 4-token runs on gsc; the cap 8 pairs are
+  gsc against gsc and show the same gain.
+- 48 / 10 is below both 48 / 8 and 48 / 12 on throughput, so run-to-run spread at concurrency 48 is at least 2%.
+- Verify width 6 is worse than 4 on both metrics (600 s, concurrency 48, cap 8: 15,853 / 123.7 against
+  16,807 / 134.5; `j-5fbbbdcf-5604-480e-9dc0`, `j-7dd5c1cb-bd44-4e7d-8cab`).
+- The decode step with 4-token verify is about `6 ms + 2.0 ms per running request` (8-token: `7 + 3.2`): 1,250
+  tok/s in total at 12 running requests, 1,335 at 16. The gain is smaller than the halving of verify rows because
+  about half of long-context attention is paid per request, not per row.
+- Like-for-like with the references: the aggregated run at concurrency 32 uses 8-token verify with an adaptive
+  switch, at 16 and 22 it uses 4-token verify. Both sides simulate the golden acceptance for their width.
+
 ### 2.2 References
 
 | System | Chips | Concurrency | Job | Tok/s per chip | p90 interactivity | TTFT mean |
@@ -79,8 +112,9 @@ TPU and GPU runs.
 
 | p90 interactivity | TPU P/D | TPU aggregated | VR200 |
 |---|---|---|---|
-| about 107 to 119 | 17,928 | 33,860 (1.9x) | 137,647 (7.7x) |
-| about 190 | no point (14,240 at 143) | 24,494 | 85,017 |
+| about 104 to 107 | 20,507 at 103.8 (8-token: 17,928 at 118.6) | 33,860 (1.65x) | 137,647 (6.7x) |
+| about 120 to 137 | 19,715 at 137.2; 18,773 at 129.6 | 31,876 at 120.6 (1.6x) | |
+| about 190 | no point | 24,494 | 85,017 |
 
 ## 3. What sets throughput
 
@@ -187,8 +221,8 @@ To hold a p90 interactivity near 118 (mean about 145 tok/s per request) the step
   56% of the step, they have to become about twice as fast; nothing outside the megakernel is large enough.
 - More decode hosts do not help per chip: one prefill with two decodes is 12 chips at 1.3 requests per s, about
   16,300 tok/s per chip.
-- The verify width (8 tokens) is not a lever: the simulated acceptance of 4.05 is the reference for 8-token verify,
-  and changing one without the other changes the benchmark.
+- The verify width is a lever, contrary to the first version of this report: the reference has a golden acceptance
+  per width, and the aggregated profiles use 4-token verify. See section 2.4.
 - KV memory does not bind: 12 requests hold 1.8M of the 4.41M tokens.
 
 ## 5. Prefill
@@ -236,11 +270,18 @@ on all three metrics):
 Delivering the session id makes things worse: header sessions are never released, so finished conversations stay
 protected while live ones lose their window (2.5M matched tokens unusable against 0.8M).
 
-What it probably is: the prefill's device pool is only 23.5% used and 92% of the hits are read back from the host,
-so the cache lives in the host pool of full KV alone, 8.06M tokens, against a working set near 7.2M tokens at
-concurrency 48 (4.8M at 32). Under test: `j-d6a71b96-588d-4c8c-9cd1` (76 GB of host cache per rank) and
-`j-46cb0aff-1867-4899-b29a` (window share 30%), both with a full-KV host pool of about 10.2M tokens. Why the device
-pool stays three quarters empty is not known.
+Outcome of the host-pool hypothesis: wrong. Same control, 3600 s each:
+
+| Change | Run | Tok/s per chip | Gain | p90 interactivity | Gain | TTFT mean |
+|---|---|---|---|---|---|---|
+| Control | `j-be59f085-239e-4acf-98f2` | 17,021 | | 114.3 | | 31.2 s |
+| Host cache 76 GB per rank | `j-d6a71b96-588d-4c8c-9cd1` | 17,319 | +1.7% | 111.8 | -2.2% | 29.8 s |
+| Window share 30% | `j-46cb0aff-1867-4899-b29a` | 17,178 | +0.9% | 113.0 | -1.1% | 30.3 s |
+| Session id forwarded, chunks deferred | `j-bafb8044-1ef2-4346-9fbf` | 16,825 | -1.2% | 114.5 | +0.2% | 31.6 s |
+
+The client prints its own bound: `Theoretical Prefix Cache Hit` 97.36% at concurrency 48 (97.68% at 32) against a
+measured cache read of 96.5% to 96.6% (97.2% at 32). The large recomputes are mostly trajectories that the replay
+starts part-way through, which no cache can serve. Cache configuration is closed.
 
 ### 5.3 What the prefill has to reach
 
@@ -253,26 +294,60 @@ The second column counts compute only; reading hits back from host memory and se
 timed per request. Restoring the hit rate is therefore enough, on compute, for aggregated parity (1.8 requests per
 s), and it costs no kernel work.
 
+### 5.4 Prefill findings with 4-token verify
+
+- Profile of the cold phase (`j-edfde4b0-64d7-4f02-8c93`, and again `j-b466f7f6-0893-4984-b4fc`, whose capture also
+  fell on cold requests): a 4,096-token chunk takes `145 ms + 0.68 ms per 1K tokens of context` on rank 0, back to
+  back, with no host wait; global attention is 68% of the chunk at 350K tokens of context. 40 consecutive chunks at
+  about 175K of context: 230 to 325 ms each.
+- Compiling 1,024 and 2,048-token graphs next to the 4,096 one changes nothing (`j-28b224e7-856e-47d7-bdce`:
+  19,777 / 95.5 against 19,807 / 94.9; -0.2% / +0.7%). Padding of short turns is not where the time goes.
+- Decode occupancy over the steady hour, from `Decode batch` lines:
+
+| Concurrency / cap | Running (mean) | At the cap | Decode KV pool 95% full | Waiting on prefill (pre-allocated + in transfer) |
+|---|---|---|---|---|
+| 32 / 8 | 6.1 | 47% of samples | 3% | 3.6 |
+| 32 / 16 | 6.7 | 3% | 3% | 4.1 |
+| 48 / 12 | 10.4 | 67% | 62% | 17.3 |
+| 48 / 16 | 12.2 | 47% | 59% | 17.1 |
+| 64 / 16 | 6.4 | 4% | 63% | 60.2 |
+
+  At concurrency 32 the decode is not the limit. At 48, 17 requests wait between the stages and hold 2.3M of the
+  decode's 4.4M tokens of KV. At 64 it is 60 requests: the decode pool is full of reservations and the decode
+  starves. A limit on requests in flight between the stages would remove the cliff; it is not expected to raise the
+  peak.
+- The server logs kept for these runs are a sample (the kubelet rotates the container log faster than it is read),
+  so batch counts per second cannot be used to tell how busy the prefill is in steady state. That number is still
+  missing.
+
 ## 6. Levers, in order
 
-| Lever | Stage | Expected effect | State |
+| Lever | Stage | Effect | State |
 |---|---|---|---|
-| Decode running cap 8 to 12 | decode | interactivity +42% to +112% at 0% to 7% of throughput | **Landed** (section 2.1) |
-| Serve at the concurrency the pairing can hold (32 for 8 chips) | both | every metric | Measured |
-| A larger host pool of full KV on the prefill | prefill | hit rate 95% to about 97% at concurrency 48, prefill load down by up to 40%, TTFT | In flight: `j-d6a71b96-588d-4c8c-9cd1`, `j-46cb0aff-1867-4899-b29a` (section 5.2). Session id delivery and window eviction order were tested and do not help |
-| Decode on the submission branch's megakernel | decode | unknown | **Blocked**: that branch's PP8 prefill stalls at warm-up in three configurations; its decode attention is a port of the old one, its experts have an opt-in 16% (JOURNAL entries 6c and 13) |
-| Megakernel attention at large batch | decode | 17.2 ms of a 56 ms step at 20 requests, 20% of its bound; halving it and the MoE gives the 1.7x that aggregated parity needs | Traces done; compare with the v2 megakernel, then kernel work |
-| Prefill compute rate | prefill | needed only past about 2.6 requests per s | Megakernel prefill shows no gain yet |
+| 4-token verify with golden acceptance 3.06 | decode | throughput +9.6% to +12.6%, p90 interactivity +14.2% to +24.3% | **Landed** (section 2.4) |
+| Decode running cap 8 to 16 | decode | picks the point on the curve: 87 to 137 tok/s for 4.5% of throughput at concurrency 32 | **Landed** |
+| Serve at concurrency 32 to 48 on 8 chips | both | 64 loses a third of the throughput | Measured |
+| Limit requests in flight between prefill and decode | both | removes the overload cliff; TTFT at 48 | Not tried |
+| Prefix cache configuration (host pool, window share, session id, eviction order) | prefill | -1.2% to +1.7% | **Closed**, at the ceiling |
+| Smaller prefill graphs | prefill | -0.2% | **Closed** |
+| Megakernel attention at large batch | decode | per-request cost of 2.0 ms has to reach about 1.2 ms for aggregated parity at 12 running | Traces done; kernel work |
+| Prefill chunk time (145 ms fixed per 4,096 tokens on a PP8 rank) | prefill | sets the prefill ceiling once the decode is faster | Needs the steady-state profile first |
+| Decode on the submission branch's megakernel | decode | unknown | **Blocked**: that branch's PP8 prefill stalls at warm-up (JOURNAL entries 6c and 13) |
+| TP8 megakernel prefill | prefill | none measured | **Dropped** |
+
+Reaching aggregated parity (1.65x) from here is not a configuration change. The arithmetic: 1.8 requests per s needs
+1,800 to 2,000 output tok/s from the decode (it gives 1,335 at 16 running) and a prefill that sustains 1.8 requests
+per s; both are kernel-level work (decode attention and experts at batch 12 to 16; prefill chunk cost).
 
 ## 7. Open
 
-- Step time against batch on the submission branch (blocked, see section 6).
-- Why the prefill's device pool is only a quarter used.
-- Per-request split of the 3.3 s of "prefill compute and send" into compute, host read-back and transfer.
+- In flight: `j-5e0ad0dc-7c67-4e74-a399` (concurrency 48, cap 16, 3600 s, prefill profile opening after 6,000
+  batches, to measure the prefill's busy fraction and per-chunk cost in steady state) and
+  `j-e7d35150-585a-41a6-bdd6` (concurrency 40, cap 16, a curve point between 32 and 48).
+- Which stage sets the 1.1 requests per s at concurrency 32 to 48 (see section 1).
 - The actual hit rate of the aggregated engine (its log has no batch lines).
-- A like-for-like run on both clusters.
-- VR200 parity is out of reach of configuration: it needs about 6x on both stages, and concurrency 48 allows at
-  most about 3.6 requests per s.
+- A like-for-like run of one configuration on both clusters.
+- VR200 parity is out of reach of configuration: it needs about 6.7x.
 
 ## 8. Files
 

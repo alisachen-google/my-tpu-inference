@@ -61,3 +61,14 @@ q4	j-4be21d97-acd8-4188-907d	4-token verify, concurrency 48, cap 16: 20,135, 79.
 prefill	j-d6a71b96-588d-4c8c-9cd1	host pool 76 GB per rank: 17,319, 111.8 (no effect)
 prefill	j-46cb0aff-1867-4899-b29a	window share 0.30, sessions off: 17,178, 113.0 (no effect)
 prefill	j-bafb8044-1ef2-4346-9fbf	session header with deferred chunk checkpoints: 16,825, 114.5 (no effect)
+q4	j-0b4a072c-f021-4f6f-b55b	4-token verify, concurrency 32, cap 8
+q4	j-bab30a92-4f0c-4f8e-9f9f	4-token verify, concurrency 32, cap 16
+q4	j-5cf7e168-a053-45be-99c8	4-token verify, concurrency 48, cap 8
+q4	j-8b37a757-cba0-43fe-a2b0	4-token verify, concurrency 48, cap 10
+q4	j-be801cbb-1d19-4f66-b69e	4-token verify, concurrency 64, cap 16 (overload)
+q4	j-7dd5c1cb-bd44-4e7d-8cab	width 4, 600 s, concurrency 48, cap 8
+q4	j-5fbbbdcf-5604-480e-9dc0	width 6, 600 s, concurrency 48, cap 8
+prefill	j-28b224e7-856e-47d7-bdce	4-token, prefill graphs 1024/2048/4096, concurrency 48, cap 12
+prefill	j-b466f7f6-0893-4984-b4fc	4-token, prefill profile after 2,700 batches, 600 s
+prefill	j-5e0ad0dc-7c67-4e74-a399	4-token, prefill profile after 6,000 batches, concurrency 48, cap 16
+q4	j-e7d35150-585a-41a6-bdd6	4-token verify, concurrency 40, cap 16
