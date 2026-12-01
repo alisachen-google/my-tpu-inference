@@ -111,18 +111,45 @@ was evicted once on the default cluster before that request was added. Not seen 
 | Node pools | named pools, spot and non-spot | slices cut from 64-chip cubes by a slice controller; no spot label |
 | Topologies with nodes | `2x2x1` single hosts | `2x2x1`, `2x2x2`, `2x2x4`, `2x4x4`, `4x4x4`, `4x4x8`, `8x8x16` |
 
-## 5. Verified and not verified
+## 5. After the job: results and logs
+
+Two things a job gets for free on the default cluster are missing on gsc.
+
+- **The result is not recorded.** Bench pods cannot read the cdk database secret
+  (`result-updater` fails with `PermissionDenied ... secretmanager.versions.access`), the job ends with
+  `No results.json in the job's outputs`, and no point appears on a dash. The metrics are in the archived bench log.
+  Replay them from the VM once the job is `Complete`:
+
+  ```bash
+  bash ~/my-tpu-inference/skills/cdk-gsc/gsc_publish.sh j-xxxxxxxx-xxxx-xxxx-xxxx
+  ```
+
+  It re-runs the `result-updater -a '<payload>'` calls found in the bench log with `CDK_JOB_ID` set (binary at
+  `~/bin/result-updater`, fetched from `gs://cloud-devkit/tools/result-updater`; `/dev/shm` is mounted noexec).
+- **Server logs are archived as a tail only.** With `k8s-sync-log` the archived `sglang-server.log.gz` of a
+  two-hour run held a few hundred KB and one scheduler line. Anything a later analysis needs from the server log
+  must be collected while the job runs:
+
+  ```bash
+  bash ~/my-tpu-inference/skills/cdk-gsc/gsc_logtail.sh j-xxxxxxxx-xxxx-xxxx-xxxx   # run in the background
+  ```
+
+  It appends the scheduler lines (`Prefill batch`, `Decode batch`, pool sizes, tracebacks) of each server pod to
+  `/dev/shm/gsclog/<job-id>/{p,d}.txt` every minute until the job ends. Files written under `$CDK_OUTPUT_DIR`
+  (xprof traces for example) are kept in full under `gs://cloud-devkit/jobs/<id>/outputs/`.
+- A pod evicted by the node (`EvictionByEvictionAPI`) is retried by cdk from the start, as on the default cluster.
+
+## 6. Verified and not verified
 
 Verified on 2026-12-01 with `musespark-pd-agentx-alisachen` (prefill and decode pods of 4 chips each):
 
 - submission, routing to a booking queue (`r-0d722`) and to the shared queue, admission within a minute;
-- volume attach with `dynamic-rwo`, model download, server start.
+- volume attach with `dynamic-rwo`, model download, server start;
+- two independent 4-chip engines inside one `2x2x2` slice (the Muse configuration sets `FORCE_SINGLE_HOST=1`), and
+  full 3600 s runs to completion (`j-50182989-a5f1-44ed-ba63`, `j-5ecdc4b1-1f6b-4dd2-afc4`).
 
 Not yet verified when this was written:
 
-- that two independent 4-chip engines initialize their TPUs inside one `2x2x2` slice (the Muse configuration sets
-  `FORCE_SINGLE_HOST=1`) and that a full run completes;
-- log archive and `cdkx job log` with `k8s-sync-log`;
 - submission to a "normal" booking namespace.
 
 Update this section when one of them is settled.

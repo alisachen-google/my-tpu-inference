@@ -136,3 +136,8 @@ Each PR head was checked out in a worktree and diffed against its true base (for
 [skills/cdk-gsc/](skills/cdk-gsc/SKILL.md) is a skill for running cdk jobs on the gsc shared-capacity cluster
 (`bodaborg-tpu7x-gsc`): how to connect from the CDK VM, the three changes a JobSet needs there, bookings and queues
 (2026-12-01). It is linked into `~/.claude/skills/cdk-gsc` on that VM.
+
+[benchmarks/2026-12-01-musespark-pd-perf-analysis/](benchmarks/2026-12-01-musespark-pd-perf-analysis/README.md) is the
+performance analysis of the Muse Spark P/D pairing on TPU7x: the decode running cap (interactivity 62.6 to 118.6
+at 4% of throughput), an xprof of the decode step (MoE experts are 56% of it), the prefill recomputing cached context
+at concurrency 48, and what each stage has to reach for aggregated and VR200 parity (working draft, 2026-12-01).
