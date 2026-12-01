@@ -1,0 +1,52 @@
+# Runs RUN_CMD on one tpu7x 2x2x1 host (4 chips, 8 devices) with a tree mapped in through --map-dir.
+# For kernel microbenchmarks: no model weights, no PVC, so it also runs on bodaborg-tpu7x-gsc as it is.
+apiVersion: jobset.x-k8s.io/v1alpha2
+kind: JobSet
+metadata:
+  name: muse-mk-bench-alisachen
+spec:
+  replicatedJobs:
+    - name: tpu-job
+      replicas: 1
+      template:
+        spec:
+          ttlSecondsAfterFinished: 300
+          backoffLimit: 0
+          template:
+            metadata:
+              annotations:
+                gke-gcsfuse/volumes: "true"
+              labels:
+                app: muse-mk-bench-alisachen
+            spec:
+              containers:
+              - name: bench
+                image: {{ .DOCKER_IMAGE | default "us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:muse-disagg" }}
+                imagePullPolicy: Always
+                env:
+                - name: RUN_CMD
+                  value: '{{ .RUN_CMD | default "tpu-info" }}'
+                command: ["/bin/bash", "-c"]
+                args:
+                  - |
+                    eval "${RUN_CMD}"
+                volumeMounts:
+                - name: dshm
+                  mountPath: /dev/shm
+                resources:
+                  limits:
+                    memory: 400Gi
+                    cpu: "64"
+                    google.com/tpu: 4
+                  requests:
+                    memory: 400Gi
+                    cpu: "64"
+                    google.com/tpu: 4
+              volumes:
+              - name: dshm
+                emptyDir:
+                  medium: Memory
+              restartPolicy: Never
+              nodeSelector:
+                cloud.google.com/gke-tpu-topology: "2x2x1"
+                cloud.google.com/gke-tpu-accelerator: "tpu7x"

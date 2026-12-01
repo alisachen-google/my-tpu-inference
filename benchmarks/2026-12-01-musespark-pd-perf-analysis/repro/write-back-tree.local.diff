@@ -33,6 +33,386 @@ index 46dd75581b..b8156dfaef 100644
      print(json.dumps(config, indent=1))
      if args.dry_run:
          return 0
+diff --git a/sgl-model-gateway/bindings/python/src/sglang_router/mini_lb.py b/sgl-model-gateway/bindings/python/src/sglang_router/mini_lb.py
+index 6169e4a8c5..835757031e 100644
+--- a/sgl-model-gateway/bindings/python/src/sglang_router/mini_lb.py
++++ b/sgl-model-gateway/bindings/python/src/sglang_router/mini_lb.py
+@@ -18,12 +18,13 @@ from typing import Dict, List, Optional, Set, Tuple
+ import aiohttp
+ import orjson
+ import uvicorn
+-from fastapi import FastAPI, Header, HTTPException
++from fastapi import FastAPI, Header, HTTPException, Request
+ from fastapi.responses import ORJSONResponse, Response, StreamingResponse
+ from sglang_router.mini_lb_policy import (
+     EngineOverloaded,
+     LoadPoller,
+     SessionAffinityPolicy,
++    SessionHashPolicy,
+ )
+ from sglang_router.router_args import MINI_LB_POLICY_CHOICES, RouterArgs
+ 
+@@ -168,6 +169,12 @@ class MiniLoadBalancer:
+             if router_args.mini_lb_policy == "session_affinity"
+             else None
+         )
++        self.hash_policy = (
++            SessionHashPolicy()
++            if router_args.mini_lb_policy == "session_hash"
++            else None
++        )
++        self.session_header = getattr(router_args, "mini_lb_session_header", None)
+         self._load_poller = (
+             LoadPoller(
+                 loads=self.affinity_policy.loads,
+@@ -411,7 +418,14 @@ class MiniLoadBalancer:
+         decode_urls = self._routable("decode", self.decode_urls)
+         assert prefill_urls, "No prefill servers available"
+         assert decode_urls, "No decode servers available"
+-        if self.affinity_policy is None:
++        hash_policy = getattr(self, "hash_policy", None)
++        if hash_policy is not None:
++            prefill, decode = hash_policy.select(
++                prefill_urls=prefill_urls,
++                decode_urls=decode_urls,
++                routing_key=routing_key,
++            )
++        elif self.affinity_policy is None:
+             prefill = prefill_urls[random.randint(0, len(prefill_urls) - 1)]
+             decode = decode_urls[random.randint(0, len(decode_urls) - 1)]
+         else:
+@@ -542,7 +556,6 @@ class MiniLoadBalancer:
+     async def generate_stream(
+         self, modified_request, prefill_server, decode_server, endpoint="generate"
+     ):
+-
+         if self.test_external_dp_routing:
+             warnings.warn("--test-external-dp-routing is not supported with streaming")
+ 
+@@ -912,16 +925,40 @@ async def get_model_info():
+     return await _get_model_info_impl()
+ 
+ 
++def _session_of(request: Optional[Request]) -> Optional[str]:
++    """The value of --mini-lb-session-header, if set and sent."""
++    header = getattr(lb, "session_header", None)
++    if not header or request is None:
++        return None
++    return request.headers.get(header) or None
++
++
+ @app.post("/generate")
+ async def handle_generate_request(
+-    request_data: dict, x_routing_key: Optional[str] = Header(default=None)
++    request_data: dict,
++    x_routing_key: Optional[str] = Header(default=None),
++    request: Request = None,
+ ):
+-    return await _forward_to_backend(request_data, "generate", x_routing_key)
++    # The native endpoint has no session_id field: the header only routes.
++    return await _forward_to_backend(
++        request_data, "generate", x_routing_key or _session_of(request)
++    )
+ 
+ 
+ async def _forward_to_backend(
+-    request_data: dict, endpoint_name: str, routing_key: Optional[str]
++    request_data: dict,
++    endpoint_name: str,
++    routing_key: Optional[str],
++    session_id: Optional[str] = None,
+ ):
++    if (
++        session_id is not None
++        and request_data.get("session_id") is None
++        and request_data.get("session_params") is None
++    ):
++        # Engines read a session header only from the request they are sent,
++        # and MiniLB forwards the body alone.
++        request_data = {**request_data, "session_id": session_id}
+     batch_size = _get_request_batch_size(request_data)
+     bootstrap_rooms = [
+         _generate_bootstrap_room()
+@@ -972,16 +1009,26 @@ async def _forward_to_backend(
+ 
+ @app.post("/v1/chat/completions")
+ async def handle_chat_completion_request(
+-    request_data: dict, x_routing_key: Optional[str] = Header(default=None)
++    request_data: dict,
++    x_routing_key: Optional[str] = Header(default=None),
++    request: Request = None,
+ ):
+-    return await _forward_to_backend(request_data, "v1/chat/completions", x_routing_key)
++    session = _session_of(request)
++    return await _forward_to_backend(
++        request_data, "v1/chat/completions", x_routing_key or session, session
++    )
+ 
+ 
+ @app.post("/v1/completions")
+ async def handle_completion_request(
+-    request_data: dict, x_routing_key: Optional[str] = Header(default=None)
++    request_data: dict,
++    x_routing_key: Optional[str] = Header(default=None),
++    request: Request = None,
+ ):
+-    return await _forward_to_backend(request_data, "v1/completions", x_routing_key)
++    session = _session_of(request)
++    return await _forward_to_backend(
++        request_data, "v1/completions", x_routing_key or session, session
++    )
+ 
+ 
+ def _generate_bootstrap_room():
+diff --git a/sgl-model-gateway/bindings/python/src/sglang_router/mini_lb_policy.py b/sgl-model-gateway/bindings/python/src/sglang_router/mini_lb_policy.py
+index 200ed81057..358997392d 100644
+--- a/sgl-model-gateway/bindings/python/src/sglang_router/mini_lb_policy.py
++++ b/sgl-model-gateway/bindings/python/src/sglang_router/mini_lb_policy.py
+@@ -12,6 +12,7 @@ while engine reachability excludes failing candidates.
+ 
+ import asyncio
+ import collections
++import hashlib
+ import logging
+ import random
+ from typing import (
+@@ -277,6 +278,35 @@ class SessionTable:
+             self._pins.popitem(last=False)
+ 
+ 
++class SessionHashPolicy:
++    """Every request of one routing key goes to the same prefill and the same
++    decode: rendezvous hashing over each pool's engines, so an engine that
++    leaves or joins moves only its own keys. A request without a key gets a
++    uniform choice. No load is read."""
++
++    def __init__(self, rng: Optional[random.Random] = None):
++        self._rng = rng if rng is not None else random.Random()
++
++    @staticmethod
++    def _score(key: str, url: str) -> int:
++        digest = hashlib.blake2b(f"{key}\0{url}".encode(), digest_size=8).digest()
++        return int.from_bytes(digest, "big")
++
++    def pick(self, urls: List[str], routing_key: Optional[str]) -> str:
++        if routing_key is None:
++            return urls[self._rng.randrange(len(urls))]
++        return max(urls, key=lambda url: self._score(routing_key, url))
++
++    def select(
++        self,
++        *,
++        prefill_urls: List[str],
++        decode_urls: List[str],
++        routing_key: Optional[str],
++    ) -> Tuple[str, str]:
++        return self.pick(prefill_urls, routing_key), self.pick(decode_urls, routing_key)
++
++
+ class SessionAffinityPolicy:
+     """Select engines by sampled load, retaining eligible prefill session pins.
+ 
+diff --git a/sgl-model-gateway/bindings/python/src/sglang_router/router_args.py b/sgl-model-gateway/bindings/python/src/sglang_router/router_args.py
+index 5aafb781e7..6ea1c20924 100644
+--- a/sgl-model-gateway/bindings/python/src/sglang_router/router_args.py
++++ b/sgl-model-gateway/bindings/python/src/sglang_router/router_args.py
+@@ -34,7 +34,7 @@ _POLICY_CHOICES = (
+ )
+ 
+ # MiniLB routing policies, implemented in mini_lb.py and mini_lb_policy.py.
+-MINI_LB_POLICY_CHOICES = ("random", "session_affinity")
++MINI_LB_POLICY_CHOICES = ("random", "session_affinity", "session_hash")
+ 
+ 
+ @dataclasses.dataclass
+@@ -47,6 +47,7 @@ class RouterArgs:
+     # PD-specific configuration
+     mini_lb: bool = False
+     mini_lb_policy: str = "random"
++    mini_lb_session_header: Optional[str] = None
+     test_external_dp_routing: bool = False
+     pd_disaggregation: bool = False  # Enable PD disaggregated mode
+     prefill_urls: List[tuple] = dataclasses.field(
+@@ -387,7 +388,21 @@ class RouterArgs:
+             "x-routing-key header to a prefill engine, spills it to a less loaded "
+             "engine when the pinned one is overloaded, sends decode to the least "
+             "loaded sampled engine, and answers 429 when every sampled engine is "
+-            "over a load guardrail.",
++            "over a load guardrail. 'session_hash' sends every request of one "
++            "routing key to the same prefill and the same decode (rendezvous "
++            "hashing over the healthy engines of each pool), and picks both "
++            "uniformly for a request without one.",
++        )
++        pd_group.add_argument(
++            f"--{prefix}mini-lb-session-header",
++            type=str,
++            default=RouterArgs.mini_lb_session_header,
++            help="(MiniLB only) A request header that names its session, e.g. "
++            "X-Correlation-ID: its value is the routing key when the request has "
++            "no x-routing-key, and on the OpenAI endpoints it becomes the body's "
++            "session_id when the body has neither session_id nor session_params, "
++            "so that engines started with --session-id-header see it (MiniLB "
++            "forwards bodies, not headers).",
+         )
+         pd_group.add_argument(
+             f"--{prefix}test-external-dp-routing",
+diff --git a/sgl-model-gateway/bindings/python/tests/test_mini_lb_session_hash.py b/sgl-model-gateway/bindings/python/tests/test_mini_lb_session_hash.py
+new file mode 100644
+index 0000000000..c703de68b4
+--- /dev/null
++++ b/sgl-model-gateway/bindings/python/tests/test_mini_lb_session_hash.py
+@@ -0,0 +1,151 @@
++"""MiniLB's session_hash policy: every request of one session goes to the same
++prefill and the same decode, and the session header reaches the engines."""
++
++import asyncio
++import random
++
++import pytest
++from sglang_router import mini_lb
++from sglang_router.launch_router import parse_router_args
++from sglang_router.mini_lb_policy import SessionHashPolicy
++from sglang_router.router_args import RouterArgs
++
++PREFILLS = ["http://p1:30000", "http://p2:30000"]
++DECODES = ["http://d1:30000", "http://d2:30000", "http://d3:30000"]
++
++
++def _lb(policy="session_hash", header="X-Correlation-ID"):
++    return mini_lb.MiniLoadBalancer(
++        RouterArgs(
++            pd_disaggregation=True,
++            mini_lb_policy=policy,
++            mini_lb_session_header=header,
++            prefill_urls=[(url, 8998 + i) for i, url in enumerate(PREFILLS)],
++            decode_urls=list(DECODES),
++        )
++    )
++
++
++@pytest.mark.unit
++def test_one_session_keeps_its_prefill_and_its_decode():
++    policy = SessionHashPolicy(rng=random.Random(0))
++    for key in (f"conv-{i}" for i in range(50)):
++        first = policy.select(
++            prefill_urls=PREFILLS, decode_urls=DECODES, routing_key=key
++        )
++        for _ in range(5):
++            assert (
++                policy.select(
++                    prefill_urls=PREFILLS, decode_urls=DECODES, routing_key=key
++                )
++                == first
++            )
++
++
++@pytest.mark.unit
++def test_sessions_spread_and_an_engine_leaving_moves_only_its_own():
++    policy = SessionHashPolicy()
++    keys = [f"conv-{i}" for i in range(400)]
++    before = {k: policy.pick(DECODES, k) for k in keys}
++    counts = {url: sum(v == url for v in before.values()) for url in DECODES}
++    assert min(counts.values()) > 80, counts
++    after = {k: policy.pick(DECODES[:2], k) for k in keys}
++    assert all(after[k] == before[k] for k in keys if before[k] != DECODES[2])
++
++
++@pytest.mark.unit
++def test_a_request_without_a_key_is_spread_uniformly():
++    policy = SessionHashPolicy(rng=random.Random(1))
++    picks = {policy.pick(PREFILLS, None) for _ in range(50)}
++    assert picks == set(PREFILLS)
++
++
++@pytest.mark.unit
++def test_select_pair_routes_one_session_to_one_pair():
++    load_balancer = _lb()
++    assert load_balancer.affinity_policy is None
++    pairs = {load_balancer.select_pair(routing_key="conv-7") for _ in range(10)}
++    assert len(pairs) == 1
++    prefill, port, _ = pairs.pop()
++    assert port == 8998 + PREFILLS.index(prefill)
++
++
++@pytest.mark.unit
++def test_the_session_header_routes_and_becomes_the_session_id(monkeypatch):
++    load_balancer = _lb()
++    monkeypatch.setattr(mini_lb, "lb", load_balancer)
++    monkeypatch.setattr(load_balancer, "start_load_polling", lambda: None)
++    sent = []
++
++    async def generate(request, prefill, decode, endpoint):
++        sent.append((request, prefill, decode))
++        return mini_lb.ORJSONResponse(content={})
++
++    monkeypatch.setattr(load_balancer, "generate", generate)
++    pytest.importorskip("httpx")
++    from fastapi.testclient import TestClient
++
++    with TestClient(mini_lb.app) as client:
++        for _ in range(3):
++            client.post(
++                "/v1/chat/completions",
++                json={"messages": []},
++                headers={"X-Correlation-ID": "conv-9"},
++            )
++        client.post(
++            "/v1/chat/completions",
++            json={"messages": [], "session_id": "mine"},
++            headers={"X-Correlation-ID": "conv-9"},
++        )
++        client.post(
++            "/generate", json={"text": "x"}, headers={"X-Correlation-ID": "conv-9"}
++        )
++    assert {(p, d) for _, p, d in sent} == {
++        load_balancer.select_pair(routing_key="conv-9")[::2]
++    }
++    assert [r.get("session_id") for r, _, _ in sent] == ["conv-9"] * 3 + ["mine", None]
++
++
++@pytest.mark.unit
++def test_without_the_flag_nothing_is_added(monkeypatch):
++    load_balancer = _lb(policy="random", header=None)
++    monkeypatch.setattr(mini_lb, "lb", load_balancer)
++    seen = []
++
++    async def generate(request, prefill, decode, endpoint):
++        seen.append(request)
++        return mini_lb.ORJSONResponse(content={})
++
++    monkeypatch.setattr(load_balancer, "generate", generate)
++    pytest.importorskip("httpx")
++    from fastapi.testclient import TestClient
++
++    with TestClient(mini_lb.app) as client:
++        client.post(
++            "/v1/chat/completions",
++            json={"messages": []},
++            headers={"X-Correlation-ID": "conv-9"},
++        )
++    assert "session_id" not in seen[0]
++
++
++@pytest.mark.unit
++def test_cli_flags():
++    args = parse_router_args(
++        [
++            "--mini-lb",
++            "--mini-lb-policy",
++            "session_hash",
++            "--mini-lb-session-header",
++            "X-Correlation-ID",
++            "--pd-disaggregation",
++            "--prefill",
++            PREFILLS[0],
++            "--decode",
++            DECODES[0],
++        ]
++    )
++    assert args.mini_lb_policy == "session_hash"
++    assert args.mini_lb_session_header == "X-Correlation-ID"
++    assert mini_lb.MiniLoadBalancer(args).hash_policy is not None
++    assert parse_router_args(["--mini-lb"]).mini_lb_session_header is None
 diff --git a/sglang_tpu/profile_auto.py b/sglang_tpu/profile_auto.py
 index 7c06be46c2..34acbbf857 100644
 --- a/sglang_tpu/profile_auto.py
