@@ -52,3 +52,6 @@ prefill	j-82c7b424-645e-4c96-8a30	cap 8, concurrency 48, session header forwarde
 prefill	j-34b0a5ca-fd81-474f-b7df	cap 8, concurrency 48, prefill sessions off + evict superseded windows first
 mk	j-d29f55b8-8087-4b12-9073	submission branch PP8 + v2 decode, prefill scheduler_recv_interval=1; prefill stalls at warm-up
 mk	j-4f8bee4c-9ecb-4ee1-9e14	submission branch PP8 + v2 decode, draft KV path (MUSE_PD_SAL_DRAFT=1); prefill stalls at warm-up
+prefill	j-bafb8044-1ef2-4346-9fbf	cap 8, concurrency 48, session header forwarded + header sessions defer chunk checkpoints (SGLANG_SESSION_ID_DEFERS_CHUNKS=1)
+prefill	j-d6a71b96-588d-4c8c-9cd1	cap 8, concurrency 48, prefill hicache_size 76 GB per rank
+prefill	j-46cb0aff-1867-4899-b29a	cap 8, concurrency 48, window share 0.30, prefill sessions off, evict superseded windows first
