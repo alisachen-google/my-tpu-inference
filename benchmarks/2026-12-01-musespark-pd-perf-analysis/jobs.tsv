@@ -28,7 +28,8 @@ mk	j-d4a90bbb-4bc8-43b2-91f5	TP8 megakernel prefill probe 1 (hidden-row draft pa
 mk	j-0288781c-5975-45b9-9407	TP8 megakernel prefill probe 2 (old tpu-sync wheel)
 mk	j-032a3580-61c9-402a-8cb4	TP8 megakernel prefill probe 3 (Raiden slot of 8,192 tokens)
 mk	j-261db35b-f3ff-4bc7-bf8c	TP8 megakernel prefill probe 4, ran end to end, 600 s
-mk	j-369a7961-accd-4d65-bbdb	submission branch: TP8 megakernel prefill + v2 decode + write-back, concurrency 32, 3600 s
+mk	j-369a7961-accd-4d65-bbdb	submission branch: TP8 megakernel prefill + v2 decode + write-back; deleted during a 41-minute client warm-up (prefill-bound, decode starved)
+mk	j-6d3e276e-21eb-403f-bd38	submission branch as it is: PP8 prefill + v2 decode, 600 s smoke with full server logs
 setup	j-708e9999-27d7-4cc8-9198	gsc: rejected by the JobSet webhook (8 TPUs on a 4-chip slice)
 setup	j-1e8bd200-84ad-43ed-8db7	gsc: never admitted (ephemeral-storage flavor without topology-aware scheduling)
 setup	j-92453f1a-3557-4ad0-957d	gsc: stuck in Init (pd-ssd cannot attach to tpu7x)

@@ -36,6 +36,31 @@ Set by the owner on 2026-11-24 and extended on 2026-12-01:
 7. Before any megakernel work, read the megakernel branch of the aggregated runs and reuse what is there.
 8. Record every hypothesis, implementation and result in this repository.
 
+### The target, in numbers and on the dashboards
+
+The curve to move is `metrics.token_throughput_per_chip` (y) against `metrics.p90_interactivity_tok_s` (x): up and to
+the right. One point per job; a sheet (one line) per configuration.
+
+| Dashboard | Link | What it shows |
+|---|---|---|
+| `d-c48f8e92-e88b-460e-9b93` | https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-c48f8e92-e88b-460e-9b93 (`go/cdk-portal/dash/d-c48f8e92-e88b-460e-9b93`) | **The target.** TPU P/D sheets against the VR200 and GB300 sheets of 2026-11-03 and the TPU aggregated sweeps. Charts: throughput per chip and million tokens per dollar against p90 interactivity, against p90 TTFT and against p90 E2E latency |
+| `d-026c5a6c-5efd-439d-86ef` | https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-026c5a6c-5efd-439d-86ef (`go/cdk-portal/dash/d-026c5a6c-5efd-439d-86ef`) | Every TPU P/D arm. Charts: throughput per chip against p90 interactivity, and throughput, p90 TTFT, mean TTFT, p90 interactivity and p90 E2E against concurrency |
+
+`cdkx dash desc <dash-id> --no-color` lists a dash's sheets and charts. The table under the charts has every stored
+metric per job.
+
+Reference points to reach (tok/s per chip at p90 interactivity):
+
+| Curve | Points |
+|---|---|
+| VR200, 4 GPUs (sheet `musespark-vr200-dynamo-trt-fp4-mn-offload-radixark-dflash2-tp4ep4-agentx-nov03-4gpus`) | 85,017 at 193.1 (concurrency 48); 137,647 at 106.8 (concurrency 96) |
+| TPU aggregated, 4 chips (sheets `junyanxu-agentx-muse-q4mk-*`) | 24,494 at 190.0; 31,876 at 120.6; 33,860 at 106.4 |
+| TPU P/D, 8 chips, best so far | 17,928 at 118.6 (concurrency 32, cap 8); 18,704 at 88.7 (cap 12); 18,697 at 62.6 (no cap) |
+
+The first milestone is the TPU aggregated line; VR200 is the final one. GPU numbers should be refreshed from the
+InferenceX API before a comparison is published (`~/cloud-devkit/recipes/tools/inferencex/gpu_targets/gpu_targets.py`):
+the dashboard sheets are a snapshot.
+
 ## Status (2026-12-01, 10:00 UTC)
 
 | Item | State |
@@ -54,7 +79,7 @@ Running now, all on gsc:
 
 | Job | What | Expected |
 |---|---|---|
-| `j-369a7961-accd-4d65-bbdb` | submission branch: v2 decode, TP8 megakernel prefill, write-back; gives the v2 step-time table | about 10:45 |
+| `j-6d3e276e-21eb-403f-bd38` | submission branch as it is: PP8 prefill, v2 decode, 600 s; full server logs collected to diagnose the warm-up failure of 2026-11-24 | about 11:20 |
 | `j-01fbc592-e567-4046-b51b` | xprof at 16 running requests | about 10:25 |
 | `j-be59f085-239e-4acf-98f2` | concurrency 48, cap 8, per-request recompute diagnostics | about 11:45 |
 | `j-136ea185-c86d-4bf9-92d3` | the same plus the sliding-window cache change | about 11:45 |
@@ -351,8 +376,9 @@ Targets on the 8 chips: 1.3 requests per s gives about 24,500 tok/s per chip, 1.
 
 ## Not tried yet, in the order to try
 
-1. **Read the four runs in flight** (table in "Status"). For `j-369a7961-accd-4d65-bbdb` run `steptime.py` on its
-   decode lines: that is the v2 megakernel's step table, to set against the one in README section 4.1. For the two
+1. **Read the four runs in flight** (table in "Status"). The v2 decode's step table is still missing:
+   `j-369a7961-accd-4d65-bbdb` could not give it (its decode was starved by the TP8 prefill and logged no batch
+   lines). It needs a run whose decode is saturated, which means the PP8 pairing on the submission branch (step 3). For the two
    concurrency 48 runs run `miss.py` and read the `Recompute diag` lines
    (`full_kv_hit`, `swa_branch`, `prefix`, `uncached`): a large `full_kv_hit` with a small `prefix` is a lost window.
 2. **Window cache: configuration or code.** If the diagnostics show lost windows and
@@ -386,6 +412,11 @@ Targets on the 8 chips: 1.3 requests per s gives about 24,500 tok/s per chip, 1.
    same slope, this is the kernel work that decides aggregated and VR200 parity.
 9. **A like-for-like run on both clusters**, to know whether gsc and default-cluster points can share a table.
 10. **Run-to-run spread:** a second repeat of one concurrency 32 point.
+
+**Abandoned, do not reopen:** the TP8 megakernel prefill in P/D (`MUSE_PD_PREFILL_TP8`, `MUSE_PD_MK_PREFILL`). It took
+four probes to run and one full attempt (`j-369a7961-accd-4d65-bbdb`, deleted during a 41-minute client warm-up), it
+is prefill-bound at about half the throughput of the PP8 pairing, and the megakernel README measures it 2 to 3 times
+slower than PP8. The owner's rule: an idea that has failed is dropped, not retried in another form.
 
 Ruled out, with the reason in the entries below: the verify width, the TP8 megakernel prefill, letting the prefill
 decode when idle, the KV offload to decode DRAM at this scale (it cost 5% to 13% and the full KV pool is not the
@@ -436,8 +467,9 @@ Probes of 2, each fixing the failure of the one before:
 | 6 | The 3.2 ms a running request adds to a step is its KV read | xprof with named megakernel regions at 6 running requests | **Wrong.** Attention is 5.2 ms of a 23.2 ms step; MoE experts are 13.0 ms |
 | 7 | A narrower verify block would cut rows and expert cost | Read `agentic.py` | **Dropped.** Acceptance 4.05 is the reference for 8-token verify; changing one alone changes the benchmark |
 | 8 | At concurrency 48 the prefill recomputes context it had cached | `miss.py` on the batch lines of two runs | **Held.** 203 recomputes of 32K tokens or more against at most 75 new sessions; 75% more tokens than at concurrency 32 |
-| 8a | Cause: the KV cache is too small | Pool sizes in the start-up log | **Wrong.** Full KV: 3.39M tokens on device, 8.06M on host; working set about 7.2M |
+| 8a | Cause: the KV cache is too small | Pool sizes in the start-up log | **Reopened** (first judged wrong). The full KV pool is large enough (3.39M tokens on device, 8.06M on host; working set about 7.2M), but see 8c |
 | 8b | Cause: the host pool of sliding-window KV turns over, so a matched prefix loses its last window | `j-be59f085-239e-4acf-98f2` (per-request diagnostics) and `j-136ea185-c86d-4bf9-92d3` (plus evict-superseded-first and a 60% window share) | **Open** |
+| 8c | The runs already log one `Recompute diag` line per request that computes 16,384 tokens or more (set in `agentic.py`), so 8b can be read from the old logs | Classified those lines for the measured hour of both runs | **Held as a measurement, and it corrects 8b.** Concurrency 48: 255 such requests, 20.3M tokens. 145 of them (13.1M tokens, 65%) match **no** cached prefix at all; 34 match a prefix whose window is gone (1.7M tokens unusable, 8%); 76 use their hit in full and have a long new tail. Concurrency 32: 184 requests, 8.5M tokens; 60 with no match (3.2M). With at most 75 session starts at concurrency 48, about 70 requests lost a whole prefix. A lost window alone is the smaller effect. The likely link: the sliding-window host pool evicts a leaf atomically (`_evict_host_leaf`), which removes the node and its full KV with it, so pressure on that 2.2M-token pool shows up as whole prefixes gone. Still an inference; the pair of runs in 8b measures it |
 | 9 | With the hit rate restored the prefill reaches 2.6 requests per s | Batch counts per run | **Partly wrong.** Batch counts are equal at concurrency 32 and 48, so small batches carry a fixed cost; the ceiling is between 1.3 and 2.6 |
 | 10 | One prefill with two decodes | Capacity arithmetic | **Open.** Up to +33% per chip if 9 lands near 2.6, nothing if it stays at 1.3 |
 | 11 | Let the prefill decode when idle | Busy fractions of both engines | **Dropped.** Ideal gain 20% to 30%, still under aggregated; a PP8 prefill cannot hold a second weight layout |
