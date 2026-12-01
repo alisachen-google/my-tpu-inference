@@ -55,3 +55,9 @@ mk	j-4f8bee4c-9ecb-4ee1-9e14	submission branch PP8 + v2 decode, draft KV path (M
 prefill	j-bafb8044-1ef2-4346-9fbf	cap 8, concurrency 48, session header forwarded + header sessions defer chunk checkpoints (SGLANG_SESSION_ID_DEFERS_CHUNKS=1)
 prefill	j-d6a71b96-588d-4c8c-9cd1	cap 8, concurrency 48, prefill hicache_size 76 GB per rank
 prefill	j-46cb0aff-1867-4899-b29a	cap 8, concurrency 48, window share 0.30, prefill sessions off, evict superseded windows first
+q4	j-ba548fba-0f20-45cc-bf75	4-token verify, concurrency 32, cap 12: 20,507 tok/s per chip, p90 interactivity 103.8
+q4	j-953e47df-16d6-4239-bf34	4-token verify, concurrency 48, cap 12: 19,807, 94.9
+q4	j-4be21d97-acd8-4188-907d	4-token verify, concurrency 48, cap 16: 20,135, 79.6
+prefill	j-d6a71b96-588d-4c8c-9cd1	host pool 76 GB per rank: 17,319, 111.8 (no effect)
+prefill	j-46cb0aff-1867-4899-b29a	window share 0.30, sessions off: 17,178, 113.0 (no effect)
+prefill	j-bafb8044-1ef2-4346-9fbf	session header with deferred chunk checkpoints: 16,825, 114.5 (no effect)

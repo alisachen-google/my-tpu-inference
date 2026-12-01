@@ -1,0 +1,17 @@
+MK_BENCH_SETUP weights 84.1s
+MK_BENCH {"case": "bench_8x8_150000", "rows": 64, "layers": 8, "global_layers": 2, "step_ms_median": 4.881, "step_ms_min": 4.823, "step_ms_p90": 4.946, "scaled_62_layers_ms": 37.83, "first_call_s": 35.4, "traced": true, "overrides": {}, "cfg": {"kv_heads": 2, "expert_hidden": 4096, "attn_scale": 0.125, "expert_depth": 3, "ex_spl
+MK_BENCH {"case": "bench_8x4_150000", "rows": 32, "layers": 8, "global_layers": 2, "step_ms_median": 3.467, "step_ms_min": 3.396, "step_ms_p90": 3.602, "scaled_62_layers_ms": 26.87, "first_call_s": 16.8, "traced": true, "overrides": {}, "cfg": {"kv_heads": 2, "expert_hidden": 4096, "attn_scale": 0.125, "expert_depth": 3, "ex_spl
+MK_BENCH {"case": "bench_12x4_150000", "rows": 48, "layers": 8, "global_layers": 2, "step_ms_median": 4.343, "step_ms_min": 4.292, "step_ms_p90": 4.377, "scaled_62_layers_ms": 33.66, "first_call_s": 28.0, "traced": true, "overrides": {}, "cfg": {"kv_heads": 2, "expert_hidden": 4096, "attn_scale": 0.125, "expert_depth": 3, "ex_sp
+MK_BENCH {"case": "bench_16x4_150000", "rows": 64, "layers": 8, "global_layers": 2, "step_ms_median": 5.16, "step_ms_min": 5.113, "step_ms_p90": 5.193, "scaled_62_layers_ms": 39.99, "first_call_s": 31.3, "traced": true, "overrides": {}, "cfg": {"kv_heads": 2, "expert_hidden": 4096, "attn_scale": 0.125, "expert_depth": 3, "ex_spl
+MK_BENCH {"case": "bench_16x8_150000", "rows": 128, "layers": 8, "global_layers": 2, "step_ms_median": 7.476, "step_ms_min": 7.417, "step_ms_p90": 7.646, "scaled_62_layers_ms": 57.94, "first_call_s": 28.2, "traced": true, "overrides": {}, "cfg": {"kv_heads": 2, "expert_hidden": 4096, "attn_scale": 0.125, "expert_depth": 3, "ex_s
+MK_BENCH {"case": "bench_8x8_2000", "rows": 64, "layers": 8, "global_layers": 2, "step_ms_median": 4.432, "step_ms_min": 4.368, "step_ms_p90": 4.484, "scaled_62_layers_ms": 34.35, "first_call_s": 32.7, "traced": true, "overrides": {}, "cfg": {"kv_heads": 2, "expert_hidden": 4096, "attn_scale": 0.125, "expert_depth": 3, "ex_split
+MK_BENCH {"case": "bench_16x4_2000", "rows": 64, "layers": 8, "global_layers": 2, "step_ms_median": 4.434, "step_ms_min": 4.377, "step_ms_p90": 4.501, "scaled_62_layers_ms": 34.36, "first_call_s": 33.5, "traced": true, "overrides": {}, "cfg": {"kv_heads": 2, "expert_hidden": 4096, "attn_scale": 0.125, "expert_depth": 3, "ex_spli
+MK_BENCH_DONE rank=6
+MK_BENCH_DONE rank=4
+MK_BENCH_DONE rank=3
+MK_BENCH_DONE rank=5
+MK_BENCH_DONE rank=2
+MK_BENCH_DONE rank=1
+MK_BENCH_DONE rank=7
+MK_BENCH {"case": "bench_8x4_2000", "rows": 32, "layers": 8, "global_layers": 2, "step_ms_median": 3.184, "step_ms_min": 3.109, "step_ms_p90": 3.231, "scaled_62_layers_ms": 24.68, "first_call_s": 17.4, "traced": true, "overrides": {}, "cfg": {"kv_heads": 2, "expert_hidden": 4096, "attn_scale": 0.125, "expert_depth": 3, "ex_split
+MK_BENCH_DONE rank=0

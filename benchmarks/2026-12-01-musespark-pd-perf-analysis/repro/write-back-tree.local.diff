@@ -448,16 +448,25 @@ index 0000000000..c703de68b4
 +    assert mini_lb.MiniLoadBalancer(args).hash_policy is not None
 +    assert parse_router_args(["--mini-lb"]).mini_lb_session_header is None
 diff --git a/sglang_tpu/profile_auto.py b/sglang_tpu/profile_auto.py
-index 7c06be46c2..34acbbf857 100644
+index 7c06be46c2..6a24c77510 100644
 --- a/sglang_tpu/profile_auto.py
 +++ b/sglang_tpu/profile_auto.py
-@@ -152,6 +152,21 @@ def _profile_batch_predicate(
+@@ -152,6 +152,30 @@ def _profile_batch_predicate(
          # Not ours to capture. Upstream would also end a running decode
          # capture early on the first prefill batch after prefill's capture.
          return
 +    # Local profiling override: let MUSE_PROFILE_SKIP_DECODE decode batches of at least
 +    # SGLANG_PROFILE_BY_STAGE_DECODE_MIN_BS rows pass before the decode capture opens, so the
 +    # trace shows steady serving and not the first batches after launch.
++    # Same for the prefill: MUSE_PROFILE_SKIP_PREFILL prefill batches pass before its capture opens.
++    if pending is not None and stage == "prefill" and self.profiler_prefill_ct == 0:
++        import os
++
++        seen = getattr(self, "_muse_profile_seen_prefill", 0)
++        if seen < int(os.environ.get("MUSE_PROFILE_SKIP_PREFILL", "0")):
++            self._muse_profile_seen_prefill = seen + 1
++            return
++        logger.info("Auto profiling: prefill capture opens after %d batches", seen)
 +    if pending is not None and stage == "decode" and self.profiler_decode_ct == 0:
 +        import os
 +

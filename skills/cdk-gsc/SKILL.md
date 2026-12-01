@@ -93,10 +93,20 @@ was evicted once on the default cluster before that request was added. Not seen 
   beginning in the shared queue** (seen on 2026-12-01 at the end of `r-e0f62`: three jobs, 30 to 70 minutes in, were
   torn down about 12 minutes after the window closed and re-admitted 10 minutes later). Submit only what finishes
   inside the window, or submit without relying on the booking.
-- **A "normal" booking** is a namespace `r-xxxxx` with LocalQueue `multislice-queue`, outside cdk: submit a JobSet
-  with kubectl or xpk, name of 20 characters or fewer, and the annotation
-  `cloud.google.com/gke-tpu-slice-topology: <shape>` on the JobSet and its pod template (without it the workload
-  stays pending on `dynamic-slicing-ac`). Not exercised yet from this VM.
+- **A "normal" booking** is a namespace `r-xxxxx` with LocalQueue `multislice-queue`, outside cdk: cdk jobs are
+  **not** routed there (during `r-2a049` on 2026-12-01 they all stayed in the shared queue). Submit a JobSet with
+  kubectl (the owner allows kubectl create/delete in a booked namespace). Verified with
+  [normal-booking-jobset.example.yaml](normal-booking-jobset.example.yaml), admitted and running within a minute:
+  - name of 20 characters or fewer; label `kueue.x-k8s.io/queue-name: multislice-queue`; annotation
+    `cloud.google.com/gke-tpu-slice-topology: <shape>` on the JobSet **and** the pod template;
+  - the Job template must set `parallelism` (and `completions`), or the webhook answers
+    `parallelism must be set for Sub-/SuperSlice workloads`;
+  - pods there cannot read `gs://cloud-devkit` (`storage.objects.get` denied), so there is no `--map-dir`: the image
+    holds its source under `/sgl-workspace/sglang`, and local changes go in as ConfigMaps (1 MiB each: split a
+    tarball with `split -b 700k`, one ConfigMap per part, `cat` them in the pod);
+  - output is only `kubectl logs`; the namespace and everything in it disappear when the window ends, so copy logs
+    out before that. A 600 s P/D run (about 75 minutes with start-up) needs the model weights and a results path
+    and was not tried there; kernel microbenchmarks (7 minutes) fit well.
 - Read a booking's quota and use:
 
   ```bash
@@ -140,6 +150,9 @@ Two things a job gets for free on the default cluster are missing on gsc.
   It appends the scheduler lines (`Prefill batch`, `Decode batch`, pool sizes, tracebacks) of each server pod to
   `/dev/shm/gsclog/<job-id>/{p,d}.txt` every minute until the job ends. Files written under `$CDK_OUTPUT_DIR`
   (xprof traces for example) are kept in full under `gs://cloud-devkit/jobs/<id>/outputs/`.
+- **`START_SESSION failed` at server start** (`RuntimeError: failed to retrieve the PjRt client ... tPU initialization
+  failed: GRPC_ERROR ... START_SESSION failed`): a bad slice. Four of twelve jobs hit it on 2026-12-01 afternoon and
+  all restarts of a job land on the same nodes, so `MAX_RESTARTS` does not help. Delete and resubmit.
 - A pod evicted by the node (`EvictionByEvictionAPI`) is retried by cdk from the start, as on the default cluster.
 
 ## 6. Verified and not verified
@@ -151,8 +164,8 @@ Verified on 2026-12-01 with `musespark-pd-agentx-alisachen` (prefill and decode 
 - two independent 4-chip engines inside one `2x2x2` slice (the Muse configuration sets `FORCE_SINGLE_HOST=1`), and
   full 3600 s runs to completion (`j-50182989-a5f1-44ed-ba63`, `j-5ecdc4b1-1f6b-4dd2-afc4`).
 
-Not yet verified when this was written:
+Also verified on 2026-12-01: a kubectl JobSet in a "normal" booking namespace (`r-2a049`, section 3).
 
-- submission to a "normal" booking namespace.
+Not yet verified: a full P/D serving run inside a "normal" booking namespace.
 
 Update this section when one of them is settled.

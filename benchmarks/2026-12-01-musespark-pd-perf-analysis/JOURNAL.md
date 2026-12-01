@@ -584,6 +584,43 @@ Runs (gsc, shared queue, 3600 s, write-back tree, no code change: decode
 `j-4be21d97-acd8-4188-907d` (48, cap 16), `j-ba548fba-0f20-45cc-bf75` (32, cap 12),
 `j-51d7e39b-f816-46e1-9765` (64, cap 16). Sheets `alisachen-muse-tpu7x-pd-pp8tp8-agentx-wb-q4-run12` and `-run16`.
 
+### Entry 15: 4-token verify lands (2026-12-01, 16:50 UTC)
+
+**Held, smaller than predicted.** Full hours on gsc against the 8-token point of the same concurrency and cap:
+
+| Concurrency / cap | 4-token job | tok/s per chip | Gain | p90 interactivity | Gain | TTFT mean (8-token) |
+|---|---|---|---|---|---|---|
+| 32 / 12 | `j-ba548fba-0f20-45cc-bf75` | 20,507 (18,704) | +9.6% | 103.8 (88.7) | +17.0% | 6.8 s (7.7 s) |
+| 48 / 12 | `j-953e47df-16d6-4239-bf34` | 19,807 (17,747) | +11.6% | 94.9 (83.1) | +14.2% | 21.1 s (24.9 s) |
+| 48 / 16 | `j-4be21d97-acd8-4188-907d` | 20,135 (17,876) | +12.6% | 79.6 (65.6) | +21.3% | 18.5 s |
+
+Decode step with 4-token blocks: `6.0 ms + 2.04 ms per running request` (8-token: `7 + 3.2`); 1,277 tok/s at 12
+running, 1,335 at 16. The cost per request does not halve with the rows. The microbenchmark (JobSet `mkq-rows-4` in
+the booked namespace `r-2a049`, 8 layers, ms per step) shows why: at a short context 8 requests of 8 rows and 16 of 4
+rows cost the same (4.43), so MoE and the rest go by rows; the long-context attention adds 0.056 per request at 8
+rows and 0.035 to 0.045 at 4 rows, so about half of it is a per-request cost that the row count does not touch.
+
+| Case (requests x rows @ context) | Rows | Step, 8 layers |
+|---|---|---|
+| 8x8 @ 150K / @ 2K | 64 | 4.88 / 4.43 |
+| 16x4 @ 150K / @ 2K | 64 | 5.16 / 4.43 |
+| 8x4 @ 150K / @ 2K | 32 | 3.47 / 3.18 |
+| 12x4 @ 150K | 48 | 4.34 |
+| 16x8 @ 150K | 128 | 7.48 |
+
+Throughput at concurrency 48 (19.8K to 20.1K) is not above concurrency 32 (20.5K) and the TTFT is still 18 to 21 s:
+with the decode at 1,250 to 1,335 tok/s the **prefill is now the bound**. Next: the prefill profile
+(`j-edfde4b0-64d7-4f02-8c93`, capture after 1,500 batches through the new `MUSE_PROFILE_SKIP_PREFILL` switch in
+`sglang_tpu/profile_auto.py`). In the control's log the first batch of a request with a cache hit takes 0.73 s on
+average for about 1.7K new tokens, where a full 4,096-token chunk takes 0.17 s: about 0.5 s per request is not
+compute on new tokens, and it is there for device hits (0.53 s) as for host hits (0.76 s).
+
+Submitting 4-token points: `/mnt/disks/scratch/alisachen/tmp/subq.sh <concurrency> <cap> <duration> [width]`
+(copy in [repro/](repro/)); post-run steps: `fin.sh <job-id>`.
+
+Infrastructure: four of twelve jobs this afternoon died at server start with `START_SESSION failed` (TPU
+initialisation); restarts of a job reuse the same nodes, so delete and resubmit.
+
 ### Mistakes worth keeping
 
 - Four probes went into a TP8 megakernel prefill that the branch's own README shows to be slower than PP8.
