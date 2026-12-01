@@ -21,7 +21,7 @@ cap	j-5ecdc4b1-1f6b-4dd2-afc4	decode cap 8, concurrency 48
 profile	j-9324ce54-9c1c-48e8-8dc5	xprof of the decode at 6 running requests (cap 6, concurrency 48, 600 s); trace captured
 profile	j-5951d009-6ebb-468d-99ca	xprof at 22 running requests, first try; died 8 minutes in, cause unknown
 profile	j-b2238408-1558-4fc6-9927	xprof at 22 running requests, retry (cap 22, 600 s); capture never opened (batch under 20)
-profile	j-01fbc592-e567-4046-b51b	xprof at 16 running requests (cap 22, threshold 16, 600 s)
+profile	j-01fbc592-e567-4046-b51b	xprof at 20 and 24 running requests (cap 22, threshold 16, 600 s); trace captured
 prefill	j-be59f085-239e-4acf-98f2	cap 8, concurrency 48, per-request recompute diagnostics only (repeat of j-5ecdc4b1-1f6b-4dd2-afc4)
 prefill	j-136ea185-c86d-4bf9-92d3	cap 8, concurrency 48, diagnostics + evict superseded windows first + window share 60%
 mk	j-d4a90bbb-4bc8-43b2-91f5	TP8 megakernel prefill probe 1 (hidden-row draft path assertion)

@@ -17,9 +17,9 @@ not in the tables.
   33,860 (1.9x), VR200 137,647 (7.7x).
 - **Throughput is set by requests per second**, and both stages cap it: the decode at about 1.0 request per s (total
   output saturates near 1,000 to 1,100 tok/s whatever the batch), the prefill at about 1.3.
-- **Decode:** a step costs about 7 ms plus 3.2 ms per running request. An xprof at 6 running requests puts 87% of the
-  step in the megakernel, and 73% of the megakernel in the MoE (expert compute), 26% in attention. Reading KV is not
-  the main cost, contrary to the estimate of 2026-11-24.
+- **Decode:** a step costs about 7 ms plus 3.2 ms per running request. xprof at 6 and at 20 running requests: the
+  megakernel is 87% of the step; at 6 requests MoE is 73% of it and attention 26%; from 6 to 20 requests MoE grows
+  1.8x and attention 3.3x. Attention is the linear term and runs at about 20% of its KV-bandwidth bound.
 - **Prefill:** at concurrency 48 it computes 75% more tokens than at concurrency 32 for the same number of requests,
   because cached prefixes are recomputed (203 recomputes of 32K tokens or more in an hour, against at most 75 new
   sessions). At concurrency 32 the hit rate is at the theoretical value.
@@ -138,9 +138,34 @@ does not distort the timing much.
 - Per layer and step this rank runs about 94 expert chunks of 1.2 to 3.6 microseconds. The largest class is experts
   holding a single token (31 per layer); rows of different requests mostly select different experts.
 - The estimate of 2026-11-24 that KV reads dominate was wrong: attention is a quarter of the megakernel at this batch.
-- Not yet known: how each region grows with the batch. The capture at 22 running requests did not fire because the
-  decode rarely holds 20 requests (the prefill delivers about one request per s); a capture at 16 is in flight
-  (`j-01fbc592-e567-4046-b51b`).
+
+#### The same at 20 and at about 24 running requests
+
+`j-01fbc592-e567-4046-b51b`, rank 0, cap 22, capture threshold 16: three steps of 160 rows (20 requests) and two of
+192 rows. Step period at 160 rows: 56 ms.
+
+| Region, per step | 48 rows (6 requests) | 160 rows (20 requests) | Growth for 3.3x the rows | 192 rows | 
+|---|---|---|---|---|
+| Megakernel | 20.3 ms | 48.8 ms | 2.4x | 59.7 ms |
+| MoE | 14.9 ms | 26.9 ms | 1.8x | 32.3 ms |
+| of which experts | 13.0 ms | 21.9 ms | 1.7x | 26.3 ms |
+| Attention | 5.2 ms | 17.2 ms | 3.3x | 21.7 ms |
+| of which attention core | 3.6 ms | 12.2 ms | 3.4x | 15.8 ms |
+| Rest of the megakernel | 0.2 ms | 4.7 ms | | 5.7 ms |
+| Outside the megakernel | 2.9 ms | about 7 ms | 2.4x | |
+
+- **The two halves scale differently.** MoE grows sub-linearly, as the weight-traffic model predicts (expert weights
+  saturate near 128 rows; at 160 rows whole-expert chunks, `ex_full`, are 10 of the 22 ms). Attention grows exactly
+  with the rows: every request reads its own 150K-token context, and nothing is shared between requests.
+- So the 3.2 ms a running request adds to a step is, at this batch, about 0.86 ms of MoE, 0.86 ms of attention, 0.3
+  ms of other megakernel work and 0.3 ms outside it (the rest is the difference between a fit and two points). The
+  attention share of the megakernel rises from 26% at 6 requests to 35% at 20, and it is the part that cannot
+  saturate.
+- Against the roofline at 20 requests: MoE 26.9 ms for about 16 ms of weight traffic (60%); attention 17.2 ms for
+  about 3.5 ms of KV traffic (20%). **Attention at large batch is the part furthest from its bound**: 0.86 ms per
+  request and step where the KV read is 0.18 ms at 3.5 TB/s.
+- This revises entry 6 of the journal: KV reads are not the main cost of a step at small batch, but attention is
+  what makes the step grow linearly at large batch.
 
 Method: `SGLANG_TPU_MK_TRACE_REGIONS=1`, libtpu `--xla_enable_custom_call_region_trace=true`, device tracer level 2,
 and a capture that opens after 40 to 300 decode batches of the target size
@@ -216,12 +241,11 @@ s), and it costs no kernel work.
 | Serve at the concurrency the pairing can hold (32 for 8 chips) | both | every metric | Measured |
 | Keep sliding-window KV of idle prefixes on the host | prefill | hit rate 94.6% to about 97% at concurrency 48, prefill load -40%, TTFT | In flight: `j-136ea185-c86d-4bf9-92d3` against `j-be59f085-239e-4acf-98f2` |
 | Decode on the submission branch's megakernel | decode | unknown; the aggregated engine does prefill and 900 tok/s of decode on 4 chips | In flight: `j-369a7961-accd-4d65-bbdb` |
-| Expert compute at larger batch | decode | needs about 2x for aggregated parity | Needs the batch 16 trace, then kernel work |
+| Megakernel attention at large batch | decode | 17.2 ms of a 56 ms step at 20 requests, 20% of its bound; halving it and the MoE gives the 1.7x that aggregated parity needs | Traces done; compare with the v2 megakernel, then kernel work |
 | Prefill compute rate | prefill | needed only past about 2.6 requests per s | Megakernel prefill shows no gain yet |
 
 ## 7. Open
 
-- Batch 16 trace: how MoE and attention grow from 48 to 128 rows.
 - Step time against batch on the submission branch.
 - Per-request split of the 3.3 s of "prefill compute and send" into compute, host read-back and transfer.
 - The actual hit rate of the aggregated engine (its log has no batch lines).

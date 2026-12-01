@@ -69,7 +69,7 @@ the dashboard sheets are a snapshot.
 | Curve upwards | Not yet. Throughput is pinned near 18,000 to 18,700 tok/s per chip by the decode (about 1.0 request per s) |
 | Stage holding the gap | Decode first (total output flat from 8 running requests; 52% of its bandwidth roofline at 6 requests, 25% at 23), prefill second (about 1.3 requests per s at concurrency 48). The transfer does not limit throughput |
 | Gap at interactivity near 107 to 119 | P/D 17,928, TPU aggregated 33,860 (1.9x), VR200 137,647 (7.7x) tok/s per chip |
-| Decode profile | One trace at 6 running requests: MoE experts 56% of the step, attention 23%. Trace at 16 requests in flight |
+| Decode profile | Traces at 6 and 20 running requests: MoE is the larger part and saturates, attention grows linearly with the batch and is at about 20% of its bandwidth bound |
 | Prefill cache at concurrency 48 | Recomputes of cached context measured (203 in an hour). Cause under test |
 | Megakernel branch | Read. v2 decode usable and under test; TP8 megakernel prefill is slower than PP8 by the branch's own numbers |
 | gsc cluster | Working; procedure in [the cdk-gsc skill](../../skills/cdk-gsc/SKILL.md) |
@@ -465,6 +465,7 @@ Probes of 2, each fixing the failure of the one before:
 | 4 | Run on the gsc cluster (default cluster had spot nodes only) | See [the cdk-gsc skill](../../skills/cdk-gsc/SKILL.md) | **Held** after five fixes: `CDK_CLUSTER`, own kubeconfig, one `2x2x2` slice, no `ephemeral-storage`, `dynamic-rwo`; plus result replay and live log collection |
 | 5 | The knee of the cap is below 12 | Cap 8 at concurrency 32 and 48; cap 6 for 600 s | **Held.** Cap 8: -4.1% and -6.9% throughput, +89% and +112% interactivity. Cap 6: -22% throughput. Knee at 8 to 12 |
 | 6 | The 3.2 ms a running request adds to a step is its KV read | xprof with named megakernel regions at 6 running requests | **Wrong.** Attention is 5.2 ms of a 23.2 ms step; MoE experts are 13.0 ms |
+| 6b | The trace at a larger batch will show which region grows with the rows | `j-01fbc592-e567-4046-b51b`: steps of 160 and 192 rows; [xregion.py](xregion.py) | **Held, and it qualifies 6.** From 48 to 160 rows the megakernel grows 2.4x: MoE 1.8x (14.9 to 26.9 ms, saturating as the weight model says), attention 3.3x (5.2 to 17.2 ms, linear in rows). At 20 requests attention takes 0.86 ms per request and step against 0.18 ms of KV read at the bandwidth bound. KV attention is not the main cost at small batch but it is the linear term at large batch |
 | 7 | A narrower verify block would cut rows and expert cost | Read `agentic.py` | **Dropped.** Acceptance 4.05 is the reference for 8-token verify; changing one alone changes the benchmark |
 | 8 | At concurrency 48 the prefill recomputes context it had cached | `miss.py` on the batch lines of two runs | **Held.** 203 recomputes of 32K tokens or more against at most 75 new sessions; 75% more tokens than at concurrency 32 |
 | 8a | Cause: the KV cache is too small | Pool sizes in the start-up log | **Reopened** (first judged wrong). The full KV pool is large enough (3.39M tokens on device, 8.06M on host; working set about 7.2M), but see 8c |
