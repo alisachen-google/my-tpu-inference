@@ -701,3 +701,39 @@ its logs are saved; the trace has NOT been analysed. That analysis is the next s
 the only data that can say where the ~0.5 s per cache-hit request goes.
 
 All jobs above are deleted. Nothing is running.
+
+## Entry 18 (2026-12-01 22:50 UTC): which stage limits; overload cliff; four runs submitted
+
+Findings from the saved logs of the 4-token runs (tables in README section 5.4):
+
+- The "warm" profile `j-b466f7f6-0893-4984-b4fc` did not capture warm serving: a 600 s run is still prefilling cold
+  requests when the capture opens (40 chunks, 39 with no cached prefix; 230 to 325 ms each, back to back). So the
+  per-request cost of a cache hit is still unmeasured. The earlier "0.73 s for the first batch of a cache hit" came
+  from the `input throughput` field, which includes idle time before the batch; do not rely on it.
+- Saved server logs are a sample of roughly half the lines (kubelet log rotation against a 12 s poll). Counts per
+  second from them are not usable for a busy fraction. Ratios and means are.
+- `Recompute diag` requests (16,384 tokens or more to compute) are about 5% of requests and about three quarters of
+  the prefill's tokens; at concurrency 48, 72% of them match no prefix at all.
+- Decode occupancy: at concurrency 32 cap 16 the decode runs 6.7 requests on average, so it is not the limit there.
+  At 48, 17 requests sit pre-allocated or in transfer and hold 2.3M of the decode's 4.4M KV tokens. At 64, 60
+  requests do, the pool is 94% full and the decode runs 6.4: this is the cause of 13,151 tok/s per chip.
+- On the prefill, device-pool hits per cache-hit batch fall from 124K tokens (concurrency 32) to 29K to 42K (48) to
+  6K (64); the rest is read back from host memory. More requests in flight evict each other's device KV.
+
+Hypothesis: limiting the prefill to 8 requests in flight (`max_running_requests=8` on the prefill; default 32)
+removes the cliff at 64 and keeps device hits high at 48.
+Prediction: concurrency 64 from 13,151 to about 19,000 or more; concurrency 48 within -2% to +5% of 20,135, TTFT not
+worse. Falsifier: concurrency 64 stays under 15,000.
+
+Submitted (gsc shared queue, 3600 s, 4-token, cap 16):
+
+| Job | What |
+|---|---|
+| `j-7ac7914a-0c58-41b2-a823` | concurrency 64, prefill `max_running_requests=8` |
+| `j-ee24c98a-4ddb-44b9-89f3` | concurrency 48, prefill `max_running_requests=8` |
+| `j-5e0ad0dc-7c67-4e74-a399` | concurrency 48, prefill profile of 120 chunks opening after 6,000 batches (steady hour) |
+| `j-e7d35150-585a-41a6-bdd6` | concurrency 40, curve point |
+
+Collectors: `autofin.sh` for each pair; summaries append to `/dev/shm/gsclog/results.txt`.
+Dashboards `d-026c5a6c-5efd-439d-86ef` and `d-c48f8e92-e88b-460e-9b93` now carry the sheets
+`alisachen-muse-tpu7x-pd-pp8tp8-agentx-wb-q4-run8`, `-run12`, `-run16`.

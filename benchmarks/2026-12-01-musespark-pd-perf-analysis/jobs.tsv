@@ -72,3 +72,5 @@ prefill	j-28b224e7-856e-47d7-bdce	4-token, prefill graphs 1024/2048/4096, concur
 prefill	j-b466f7f6-0893-4984-b4fc	4-token, prefill profile after 2,700 batches, 600 s
 prefill	j-5e0ad0dc-7c67-4e74-a399	4-token, prefill profile after 6,000 batches, concurrency 48, cap 16
 q4	j-e7d35150-585a-41a6-bdd6	4-token verify, concurrency 40, cap 16
+prefill	j-7ac7914a-0c58-41b2-a823	4-token, prefill max_running_requests 8, concurrency 64, cap 16
+prefill	j-ee24c98a-4ddb-44b9-89f3	4-token, prefill max_running_requests 8, concurrency 48, cap 16
