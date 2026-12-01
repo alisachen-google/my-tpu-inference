@@ -702,7 +702,7 @@ the only data that can say where the ~0.5 s per cache-hit request goes.
 
 All jobs above are deleted. Nothing is running.
 
-## Entry 18 (2026-12-01 22:50 UTC): which stage limits; overload cliff; four runs submitted
+## Entry 18 (2026-12-01 22:10 UTC): which stage limits; overload cliff; four runs submitted
 
 Findings from the saved logs of the 4-token runs (tables in README section 5.4):
 

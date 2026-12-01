@@ -6,7 +6,7 @@ over Raiden, AgentX trace replay), against TPU aggregated serving and the VR200 
 
 The step-by-step record of every idea tried, including the wrong ones, is in [JOURNAL.md](JOURNAL.md).
 
-**Status (2026-12-01 22:30 UTC):** sections 1, 2.4, 2.3, 5.4, 6 and 7 are current. Sections 3 to 5.3 were written
+**Status (2026-12-01 22:10 UTC):** sections 1, 2.4, 2.3, 5.4, 6 and 7 are current. Sections 3 to 5.3 were written
 for 8-token verify; their numbers are kept as the baseline and are marked where 4-token verify changes them. Two runs
 are in flight (section 7).
 
