@@ -1,0 +1,8 @@
+MK_BENCH {"case": "bench_4x4_150000", "rows": 16, "layers": 8, "global_layers": 2, "step_ms_median": 2.421, "step_ms_min": 2.37, "step_ms_p90": 2.479, "scaled_62_layers_ms": 18.76, "first_call_s": 14.
+MK_BENCH {"case": "bench_20x4_150000", "rows": 80, "layers": 8, "global_layers": 2, "step_ms_median": 5.969, "step_ms_min": 5.919, "step_ms_p90": 6.016, "scaled_62_layers_ms": 46.26, "first_call_s": 3
+MK_BENCH {"case": "bench_24x4_150000", "rows": 96, "layers": 8, "global_layers": 2, "step_ms_median": 6.646, "step_ms_min": 6.579, "step_ms_p90": 6.707, "scaled_62_layers_ms": 51.51, "first_call_s": 3
+MK_BENCH {"case": "bench_32x4_150000", "rows": 128, "layers": 8, "global_layers": 2, "step_ms_median": 8.283, "step_ms_min": 8.21, "step_ms_p90": 8.36, "scaled_62_layers_ms": 64.2, "first_call_s": 26.
+MK_BENCH {"case": "bench_12x8_150000", "rows": 96, "layers": 8, "global_layers": 2, "step_ms_median": 6.144, "step_ms_min": 6.059, "step_ms_p90": 6.267, "scaled_62_layers_ms": 47.62, "first_call_s": 3
+MK_BENCH {"case": "bench_4x4_2000", "rows": 16, "layers": 8, "global_layers": 2, "step_ms_median": 2.193, "step_ms_min": 2.146, "step_ms_p90": 2.233, "scaled_62_layers_ms": 17.0, "first_call_s": 13.0,
+MK_BENCH {"case": "bench_24x4_2000", "rows": 96, "layers": 8, "global_layers": 2, "step_ms_median": 5.668, "step_ms_min": 5.582, "step_ms_p90": 5.756, "scaled_62_layers_ms": 43.93, "first_call_s": 37.
+MK_BENCH {"case": "bench_32x4_2000", "rows": 128, "layers": 8, "global_layers": 2, "step_ms_median": 6.684, "step_ms_min": 6.624, "step_ms_p90": 6.779, "scaled_62_layers_ms": 51.8, "first_call_s": 26.

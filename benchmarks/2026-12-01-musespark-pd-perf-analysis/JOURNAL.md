@@ -621,6 +621,34 @@ Submitting 4-token points: `/mnt/disks/scratch/alisachen/tmp/subq.sh <concurrenc
 Infrastructure: four of twelve jobs this afternoon died at server start with `START_SESSION failed` (TPU
 initialisation); restarts of a job reuse the same nodes, so delete and resubmit.
 
+### Entry 16: first prefill profile; the prefill pads every batch to 4,096 tokens (2026-12-01, 17:15 UTC)
+
+`j-edfde4b0-64d7-4f02-8c93` (8-token control, 600 s, capture after 1,500 prefill batches, 60 batches). Analysis
+scripts and extracted data: `/dev/shm/pprof/` (volatile). Read from rank PP-0, 15.9 s, 265 ms per batch:
+
+- The capture fell in the cold phase: every batch is a 4,096-token chunk with no cached prefix. **No cache-hit
+  batch was captured**, so the 0.5 s per request of entry 15 is still unexplained. A 600 s run logs about 3,800
+  batches on PP-0 and the measured phase starts near batch 2,100: use `MUSE_PROFILE_SKIP_PREFILL=2700`.
+- Measured: a chunk's period is `145 ms + 0.68 ms per 1K tokens of context already in KV`. At 350K of context the
+  global attention (`RPAm-...q256-k768`, 2 ops on this rank) is 257 of 379 ms (68%), MoE 48 ms, sliding-window
+  attention 6 ms. The device never waits for the host (0.03 ms idle per batch); no bulk host-to-device copy.
+- Inferred from one batch: a chunk of about 489 new tokens at 422K context still cost 332 ms against 412 ms for full
+  chunks, so the attention cost goes with the context and hardly with the new tokens. The P/D prefill inherits
+  `tpu_compile_tokens=[4096]` from the "large" aggregated profile (`agentx.py` line 160; smaller profiles compile
+  1024, 2048 and 4096), so every short turn runs the padded 4,096-token graph.
+- The device tracer kept only the first 3 s (8 steps); ranks PP-2/4/6 stall for seconds while other ranks export
+  their traces. Use PP-0 and fewer steps.
+
+Runs (4-token decode, concurrency 48, cap 12; reference `j-953e47df-16d6-4239-bf34`: 19,807 tok/s per chip, 94.9):
+`j-28b224e7-856e-47d7-bdce` prefill `tpu_compile_tokens=[1024,2048,4096]` (3600 s; the config comment warns that
+each graph holds page-table-sized metadata in host RAM, so it may not fit beside the 60 GB host pool);
+`j-b466f7f6-0893-4984-b4fc` warm-phase prefill profile (600 s, skip 2,700, 40 batches). Submit script:
+[repro/subq2.sh](repro/subq2.sh).
+
+Microbenchmark `mkq-rows-5` (4-token rows at 150K context, 8 layers, ms per step): 4 requests 2.42, 8: 3.47,
+12: 4.34, 16: 5.16, 20: 5.97, 24: 6.65, 32: 8.28. Linear, no cliff: cap 24 gives about 16% more decode output than
+cap 16 at 22% lower per-request speed. Not useful while the prefill is the bound.
+
 ### Mistakes worth keeping
 
 - Four probes went into a TP8 megakernel prefill that the branch's own README shows to be slower than PP8.
