@@ -16,7 +16,7 @@ while true; do
 for j in json.load(sys.stdin):
     if j["id"]==sys.argv[1]: print(j.get("job_status"))' $id)
   case "$st" in Succeeded|Failed|Deleted) break;; esac
-  [ $seen = 1 ] && [ -z "$pods" ] && [ "$st" != Pending ] && [ "$st" != InQueue ] && [ "$st" != Running ] && break
+  # no early exit while the pods are away: a preempted job is torn down and resubmitted under the same id
   /bin/sleep 60
 done
 for f in $D/*.txt; do sort -u $f -o $f; done; date -u; echo "$id $st"; wc -l $D/*.txt

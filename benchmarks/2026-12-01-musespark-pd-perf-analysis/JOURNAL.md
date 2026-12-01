@@ -392,9 +392,9 @@ Targets on the 8 chips: 1.3 requests per s gives about 24,500 tok/s per chip, 1.
    `python/sglang/srt/mem_cache/unified_cache/components/swa.py` and the tree core's `swa_host_evict_passed_first`
    path, so that the last window of an idle session outlives superseded ones when sessions are on. Unit tests:
    `test/registered/unit/mem_cache/test_swa_host_evict_passed_first.py`.
-3. **P/D on the submission branch with a PP8 prefill.** The right pairing is PP8 prefill plus v2 decode. On that
-   branch the PP8 prefill hung at warm-up (`j-c3c3e0c8-bbb3-4473-a584`, `j-3bed8d4e-9511-4a70-bb70`, 2026-11-24, not
-   diagnosed). Diagnose it; do not spend more runs on the TP8 megakernel prefill.
+3. **P/D on the submission branch with a PP8 prefill: blocked** (entry 13). Three attempts stall at the prefill's
+   first warm-up program. Untried: the write-back tree's forced RPA prefill blocks and memory settings on that
+   branch. Do not spend more runs on the TP8 megakernel prefill either.
 4. **One prefill with two decodes** (12 chips, concurrency 64, cap 8 per decode): `NUM_DECODE=2
    ROUTER_POLICY=session_hash ROUTER_SESSION_HEADER=X-Correlation-ID` on the offload tree, to which the
    `agentic.py` switches of the write-back tree must be ported first (apply
@@ -509,6 +509,28 @@ Read `sglang_tpu/muse_megakernel_v2/README.md` on the submission branch (the sta
   estimated 1.9 to 2.2 on 8 chips. Rough, and to be redone with the measured v2 step table.
 
 Outcome: **open** until the v2 step table is in.
+
+### Entry 13: the PP8 prefill of the submission branch stalls at warm-up (blocked)
+
+The right pairing on the newer stack is its PP8 prefill with its v2 decode. Three attempts on gsc, 600 s each, with
+the full server log collected live:
+
+| Job | Change against the branch's P/D configuration | Outcome |
+|---|---|---|
+| `j-6d3e276e-21eb-403f-bd38` | none | decode ready after about 30 minutes; prefill silent after `Capture target verify TPU graph begin` / `Split graph into 1 partitions`, then `TpuDiagnosticCoordinator: Stall detected` about 8 minutes later on every host; never answers `/health` |
+| `j-d29f55b8-8087-4b12-9073` | prefill `scheduler_recv_interval=1` (the write-back tree sets it with the comment that PP ranks skipping request recvs desync the stage relay) | same stall, same place |
+| `j-4f8bee4c-9ecb-4ee1-9e14` | `MUSE_PD_SAL_DRAFT=1` on both roles (ship the draft KV, as the write-back tree does, instead of the hidden-row draft path) | same stall, same place |
+
+The stall is in the first program the prefill runs during launch-time graph capture (the last compile messages name
+`RPAd-p256-b4-q1-k256-sw2048` and `RPAm-p256-b1-q256-k256-sw2048-tr-spq-nm`, with a program VMEM requirement of 63.94M
+against a 64 MiB limit). The log tail of the first attempt is in
+`logs/j-6d3e276e-21eb-403f-bd38.prefill-stall-tail.txt.gz`. The write-back tree's prefill role differs in more ways
+(forced RPA prefill blocks `256:32:768:2`, SWA blocks `128:512`, `mem_fraction_static=0.88`, no `max_total_tokens`);
+those were not tried.
+
+Outcome: **blocked, not pursued further** (three failures; the owner's rule). It needs someone who knows the PP8
+prefill of that branch, or a port of the write-back tree's whole prefill role. Consequence: there is still no step
+table of the v2 decode under load, and `MUSE_PD_QBLOCK=256` cannot be tested in P/D.
 
 ### Mistakes worth keeping
 
