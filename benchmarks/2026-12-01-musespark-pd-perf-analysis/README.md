@@ -22,7 +22,8 @@ not in the tables.
   1.8x and attention 3.3x. Attention is the linear term and runs at about 20% of its KV-bandwidth bound.
 - **Prefill:** at concurrency 48 it computes 75% more tokens than at concurrency 32 for the same number of requests,
   because cached prefixes are recomputed (203 recomputes of 32K tokens or more in an hour, against at most 75 new
-  sessions). At concurrency 32 the hit rate is at the theoretical value.
+  sessions). At concurrency 32 the hit rate is at the theoretical value. Session handling and window eviction were
+  ruled out by experiment; the host pool of full KV (8.06M tokens) being smaller than the working set is under test.
 - **Aggregated parity** needs 1.8 requests per s on the 8 chips: a decode step 1.7x faster at 12 running requests,
   and the prefill hit rate back at the theoretical value. **VR200 parity** needs about 7.3 requests per s, a factor
   of 6 on both stages, which configuration cannot deliver.
@@ -214,13 +215,28 @@ Prefill batches of the measured hour ([miss.py](miss.py)):
 
 - At most 75 sessions start in the hour at concurrency 48, so at least 120 of the 203 large recomputes are prefixes
   that had been cached and were lost.
-- The mechanism is the one the P/D configuration already names for the prefill: most layers of this model use
-  sliding-window attention, and a matched prefix is usable only if the KV of its last 2,048-token window is still
-  held. The host pool for those windows (2.2M tokens per rank, 45% of the 60 GB host cache) turns over; the full
-  KV pool (3.39M tokens on the device, 8.06M on the host) is not the limit. That this is what happens at
-  concurrency 48 is an inference from the counts above; `j-be59f085-239e-4acf-98f2` logs the cause per request.
+- The runs log one `Recompute diag` line per request that computes 16,384 tokens or more ([diag.py](diag.py)). At
+  concurrency 48: 255 such requests and 20.3M tokens in the hour; 145 of them (13.1M tokens, 65%) match no cached
+  prefix at all, 34 match a prefix whose last sliding-window KV is gone (1.7M tokens unusable, 8%), 76 use their hit
+  and have a long new tail. At concurrency 32: 184 requests, 8.5M tokens, 60 with no match.
 - This explains why concurrency 32 beats concurrency 48 on every metric: at 48 the prefill does 75% more work per
-  request and is close to saturation.
+  request.
+
+What it is not, each tested at concurrency 48 with cap 8 on gsc (control `j-be59f085-239e-4acf-98f2`: hit rate
+95.1%, 17,021 tok/s per chip, p90 interactivity 114.3, TTFT 31.2 s; it repeats `j-5ecdc4b1-1f6b-4dd2-afc4` within 1%
+on all three metrics):
+
+| Hypothesis | Run | Hit rate, 26 minutes into the measured hour |
+|---|---|---|
+| The session cache never sees a session id (true: the mini-lb forwarded bodies only, and with sessions enabled the evict-superseded-first switch is forced off) | `j-82c7b424-645e-4c96-8a30`, session header forwarded | 94.8% |
+| Windows are evicted in the wrong order | `j-34b0a5ca-fd81-474f-b7df`, prefill sessions off, evict superseded windows first | 94.9% |
+| The window pool is too small | `j-136ea185-c86d-4bf9-92d3`, window share 60% | void: the larger share shrank the full-KV pool; much lower hit rate in warm-up |
+
+What it probably is: the prefill's device pool is only 23.5% used and 92% of the hits are read back from the host,
+so the cache lives in the host pool of full KV alone, 8.06M tokens, against a working set near 7.2M tokens at
+concurrency 48 (4.8M at 32). Under test: `j-d6a71b96-588d-4c8c-9cd1` (76 GB of host cache per rank) and
+`j-46cb0aff-1867-4899-b29a` (window share 30%), both with a full-KV host pool of about 10.2M tokens. Why the device
+pool stays three quarters empty is not known.
 
 ### 5.3 What the prefill has to reach
 
@@ -239,14 +255,15 @@ s), and it costs no kernel work.
 |---|---|---|---|
 | Decode running cap 8 to 12 | decode | interactivity +42% to +112% at 0% to 7% of throughput | **Landed** (section 2.1) |
 | Serve at the concurrency the pairing can hold (32 for 8 chips) | both | every metric | Measured |
-| Keep sliding-window KV of idle prefixes on the host | prefill | hit rate 94.6% to about 97% at concurrency 48, prefill load -40%, TTFT | In flight: `j-136ea185-c86d-4bf9-92d3` against `j-be59f085-239e-4acf-98f2` |
-| Decode on the submission branch's megakernel | decode | unknown; the aggregated engine does prefill and 900 tok/s of decode on 4 chips | In flight: `j-369a7961-accd-4d65-bbdb` |
+| A larger host pool of full KV on the prefill | prefill | hit rate 95% to about 97% at concurrency 48, prefill load down by up to 40%, TTFT | In flight: `j-d6a71b96-588d-4c8c-9cd1`, `j-46cb0aff-1867-4899-b29a` (section 5.2). Session id delivery and window eviction order were tested and do not help |
+| Decode on the submission branch's megakernel | decode | unknown | **Blocked**: that branch's PP8 prefill stalls at warm-up in three configurations; its decode attention is a port of the old one, its experts have an opt-in 16% (JOURNAL entries 6c and 13) |
 | Megakernel attention at large batch | decode | 17.2 ms of a 56 ms step at 20 requests, 20% of its bound; halving it and the MoE gives the 1.7x that aggregated parity needs | Traces done; compare with the v2 megakernel, then kernel work |
 | Prefill compute rate | prefill | needed only past about 2.6 requests per s | Megakernel prefill shows no gain yet |
 
 ## 7. Open
 
-- Step time against batch on the submission branch.
+- Step time against batch on the submission branch (blocked, see section 6).
+- Why the prefill's device pool is only a quarter used.
 - Per-request split of the 3.3 s of "prefill compute and send" into compute, host read-back and transfer.
 - The actual hit rate of the aggregated engine (its log has no batch lines).
 - A like-for-like run on both clusters.
