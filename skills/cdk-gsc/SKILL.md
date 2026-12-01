@@ -1,0 +1,128 @@
+---
+name: cdk-gsc
+description: Run cdk jobs on the gsc shared-capacity TPU cluster (bodaborg-tpu7x-gsc), with or without a capacity booking (queue r-xxxxx). Use when a booking notice names bodaborg-tpu7x-gsc, when the default cdk cluster has no free non-spot chips, or when a job on gsc is rejected, stays InQueue or hangs in Init.
+---
+
+# cdk on bodaborg-tpu7x-gsc
+
+Written 2026-12-01 from the first Muse Spark P/D runs on gsc. Everything under "Verified" was observed on that
+day; the rest is marked.
+
+The rules of the cdk skill still hold: ack codes on every call (`~/bin/cdkx` does it), tag jobs
+`agent-jobs,alisachen`, job ids in full, read-only kubectl on cdk objects, delete jobs once their outputs are
+collected, never delete a job you did not create.
+
+## 1. Connect
+
+```bash
+export PATH="$HOME/bin:$PATH" CDK_ROOT_DIR="$HOME/cloud-devkit"
+export KUBECONFIG="$HOME/.config/cdk/kubeconfig-gsc"
+export CDK_CLUSTER=cloud-tpu-shared-capacity-gsc
+cdkx usage -o json | head -c 300          # read-only check: must list gsc nodes
+```
+
+- **`CDK_CLUSTER`, not `CDK_PROFILE`.** Booking notices say `CDK_PROFILE=cloud-tpu-shared-capacity-gsc`. The cdk
+  build on this VM ignores `CDK_PROFILE` without an error and keeps talking to the default cluster; the symptom is
+  `context "gke_cloud-tpu-inference-test_us-central1_cloud-devkit-gke" does not exist`. `CDK_CLUSTER` accepts
+  `cloud-tpu-inference-test`, `cloud-tpu-inference-test-west8`, `cloud-tpu-shared-capacity`,
+  `cloud-tpu-shared-capacity-gsc`, `cdk-tpu-exos`.
+- **Kubeconfig.** `~/.config/cdk/kubeconfig-gsc` is hand-written: the cluster's DNS endpoint and the ADC exec
+  plugin, context `gke_cloud-tpu-shared-capacity_us-central1_bodaborg-tpu7x-gsc`. A copy is beside this file
+  (`kubeconfig-gsc.yaml`, no secrets). Do not regenerate it with `gcloud container clusters get-credentials`: the
+  VM's active gcloud account is a service account and the command fails or writes the wrong auth. To rebuild it,
+  read the endpoint from the GKE API with the ADC token:
+
+  ```bash
+  TOK=$(gcloud auth application-default print-access-token)
+  curl -s -H "Authorization: Bearer $TOK" \
+    "https://container.googleapis.com/v1/projects/cloud-tpu-shared-capacity/locations/us-central1/clusters/bodaborg-tpu7x-gsc?fields=controlPlaneEndpointsConfig"
+  ```
+- **ADC expires daily.** `cdkx: failed to parse ack codes` or `invalid_rapt` means the user has to hand over a new
+  `adc.json` through `gs://alisachen/tmp/` (`/mnt/disks/scratch/alisachen/tmp/wait_adc.sh` installs it and deletes
+  the bucket copy).
+- The job database is shared by all clusters: `cdkx job list` shows every job whatever `CDK_CLUSTER` is, but
+  `job create`, `job log`, `usage` and kubectl act on the selected cluster. Keep the three exports together.
+
+## 2. Submit
+
+```bash
+cdkx job create <recipe> -t "agent-jobs,alisachen,<experiment>" --log-mode k8s-sync-log \
+  --pending-timeout-seconds 3600 <K=V ...>
+```
+
+`--log-mode k8s-sync-log` is required on gsc.
+
+A JobSet that runs on the default cluster needs three changes on gsc. For `musespark-pd-agentx-alisachen` they are
+recipe parameters:
+
+```
+TPU_TOPOLOGY=2x2x2 EPHEMERAL_STORAGE=none MODEL_STORAGE_CLASS=dynamic-rwo
+```
+
+| Symptom on gsc | Cause | Fix |
+|---|---|---|
+| `K8s job submission failed ... admission webhook "mjobset.kb.io" denied the request: ... configuration results in 8 TPUs requested, but must be exactly 4 TPUs (full utilization)` | A replicated job must fill its slice exactly. Two 4-chip pods with topology `2x2x1` ask for 8 chips on a 4-chip slice. | One slice for the whole replicated job: two 4-chip pods need `2x2x2`. |
+| Job stays `InQueue`; the Workload says `couldn't assign flavors to pod set <name>: Flavor "default-flavor" does not support TopologyAwareScheduling` | `ephemeral-storage` requests map to a Kueue flavor without topology-aware scheduling. | Drop the `ephemeral-storage` requests and limits from every container. |
+| Pods stay `Init:0/N`; events show `FailedAttachVolume ... pd-ssd disk type cannot be used by tpu7x-standard-4t machine type` | `premium-rwo` volumes are pd-ssd, which tpu7x machines cannot attach. | Storage class `dynamic-rwo` (hyperdisk-balanced), the one other cdk jobs on gsc use. |
+
+`EPHEMERAL_STORAGE` is a switch added to the recipe on 2026-12-01 (`~/cloud-devkit/recipes/experimental/alisachen/
+musespark-pd-agentx.jsonnet`, an untracked local file); the other two parameters already existed. Other recipes need
+the same three changes made by hand.
+
+Each of the three costs 10 to 15 minutes to notice. Check in this order after a submit:
+
+```bash
+id=j-xxxxxxxx-xxxx-xxxx-xxxx
+cdkx job desc $id --no-color | python3 -c "import sys,yaml; d=yaml.safe_load(sys.stdin); print(d['state'], d['job_status']); [print(e['timestamp'], e['message'][:300]) for e in d['cdk_events']]"
+W=$(kubectl get workloads -n cloud-devkit-jobs -o name | grep ${id:2:8})
+kubectl get -n cloud-devkit-jobs $W -o json | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['spec'].get('queueName')); [print(c['type'], c['status'], c.get('message','')[:200]) for c in d['status'].get('conditions',[])]"
+kubectl get pods -n cloud-devkit-jobs | grep ${id:2:8}
+kubectl describe pod -n cloud-devkit-jobs <pod> | sed -n '/^Events:/,$p' | grep Warning
+```
+
+Dropping `ephemeral-storage` removes the guard against eviction on a full node disk; the bench pod of this recipe
+was evicted once on the default cluster before that request was added. Not seen on gsc so far.
+
+## 3. Queues and bookings
+
+- **Without a booking** jobs go to `cdk-local-queue` (ClusterQueue `cdk-cluster-queue`, 768 chips on gsc). On
+  2026-12-01 it admitted 8-chip jobs within a minute with 460 chips in use.
+- **A "cdk" booking** appears as LocalQueue and ClusterQueue `r-xxxxx` in `cloud-devkit-jobs` only during its window.
+  Jobs of the booking's owners are routed there with no change to the command. Jobs still pending at the end go back
+  to the shared queue. What happens to a running job at the end of the window is not documented.
+- **A "normal" booking** is a namespace `r-xxxxx` with LocalQueue `multislice-queue`, outside cdk: submit a JobSet
+  with kubectl or xpk, name of 20 characters or fewer, and the annotation
+  `cloud.google.com/gke-tpu-slice-topology: <shape>` on the JobSet and its pod template (without it the workload
+  stays pending on `dynamic-slicing-ac`). Not exercised yet from this VM.
+- Read a booking's quota and use:
+
+  ```bash
+  kubectl get localqueue -n cloud-devkit-jobs
+  kubectl get clusterqueue r-xxxxx -o jsonpath='{.status.flavorsUsage}'
+  ```
+- Booking times are given in PST: add 8 hours for UTC.
+
+## 4. What differs from the default cluster
+
+| | Default (`cloud-devkit-gke`) | gsc |
+|---|---|---|
+| Model fetch from `gs://cloud-devkit/ckpt/hf` | works | works, about 4 minutes for Muse Spark |
+| Image pull from `cloud-tpu-inference-test` registries | works | works |
+| Node pools | named pools, spot and non-spot | slices cut from 64-chip cubes by a slice controller; no spot label |
+| Topologies with nodes | `2x2x1` single hosts | `2x2x1`, `2x2x2`, `2x2x4`, `2x4x4`, `4x4x4`, `4x4x8`, `8x8x16` |
+
+## 5. Verified and not verified
+
+Verified on 2026-12-01 with `musespark-pd-agentx-alisachen` (prefill and decode pods of 4 chips each):
+
+- submission, routing to a booking queue (`r-0d722`) and to the shared queue, admission within a minute;
+- volume attach with `dynamic-rwo`, model download, server start.
+
+Not yet verified when this was written:
+
+- that two independent 4-chip engines initialize their TPUs inside one `2x2x2` slice (the Muse configuration sets
+  `FORCE_SINGLE_HOST=1`) and that a full run completes;
+- log archive and `cdkx job log` with `k8s-sync-log`;
+- submission to a "normal" booking namespace.
+
+Update this section when one of them is settled.

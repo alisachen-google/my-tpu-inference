@@ -132,3 +132,7 @@ These recur across several PRs and are worth raising once on the RFC (#1955) rat
 ## How these were produced
 
 Each PR head was checked out in a worktree and diffed against its true base (for #1969 and #2005 the base branch on GitHub is a stale copy of the parent PR, so only the top commits were reviewed). Existing review threads were read first so nothing is repeated; where an author said a comment was fixed, the head was checked for the fix. Line numbers refer to the PR head listed in each note. No TPU tests were run.
+
+[skills/cdk-gsc/](skills/cdk-gsc/SKILL.md) is a skill for running cdk jobs on the gsc shared-capacity cluster
+(`bodaborg-tpu7x-gsc`): how to connect from the CDK VM, the three changes a JobSet needs there, bookings and queues
+(2026-12-01). It is linked into `~/.claude/skills/cdk-gsc` on that VM.
