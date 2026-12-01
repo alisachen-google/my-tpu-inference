@@ -655,3 +655,49 @@ cap 16 at 22% lower per-request speed. Not useful while the prefill is the bound
 - The KV-read explanation of the decode step was stated as likely before any trace existed.
 - "The hit-rate fix doubles prefill capacity" counted tokens only.
 - On gsc the decode log of `j-b2238408-1558-4fc6-9927` was lost: the tail-only archive was noticed after the run.
+
+## Entry 17 (2026-12-01 21:50 UTC): full 4-token curve; smaller prefill graphs do nothing
+
+All runs gsc, 3600 s, write-back prefill, 4-token verify (golden acceptance 3.06) unless noted.
+8-token numbers in parentheses are the same concurrency and cap from README section 2.1.
+
+| Conc / cap | Job (4-token) | Tok/s per chip | Gain | p90 interactivity | Gain | TTFT mean |
+|---|---|---|---|---|---|---|
+| 32 / 8 | `j-0b4a072c-f021-4f6f-b55b` | 19,715 (17,928) | +10.0% | 137.2 (118.6) | +15.7% | 9.3 s (11.4 s) |
+| 32 / 12 | `j-ba548fba-0f20-45cc-bf75` | 20,507 (18,704) | +9.6% | 103.8 (88.7) | +17.0% | 6.8 s (7.7 s) |
+| 32 / 16 | `j-bab30a92-4f0c-4f8e-9f9f` | 20,648 (18,666) | +10.6% | 87.2 (70.1) | +24.3% | 6.0 s (6.3 s) |
+| 48 / 8 | `j-5cf7e168-a053-45be-99c8` | 18,773 (16,932) | +10.9% | 129.6 (112.9) | +14.8% | 26.4 s (31.1 s) |
+| 48 / 10 | `j-8b37a757-cba0-43fe-a2b0` | 18,460 (no 8-token run) | n/a | 103.1 | n/a | 25.3 s |
+| 48 / 12 | `j-953e47df-16d6-4239-bf34` | 19,807 (17,747) | +11.6% | 94.9 (83.1) | +14.2% | 21.1 s (24.9 s) |
+| 48 / 16 | `j-4be21d97-acd8-4188-907d` | 20,135 (17,876) | +12.6% | 79.6 (65.6) | +21.3% | 18.5 s (21.4 s) |
+| 64 / 16 | `j-be801cbb-1d19-4f66-b69e` | 13,151 (no 8-token run) | n/a | 98.7 | n/a | 75.7 s |
+
+- Seven paired points: throughput +9.6% to +12.6%, p90 interactivity +14.2% to +24.3%.
+- 48 / 10 sits below both 48 / 8 and 48 / 12 on throughput; run-to-run spread at c48 is
+  therefore at least about 2%. Not rerun.
+- 64 / 16 is an overload point: 2,810 requests against about 3,900 at c48, TTFT 75.7 s,
+  cache read 94.3%. The drop to 13,151 is not explained yet (prefill queue vs client
+  timeouts not checked). Do not plot it as part of the curve until it is.
+
+Width check, 600 s, c48 cap 8, cold cache (compare only with each other): width 4
+`j-7dd5c1cb-bd44-4e7d-8cab` 16,807 / 134.5; width 6 `j-5fbbbdcf-5604-480e-9dc0` 15,853 / 123.7.
+Width 5 `j-fa820440-85bc-41ff-b11a` was preempted and requeued repeatedly for 5.5 hours and
+never produced a result; deleted. Width 4 stays.
+
+Prefill graph sizes (hypothesis from entry 16: short turns pay for the padded 4,096 graph).
+`j-28b224e7-856e-47d7-bdce`, c48 cap 12, prefill `tpu_compile_tokens=[1024,2048,4096]`:
+
+| | Tok/s per chip | Gain | p90 interactivity | Gain | TTFT mean |
+|---|---|---|---|---|---|
+| [4096] `j-953e47df-16d6-4239-bf34` | 19,807 | | 94.9 | | 21.1 s |
+| [1024,2048,4096] `j-28b224e7-856e-47d7-bdce` | 19,777 | -0.2% | 95.5 | +0.7% | 21.4 s |
+
+No effect. Either the padding cost is not where the ~0.5 s per request goes, or the smaller
+graphs are not selected; the prefill log (saved) has not been checked for which. Idea dropped
+unless the log shows the graphs were unused.
+
+Warm-phase prefill profile `j-b466f7f6-0893-4984-b4fc` (600 s, 16,997 / 100.6 / 14.2 s) ran and
+its logs are saved; the trace has NOT been analysed. That analysis is the next step: it is
+the only data that can say where the ~0.5 s per cache-hit request goes.
+
+All jobs above are deleted. Nothing is running.
