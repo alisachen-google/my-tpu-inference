@@ -4,6 +4,8 @@ Performance analysis of the Muse Spark P/D pairing on TPU7x (PP8 prefill on 4 ch
 over Raiden, AgentX trace replay), against TPU aggregated serving and the VR200 curve. It continues
 [../2026-11-24-musespark-pd-gpu-headroom/](../2026-11-24-musespark-pd-gpu-headroom/README.md).
 
+The step-by-step record of every idea tried, including the wrong ones, is in [JOURNAL.md](JOURNAL.md).
+
 **Status: working draft.** Sections 6 and 7 list runs that were in flight when this was written; their results are
 not in the tables.
 
