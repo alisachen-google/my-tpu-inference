@@ -23,7 +23,7 @@ profile	j-5951d009-6ebb-468d-99ca	xprof at 22 running requests, first try; died 
 profile	j-b2238408-1558-4fc6-9927	xprof at 22 running requests, retry (cap 22, 600 s); capture never opened (batch under 20)
 profile	j-01fbc592-e567-4046-b51b	xprof at 20 and 24 running requests (cap 22, threshold 16, 600 s); trace captured
 prefill	j-be59f085-239e-4acf-98f2	cap 8, concurrency 48, per-request recompute diagnostics only (repeat of j-5ecdc4b1-1f6b-4dd2-afc4)
-prefill	j-136ea185-c86d-4bf9-92d3	cap 8, concurrency 48, diagnostics + evict superseded windows first + window share 60%
+prefill	j-136ea185-c86d-4bf9-92d3	cap 8, concurrency 48, window share 60% (the eviction switch it also set is forced off while sessions are on); restarted at the end of the booking, then failed 8 minutes into start-up; deleted
 mk	j-d4a90bbb-4bc8-43b2-91f5	TP8 megakernel prefill probe 1 (hidden-row draft path assertion)
 mk	j-0288781c-5975-45b9-9407	TP8 megakernel prefill probe 2 (old tpu-sync wheel)
 mk	j-032a3580-61c9-402a-8cb4	TP8 megakernel prefill probe 3 (Raiden slot of 8,192 tokens)
@@ -40,3 +40,13 @@ setup	j-ddb45d6e-7a49-4018-aae2	default cluster: never scheduled; replaced by j-
 setup	j-93b17828-8e0d-48ec-8e53	default cluster: never admitted; replaced by j-5ecdc4b1-1f6b-4dd2-afc4
 setup	j-425e97b3-6f10-4df5-b052	default cluster: never admitted; replaced by j-9324ce54-9c1c-48e8-8dc5
 setup	j-70963553-b82b-4444-9f7b	default cluster: never admitted; replaced by j-5951d009-6ebb-468d-99ca
+mkbench	j-4949b92b-d1b1-4b5e-8955	megakernel step microbenchmark, first run: 1, 6, 12, 20 requests at 150K context
+mkbench	j-249c38ef-9fe7-43b3-a9d1	microbenchmark calibration: long against short context, 8 against 16 layers
+mkbench	j-0791e336-3ad4-4b1d-989d	microbenchmark: 12 against 13 requests (8 to 4 attention streams)
+mkbench	j-6b385dd7-6f63-4bfb-b626	microbenchmark variant: attn_streams=8 at 20 requests
+mkbench	j-dd55ce65-c444-420a-a3c2	microbenchmark variant: fp8 queries (attn_opt=4, attn_q_fp8)
+mkbench	j-21b39647-953b-4119-9176	microbenchmark variant: fp8 probabilities (attn_p_fp8)
+mkbench	j-af5b9177-e09c-4d34-b921	microbenchmark with xprof and inner megakernel regions, 20 requests
+prefill	j-a08310a2-8152-422a-99c2	window share 60% (the eviction switch was forced off by sessions); deleted, uninformative
+prefill	j-82c7b424-645e-4c96-8a30	cap 8, concurrency 48, session header forwarded to the engines (ROUTER_SESSION_HEADER)
+prefill	j-34b0a5ca-fd81-474f-b7df	cap 8, concurrency 48, prefill sessions off + evict superseded windows first

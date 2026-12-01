@@ -7,7 +7,7 @@ import os, subprocess, sys, yaml, datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENV = dict(os.environ, PATH=os.path.expanduser("~/bin") + ":" + os.environ["PATH"],
            CDK_ROOT_DIR=os.path.expanduser("~/cloud-devkit"), KUBECONFIG=os.path.expanduser("~/.config/cdk/kubeconfig"))
-GROUPS = [("cap", "Decode running cap"), ("profile", "Decode xprof"), ("prefill", "Prefill cache"),
+GROUPS = [("cap", "Decode running cap"), ("profile", "Decode xprof"), ("mkbench", "Megakernel step microbenchmark (one 4-chip host, about 7 minutes)"), ("prefill", "Prefill cache"),
           ("mk", "Megakernel prefill and the submission branch"), ("base", "Baselines"), ("ref", "References"),
           ("setup", "Jobs that never ran (cluster set-up)")]
 LOGPROJ = {"cloud-tpu-inference-test": "cloud-tpu-inference-test", "cloud-tpu-shared-capacity-gsc": "cloud-tpu-shared-capacity"}
