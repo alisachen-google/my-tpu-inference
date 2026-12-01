@@ -226,11 +226,15 @@ What it is not, each tested at concurrency 48 with cap 8 on gsc (control `j-be59
 95.1%, 17,021 tok/s per chip, p90 interactivity 114.3, TTFT 31.2 s; it repeats `j-5ecdc4b1-1f6b-4dd2-afc4` within 1%
 on all three metrics):
 
-| Hypothesis | Run | Hit rate, 26 minutes into the measured hour |
-|---|---|---|
-| The session cache never sees a session id (true: the mini-lb forwarded bodies only, and with sessions enabled the evict-superseded-first switch is forced off) | `j-82c7b424-645e-4c96-8a30`, session header forwarded | 94.8% |
-| Windows are evicted in the wrong order | `j-34b0a5ca-fd81-474f-b7df`, prefill sessions off, evict superseded windows first | 94.9% |
-| The window pool is too small | `j-136ea185-c86d-4bf9-92d3`, window share 60% | void: the larger share shrank the full-KV pool; much lower hit rate in warm-up |
+| Hypothesis | Run | Tok/s per chip | Gain | p90 interactivity | Gain | TTFT mean | Hit rate |
+|---|---|---|---|---|---|---|---|
+| Control | `j-be59f085-239e-4acf-98f2` | 17,021 | | 114.3 | | 31.2 s | 95.1% |
+| Windows are evicted in the wrong order | `j-34b0a5ca-fd81-474f-b7df`, prefill sessions off, evict superseded windows first | 16,928 | -0.5% | 113.0 | -1.1% | 31.2 s | 95.1% |
+| The session cache never sees a session id (true: the mini-lb forwarded bodies only, and with sessions enabled the evict-superseded-first switch is forced off) | `j-82c7b424-645e-4c96-8a30`, session header forwarded | 15,740 | -7.5% | 115.8 | +1.3% | 36.1 s | 94.0% |
+| The window pool is too small | `j-136ea185-c86d-4bf9-92d3`, window share 60% | void | | | | | the larger share shrank the full-KV pool; much lower hit rate in warm-up |
+
+Delivering the session id makes things worse: header sessions are never released, so finished conversations stay
+protected while live ones lose their window (2.5M matched tokens unusable against 0.8M).
 
 What it probably is: the prefill's device pool is only 23.5% used and 92% of the hits are read back from the host,
 so the cache lives in the host pool of full KV alone, 8.06M tokens, against a working set near 7.2M tokens at
