@@ -1,9 +1,413 @@
-# Working log: Muse Spark P/D tuning
+# Muse Spark P/D tuning: handoff and working log
 
-A dated record of each idea, the test run for it and its outcome, including the ideas that turned out wrong.
-Settled conclusions are in [README.md](README.md). Times are UTC. Outcome is one of: held, wrong, open, dropped.
+The handoff document of this work: goal, status, rules, code, how to run and reproduce, what is left, and a dated
+record of each idea with its test and outcome, including the ideas that turned out wrong.
+Settled conclusions are in [README.md](README.md); every job with its links is in [JOBS.md](JOBS.md). Times are UTC.
+Outcome is one of: held, wrong, open, dropped.
 
-## 2026-11-24
+## Start here (for an agent taking over)
+
+Read in this order:
+
+1. This file to the end: goal, status, rules, code, how to run, how to reproduce, what is left.
+2. [README.md](README.md): the measured numbers and the analysis they support.
+3. [JOBS.md](JOBS.md): every job with status, stored metrics and links.
+4. [../../skills/cdk-gsc/SKILL.md](../../skills/cdk-gsc/SKILL.md): running on the gsc cluster. It is installed on the
+   VM as the skill `cdk-gsc`. The general cdk skill is `~/.claude/skills/cdk/CDK.md`.
+5. [../2026-11-24-musespark-pd-gpu-headroom/README.md](../2026-11-24-musespark-pd-gpu-headroom/README.md): the first
+   report, with the stage attribution against VR200.
+
+The work runs from one VM (`instance-20260515-011054`). Paths below are on that VM.
+
+## Goal
+
+Set by the owner on 2026-11-24 and extended on 2026-12-01:
+
+1. Lift the whole TPU P/D curve of `metrics.token_throughput_per_chip` against `metrics.p90_interactivity_tok_s`
+   for Muse Spark on TPU7x (PP8 prefill on 4 chips, TP8 decode on 4 chips, AgentX trace replay).
+2. Compare with the GPU curve (VR200) and with TPU aggregated serving like for like: same concurrency definition,
+   dataset and metrics.
+3. Say which stage holds the gap: prefill, decode or the P/D transfer.
+4. Tune the pairing ourselves, keep analysing and benchmarking, and carry an idea through until a measured
+   improvement has landed.
+5. Write a performance analysis: what has to be done to reach VR200, or aggregated serving at the same level.
+6. Use the booked capacity on the gsc cluster: `r-e0f62` (cdk, 64 chips, 08:00 to 10:30 UTC on 2026-12-01) and
+   `r-2a049` (non-cdk namespace, 64 chips, 16:00 to 17:45 UTC on 2026-12-01).
+7. Before any megakernel work, read the megakernel branch of the aggregated runs and reuse what is there.
+8. Record every hypothesis, implementation and result in this repository.
+
+## Status (2026-12-01, 10:00 UTC)
+
+| Item | State |
+|---|---|
+| Curve to the right | **Landed.** Decode running cap 8: p90 interactivity 62.6 to 118.6 at concurrency 32 for 4.1% of throughput. Knee at a cap of 8 to 12 |
+| Curve upwards | Not yet. Throughput is pinned near 18,000 to 18,700 tok/s per chip by the decode (about 1.0 request per s) |
+| Stage holding the gap | Decode first (total output flat from 8 running requests; 52% of its bandwidth roofline at 6 requests, 25% at 23), prefill second (about 1.3 requests per s at concurrency 48). The transfer does not limit throughput |
+| Gap at interactivity near 107 to 119 | P/D 17,928, TPU aggregated 33,860 (1.9x), VR200 137,647 (7.7x) tok/s per chip |
+| Decode profile | One trace at 6 running requests: MoE experts 56% of the step, attention 23%. Trace at 16 requests in flight |
+| Prefill cache at concurrency 48 | Recomputes of cached context measured (203 in an hour). Cause under test |
+| Megakernel branch | Read. v2 decode usable and under test; TP8 megakernel prefill is slower than PP8 by the branch's own numbers |
+| gsc cluster | Working; procedure in [the cdk-gsc skill](../../skills/cdk-gsc/SKILL.md) |
+| Report | [README.md](README.md), working draft |
+
+Running now, all on gsc:
+
+| Job | What | Expected |
+|---|---|---|
+| `j-369a7961-accd-4d65-bbdb` | submission branch: v2 decode, TP8 megakernel prefill, write-back; gives the v2 step-time table | about 10:45 |
+| `j-01fbc592-e567-4046-b51b` | xprof at 16 running requests | about 10:25 |
+| `j-be59f085-239e-4acf-98f2` | concurrency 48, cap 8, per-request recompute diagnostics | about 11:45 |
+| `j-136ea185-c86d-4bf9-92d3` | the same plus the sliding-window cache change | about 11:45 |
+
+Next, in order: read those four; decide between a configuration change and a code fix for the window cache; run
+one prefill with two decodes if the prefill has the headroom; use `r-2a049` at 16:00 for the short runs it can hold
+(1 h 45 min, so traces and probes, not 3600 s points).
+
+## Rules the owner has set
+
+- Answer the owner in Chinese. Repository documents are in English.
+- Tag every cdk job `agent-jobs,alisachen`. Write job and dash ids in full, everywhere.
+- Delete a job as soon as its outputs are collected. Never delete or restart a job of another user; check `user`
+  in `cdkx job desc` first.
+- On cdk clusters use kubectl read-only (`get`, `describe`, `logs`). Never `apply`, `create`, `delete` or `patch`
+  cdk objects. Direct JobSet submission is allowed only in non-cdk namespaces the owner names
+  (`ubench-regression-tests` on `bodaborg-tpu7x-nap`, booked `r-xxxxx` namespaces on gsc).
+- Never print, copy or modify `~/.cdk.ini`. Never regenerate a kubeconfig with gcloud.
+- No nodepool pins in cdk jobs. No runs at p-state 7. Do not gate results on a 5 s TTFT SLO.
+- Every table that compares an option off and on carries gain columns.
+- A comparison with GPU numbers states that concurrency definition, dataset and metrics match, and lists what does not.
+- Keep submissions proportionate; do not launch a large batch nobody asked for.
+- Commit to this repository as `alisachen-google <280552753+alisachen-google@users.noreply.github.com>`, with no
+  co-author or tool trailers. Pushing here is allowed. Push nothing to the sglang repositories (fork or upstream)
+  without the owner's word; upstream PR 2202 stays a draft.
+- The 120-minute limit of `ubench-regression-tests` is deliberate: do not work around it.
+- Shared hosts: never kill a process you did not start. No bare `git stash`. No `pkill` on a pattern that matches
+  your own command line.
+- When the ADC token expires (`invalid_rapt`, or `cdkx: failed to parse ack codes`), the owner drops a new file at
+  `gs://alisachen/tmp/adc.json`; `/mnt/disks/scratch/alisachen/tmp/wait_adc.sh` installs it and deletes the bucket
+  copy. It expires about once a day.
+
+## Code
+
+| Tree on the VM | Base | Local changes | Used for |
+|---|---|---|---|
+| `/mnt/disks/scratch/alisachen/sglang-agentx-wb` | `be53364f9d` (detached; an ancestor of `agentx-offload-scaleout`) | uncommitted, saved as [repro/write-back-tree.local.diff](repro/write-back-tree.local.diff) | **Every full measured P/D point.** PP8 prefill, TP8 decode with the megakernel of early November, write-back prefill |
+| `/mnt/disks/scratch/alisachen/sglang-agentx-offload` | branch `agentx-offload-scaleout`, `12a73c2d32` | none | The same plus the session-hash router needed for more than one engine per role, and the KV offload to decode DRAM. Not used on 2026-12-01 |
+| `/mnt/disks/scratch/alisachen/sglang-musesub` | branch `musesub-pd` on `upstream/inferencex/musespark_submission` (`341a163eaf`) | four local commits, saved as [repro/submission-tree.local-commits.patch](repro/submission-tree.local-commits.patch) | The stack of the aggregated runs: megakernel v2 (`sglang_tpu/muse_megakernel_v2/`, read its README first), megakernel prefill, block-256 experts |
+
+All three are worktrees of one clone whose remotes are `origin` (the fork `alisachen-google/sglang-torchtpu`) and
+`upstream` (`sgl-project/sglang-torchtpu`). Jobs take a tree through `--map-dir`, which packages the directory at
+submit time, so a later edit does not change a job already submitted.
+
+What the local changes add (environment variables read by `benchmark/tpu/recipe/configs/muse_spark/agentic.py`
+inside the server container):
+
+| Variable | Tree | Effect |
+|---|---|---|
+| `MUSE_PREFILL_WRITE_POLICY=write_back` | write-back | prefill `hicache_write_policy` (the "write-back" arm) |
+| `MUSE_DECODE_MAX_RUNNING=<n>` | write-back | decode `max_running_requests` (the running cap) |
+| `MUSE_DECODE_HICACHE_GB=<n>` | write-back | decode host cache per rank |
+| `MUSE_PD_ARGS_JSON`, `MUSE_PD_ENV_JSON` | both | JSON merged over the role's `server_args` and `runtime_env`; `null` drops a key |
+| `MUSE_LIBTPU_EXTRA` | write-back | appended to `LIBTPU_INIT_ARGS` |
+| `MUSE_PROFILE_SKIP_DECODE`, `MUSE_PROFILE_DEVICE_TRACER_LEVEL` | write-back | xprof capture delay and device tracer level (`sglang_tpu/profile_auto.py`, `sglang_tpu/profiler.py`) |
+| `MUSE_PD_PREFILL_TP8=1`, `MUSE_PD_MK_PREFILL=1` | submission | TP8 prefill with the megakernel prefill program (measured slower than PP8; kept for reference) |
+| `MUSE_PD_PROFILE`, `MUSE_PD_QBLOCK` | submission | serving profile and expert block size |
+
+The recipe is `musespark-pd-agentx-alisachen`: `~/cloud-devkit/recipes/experimental/alisachen/musespark-pd-agentx.jsonnet`,
+an untracked local file registered in `~/cloud-devkit/recipes.yml`; a copy is in
+[repro/musespark-pd-agentx.jsonnet](repro/musespark-pd-agentx.jsonnet). Its parameters that matter:
+
+| Parameter | Meaning |
+|---|---|
+| `OWNER_LAUNCHER=true` | **Required.** Serves through the tree's `muse_spark_agentx_launcher.sh` with the AgentX configuration (fp8 KV, decode pool 4.41M tokens). Without it the recipe serves the nightly configuration and AgentX prompts fail with HTTP 400 |
+| `PREFILL_ENV`, `DECODE_ENV` | JSON objects exported as environment variables in the prefill and the decode pod. In launcher mode `PREFILL_ARGS` and `DECODE_ARGS` are ignored |
+| `SERVER_IMAGE` | `...junyanxu-vllm-tpu/sglang-torchtpu:muse-disagg` for the write-back and offload trees; `...:muse-submission-c8-4723539995` for the submission tree, together with `TPU_SYNC_VERSION=0.0.1.dev20261112081648` |
+| `CLIENT_CONCURRENCIES`, `SERVER_CONCURRENCY=32`, `DURATION` | client concurrency levels, the server configuration to load (always 32 so far), measured seconds |
+| `NUM_PREFILL`, `NUM_DECODE`, `ROUTER_POLICY=session_hash`, `ROUTER_SESSION_HEADER=X-Correlation-ID` | more than one engine per role; needs the offload tree's router |
+| `TPU_TOPOLOGY`, `EPHEMERAL_STORAGE`, `MODEL_STORAGE_CLASS` | gsc only, see below |
+
+A full point is 3600 s measured and takes about 125 minutes: about 45 to start (weights, compile, warm-up of the
+buckets), about 13 to 20 of client warm-up, 60 measured. A 600 s run takes about 75 minutes and has not reached a
+steady prefix-cache hit rate, so use it for traces and smoke tests, not for points.
+
+## Running jobs: cdk, clusters, capacity
+
+### The two ways to call cdk
+
+`~/bin/cdkx` wraps `~/bin/cdk` and adds the agent ack codes. Always go through it.
+
+```bash
+# default cluster (cloud-devkit-gke)
+export PATH="$HOME/bin:$PATH" CDK_ROOT_DIR="$HOME/cloud-devkit" KUBECONFIG="$HOME/.config/cdk/kubeconfig"
+
+# gsc cluster (bodaborg-tpu7x-gsc): the three exports go together
+export PATH="$HOME/bin:$PATH" CDK_ROOT_DIR="$HOME/cloud-devkit" \
+       KUBECONFIG="$HOME/.config/cdk/kubeconfig-gsc" CDK_CLUSTER=cloud-tpu-shared-capacity-gsc
+```
+
+Booking notices say `CDK_PROFILE=...`; this cdk build ignores that variable silently. Use `CDK_CLUSTER`.
+
+Useful commands (all read-only except `create`, `delete`, `retry`):
+
+```bash
+cdkx usage -o json                      # nodes and chips of the selected cluster
+cdkx job list -n 30 -o json             # my jobs; the database is shared by all clusters
+cdkx job desc <id> --no-color           # state, events, stored result (YAML)
+cdkx recipe render musespark-pd-agentx-alisachen <K=V ...> --no-color   # dry run; do it before a new kind of job
+cdkx job create ... ; cdkx job delete <id> ; cdkx job retry <id>
+```
+
+`job_status` is the cluster view (`InQueue`, `Pending`, `Running`, `Succeeded`, `Failed`, `Deleted`); `state` is
+cdk's lifecycle and reaches `Complete` a minute or two after `Succeeded`.
+
+### Which cluster
+
+| Cluster | Use it when | Limits |
+|---|---|---|
+| gsc (`bodaborg-tpu7x-gsc`) | **Default choice since 2026-12-01.** Shared queue `cdk-cluster-queue` of 768 chips admitted 8-chip jobs within a minute all day; model download takes about 4 minutes | Needs `TPU_TOPOLOGY=2x2x2 EPHEMERAL_STORAGE=none MODEL_STORAGE_CLASS=dynamic-rwo --log-mode k8s-sync-log`. Results are not recorded and server logs are archived as a tail (see "After a gsc job"). A node can evict a pod (`EvictionByEvictionAPI`); cdk then restarts the job from the beginning |
+| default (`cloud-devkit-gke`) | Its non-spot pools have free chips | On 2026-12-01 only `tpu7x-singlehost-spot` was online and 200 workloads were queued. A two-hour job on spot was preempted five times on 2026-11-24 |
+| `bodaborg-tpu7x-nap`, namespace `ubench-regression-tests` | Smoke tests under 120 minutes, submitted as a JobSet with kubectl (`/mnt/disks/scratch/alisachen/ubench-muse/ubench_submit.sh`) | Workloads are suspended at 120 minutes. On 2026-12-01 two jobs waited 38 minutes on the capacity check and were withdrawn |
+
+### Finding capacity
+
+```bash
+# free chips per pool on the selected cluster
+cdkx usage -o json | python3 -c '
+import collections, json, sys
+p = collections.defaultdict(lambda: [0, 0])
+for n in json.load(sys.stdin):
+    t = n.get("tpu") or {}
+    if t: p[n.get("node_pool", "")][0] += int(t.get("allocatable") or 0); p[n.get("node_pool", "")][1] += int(t.get("requests") or 0)
+for k, (a, r) in sorted(p.items(), key=lambda x: -(x[1][0] - x[1][1])): print(f"{k:34s} chips={a:5d} free={a - r:5d}")'
+
+# queues: pending and admitted workloads; bookings show up as r-xxxxx while their window is open
+kubectl get localqueue -n cloud-devkit-jobs
+kubectl get clusterqueue cdk-cluster-queue -o jsonpath='{.status.flavorsUsage}'
+
+# a spot node? (default cluster only)
+kubectl get node <node> -L cloud.google.com/gke-nodepool,cloud.google.com/gke-spot
+```
+
+On the default cluster a job that lands on a spot pool will probably not finish a two-hour run; prefer gsc. On gsc
+the pending count of `cdk-local-queue` and the used chips of `tpu7x-flavor-v2` (quota 768) tell whether a job will
+start at once.
+
+### Bookings
+
+The owner books capacity and passes on the notice. Times in notices are PST: add 8 hours for UTC.
+
+| Queue | Window (UTC, 2026-12-01) | Kind | Use |
+|---|---|---|---|
+| `r-0d722` | ended about 07:00 | cdk, 64 chips, gsc | used for the first gsc submissions |
+| `r-e0f62` | 08:00 to 10:30 | cdk, 64 chips, gsc | jobs of the owner are routed there by cdk with no change to the command |
+| `r-2a049` | 16:00 to 17:45 | "normal" (not cdk), 64 chips, gsc | namespace `r-2a049`, LocalQueue `multislice-queue`. Submit a JobSet with kubectl or xpk: name of 20 characters or fewer, annotation `cloud.google.com/gke-tpu-slice-topology: <shape>` on the JobSet and on its pod template. **Not exercised yet from this VM.** 1 h 45 min holds a 600 s run, not a 3600 s point |
+
+- A cdk booking only decides which queue admits the job. With no booking the job goes to the shared queue, which
+  has worked equally well so far. Jobs still pending when a window ends return to the shared queue; what happens
+  to a running job at the end of a window is not documented, and none of ours has crossed one yet
+  (`j-369a7961-accd-4d65-bbdb`, `j-be59f085-239e-4acf-98f2` and `j-136ea185-c86d-4bf9-92d3` will, at 10:30).
+- To use `r-2a049`, start from `/mnt/disks/scratch/alisachen/ubench-muse/ubench_port.py`: it turns a rendered cdk
+  JobSet into one that runs outside cdk (weights from a gcsfuse mount, outputs to a bucket, a launcher ConfigMap as
+  owner). It was written for `bodaborg-tpu7x-nap`; namespace, queue, buckets and the slice annotation have to be
+  adapted for gsc, and the JobSet name shortened. Ask the owner for more bookings when a batch of full points is
+  planned: three full points need 24 chips for a little over two hours.
+
+### Submitting on gsc
+
+```bash
+export PATH="$HOME/bin:$PATH" CDK_ROOT_DIR="$HOME/cloud-devkit" \
+       KUBECONFIG="$HOME/.config/cdk/kubeconfig-gsc" CDK_CLUSTER=cloud-tpu-shared-capacity-gsc
+GSC=(MODEL_STORAGE_CLASS=dynamic-rwo EPHEMERAL_STORAGE=none TPU_TOPOLOGY=2x2x2)
+cdkx job create musespark-pd-agentx-alisachen \
+  -t "agent-jobs,alisachen,ws3,<experiment>,<sheet-tag>,conc-<n>" \
+  --pending-timeout-seconds 3600 --log-mode k8s-sync-log \
+  --map-dir "<tree>:sglang-server:/workspace/sglang" \
+  "${GSC[@]}" OWNER_LAUNCHER=true SERVER_IMAGE=<image> \
+  CLIENT_CONCURRENCIES=<n> SERVER_CONCURRENCY=32 DURATION=3600 BENCH_NAME=<name> \
+  'PREFILL_ENV={...}' 'DECODE_ENV={...}'
+```
+
+Then, in the background for each job:
+
+```bash
+bash ~/my-tpu-inference/skills/cdk-gsc/gsc_logtail.sh <job-id>      # collects scheduler lines until the job ends
+bash /mnt/disks/scratch/alisachen/tmp/waitany.sh <job-id> [<job-id> ...]   # returns when one is Succeeded or Failed
+```
+
+Check five minutes after a submit that the pods left `Init`, with the commands in the skill. The three ways a gsc
+job stalls each look like "still pending" from the outside.
+
+### After a gsc job
+
+```bash
+bash ~/my-tpu-inference/skills/cdk-gsc/gsc_publish.sh <job-id>   # writes the bench result into cdk (once state is Complete)
+ls /dev/shm/gsclog/<job-id>/                                      # p.txt = prefill pod, d.txt = decode pod
+cdkx job delete <job-id>                                          # after copying what is needed
+```
+
+`/dev/shm` is memory: copy the collected logs into `logs/` of this directory (gzip) before the VM is restarted.
+`/mnt/disks/scratch` is full to within 250 MB; stream large logs from GCS instead of downloading them.
+
+### Dashboards
+
+A dash shows one line per sheet; a sheet is a tag. Give the jobs of one configuration the same sheet tag plus
+`conc-<n>`, and add the sheet once:
+
+```bash
+cdkx dash add-sheet d-026c5a6c-5efd-439d-86ef <sheet-tag>     # TPU P/D arms
+cdkx dash add-sheet d-c48f8e92-e88b-460e-9b93 <sheet-tag>     # against VR200 and GB300
+```
+
+Sheets in use: `alisachen-muse-tpu7x-pd-pp8tp8-agentx-wb-decode-run16`, `...-run12`, `...-run8` (running cap),
+`alisachen-muse-tpu7x-pd-pp8tp8-agentx-wb-run8-swahost` (window cache change),
+`alisachen-muse-tpu7x-pd-tp8mkprefill-agentx-writeback` (submission branch). A dash reads cdk's stored results,
+so a gsc job appears only after `gsc_publish.sh`.
+
+## Reproducing each experiment
+
+All commands assume the gsc exports and the `GSC` array of the previous section. On the default cluster drop
+`"${GSC[@]}"`, `--log-mode k8s-sync-log` and `CDK_CLUSTER`, and use `~/.config/cdk/kubeconfig`.
+
+```bash
+WB=/mnt/disks/scratch/alisachen/sglang-agentx-wb
+SUB=/mnt/disks/scratch/alisachen/sglang-musesub
+IMG=us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu
+run() {   # run <tags> <tree> <image-tag> <bench-name> <concurrency> <duration> <PREFILL_ENV json> <DECODE_ENV json> [K=V ...]
+  local tags=$1 tree=$2 img=$3 name=$4 c=$5 dur=$6 pe=$7 de=$8; shift 8
+  cdkx job create musespark-pd-agentx-alisachen -t "agent-jobs,alisachen,ws3,$tags,conc-$c" \
+    --pending-timeout-seconds 3600 --log-mode k8s-sync-log --map-dir "$tree:sglang-server:/workspace/sglang" \
+    "${GSC[@]}" OWNER_LAUNCHER=true SERVER_IMAGE=$IMG:$img CLIENT_CONCURRENCIES=$c SERVER_CONCURRENCY=32 \
+    DURATION=$dur BENCH_NAME=$name "PREFILL_ENV=$pe" "DECODE_ENV=$de" "$@"
+}
+WBP='{"MUSE_PREFILL_WRITE_POLICY":"write_back"}'
+```
+
+A value of `MUSE_PD_ENV_JSON` or `MUSE_PD_ARGS_JSON` is JSON inside JSON: the inner quotes are escaped once, as in
+the commands below.
+
+| Experiment | Command |
+|---|---|
+| Write-back baseline (`j-c7068825-9edb-4f75-bcf4`, `j-b79b6fed-ab27-4012-8846`) | `run muse-wb,<sheet> $WB muse-disagg muse-wb-c32 32 3600 "$WBP" '{}'` (and 48) |
+| Decode running cap N (`j-50182989-a5f1-44ed-ba63` for N=8) | `run muse-decode-cap,alisachen-muse-tpu7x-pd-pp8tp8-agentx-wb-decode-run8 $WB muse-disagg muse-wb-run8-c32 32 3600 "$WBP" '{"MUSE_DECODE_MAX_RUNNING":"8"}'` |
+| Recompute diagnostics (`j-be59f085-239e-4acf-98f2`) | `run muse-prefill-cache,<sheet> $WB muse-disagg muse-wb-run8-diag-c48 48 3600 '{"MUSE_PREFILL_WRITE_POLICY":"write_back","MUSE_PD_ENV_JSON":"{\"SGLANG_RECOMPUTE_DIAG_MIN_TOKENS\":\"16384\"}"}' '{"MUSE_DECODE_MAX_RUNNING":"8"}'` |
+| Window cache change (`j-136ea185-c86d-4bf9-92d3`) | as above with `MUSE_PD_ENV_JSON` = `{"SGLANG_RECOMPUTE_DIAG_MIN_TOKENS":"16384","SGLANG_HICACHE_SWA_HOST_EVICT_PASSED_FIRST":"1","SGLANG_HICACHE_SWA_HOST_FRACTION":"0.6"}` |
+| Submission branch, v2 decode (`j-369a7961-accd-4d65-bbdb`) | `run muse-mk-prefill-pd,alisachen-muse-tpu7x-pd-tp8mkprefill-agentx-writeback $SUB muse-submission-c8-4723539995 muse-sub-c32 32 3600 '{"MUSE_PD_PREFILL_TP8":"1","SGLANG_RAIDEN_MAX_MODEL_LEN":"1048576","SGLANG_RAIDEN_HOST_POOL_GB":"96","MUSE_PD_MK_PREFILL":"1","MUSE_PD_ARGS_JSON":"{\"hicache_write_policy\":\"write_back\"}"}' '{"MUSE_PD_PREFILL_TP8":"1","SGLANG_RAIDEN_MAX_MODEL_LEN":"1048576","SGLANG_RAIDEN_HOST_POOL_GB":"96"}' TPU_SYNC_VERSION=0.0.1.dev20261112081648` |
+| Decode xprof at batch B (`j-9324ce54-9c1c-48e8-8dc5` for B=6) | see below |
+
+Decode xprof. The decode's running cap fixes the batch; concurrency 48 keeps requests queued in front of it. The
+capture opens once `MUSE_PROFILE_SKIP_DECODE` batches of at least `SGLANG_PROFILE_BY_STAGE_DECODE_MIN_BS` requests
+have run, and records `SGLANG_TPU_PROFILE_AUTO_STEPS` steps.
+
+```bash
+cap=6; minbs=6; skip=300      # for a large batch use cap=22 minbs=16 skip=40: the decode rarely holds 20 requests
+E='{\"SGLANG_TPU_MK_TRACE_REGIONS\":\"1\",\"SGLANG_TPU_ENABLE_PROFILE_AUTO\":\"1\",\"SGLANG_TPU_PROFILE_AUTO_STEPS\":\"10\",\"SGLANG_PROFILE_BY_STAGE_DECODE_MIN_BS\":\"'$minbs'\",\"SGLANG_TORCH_PROFILER_DIR\":\"$CDK_OUTPUT_DIR/xprof\"}'
+run muse-decode-profile $WB muse-disagg muse-wb-prof-run$cap-c48 48 600 "$WBP" \
+  '{"MUSE_DECODE_MAX_RUNNING":"'$cap'","MUSE_LIBTPU_EXTRA":"--xla_enable_custom_call_region_trace=true","MUSE_PROFILE_SKIP_DECODE":"'$skip'","MUSE_PROFILE_DEVICE_TRACER_LEVEL":"2","MUSE_PD_ENV_JSON":"'"$E"'"}'
+```
+
+Traces land in `gs://cloud-devkit/jobs/<id>/outputs/<job>-sglang-server-0/<decode pod>/sglang-server/xprof/profile-auto-*-DECODE-TP-<r>/plugins/profile/<time>/*.xplane.pb`
+(even ranks about 40 MB, odd ranks 0.5 MB). The trace of `j-9324ce54-9c1c-48e8-8dc5` is still there.
+
+### Analysis tools (in this directory)
+
+| Tool | Input | Output |
+|---|---|---|
+| `python3 xplane.py <trace.xplane.pb> "/device:TPU:0"` | one rank's trace | per-line totals: `XLA Modules`, `XLA Ops` (the megakernel is `muse_megakernel_r<rows>_q8`), `XLA TraceMe` (named regions: `moe`, `experts`, `attention`, `attn_core`, `ex_c1`...`ex_full`) |
+| `python3 xtl.py <trace> "/device:TPU:0" "XLA Modules" 40 0.5` | the same | a timeline; the step period is the distance between megakernel starts. Ignore the first module call (about 600 ms of start-up) |
+| `python3 steptime.py <file of "Decode batch" lines>` | `/dev/shm/gsclog/<id>/d.txt` | median step time and total output per running-request count |
+| `python3 miss.py <file of "Prefill batch" lines> <hh:mm:ss> <hh:mm:ss>` | `/dev/shm/gsclog/<id>/p.txt` restricted to one rank's lines (`grep "PP0\]"` or `"TP0\]"`), and the measured window from the bench log | hit rate, tokens computed, recomputes of 32K tokens or more, host share |
+| `python3 jobs.py > JOBS.md` | `jobs.tsv` | the job table with links; add a line to `jobs.tsv` for every new job |
+
+The measured window of a run is between `Phase profiling (profiling) started` and `... complete` in the bench log
+(`gs://cloud-devkit/jobs/<id>/logs/<id>-bench-0/<pod>/bench.log.gz`). The bench's final metrics are on the line
+`Publishing c<N> to CDK (exit=0): {...}`; `exit=1` marks a run cut short, whose numbers must not be used.
+
+Archived logs of the default-cluster runs are complete:
+`gs://cloud-devkit/jobs/<id>/logs/<id>-sglang-server-0/<pod>/sglang-server.0.*.gz` (pod index 0 is the prefill, 1 the
+decode). Stream them: `gsutil cat <file> | zcat | grep -a "Prefill batch"`. The extracts the analysis used are in
+[logs/](logs/).
+
+### Reading a result
+
+- Compare a point with the baseline of the same concurrency and give the gain for throughput, interactivity and TTFT.
+- One run per point so far; the first repeat is `j-be59f085-239e-4acf-98f2` against `j-5ecdc4b1-1f6b-4dd2-afc4`. Until
+  its spread is known, treat differences of a few percent as unproven.
+- Concurrency 32 is what this 8-chip pairing can hold. Concurrency 48 overloads the prefill cache; use it to test
+  prefill changes, and 32 for the headline point.
+- A cdk job that ran several concurrency levels stores only the last one.
+
+## The analysis in one page
+
+`tok/s per chip = requests per s x about 150,000 tokens / chips`. Requests per s cannot exceed what either stage can
+do, and nothing else changes the ceiling.
+
+| Stage (4 chips each) | Ceiling now | Evidence | What sets it |
+|---|---|---|---|
+| Decode | about 1.05 requests per s | total output flat near 1,000 to 1,100 tok/s from 8 running requests on | a step costs 7 ms plus 3.2 ms per request; MoE experts are 56% of it at 6 requests; the bandwidth roofline is 13 ms at 6 requests and 20 ms at 23, we measure 25.5 and 79 |
+| Prefill | about 1.3 requests per s at concurrency 48 | active in 80% of the seconds at 1.02 requests per s | recomputed context (hit rate 94.6% against 97.3%) and a fixed cost per batch; full chunks run at the PP8 reference speed |
+
+Targets on the 8 chips: 1.3 requests per s gives about 24,500 tok/s per chip, 1.8 gives the aggregated engine's
+33,860, 7.3 gives VR200's 137,647.
+
+## Not tried yet, in the order to try
+
+1. **Read the four runs in flight** (table in "Status"). For `j-369a7961-accd-4d65-bbdb` run `steptime.py` on its
+   decode lines: that is the v2 megakernel's step table, to set against the one in README section 4.1. For the two
+   concurrency 48 runs run `miss.py` and read the `Recompute diag` lines
+   (`full_kv_hit`, `swa_branch`, `prefix`, `uncached`): a large `full_kv_hit` with a small `prefix` is a lost window.
+2. **Window cache: configuration or code.** If the diagnostics show lost windows and
+   `j-136ea185-c86d-4bf9-92d3` restores the hit rate to about 97%, make
+   `SGLANG_HICACHE_SWA_HOST_EVICT_PASSED_FIRST=1` and a larger `SGLANG_HICACHE_SWA_HOST_FRACTION` the P/D prefill
+   default and rerun concurrency 48 and 64. If the diagnostics confirm it and the switch does not help, the eviction
+   order has to change in code: `evict_host` of the SWA component in
+   `python/sglang/srt/mem_cache/unified_cache/components/swa.py` and the tree core's `swa_host_evict_passed_first`
+   path, so that the last window of an idle session outlives superseded ones when sessions are on. Unit tests:
+   `test/registered/unit/mem_cache/test_swa_host_evict_passed_first.py`.
+3. **P/D on the submission branch with a PP8 prefill.** The right pairing is PP8 prefill plus v2 decode. On that
+   branch the PP8 prefill hung at warm-up (`j-c3c3e0c8-bbb3-4473-a584`, `j-3bed8d4e-9511-4a70-bb70`, 2026-11-24, not
+   diagnosed). Diagnose it; do not spend more runs on the TP8 megakernel prefill.
+4. **One prefill with two decodes** (12 chips, concurrency 64, cap 8 per decode): `NUM_DECODE=2
+   ROUTER_POLICY=session_hash ROUTER_SESSION_HEADER=X-Correlation-ID` on the offload tree, to which the
+   `agentic.py` switches of the write-back tree must be ported first (apply
+   [repro/write-back-tree.local.diff](repro/write-back-tree.local.diff)). On gsc three 4-chip pods do not fill a
+   slice: use `TPU_TOPOLOGY=2x2x4` with four pods (two prefills, two decodes is the other 16-chip option) or check
+   what the webhook accepts with `cdkx recipe render` and one test submit. Worth it only if step 2 shows prefill
+   headroom.
+5. **Per-batch timing of the prefill.** Old logs have one-second timestamps. Either log a duration per batch or
+   derive it from an xprof of the prefill (`SGLANG_TPU_ENABLE_PROFILE_AUTO=1` on the prefill role), to split the
+   3.3 s of "prefill compute and send" into compute, host read-back and transfer, and to size the fixed cost of a
+   small batch.
+6. **Larger prefill host cache.** `hicache_size` is 60 GB per rank of 832 GiB on the host; through
+   `MUSE_PD_ARGS_JSON='{"hicache_size":70}'`. Count 8 ranks plus about 100 GB of process memory against the cgroup
+   limit of 804 GiB.
+7. **Prefill chunk size.** The prefill inherits `max_prefill_tokens=4096`; a larger chunk needs new compile sizes.
+8. **Decode kernel at large batch.** After the batch 16 trace: find why expert time grows with rows while expert
+   weight traffic saturates near 128 rows. Compare with the v2 decode first (`decode/tp/tiled_moe.py`); if v2 has the
+   same slope, this is the kernel work that decides aggregated and VR200 parity.
+9. **A like-for-like run on both clusters**, to know whether gsc and default-cluster points can share a table.
+10. **Run-to-run spread:** a second repeat of one concurrency 32 point.
+
+Ruled out, with the reason in the entries below: the verify width, the TP8 megakernel prefill, letting the prefill
+decode when idle, the KV offload to decode DRAM at this scale (it cost 5% to 13% and the full KV pool is not the
+limit), the transfer as a throughput lever.
+
+## Pitfalls already paid for
+
+- No `OWNER_LAUNCHER=true`: the job serves the nightly configuration and fails at warm-up with HTTP 400.
+- `CDK_PROFILE` does nothing; without `CDK_CLUSTER` a "gsc" job goes to the default cluster.
+- gsc: wrong topology (webhook rejection), `ephemeral-storage` (never admitted), `premium-rwo` (stuck in `Init`).
+- gsc: no result in cdk until `gsc_publish.sh`; no server log unless `gsc_logtail.sh` ran during the job.
+- A result published with `exit=1` (a run cut by a preemption) looks like a point on the dash. Check the bench log.
+- A 600 s run has a cold prefix cache; its throughput is not comparable with a 3600 s point.
+- An xprof threshold the decode never reaches captures nothing; check `Decode batch` lines for the batch sizes that
+  occur before choosing it.
+- Named megakernel regions and the extra libtpu flag invalidate the compile cache; start-up is longer.
+- `/dev/shm` is mounted noexec and is lost on reboot; `/mnt/disks/scratch` is full.
+- Read the branch's own documentation before building on a kernel path.
+
+## Chain of ideas
+
+### 2026-11-24
 
 | # | Idea | Test | Outcome |
 |---|---|---|---|
@@ -23,7 +427,7 @@ Probes of 2, each fixing the failure of the one before:
 | `j-032a3580-61c9-402a-8cb4` | transfers reach the decode | Raiden slot sized for 8,192 tokens, every receive rejected | `SGLANG_RAIDEN_MAX_MODEL_LEN=1048576`, host pool 96 GB |
 | `j-261db35b-f3ff-4bc7-bf8c` | full 600 s run | none | 9,089 tok/s per chip, prefill-bound |
 
-## 2026-12-01
+### 2026-12-01
 
 | # | Idea | Test | Outcome |
 |---|---|---|---|

@@ -1,0 +1,185 @@
+From 1813e418b4acf434c0acc2e44db1fab21ed502e1 Mon Sep 17 00:00:00 2001
+From: alisachen-google <280552753+alisachen-google@users.noreply.github.com>
+Date: Tue, 24 Nov 2026 06:21:52 +0000
+Subject: [PATCH 1/4] local: P/D tuning knobs in agentic.py (MUSE_PD_*)
+
+---
+ .../tpu/recipe/configs/muse_spark/agentic.py  | 38 +++++++++++++++++--
+ 1 file changed, 34 insertions(+), 4 deletions(-)
+
+diff --git a/benchmark/tpu/recipe/configs/muse_spark/agentic.py b/benchmark/tpu/recipe/configs/muse_spark/agentic.py
+index cc4a23e894..637cdefdff 100644
+--- a/benchmark/tpu/recipe/configs/muse_spark/agentic.py
++++ b/benchmark/tpu/recipe/configs/muse_spark/agentic.py
+@@ -202,10 +202,29 @@ _PD_MK_DECODE_ENV: dict[str, str] = {
+ def _pd_config(concurrency: int) -> dict:
+     """Haolin's ms-v11 AgentX config, run by the experimental worker at the P/D running cap."""
+     running = _PD_RUNNING[concurrency]
+-    config = agentx.config_for(concurrency)
++    # Local tuning: MUSE_PD_PROFILE="running:verify:interval" serves the P/D pair on the
++    # submission's fixed-width experimental-worker profile (guard filter, golden AL of the
++    # width); MUSE_PD_QBLOCK / MUSE_PD_MK_PREFILL pass agentx.py's --mk-qblock / --mk-prefill.
++    import os
++
++    profile = os.environ.get("MUSE_PD_PROFILE")
++    verify = DRAFT_TOKENS
++    if profile:
++        running, verify, interval = map(int, profile.split(":"))
++        agentx.PROFILES[concurrency] = (running, verify, interval, None)
++        agentx.EXP_WORKER_HICACHE_GB[concurrency] = 56
++    config = agentx.config_for(
++        concurrency,
++        mk_qblock=int(os.environ.get("MUSE_PD_QBLOCK") or 0),
++        mk_prefill=os.environ.get("MUSE_PD_MK_PREFILL") == "1",
++    )
+     args, env = config["server_args"], config["runtime_env"]
+-    if args["speculative_num_draft_tokens"] != DRAFT_TOKENS:
+-        raise ValueError(f"P/D runs {DRAFT_TOKENS}-token verify blocks")
++    if args["speculative_num_draft_tokens"] != verify:
++        raise ValueError(f"P/D runs {verify}-token verify blocks")
++    if profile:
++        # The profile already carries its worker, rows and batch buckets.
++        env.update(_PD_MK_DECODE_ENV)
++        return config
+     # Only the experimental worker runs DFlash on a PP prefill; it simulates acceptance
+     # with fixed draft tokens and has no adaptive verify width.
+     env.pop("SGLANG_TPU_DFLASH_ADAPTIVE_VERIFY", None)
+@@ -357,7 +376,9 @@ def main(argv: list[str] | None = None) -> int:
+         help="P/D: draft on batched RPA (SEQ_ALONG_LANE draft KV shipped by Raiden)",
+     )
+     args = parser.parse_args(argv)
+-    config = get_config(args.concurrency, mode=args.mode, sal_draft=args.sal_draft)
++    import os as _os
++    sal = args.sal_draft or _os.environ.get("MUSE_PD_SAL_DRAFT") == "1"
++    config = get_config(args.concurrency, mode=args.mode, sal_draft=sal)
+     config["server_args"].update(
+         model_path=str(MODEL_ROOT / MODEL),
+         served_model_name=MODEL,
+@@ -365,6 +386,15 @@ def main(argv: list[str] | None = None) -> int:
+     )
+     if args.mode == "mixed":
+         config["server_args"].update(host="0.0.0.0", port=PORT)
++    # Local tuning hook: JSON objects merged over the rendered config; null drops a key.
++    import os
++
++    for section, var in (("server_args", "MUSE_PD_ARGS_JSON"), ("runtime_env", "MUSE_PD_ENV_JSON")):
++        for key, value in json.loads(os.environ.get(var) or "{}").items():
++            if value is None:
++                config[section].pop(key, None)
++            else:
++                config[section][key] = value
+     print(json.dumps(config, indent=1))
+     if args.dry_run:
+         return 0
+-- 
+2.49.1
+
+
+From 2f645e26520a3eb1c5491c20770475a1fe2eba9a Mon Sep 17 00:00:00 2001
+From: alisachen-google <280552753+alisachen-google@users.noreply.github.com>
+Date: Tue, 24 Nov 2026 06:22:22 +0000
+Subject: [PATCH 2/4] local: skip host draft sidecar for an all-SWA draft on
+ the full-only P/D decode cache (from 8e2080ca28)
+
+---
+ sglang_tpu/pd_decode_swa_hicache.py | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/sglang_tpu/pd_decode_swa_hicache.py b/sglang_tpu/pd_decode_swa_hicache.py
+index 54c939fb2d..6bf087a604 100644
+--- a/sglang_tpu/pd_decode_swa_hicache.py
++++ b/sglang_tpu/pd_decode_swa_hicache.py
+@@ -262,13 +262,22 @@ def _create_tree_cache(upstream: Callable, ctx: TreeCacheBuildContext):
+                 "PD decode SWA HiCache needs the unified radix tree with a "
+                 f"full-attention + SWA pool, got {type(cache).__name__}."
+             )
+-        if draft_plan is not None:
++        # An all-SWA draft keeps its KV in the target's SWA slots, which stay on device
++        # like the target's window; only a full-attention draft joins the host stack.
++        # (From junyanxu/agentx-08-pd-draft 8e2080ca28.)
++        if draft_plan is not None and not _is_swa_draft(draft_plan):
+             kv_cache_builder.maybe_register_hicache_draft(
+                 tree_cache=cache, draft_plan=draft_plan
+             )
+     return cache
+ 
+ 
++def _is_swa_draft(draft_plan: HiCacheDraftPlan) -> bool:
++    from sglang.srt.mem_cache.base_swa_memory_pool import BaseSWAKVPool
++
++    return any(isinstance(pool, BaseSWAKVPool) for pool in draft_plan.device_pools)
++
++
+ def _build_full_only_host_stack(
+     *,
+     cache: UnifiedRadixCache,
+-- 
+2.49.1
+
+
+From 599809e9a84c654c7acd44657f9b57996a476cfd Mon Sep 17 00:00:00 2001
+From: alisachen-google <280552753+alisachen-google@users.noreply.github.com>
+Date: Tue, 24 Nov 2026 20:21:58 +0000
+Subject: [PATCH 3/4] local: MUSE_PD_PREFILL_TP8 runs the P/D prefill at TP8
+ with the megakernel on
+
+---
+ benchmark/tpu/recipe/configs/muse_spark/agentic.py | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/benchmark/tpu/recipe/configs/muse_spark/agentic.py b/benchmark/tpu/recipe/configs/muse_spark/agentic.py
+index 637cdefdff..c382997d5a 100644
+--- a/benchmark/tpu/recipe/configs/muse_spark/agentic.py
++++ b/benchmark/tpu/recipe/configs/muse_spark/agentic.py
+@@ -337,7 +337,19 @@ def get_config(
+     else:
+         config = _pd_config(concurrency)
+     if mode != "mixed":
+-        patches = (_PD, _ROLES[mode]) + ((_SAL_DRAFT,) if sal_draft else ())
++        role = _ROLES[mode]
++        import os
++
++        if os.environ.get("MUSE_PD_PREFILL_TP8") == "1":
++            # Local tuning: a TP8 prefill engine (the mixed engine's layout, megakernel on, so
++            # MUSE_PD_MK_PREFILL=1 can run the megakernel prefill program) feeding the TP8 decode
++            # over plain Raiden, with no pipeline producer on either side.
++            role = (
++                {"server_args": {"disaggregation_mode": "prefill"}, "runtime_env": {}}
++                if mode == "prefill"
++                else {"server_args": dict(_ROLES["decode"]["server_args"]), "runtime_env": {}}
++            )
++        patches = (_PD, role) + ((_SAL_DRAFT,) if sal_draft else ())
+         for patch in patches:
+             for section, overrides in patch.items():
+                 config[section].update(deepcopy(overrides))
+-- 
+2.49.1
+
+
+From e5aa49bfa2bb3cce85810e3352e56b2225b3c936 Mon Sep 17 00:00:00 2001
+From: alisachen-google <280552753+alisachen-google@users.noreply.github.com>
+Date: Tue, 24 Nov 2026 21:43:42 +0000
+Subject: [PATCH 4/4] local: MUSE_PD_PREFILL_TP8 ships the draft KV (sal draft)
+ instead of hidden rows
+
+---
+ benchmark/tpu/recipe/configs/muse_spark/agentic.py | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/benchmark/tpu/recipe/configs/muse_spark/agentic.py b/benchmark/tpu/recipe/configs/muse_spark/agentic.py
+index c382997d5a..a8ae1e0674 100644
+--- a/benchmark/tpu/recipe/configs/muse_spark/agentic.py
++++ b/benchmark/tpu/recipe/configs/muse_spark/agentic.py
+@@ -349,6 +349,9 @@ def get_config(
+                 if mode == "prefill"
+                 else {"server_args": dict(_ROLES["decode"]["server_args"]), "runtime_env": {}}
+             )
++            # The hidden-row draft path (pd_hidden_pool) needs a prefill that holds every KV head
++            # per stage; a TP8 prefill ships the draft KV itself, as --sal-draft does.
++            sal_draft = True
+         patches = (_PD, role) + ((_SAL_DRAFT,) if sal_draft else ())
+         for patch in patches:
+             for section, overrides in patch.items():
+-- 
+2.49.1
+

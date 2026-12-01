@@ -1,0 +1,41 @@
+# group	job id	what
+ref	j-a3c27ac7-e8ca-425a-9c3e	VR200 aggregated, 4 GPUs, concurrency 48
+ref	j-f7a07815-5bd3-4ec1-9ca2	VR200 aggregated, 4 GPUs, concurrency 96
+ref	j-70cdd590-d42b-4e8b-bc1c	VR200 aggregated, 4 GPUs, concurrency 24
+ref	j-2ee9b9d0-41d0-45a6-8e80	TPU aggregated, submission branch, 4 chips, concurrency 22
+ref	j-a42c4b09-2f0b-4151-839f	TPU aggregated, submission branch, 4 chips, concurrency 32
+base	j-d087a056-f4f6-4e97-80f4	P/D, write-back off, concurrency 32
+base	j-7d9c883d-ceec-418f-b4f0	P/D, write-back off, concurrency 48 then 64 (cdk stores 64 only)
+base	j-c7068825-9edb-4f75-bcf4	P/D, write-back, concurrency 32 (baseline of the cap runs)
+base	j-b79b6fed-ab27-4012-8846	P/D, write-back, concurrency 48 (baseline of the cap runs; source of the stage and step-time analysis)
+base	j-1b7318e5-36fc-4210-bebc	P/D, write-back, concurrency 64
+base	j-92cade4b-aa0e-4eac-902d	P/D, write-back + decode DRAM offload, concurrency 32
+base	j-7cc4852a-5c96-4ab9-977c	P/D, write-back + decode DRAM offload, concurrency 48
+base	j-ccfafd49-1eda-431c-b27d	P/D, write-back + decode DRAM offload, concurrency 64
+cap	j-8ce1e047-ed6d-459c-9c86	decode cap 16, concurrency 32
+cap	j-1260b1e4-306e-4e96-9edf	decode cap 16, concurrency 48
+cap	j-cbc456fe-e1f2-4d0d-b98a	decode cap 12, concurrency 32
+cap	j-1d0961a6-c1fb-44d8-a6ce	decode cap 12, concurrency 48
+cap	j-50182989-a5f1-44ed-ba63	decode cap 8, concurrency 32
+cap	j-5ecdc4b1-1f6b-4dd2-afc4	decode cap 8, concurrency 48
+profile	j-9324ce54-9c1c-48e8-8dc5	xprof of the decode at 6 running requests (cap 6, concurrency 48, 600 s); trace captured
+profile	j-5951d009-6ebb-468d-99ca	xprof at 22 running requests, first try; died 8 minutes in, cause unknown
+profile	j-b2238408-1558-4fc6-9927	xprof at 22 running requests, retry (cap 22, 600 s); capture never opened (batch under 20)
+profile	j-01fbc592-e567-4046-b51b	xprof at 16 running requests (cap 22, threshold 16, 600 s)
+prefill	j-be59f085-239e-4acf-98f2	cap 8, concurrency 48, per-request recompute diagnostics only (repeat of j-5ecdc4b1-1f6b-4dd2-afc4)
+prefill	j-136ea185-c86d-4bf9-92d3	cap 8, concurrency 48, diagnostics + evict superseded windows first + window share 60%
+mk	j-d4a90bbb-4bc8-43b2-91f5	TP8 megakernel prefill probe 1 (hidden-row draft path assertion)
+mk	j-0288781c-5975-45b9-9407	TP8 megakernel prefill probe 2 (old tpu-sync wheel)
+mk	j-032a3580-61c9-402a-8cb4	TP8 megakernel prefill probe 3 (Raiden slot of 8,192 tokens)
+mk	j-261db35b-f3ff-4bc7-bf8c	TP8 megakernel prefill probe 4, ran end to end, 600 s
+mk	j-369a7961-accd-4d65-bbdb	submission branch: TP8 megakernel prefill + v2 decode + write-back, concurrency 32, 3600 s
+setup	j-708e9999-27d7-4cc8-9198	gsc: rejected by the JobSet webhook (8 TPUs on a 4-chip slice)
+setup	j-1e8bd200-84ad-43ed-8db7	gsc: never admitted (ephemeral-storage flavor without topology-aware scheduling)
+setup	j-92453f1a-3557-4ad0-957d	gsc: stuck in Init (pd-ssd cannot attach to tpu7x)
+setup	j-570b2000-3f93-4fbf-ab7d	gsc: stuck in Init (pd-ssd), cap 8 concurrency 48
+setup	j-cb121919-77df-49a4-8f6f	gsc: stuck in Init (pd-ssd), submission branch
+setup	j-25c220b6-f545-4ccf-8557	default cluster: never scheduled (spot only, volume binding timeout); replaced by j-369a7961-accd-4d65-bbdb
+setup	j-ddb45d6e-7a49-4018-aae2	default cluster: never scheduled; replaced by j-50182989-a5f1-44ed-ba63
+setup	j-93b17828-8e0d-48ec-8e53	default cluster: never admitted; replaced by j-5ecdc4b1-1f6b-4dd2-afc4
+setup	j-425e97b3-6f10-4df5-b052	default cluster: never admitted; replaced by j-9324ce54-9c1c-48e8-8dc5
+setup	j-70963553-b82b-4444-9f7b	default cluster: never admitted; replaced by j-5951d009-6ebb-468d-99ca
