@@ -1108,7 +1108,7 @@ got `429 Too Many Requests` from Hugging Face loading `semianalysisai/cc-traces-
 `DatasetLoaderError`). External rate limit, not the server. Deleted; third submission `j-c649ee1a-8f33-4fcc-b91a`.
 The recipe downloads the dataset on every run; a cached copy would remove this failure mode.
 
-## Entry 30 (2026-12-02 15:25 UTC): third trace run finished but the trace was lost; a replicate of concurrency 48
+## Entry 30 (2026-12-02 15:13 UTC): third trace run finished but the trace was lost; a replicate of concurrency 48
 
 `j-c649ee1a-8f33-4fcc-b91a` (concurrency 48, 16 running, 3600 s, batch trace on) succeeded:
 
@@ -1129,7 +1129,7 @@ live" was never checked and was wrong.
 Fix: the hook now fsyncs every 60 s (`repro/prefill-tree.batch-trace.patch` updated). Fourth submission
 `j-c39b2866-54ff-44fd-8516`. Check during warmup that files appear in the bucket instead of waiting for the end.
 
-## Entry 31 (2026-12-02 15:55 UTC): lockstep loss estimated from the timed hour's requests; context-sweep ordering implemented and submitted
+## Entry 31 (2026-12-02 15:17 UTC): lockstep loss estimated from the timed hour's requests; context-sweep ordering implemented and submitted
 
 **Estimate without the batch trace.** `profile_export.jsonl` of `j-c649ee1a-8f33-4fcc-b91a` has every timed
 request's prompt length and start time (4,780 requests; context mean 149K, p10 27K, p50 99K, p90 289K, max 792K;
@@ -1166,3 +1166,7 @@ Falsifier: batch trace under the sweep shows mean tick no lower than fcfs, or TT
 
 Submitted: `j-f6e132a7-43ce-4bf8-965d` (concurrency 48) and `j-beb835de-ae93-4474-a958` (concurrency 64), both
 with the batch trace on; the fcfs trace run `j-c39b2866-54ff-44fd-8516` is running alongside.
+
+Addendum to entry 31 (15:36 UTC): `j-beb835de-ae93-4474-a958` failed at startup, before the model loaded: the
+prefill ranks got `tPU initialization failed: GRPC_ERROR ... START_SESSION failed ... Max # of tries(=3)` from
+PjRt. Node-side, unrelated to the change. Deleted; resubmitted as `j-67dd68ca-5b91-442c-aa71`.
