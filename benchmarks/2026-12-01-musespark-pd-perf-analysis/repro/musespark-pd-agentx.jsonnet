@@ -235,6 +235,11 @@ local ownerLauncher = cdk.boolVar('OWNER_LAUNCHER', false);
 local ownerServerScript = agentx.fill(
   |||
     set -x
+    # DECODE_CODE=<path>: the decode pods serve another tree, staged with a second --map-dir at that path.
+    if [ -n "${DECODE_CODE:-}" ] && [ "${JOB_COMPLETION_INDEX:?}" -ge "${NUM_PREFILL:?}" ]; then
+      test -d "$DECODE_CODE/sglang_tpu" || { echo "no decode tree at $DECODE_CODE"; exit 1; }
+      find "@CODE@" -mindepth 1 -delete && cp -a "$DECODE_CODE"/. "@CODE@"/ || { echo "FAIL: copy of the decode tree"; exit 1; }
+    fi
     # The tree is either staged with --map-dir at @CODE@ or copied from an NFS export mounted at /nfs-src.
     if [ -d /nfs-src/sglang_tpu ]; then
       mkdir -p "@CODE@" && cp -a /nfs-src/. "@CODE@/" || { echo "FAIL: copy of the NFS tree"; exit 1; }
@@ -290,6 +295,7 @@ local serverEnv =
     PREFILL_ENV: prefillEnv,
     DECODE_ENV: decodeEnv,
     TPU_SYNC_WHEEL: tpuSyncWheel,
+    DECODE_CODE: cdk.var('DECODE_CODE', ''),
     // The anvil-jax0112 image ships 20261103; upstream main pins this one and the pp-to-tp transfer needs it.
     // TPU_SYNC_VERSION=none keeps the image's own tpu-sync wheel (an empty value falls back to the default).
     TPU_SYNC_VERSION: std.strReplace(cdk.var('TPU_SYNC_VERSION', '0.0.1.dev20261112081648'), 'none', ''),

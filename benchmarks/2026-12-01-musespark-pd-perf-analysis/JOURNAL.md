@@ -812,3 +812,39 @@ decode. Two routes, neither tried:
    recipe, the same draft mode on both sides, and matching Raiden layout fingerprints across the two code versions.
 2. Port `sglang_tpu/muse_megakernel_v2` (decode/tp, common, ops, expert requant) and its hook in
    `models/muse_spark.py` into the write-back tree. Needs the pallas ops of the image to match.
+
+## Entry 21 (2026-12-02 01:25 UTC): cause of the decode error; mixed-tree probe prepared; credentials expired
+
+Read-only study by a subagent (no jobs):
+
+- **Decode error of entry 20**: the submission tree's `raiden/pipeline.py` `layout_fingerprint` strips the `draft.`
+  prefix and requires a draft SWA page to equal the target SWA page. Target seq-along-lane pages are head_dim 64
+  (`[16,4,256]`), draft pages head_dim 128 (`[32,4,256]`). Not related to QBLOCK, q4 or fp8 QK: the same error is in
+  an older 8-token run log. The write-back tree has the fix (from upstream commit fad99490dc): draft classes kept
+  apart plus a `draft_kv` field from the draft config.
+- Ported that part by hand to `musesub2-pd` (commit 30c3d5866d; patch in
+  [repro/submission-tree.raiden-draft-fingerprint.patch](repro/submission-tree.raiden-draft-fingerprint.patch)).
+  A cherry-pick of the whole commit conflicts in 7 files; most of it is already in the submission tree.
+- **Route chosen: two trees in one job** (write-back prefill pod, submission decode pod). The Raiden transfer code
+  (`pp_swa.py`, chunk plan, tags, bootstrap) is identical between the trees apart from the fingerprint. Porting the
+  v2 kernel into the write-back tree instead is about 25K lines touching shared MoE kernels.
+- Known risks of the mixed pair: the submission tree runs on image `muse-disagg` here (one image per job), whose
+  torch_tpu stack the submission's `pyproject_tpu.toml` says is 6% slower for Muse decode; the hidden-row draft path
+  differs between the trees, so draft KV is shipped (`MUSE_PD_SAL_DRAFT=1`); requantized experts on the decode only.
+- Recipe: `DECODE_CODE=<path>` added to `musespark-pd-agentx-alisachen` (owner launcher): the decode pods copy a
+  second `--map-dir` tree over the code path. Copy in [repro/musespark-pd-agentx.jsonnet](repro/musespark-pd-agentx.jsonnet).
+- Submit script: [repro/submix.sh](repro/submix.sh) `<conc> <running> <duration> <suffix> [qblock]`.
+- `gsc_fasttail.sh` now waits 80 minutes for pods (was 8): the collector of `j-0f83d918-a88f-444c-bf51` had exited
+  while the job was queued.
+
+**Blocked at 01:18 UTC: ADC expired** (`Reauthentication failed`). The first mixed probe was not created. The
+copy in `gs://alisachen/tmp/adc.json` (dated 2026-12-01 21:41 UTC) was installed and is also rejected.
+`wait_adc.sh` is running and installs a renewed file as soon as the owner uploads one. Until then no cdk or kubectl
+call works: the three running jobs (`j-5e0ad0dc-7c67-4e74-a399`, `j-7ac7914a-0c58-41b2-a823`,
+`j-ee24c98a-4ddb-44b9-89f3`) keep running and publish their results from inside the cluster, but their server
+logs are not being collected.
+
+Next, once credentials work: `bash submix.sh 32 16 600 a`, start `gsc_fasttail.sh <id>`. Success = both sides print
+the same `layout_fingerprint=` on their `Raiden pipeline ready` lines, requests complete, and the decode step table
+(`steptime.py`) is faster than `6 + 2.0 n` ms. Then a 3600 s run at concurrency 32 against
+`j-bab30a92-4f0c-4f8e-9f9f` (20,648 / 87.2).
