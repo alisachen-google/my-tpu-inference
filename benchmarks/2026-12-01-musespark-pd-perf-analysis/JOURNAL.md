@@ -1102,3 +1102,8 @@ upper end should not be quoted. Resubmitted as `j-3723e1fc-cd13-4444-b74c` to ge
 
 Mistake to keep: a kill loop built from `pgrep -f <pattern>` matched the shell running it and killed the command
 half-way (job deleted, resubmission not done; redone by hand). Kill collectors by pid from `ps`.
+
+Addendum to entry 29 (13:05 UTC): `j-3723e1fc-cd13-4444-b74c` failed at 12:58 UTC before warmup: the bench client
+got `429 Too Many Requests` from Hugging Face loading `semianalysisai/cc-traces-weka-062126` (aiperf
+`DatasetLoaderError`). External rate limit, not the server. Deleted; third submission `j-c649ee1a-8f33-4fcc-b91a`.
+The recipe downloads the dataset on every run; a cached copy would remove this failure mode.
