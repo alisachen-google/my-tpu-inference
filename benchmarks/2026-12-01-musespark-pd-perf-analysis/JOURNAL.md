@@ -1422,3 +1422,60 @@ exports or true>" "<args>"`, collect with `repro/rpawait.sh <job>` (recipe `muse
   kernel needs new kernel code; the env switches are exhausted.
 
 All five jobs deleted.
+
+## Entry 39 (cost-equalized chunking) (2026-12-02): simulated only; every chunk-shrinking policy is slower; not run
+
+Idea: size prefill chunks by context so that all batches cost about the same and the lockstep max over 8 approaches
+the mean. Forked session, private tree copy `/mnt/disks/scratch/alisachen/sglang-pf-chunk` (left unmodified).
+
+**The mechanism already exists and its authors turned it off.** `sglang_tpu/pp_chunks.py::StepCostModel` profiles
+every stage at start-up, and `pp_chunk_scheduler.py::TpuPipelinePrefillAdder` caps each chunk so a step stays within
+`target_ms = full_step x (1 + SGLANG_TPU_PP_CHUNK_SLACK)`. All ranks fit one model from all ranks' samples, so it is
+rank-deterministic. The P/D prefill role sets `SGLANG_TPU_PP_CHUNK_SLACK=10` with the comment "The PP chunk cost
+model shrank long-prefix chunks to 1024 tokens, paying the ~70 ms per-step fixed cost on a quarter of the work;
+keep 4096-token chunks" (`agentic.py`). So the only untested variant was an intermediate slack.
+
+**Simulation** (`repro/eqchunk_sim.py`, pure Python): timed hour of `j-69503ee3-6cb6-4268-b1c1` (concurrency 48,
+fcfs, 10,895 batches with new tokens). Cost per batch = a0 + a1 x tokens + b x sum(tokens x (context + tokens/2));
+tick = max over the last 8 batches; policies only split chunks, keeping the order and co-batching of the trace.
+Three cost models, because the split of the fixed part between "per step" and "per token" is the unknown that
+decides the answer:
+
+| policy | fitted to the trace (a0 156 ms, 7 ms per 4096 tokens, 0.61 ms per 1K context) | profile split of entry 36 (26 / 74 / 0.60) | config note (70 / 73 / 0.60) |
+|---|---|---|---|
+| today, 4096 | 2,680 s | 1,824 s | 2,294 s |
+| fixed 2048 | +35.0% | +3.3% | +15.0% |
+| cost cap, slack 0.5 | +25.5% | +13.0% | +15.8% |
+| cost cap, slack 1.0 | +9.2% | +10.3% | +8.2% |
+| cost cap, slack 2.0 | +3.5% | +6.9% | +5.3% |
+| 2048 above 200K context | +8.8% | +0.4% | +3.6% |
+| 2048 above 400K context | +3.3% | +0.1% | +1.3% |
+| bound: no lockstep at all | -9.4% | -20.0% | -15.8% |
+
+No policy is faster under any of the three models; the best is a tie with today. Threshold for going on was 8%
+less prefill time, so nothing was implemented and no job was submitted.
+
+Why it cannot work here: splitting a chunk adds a tick, every tick pays the per-step part, and the pieces are still
+subject to the max. The high-context batches are not isolated spikes among cheap ones; they come in runs (a cold
+request is about 26 consecutive chunks of slowly rising context), so the max over 8 is already close to the mean
+inside a run and there is little to equalize.
+
+Two side results:
+
+- The trace fit puts almost all of the non-attention cost in the per-step term (156 ms) and almost none in the
+  per-token term (7 ms per 4096 tokens). I cannot tell from this trace whether that is real. The role compiles
+  buckets of 1024, 2048 and 4096 tokens (`agentic.py`, `tpu_compile_tokens`), so a 1,300-token batch should pad
+  to 2048, not 4096, and the profile of entry 36 says experts and dense work (74 ms) scale with rows. The fit is
+  loose (mean absolute error 86 ms on a 254 ms median interval; host launch intervals are not device ticks), and
+  under lockstep a small batch's tick is usually set by a larger neighbour, which hides its own cost. The
+  "merge to 8192" row the script prints (-14% under the fitted model) rests on that doubtful split and on
+  extrapolating to a bucket that is not compiled; do not read it as a lever without a per-stage timing by bucket.
+- The lockstep loss by this fitted model is 1.10x (2,680 s against 2,429 s without it), lower than the 1.31x of
+  entry 33, which used the own-context model 143 + 0.60. The truth depends on the same unknown split.
+
+Assumptions: launch intervals under 1.2 s stand for ticks; cost is additive over the requests of a batch; splitting
+does not change which requests share a batch. Falsifiers: a per-stage timing of batches of different token counts at
+the same context showing a small per-step term (then the middle column applies and the answer is still "no gain");
+or a trace where high-context batches are isolated among low-context ones (then equalizing would pay).
+
+Verdict: **dropped without a run.** Do not retry with another slack value.
