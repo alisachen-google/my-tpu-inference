@@ -848,3 +848,25 @@ Next, once credentials work: `bash submix.sh 32 16 600 a`, start `gsc_fasttail.s
 the same `layout_fingerprint=` on their `Raiden pipeline ready` lines, requests complete, and the decode step table
 (`steptime.py`) is faster than `6 + 2.0 n` ms. Then a 3600 s run at concurrency 32 against
 `j-bab30a92-4f0c-4f8e-9f9f` (20,648 / 87.2).
+
+## Entry 22 (2026-12-02 02:40 UTC): credentials back; limiting prefill in-flight requests makes it worse
+
+ADC renewed at 02:27 UTC (the waiter had raced an upload; installed by hand, bucket copy deleted).
+
+**Prefill `max_running_requests=8` (4-token, decode cap 16, 3600 s): rejected.**
+
+| concurrency | job | tok/s per chip | gain vs no limit | p90 interactivity | gain | mean TTFT | requests |
+|---|---|---|---|---|---|---|---|
+| 48 | `j-ee24c98a-4ddb-44b9-89f3` | 15,755 (20,135 in `j-4be21d97-acd8-4188-907d`) | -21.8% | 87.0 (79.6) | +9.3% | 26.7 s (18.5 s) | 3,437 |
+| 64 | `j-7ac7914a-0c58-41b2-a823` | 3,660 (13,151 in `j-be801cbb-1d19-4f66-b69e`) | -72.2% | 157.3 (98.7) | +59.4% | 240.3 s (75.7 s) | 983 |
+
+The prediction for concurrency 64 was 19,000 or more, with under 15,000 as the falsifier: falsified. The decode
+ran nearly empty (interactivity up) while requests queued in front of the prefill. So the prefill needs more than
+8 requests in flight to keep its batches full, and the concurrency-64 cliff has to be handled on the decode side
+(pool size or admission), not by throttling the prefill. Server logs of both runs were lost to the credential
+outage (the collector could not read pods), so there is no occupancy table for them.
+
+Also: `j-e7d35150-585a-41a6-bdd6` (concurrency 40, cap 16) mean TTFT 9.8 s, cache read 96.96% of 97.48%.
+
+Mixed-tree probe submitted: `j-9554b5de-dcaf-4b1c-8857` (concurrency 32, 16 running, 600 s, QBLOCK=256).
+`j-5e0ad0dc-7c67-4e74-a399` (steady-state prefill profile) is still running.
