@@ -1170,3 +1170,37 @@ with the batch trace on; the fcfs trace run `j-c39b2866-54ff-44fd-8516` is runni
 Addendum to entry 31 (15:36 UTC): `j-beb835de-ae93-4474-a958` failed at startup, before the model loaded: the
 prefill ranks got `tPU initialization failed: GRPC_ERROR ... START_SESSION failed ... Max # of tries(=3)` from
 PjRt. Node-side, unrelated to the change. Deleted; resubmitted as `j-67dd68ca-5b91-442c-aa71`.
+
+## Entry 32 (2026-12-02 16:13 UTC): the first sweep crashed the prefill: scheduler order must be identical on every PP rank
+
+`j-f6e132a7-43ce-4bf8-965d` (concurrency 48, sweep on) died in warmup at 16:11:32 UTC:
+
+```
+[PP0] context sweep: queue=23 aged=1 dir=up head_ctx=18649
+[PP5] Scheduler hit an exception ... unified_radix_cache.py _sync_hicache_ready_counts
+AssertionError: write_back duplicate-reclaim victims diverged across PP/TP ranks
+```
+
+Cause, mine: each PP rank runs its own scheduler on its own copy of the waiting queue, and the ranks have to form
+the same batches. The sweep's starvation guard compared `time.perf_counter()` with each request's queue entry time
+(60 s threshold) and broke ties by entry time; both are per-process values, so a request near the threshold was
+"aged" on one rank and not on another, the ranks picked different requests, and the write-back cache noticed.
+Requests were waiting about 50 s in warmup, right at the threshold.
+
+Rule to keep: anything that reorders the prefill queue under PP may depend only on queue contents and queue
+position. No clocks, no per-process timestamps. (The existing `shortest-prefill-first` policy ages by
+`perf_counter` too, so it is presumably unsafe under PP for the same reason; not tested.)
+
+Fix: the aging guard is removed (the sweep itself bounds the wait to two passes) and ties break by queue index
+(`repro/prefill-tree.ctx-sweep.patch` updated). `j-67dd68ca-5b91-442c-aa71` (concurrency 64, same bug, still
+starting) was deleted. Resubmitted: `j-a5c87b79-7fbe-44c4-b48b` (concurrency 48) and `j-57546263-a6ef-4ec7-8232`
+(concurrency 64). First thing to check in each: warmup completes with no rank-divergence assertion.
+
+Addendum to entries 30 and 32 (16:17 UTC): the 60 s fsync did not work either. `j-c39b2866-54ff-44fd-8516` had
+been in warmup for 17 minutes and the bucket still held only the empty `pftrace/` directory, while the bench
+container's files (written open-write-close) were updating normally on the same gcsfuse mount. The hook now
+writes to `/dev/shm` and copies the whole file into the output directory every 60 s
+(`repro/prefill-tree.batch-trace.patch`). All three running jobs carried the old hook, so they were deleted
+(`j-c39b2866-54ff-44fd-8516`, `j-a5c87b79-7fbe-44c4-b48b`, `j-57546263-a6ef-4ec7-8232`) and resubmitted:
+`j-69503ee3-6cb6-4268-b1c1` (concurrency 48, fcfs, trace), `j-72a72abb-8795-4352-b853` (concurrency 48, sweep),
+`j-c44f9a88-5195-449d-b274` (concurrency 64, sweep). Check for trace files in the bucket a few minutes into warmup.
