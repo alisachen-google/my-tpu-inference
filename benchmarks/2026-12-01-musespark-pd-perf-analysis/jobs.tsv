@@ -86,3 +86,4 @@ mkv2	j-de33f0ad-eaf6-44fa-8b36	v2 step bench, rows 24/48/32, q4 plan on 16,24,32
 q4	j-50a7f18f-c144-4bde-86be	mixed trees, v2 decode QBLOCK=256, concurrency 40, 16 running, 3600 s, chunk deadline 600 s
 q4	j-d45950f8-179b-4888-be92	mixed trees, v2 decode QBLOCK=256, concurrency 64, 16 running, 3600 s, chunk deadline 600 s — evicted mid-run (EvictionByEvictionAPI at 09:13 UTC), no result, deleted
 q4	j-041e1c17-468c-4726-91db	mixed trees, v2 decode QBLOCK=256, concurrency 64, 16 running, 3600 s, chunk deadline 600 s (resubmission of j-d45950f8-179b-4888-be92)
+q4	j-2414c270-1d1f-4953-84fe	mixed trees, v2 decode, concurrency 48, 16 running, 3600 s, prefill xprof of 120 chunks opening after 6,000 prefill batches (replaces j-5e0ad0dc-7c67-4e74-a399)
