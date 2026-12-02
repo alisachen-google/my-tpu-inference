@@ -360,3 +360,67 @@ per s; both are kernel-level work (decode attention and experts at batch 12 to 1
 
 Dashboards: `d-026c5a6c-5efd-439d-86ef` (TPU P/D arms), `d-c48f8e92-e88b-460e-9b93` (against VR200 and GB300). Jobs on
 gsc were run as described in [../../skills/cdk-gsc/SKILL.md](../../skills/cdk-gsc/SKILL.md).
+
+## 9. Gap to the latest VR200 curve and what closes it (2026-12-02)
+
+Supersedes the aggregated reference and gap figures in sections 1-3 (33,860 / 1.65x): the aggregated reference is now
+`j-efba50e6-8112-4bd1-8628` and the P/D best points are the v2-decode runs of journal entry 24.
+
+### 9.1 The curves (per accelerator, p90 interactivity >= 100, InferenceX API pulled 2026-12-02)
+
+Snapshot: [data-inferencex-muse-2026-12-02.json](data-inferencex-muse-2026-12-02.json). The VR200 curve is still the
+2026-11-19 one (six points); nothing newer is published.
+
+| System | tok/s per accelerator | req/s per accelerator | p90 interactivity | Gap to VR200 (tok/s) |
+|---|---|---|---|---|
+| VR200, 4P+4D disagg, conc 264 | 165,142 | 1.178 | 120.3 | 1.00x |
+| GB300, disagg 56 GPUs | 63,431 | 0.466 | 131.9 | 2.60x |
+| B300, aggregated 4 | 47,916 | 0.304 | 108.1 | 3.45x |
+| MI355X, aggregated 4 | 45,880 | 0.293 | 101.4 | 3.60x |
+| **TPU7x aggregated 4 chips** `j-efba50e6-8112-4bd1-8628` | 43,552 | 0.263 | 115.5 | 3.79x |
+| GB200, aggregated 4 | 40,842 | 0.294 | 112.4 | 4.04x |
+| B200, aggregated 4 | 38,985 | 0.289 | 113.6 | 4.24x |
+| **TPU7x P/D 4+4, v2 decode** `j-4c05d489-6ae1-4509-8618` | 24,864 | ~0.166 | 114.7 | 6.64x |
+| TPU7x published row (2026-11-02) | 20,949 | 0.152 | 139.1 | 7.88x |
+
+Other VR200 points: 92,457 at 277.8; 73,532 at 400.0; 46,985 at 568.2; 9,108 at 1,136. The TPU decode step floor is
+about 6.5 ms for one request (3.05 accepted tokens), i.e. at most ~470 tok/s for an unloaded request: the VR200 points
+at 568 and 1,136 are out of reach of the current kernel at any load.
+
+Differences to keep in mind: TPU requests carry more input (164K aggregated run vs 139K on VR200) and hit more cache
+(97.2% vs 93.9%), so req/s is the fairer column; TPU runs pin the simulated draft acceptance; a VR200 GPU and a TPU7x
+chip are not equal units of silicon, power or cost (not normalised here).
+
+### 9.2 Where the P/D run is limited (`j-4c05d489-6ae1-4509-8618`, timed window)
+
+| Quantity | Value |
+|---|---|
+| Decode running requests, time-weighted mean (cap 16) | 9.2; 25% of time at <= 4, 21% at 16 |
+| Requests waiting on the prefill (decode `#transfer-req`, mean) | 16.7 |
+| Prefill seconds with work | >= 87% (3,138 of 3,600 in a sampled log) |
+| Prefill backlog | 0.9M pending tokens mean, 6.6 queued requests mean |
+| Prefill rate while running (median) | 14.0K new tok/s on 4 chips (3.5K per chip) |
+| Decode output at 16 running | 1,854 tok/s on 4 chips (464 per chip) |
+
+The prefill is the binding side; the decode has about 1.4x spare. Per accelerator, VR200 does about 20K new tok/s of
+prefill per GPU (9.42 req/s x 8,520 new tokens on 4 GPUs: 5.7x ours) and 2,349 output tok/s per decode GPU (5.1x ours).
+Both halves are ~5x behind, so no chip split fixes P/D: a second prefill pod (12 chips) would move the limit to the
+decode at ~0.154 req/s per chip, below today's 0.166.
+
+P/D trails the aggregated run by 1.75x at the same interactivity because the aggregated run uses the megakernel prefill
+and our P/D prefill is the older write-back PP8 program (the submission tree's PP8 prefill stalls in P/D, entries 13/21).
+For tok/s per chip the aggregated layout is the better TPU architecture today.
+
+### 9.3 Levers
+
+| # | Lever | Applies to | Expected | Status |
+|---|---|---|---|---|
+| 1 | v2 decode megakernel in P/D | P/D | +14.5% / +23.5% tok/s, +81% / +44% interactivity | **Measured** (entry 24) |
+| 2 | q4 plan for 24 and 48 rows (5-6, 9-12 requests; 32% of P/D decode time, ~60% aggregated) | both | ~1.05x | microbench A/B running: `j-8fcb1509-4626-4cb6-b3c1` (off), `j-de33f0ad-eaf6-44fa-8b36` (on) |
+| 3 | Decode cost per running request (1.17-1.18 ms slope) | both | ~1.4x if the slope reaches 0.4 ms | projected; roofline to be rederived |
+| 4 | Faster aggregated prefill, merge small prefill batches (30% under 4K tokens) | aggregated | 1.25-1.3x | projected |
+| 5 | Megakernel prefill inside P/D | P/D | up to the 1.75x that separates P/D from aggregated | blocked by the PP8 stall; not reopened |
+
+Levers 2-4 multiply to about 1.9-2.0x on the aggregated point: ~85K tok/s per chip, past GB300 (63K), about half of
+VR200. The remaining ~2.3x has no identified software source. The aggregated analysis is in
+[../2026-12-02-musespark-agg-headroom/README.md](../2026-12-02-musespark-agg-headroom/README.md).
