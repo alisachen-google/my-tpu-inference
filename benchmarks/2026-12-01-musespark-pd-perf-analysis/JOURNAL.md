@@ -934,3 +934,13 @@ submit script `repro/submix_tmo.sh`) decides it.
 server pod, stuck 6.5 h; deleted. To be resubmitted.
 
 Side analysis (separate agent): aggregated headroom vs VR200 in `../2026-12-02-musespark-agg-headroom/README.md`.
+
+### Entry 24 addendum — smoke test result (2026-12-02)
+
+`j-5757ef54-e95f-4178-9f02` (c48, 16 running, 300 s timed, `SGLANG_RAIDEN_CHUNK_TRANSFER_TIMEOUT_S=600` on both pods):
+0 failed rooms on decode and 0 on prefill over the whole run, warmup included. Control with the 60 s default, same
+config: 56 rooms (`j-4c05d489-6ae1-4509-8618`, kept log; 64 seen live). So the warmup failures are the 60 s chunk read
+deadline expiring; raising it removes them. One run per arm. The megakernel builds ran 05:46:26-06:01:46 on the decode,
+i.e. the decode is still compiling megakernel variants for ~15 min after the server is up. The 300 s result itself
+(13,586 per chip, p90 229.2, TTFT 3.7 s) is a short early-trace window and is not a curve point.
+Action: 600 s is now the default in `repro/submix.sh` for all further mixed-tree runs.
