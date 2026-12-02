@@ -2,7 +2,7 @@
 
 Written 2026-12-02 22:50 UTC for the agent that continues this work. Read this file first, then
 `PREFILL_PD_OPTIMIZATION.md` (goal, runs, roofline gap, strategy). `JOURNAL.md` has the evidence for every number
-(42 entries, newest last), `JOBS.md` the job list.
+(entries numbered up to 41), `JOBS.md` the job list.
 
 ## 1. Where things stand
 
