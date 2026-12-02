@@ -1328,3 +1328,66 @@ limit and the next lever is requests per tick.
 Run: `j-5ef152e5-0aa6-4ab3-8465` (90 GB per rank) was deleted 4 minutes in: entry 11's note puts the cgroup limit
 at 804 GiB, and 8 x 90 plus about 100 GB of process memory is over it. Replaced by `j-c0c11280-f7ff-46e6-97bc`
 with 80 GB per rank (full pool about 10.7M tokens against an estimated working set of 9.6M; thin margin).
+
+## Entry 36 (2026-12-02 19:35 UTC): prefill roofline: PP8 runs at 3x to 6x above the MXU floor; attention is the first target, not a megakernel
+
+Owner's request: roofline of the prefill, how to raise its per-chip token rate by the 1.75x that parity with
+aggregated needs, a megakernel if it helps, iterate on a microbenchmark.
+
+**Geometry** (`test_muse_megakernel_numerics.py`): 62 layers, hidden 8192, 128 query heads and 16 KV heads of 64,
+256 experts, top-k 8, expert width 4096 in and 4096 intermediate, window 2048. Multiply-adds counted as 2 FLOPs.
+
+| per token, per layer | FLOPs |
+|---|---|
+| qkvg projection (8192 x 18,432) | 302M |
+| o projection | 134M |
+| pooler + unpooler | 134M |
+| experts, 8 slots x (4096 x 8192 + 4096 x 4096) | 805M |
+| dense total | 1.38G (85.5G over 62 layers) |
+| sliding-window attention (QK + PV over 2048) | 67M |
+| global attention, per token of context | 32.8K |
+
+**Hardware figures used.** MXU peak per device about 2.36 PFLOP/s at fp8 and half that at bf16. This is derived,
+not read from a spec: the megakernel README says the dense matmuls of one 4096-row chunk over 62 layers take about
+12 ms on 8 devices at about 64% of the fp8 peak. HBM 3.5 TB/s per device (same README).
+
+**Measured**, one PP rank of `j-2414c270-1d1f-4953-84fe` (7 layers, 2 of them global, 4096-token chunk;
+`pp0.pkl`, forwards of 153.9 and 522.3 ms):
+
+| op group | measured | floor at bf16 rate | floor at fp8 rate | measured / floor |
+|---|---|---|---|---|
+| experts (`gmm_v2`, 14 calls) | 48.5 ms | 19.6 ms | 12.9 ms (HBM: 6.4 GB of fp4 weights per layer) | 2.5x to 3.8x |
+| dense matmuls (`fusion`, 69) | 19.4 ms | 13.9 ms | 6.9 ms | 1.4x to 2.8x |
+| sliding-window attention (5) | 5.5 ms | 1.2 ms | 0.6 ms | 5x to 9x |
+| about 1,250 small ops (gathers, casts, norms, copies) | 26 ms | 0 if fused | 0 | n/a |
+| fixed part | about 100 ms | about 35 ms | about 21 ms | 2.9x to 4.8x |
+| global attention, per 1K context (2 layers) | 0.60 to 0.68 ms | 0.23 ms | 0.11 ms | 2.6x to 6x |
+| global attention at 580K | 421 ms | 132 ms | 66 ms | 3.2x to 6.4x |
+
+KV traffic is not the attention bound: 580K x 2 KB per layer, re-read for each of 16 query tiles, is about 19 GB
+or 5 ms per layer.
+
+At the timed hour's mean context of 172K a tick's own cost is about 246 ms: global attention about 135 ms (55%),
+experts 48 (20%), dense 19 (8%), small ops 26 (10%), window attention 6. Floor about 74 ms at bf16 rates and about
+41 ms at fp8. On top of the own cost the lockstep hand-off adds 1.31x (entry 33): about 300 ms per tick on the wall.
+
+The same numbers as throughput at zero context: 8 devices x 2.36 PFLOP/s / 85.5 GFLOP per token = 220K tok/s at
+fp8 (110K at bf16) against the README's 38.3K for a full PP8 pipeline: 17% (35%) of the floor.
+
+**What this says about levers.**
+
+1. Global attention is more than half of the tick and 2.6x to 6x from its floor. The target 1.75x on the whole
+   tick needs the attention alone to get about 2.3x faster with nothing else changed, or attention 1.6x together
+   with experts 1.5x. Within the physics; all of it kernel work.
+2. A megakernel is not the first lever for the PP8 prefill. The decode megakernel won by removing per-step
+   overhead and hiding communication for 62 layers of tiny steps. A PP stage has no cross-device traffic to hide,
+   and its ops are large (4096 rows); the fusable overhead is the 26 ms of small ops, 10% of the tick. The two
+   megakernel prefills that exist (README table: TP8 357 ms and SP+EP 143 ms per chunk at zero context, 0.75 to
+   0.81 ms per 1K) are slower than PP8 at every context, because they pay communication PP does not have.
+3. Experts: `gmm_v2` at tm 192 is 2.5x to 3.8x off. The README lists a 24% gain from requantizing fp4 weights to
+   e4m3 in VMEM, which changes numerics and needs an accuracy check.
+4. The lockstep 1.31x stays until stages can hand off without a slice-wide collective.
+
+**Plan.** Kernel microbenchmark for the global attention op alone (one device, 4096 query rows, context swept),
+then tile and dtype variants, one job each on the 4-chip microbench recipe. Being built in a forked session;
+results in entry 37.
