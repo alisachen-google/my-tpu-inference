@@ -1205,7 +1205,7 @@ writes to `/dev/shm` and copies the whole file into the output directory every 6
 `j-69503ee3-6cb6-4268-b1c1` (concurrency 48, fcfs, trace), `j-72a72abb-8795-4352-b853` (concurrency 48, sweep),
 `j-c44f9a88-5195-449d-b274` (concurrency 64, sweep). Check for trace files in the bucket a few minutes into warmup.
 
-## Entry 33 (2026-12-02 19:10 UTC): context sweep A/B: no gain; lockstep loss measured at 1.31x; lever 1 dropped
+## Entry 33 (2026-12-02 19:06 UTC): context sweep A/B: no gain; lockstep loss measured at 1.31x; lever 1 dropped
 
 All three runs finished (the session restarted meanwhile, so they were finalized by hand at 19:04 UTC).
 
@@ -1249,7 +1249,7 @@ scheduler's waiting queue? Candidates: the prefill bootstrap/handshake queue ahe
 transfer, decode admission at 16 running. The earlier "prefill-bound at 64" reading (entry 28) rested on TTFT
 alone and needs a per-stage breakdown before any further prefill work.
 
-## Entry 34 (2026-12-02 19:45 UTC): why concurrency 64 collapses: the prefill recomputes twice the tokens per request
+## Entry 34 (2026-12-02 19:12 UTC): why concurrency 64 collapses: the prefill recomputes twice the tokens per request
 
 Owner's question. Sources: batch traces of `j-69503ee3-6cb6-4268-b1c1` (48, fcfs) and `j-c44f9a88-5195-449d-b274`
 (64, sweep), their `Recompute diag` lines, aiperf cache figures. Scripts `repro/pfwork.py`, `repro/recomp.py`.
@@ -1285,3 +1285,46 @@ process memory against the 900 GiB request; 76 GB was already called near the li
 Dashboard: sheet `alisachen-muse-tpu7x-pd-pp8tp8-agentx-wbpf-mkv2dec-q4-run16-b` (the v2 decode curve) added to
 `d-4aaa44ce-fde5-4e63-a01b` at the owner's request (the dash belongs to junyanxu, so `--force`) and to
 `d-026c5a6c-5efd-439d-86ef`.
+
+## Entry 35 (2026-12-02 19:20 UTC): how much is there in filling the decode? About +36%, and only the prefill can deliver it
+
+Owner's request: run the decode full, and first analyse whether it would help.
+
+Correction first. Entry 34's hand-off note and my message to the owner said the decode at concurrency 48 was
+about half used and could take about twice the requests. That came from the mean number of running requests
+(7.4 to 7.9 of 16). In output tokens it is 73% used:
+
+| quantity (concurrency 48, `j-c649ee1a-8f33-4fcc-b91a`) | value |
+|---|---|
+| output tokens in the hour | 4.91M, 1,364 tok/s (4,778 requests, mean 1,028, p50 418, p90 2,471) |
+| decode time per request | 5.9 s mean; 7.9 requests decoding on average |
+| decode rate at 16 running (megakernel v2 step table) | 26.4 ms per step, 1,857 tok/s |
+| headroom | 1,857 / 1,364 = +36% |
+
+The step gets cheaper per request as the batch fills (2.04 ms per request at 8, 1.65 at 16), so occupancy
+overstates the spare capacity.
+
+What a full decode would give, on 8 chips: 1.33 requests per s today; 1.81 at +36%; 24.9K to about 33.8K tok/s
+per chip. p90 interactivity should stay near 113 to 116: it is already set by the periods at 16 running
+(1,857 / 16 = 116 tok/s per request). Gap to the aggregated reference (43,552 at 115.5) would go from 1.71x to
+about 1.29x. A full decode does not close it.
+
+Where the extra requests can come from:
+
+- A second prefill engine (2P1D, 12 chips): 1.81 x 152K / 12 = 22.9K per chip, below today's 24.9K. Not worth a run.
+- More from the same prefill. It runs about 3.6 ticks per s and needs 2.57 batches per request at 48, so about
+  1.40 requests per s is its ceiling as it batches today (1.30 to 1.33 measured, 93% busy). A tick costs about
+  the same with one request or two (242 against 272 ms), and only 41% of batches reach the 4,096-token budget,
+  so the ceiling moves only if more requests share a tick or a cold context takes fewer ticks: 204 cold
+  requests of about 26 chunks each are roughly 45% of all batches.
+- Higher concurrency fills ticks better (deeper queue), which is what concurrency 64 would do if it did not
+  lose its cache. So the run that tests "decode full" on the same chips is the cache fix at 64.
+
+Prediction for that run, written before the result: if the cache holds (read rate about 96.5%), between 1.4
+(batching unchanged) and 1.8 (decode full) requests per s, 26.6K to 33.8K tok/s per chip, p90 interactivity
+105 to 116, TTFT well under 70 s. If throughput stays near 14K with the cache restored, the prefill tick is the
+limit and the next lever is requests per tick.
+
+Run: `j-5ef152e5-0aa6-4ab3-8465` (90 GB per rank) was deleted 4 minutes in: entry 11's note puts the cgroup limit
+at 804 GiB, and 8 x 90 plus about 100 GB of process memory is over it. Replaced by `j-c0c11280-f7ff-46e6-97bc`
+with 80 GB per rank (full pool about 10.7M tokens against an estimated working set of 9.6M; thin margin).
