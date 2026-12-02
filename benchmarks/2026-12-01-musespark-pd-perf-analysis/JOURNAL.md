@@ -1128,3 +1128,41 @@ live" was never checked and was wrong.
 
 Fix: the hook now fsyncs every 60 s (`repro/prefill-tree.batch-trace.patch` updated). Fourth submission
 `j-c39b2866-54ff-44fd-8516`. Check during warmup that files appear in the bucket instead of waiting for the end.
+
+## Entry 31 (2026-12-02 15:55 UTC): lockstep loss estimated from the timed hour's requests; context-sweep ordering implemented and submitted
+
+**Estimate without the batch trace.** `profile_export.jsonl` of `j-c649ee1a-8f33-4fcc-b91a` has every timed
+request's prompt length and start time (4,780 requests; context mean 149K, p10 27K, p50 99K, p90 289K, max 792K;
+uncached tokens mean 3.2K, about 1.4 chunks per request). Taking one batch per request in arrival order and entry
+29's cost fit (143 ms + 0.60 ms per 1K context), `repro/reqsim.py` gives:
+
+| order | mean tick | loss vs own cost (232 ms) |
+|---|---|---|
+| arrival order | 384 ms | 1.65x |
+| sorted within 8 | 352 ms | 1.52x |
+| sorted within 16 | 308 ms | 1.33x |
+| sorted within 32 | 274 ms | 1.18x |
+| sorted within 48 | 262 ms | 1.13x |
+
+This is an estimate, not a measurement: it assumes prefill order equals arrival order and ignores multi-chunk
+requests. Unlike warmup (entry 29), the timed hour interleaves 48 conversations with very different contexts, so
+the max of 8 consecutive contexts is far above the mean. The 384 ms tick also matches the profile window of
+entry 27 better than the own-cost model does.
+
+**Lever 1 implemented** (prefill tree, `repro/prefill-tree.ctx-sweep.patch`): with `MUSE_PREFILL_CTX_SWEEP=1` the
+waiting queue is reordered after the configured policy (fcfs here) as an elevator sweep over total context
+length: continue from the last head in the current direction, turn round at the end; requests waiting more than
+`MUSE_PREFILL_CTX_SWEEP_MAX_WAIT_S` (60) go first. A queueing simulation on the same request stream
+(`repro/sweeptest.py`, one server, lockstep window 8) says the sweep matters only under load: at 1.0x arrival
+rate mean wait 0.8 s vs 0.7 s, at 1.43x 3.3 s vs 1.3 s, at 1.67x 9.6 s vs 2.0 s (p90 32.7 s vs 4.7 s).
+
+Caveat written before the result: the simulated wait at 1.0x (under 1 s) is far below the measured mean TTFT
+(15 s), so either prefill is more loaded than the one-batch-per-request model says, or much of the TTFT at
+concurrency 48 is not prefill queueing (decode admission at 16 running, KV transfer). If it is the latter, the
+sweep will show little at 48 and should show at 64, where TTFT is 70 s.
+
+Hypothesis: mean TTFT drops and tok/s per chip rises at 64 (prefill-bound); smaller or no change at 48.
+Falsifier: batch trace under the sweep shows mean tick no lower than fcfs, or TTFT unchanged at 64.
+
+Submitted: `j-f6e132a7-43ce-4bf8-965d` (concurrency 48) and `j-beb835de-ae93-4474-a958` (concurrency 64), both
+with the batch trace on; the fcfs trace run `j-c39b2866-54ff-44fd-8516` is running alongside.

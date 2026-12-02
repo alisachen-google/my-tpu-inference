@@ -1,0 +1,69 @@
+diff --git a/python/sglang/srt/managers/schedule_policy.py b/python/sglang/srt/managers/schedule_policy.py
+index 67a28c8861..6135ab8ec3 100644
+--- a/python/sglang/srt/managers/schedule_policy.py
++++ b/python/sglang/srt/managers/schedule_policy.py
+@@ -323,6 +323,64 @@ class SchedulePolicy:
+         waiting_queue: List[Req],
+         running_batch: Optional[ScheduleBatch] = None,
+         processed_tokens: int = 0,
++    ) -> None:
++        self._calc_priority_base(waiting_queue, running_batch, processed_tokens)
++        if os.environ.get("MUSE_PREFILL_CTX_SWEEP", "0") == "1":
++            self._sort_by_context_sweep(waiting_queue)
++
++    def _sort_by_context_sweep(self, waiting_queue: List[Req]) -> None:
++        """Order the queue as an elevator sweep over total context length.
++
++        Under pipeline parallelism the stage hand-off is a lockstep wave, so each tick costs
++        the slowest of the batches in the pipeline, and forward cost grows with context.
++        Serving neighbours in context length keeps the batches in flight alike. The sweep
++        continues from the last head in the current direction and turns round at the end,
++        so no request waits more than two sweeps; requests older than
++        MUSE_PREFILL_CTX_SWEEP_MAX_WAIT_S (default 60) go first, oldest first.
++        """
++        if len(waiting_queue) < 2:
++            if waiting_queue:
++                self._ctx_sweep_pos = len(waiting_queue[0].origin_input_ids)
++            return
++        pos = getattr(self, "_ctx_sweep_pos", 0)
++        up = getattr(self, "_ctx_sweep_up", True)
++        max_wait = float(os.environ.get("MUSE_PREFILL_CTX_SWEEP_MAX_WAIT_S", "60"))
++        now = time.perf_counter()
++        aged, ahead, behind = [], [], []
++        for r in waiting_queue:
++            n = len(r.origin_input_ids)
++            entry = r.time_stats.wait_queue_entry_time
++            if max_wait > 0 and entry > 0 and now - entry > max_wait:
++                aged.append((entry, n, r))
++            elif (n >= pos) if up else (n <= pos):
++                ahead.append((n, entry, r))
++            else:
++                behind.append((n, entry, r))
++        if not ahead and not aged:
++            up = not up
++            ahead, behind = behind, []
++        aged.sort(key=lambda t: t[0])
++        ahead.sort(key=lambda t: (t[0], t[1]) if up else (-t[0], t[1]))
++        behind.sort(key=lambda t: (-t[0], t[1]) if up else (t[0], t[1]))
++        ordered = [t[2] for t in aged] + [t[2] for t in ahead] + [t[2] for t in behind]
++        waiting_queue[:] = ordered
++        self._ctx_sweep_up = up
++        if not aged:
++            self._ctx_sweep_pos = len(ordered[0].origin_input_ids)
++        n_calls = getattr(self, "_ctx_sweep_calls", 0) + 1
++        self._ctx_sweep_calls = n_calls
++        if n_calls % 256 == 1:
++            logger.info(
++                "context sweep: queue=%d aged=%d dir=%s head_ctx=%d",
++                len(ordered), len(aged), "up" if up else "down",
++                len(ordered[0].origin_input_ids),
++            )
++
++    def _calc_priority_base(
++        self,
++        waiting_queue: List[Req],
++        running_batch: Optional[ScheduleBatch] = None,
++        processed_tokens: int = 0,
+     ) -> None:
+         policy = self._determine_active_policy(waiting_queue)
+ 
