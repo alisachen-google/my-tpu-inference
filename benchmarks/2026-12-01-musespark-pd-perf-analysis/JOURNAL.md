@@ -1204,3 +1204,47 @@ writes to `/dev/shm` and copies the whole file into the output directory every 6
 (`j-c39b2866-54ff-44fd-8516`, `j-a5c87b79-7fbe-44c4-b48b`, `j-57546263-a6ef-4ec7-8232`) and resubmitted:
 `j-69503ee3-6cb6-4268-b1c1` (concurrency 48, fcfs, trace), `j-72a72abb-8795-4352-b853` (concurrency 48, sweep),
 `j-c44f9a88-5195-449d-b274` (concurrency 64, sweep). Check for trace files in the bucket a few minutes into warmup.
+
+## Entry 33 (2026-12-02 19:10 UTC): context sweep A/B: no gain; lockstep loss measured at 1.31x; lever 1 dropped
+
+All three runs finished (the session restarted meanwhile, so they were finalized by hand at 19:04 UTC).
+
+| concurrency | run | order | tok/s per chip | p90 interactivity | mean TTFT | tput gain | interactivity gain | TTFT gain |
+|---|---|---|---|---|---|---|---|---|
+| 48 | `j-4c05d489-6ae1-4509-8618` | fcfs | 24,864 | 114.7 | 14.9 s | | | |
+| 48 | `j-c649ee1a-8f33-4fcc-b91a` | fcfs | 24,645 | 113.0 | 15.1 s | | | |
+| 48 | `j-69503ee3-6cb6-4268-b1c1` | fcfs | 23,945 | 119.0 | 16.7 s | | | |
+| 48 | `j-72a72abb-8795-4352-b853` | sweep | 24,485 | 118.3 | 15.6 s | 0.0% vs fcfs mean 24,485 | +2.3% vs mean 115.6 | 0.0% vs mean 15.6 s |
+| 64 | `j-041e1c17-468c-4726-91db` | fcfs | 14,366 | 146.9 | 70.6 s | | | |
+| 64 | `j-c44f9a88-5195-449d-b274` | sweep | 13,666 | 130.0 | 74.0 s | -4.9% | -11.5% | -4.8% (worse) |
+
+Three fcfs runs at 48 span 23,945 to 24,864 (3.8%), so run-to-run noise at this point is about 4%; the sweep
+sits exactly on their mean. At 64 the sweep is worse on every metric, by about the noise or a little more.
+
+Batch traces, timed hour only (first minute skipped; cost model 143 ms + 0.60 ms per 1K context, window 8):
+
+| run | batches | mean context | mean step between consecutive batches | max-of-8 / own cost | median interval | idle (gaps over 1.5 s) |
+|---|---|---|---|---|---|---|
+| `j-69503ee3-6cb6-4268-b1c1` (48, fcfs) | 11,823 | 172K | 47K | 1.31 | 246 ms | 234 s |
+| `j-72a72abb-8795-4352-b853` (48, sweep) | 11,847 | 168K | 46K | 1.31 | 238 ms | 266 s |
+| `j-c44f9a88-5195-449d-b274` (64, sweep) | 12,947 | 179K | 24K | 1.17 | 233 ms | 109 s |
+
+What this says:
+
+1. The lockstep loss in the timed hour is 1.31x by the model, not the 1.65x of entry 31. The request-level
+   estimate was too high because a request's chunks run back to back with similar contexts (about 2.5 batches
+   per request here, not 1).
+2. At 48 the sweep did not change the order at all (same step, same loss): the scheduler's waiting queue almost
+   never holds two requests, although mean TTFT is 15 s. So the 15 s is not spent in that queue. Prefill is
+   still busy 93% of the hour (234 s idle of 3,540).
+3. At 64 the sweep did reorder (step 47K to 24K, model loss 1.17) and prefill ran 9.5% more batches than the
+   48 runs, yet throughput and TTFT did not improve. So the collapse at 64 is not set by prefill tick cost.
+
+Hypothesis of entry 31 is falsified at both points. Lever 1 (cost-homogeneous ordering) is dropped, and with it
+lever 2 (smaller compile sizes after ordering). `MUSE_PREFILL_CTX_SWEEP` stays in the tree off by default; do not
+retry it in another form.
+
+Open question this raises, and the next thing to look at: where do requests wait if not in the prefill
+scheduler's waiting queue? Candidates: the prefill bootstrap/handshake queue ahead of the scheduler, the KV
+transfer, decode admission at 16 running. The earlier "prefill-bound at 64" reading (entry 28) rested on TTFT
+alone and needs a per-stage breakdown before any further prefill work.
