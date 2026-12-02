@@ -870,3 +870,34 @@ Also: `j-e7d35150-585a-41a6-bdd6` (concurrency 40, cap 16) mean TTFT 9.8 s, cach
 
 Mixed-tree probe submitted: `j-9554b5de-dcaf-4b1c-8857` (concurrency 32, 16 running, 600 s, QBLOCK=256).
 `j-5e0ad0dc-7c67-4e74-a399` (steady-state prefill profile) is still running.
+
+## Entry 23 (2026-12-02 03:45 UTC): v2 decode megakernel runs in our P/D (mixed trees)
+
+`j-9554b5de-dcaf-4b1c-8857`: write-back prefill (PP8) + submission-tree decode (TP8, megakernel v2, QBLOCK=256),
+concurrency 32, 16 running, 4-token verify, 600 s. The pair starts, the Raiden handshake passes with the
+fingerprint patch, requests complete.
+
+- Result: 20,833 tok/s per chip, p90 interactivity 139.2 tok/s, mean TTFT 6.4 s, 1.62 req/s, cache read 95.08%
+  of 95.86% theoretical. A 600 s run is not comparable with the 3600 s curve (shorter contexts early in the
+  trace); the 3600 s reference at this point is `j-bab30a92-4f0c-4f8e-9f9f` (20,648 / 87.2).
+- Decode step (half-sampled log, 234 lines):
+
+  | running | lines | step ms (median) | v1 fit `6 + 2.0 n` | gain |
+  |---|---|---|---|---|
+  | 1 | 48 | 6.4 | 8.0 | 1.25x |
+  | 2 | 97 | 7.1 | 10.0 | 1.41x |
+  | 3 | 55 | 8.6 | 12.0 | 1.40x |
+  | 4 | 34 | 10.2 | 14.0 | 1.37x |
+
+  Fit `6.5 + 1.27 n` ms. Accept length 3.05 to 3.08 (unchanged). The decode never held more than 4 running.
+- **Open defect: KV receive failures.** The decode logs `Decode transfer failed ... Raiden receive failed` on ranks
+  1 to 7 (rank 0 reports "failed on another attention TP/CP rank") for some requests: 11 rooms in the first 10
+  minutes, about 22 in a later 5-minute window. The client reports `records_error_dropped=38` of 1,357 requests.
+  Runs on the write-back tree alone had none. The reason is not recorded (a native pipeline read that fails has no
+  Python reason; the native layer logs nothing at this verbosity). The prefill only logs the abort notification.
+- The collector pattern did not include these lines; `gsc_fasttail.sh` now keeps `transfer failed`,
+  `layout_fingerprint` and `RaidenKVManager ... Raiden` lines.
+
+Submitted for the curve (3600 s, 16 running): `j-54fbc7c0-2b0c-4c92-905d` (concurrency 32) and
+`j-4c05d489-6ae1-4509-8618` (concurrency 48). References: `j-bab30a92-4f0c-4f8e-9f9f` (20,648 / 87.2) and
+`j-4be21d97-acd8-4188-907d` (20,135 / 79.6).
