@@ -1,8 +1,8 @@
 diff --git a/python/sglang/srt/managers/scheduler_components/metrics_reporter.py b/python/sglang/srt/managers/scheduler_components/metrics_reporter.py
-index 1f8ef44c18..9a29334bee 100644
+index 1f8ef44c18..e37117c13e 100644
 --- a/python/sglang/srt/managers/scheduler_components/metrics_reporter.py
 +++ b/python/sglang/srt/managers/scheduler_components/metrics_reporter.py
-@@ -681,6 +681,29 @@ class SchedulerMetricsReporter:
+@@ -681,6 +681,35 @@ class SchedulerMetricsReporter:
          self.spec_num_block_accept_tokens = 0
          self.spec_num_cap_tokens = 0
  
@@ -25,14 +25,20 @@ index 1f8ef44c18..9a29334bee 100644
 +                f"{getattr(getattr(r, 'extend_range', None), 'end', -1)}:{getattr(r, 'extend_input_len', -1)}:{len(r.prefix_indices)}"
 +                for r in batch.reqs
 +            )
-+            f.write(f"{time.time() * 1000:.1f}\t{batch_iter}\t{reqs}\n")
++            now = time.time()
++            f.write(f"{now * 1000:.1f}\t{batch_iter}\t{reqs}\n")
++            # The output dir is a gcsfuse mount: data reaches the bucket only on fsync/close,
++            # and the pod is killed without a close when the bench finishes.
++            if now - getattr(self, "_prefill_batch_trace_sync", 0.0) > 60.0:
++                self._prefill_batch_trace_sync = now
++                os.fsync(f.fileno())
 +        except Exception:  # never disturb serving
 +            pass
 +
      def report_prefill_stats(
          self,
          batch: Optional[ScheduleBatch],
-@@ -727,6 +750,7 @@ class SchedulerMetricsReporter:
+@@ -727,6 +756,7 @@ class SchedulerMetricsReporter:
              f"#pending-token: {prefill_stats.num_pending_tokens}, "
          )
  

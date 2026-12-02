@@ -1107,3 +1107,24 @@ Addendum to entry 29 (13:05 UTC): `j-3723e1fc-cd13-4444-b74c` failed at 12:58 UT
 got `429 Too Many Requests` from Hugging Face loading `semianalysisai/cc-traces-weka-062126` (aiperf
 `DatasetLoaderError`). External rate limit, not the server. Deleted; third submission `j-c649ee1a-8f33-4fcc-b91a`.
 The recipe downloads the dataset on every run; a cached copy would remove this failure mode.
+
+## Entry 30 (2026-12-02 15:25 UTC): third trace run finished but the trace was lost; a replicate of concurrency 48
+
+`j-c649ee1a-8f33-4fcc-b91a` (concurrency 48, 16 running, 3600 s, batch trace on) succeeded:
+
+| run | tok/s per chip | p90 interactivity | mean TTFT | requests |
+|---|---|---|---|---|
+| `j-4c05d489-6ae1-4509-8618` (no trace) | 24,864 | 114.7 | 14.9 s | |
+| `j-c649ee1a-8f33-4fcc-b91a` (trace on) | 24,645 | 113.0 | 15.1 s | 4,778 |
+| difference | -0.9% | -1.5% | +1.2% | |
+
+So the trace hook costs nothing measurable and concurrency 48 repeats to about 1%.
+
+The trace itself is missing: the bucket has an empty `pftrace/` directory and no files. The output directory is a
+gcsfuse mount, which uploads on fsync or close only; the hook flushed each line but never fsynced, and the server
+pod is killed without a close when the bench finishes. The evicted run `j-15372f61-825e-4c6b-9035` kept its files
+only because eviction sends SIGTERM and the interpreter closed them. My earlier note that the trace "can be pulled
+live" was never checked and was wrong.
+
+Fix: the hook now fsyncs every 60 s (`repro/prefill-tree.batch-trace.patch` updated). Fourth submission
+`j-c39b2866-54ff-44fd-8516`. Check during warmup that files appear in the bucket instead of waiting for the end.
