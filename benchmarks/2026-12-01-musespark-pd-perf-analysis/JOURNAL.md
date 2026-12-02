@@ -1248,3 +1248,40 @@ Open question this raises, and the next thing to look at: where do requests wait
 scheduler's waiting queue? Candidates: the prefill bootstrap/handshake queue ahead of the scheduler, the KV
 transfer, decode admission at 16 running. The earlier "prefill-bound at 64" reading (entry 28) rested on TTFT
 alone and needs a per-stage breakdown before any further prefill work.
+
+## Entry 34 (2026-12-02 19:45 UTC): why concurrency 64 collapses: the prefill recomputes twice the tokens per request
+
+Owner's question. Sources: batch traces of `j-69503ee3-6cb6-4268-b1c1` (48, fcfs) and `j-c44f9a88-5195-449d-b274`
+(64, sweep), their `Recompute diag` lines, aiperf cache figures. Scripts `repro/pfwork.py`, `repro/recomp.py`.
+
+| | concurrency 48 | concurrency 64 |
+|---|---|---|
+| requests in the hour | 4,603 | 2,841 |
+| tokens the prefill computed | 28.2M (7,952 tok/s) | 40.8M (11,516 tok/s) |
+| computed per request | 6,116 | 14,349 (2.35x) |
+| batches per request | 2.57 | 4.56 |
+| prompt cache read (aiperf) / theoretical | 96.84% / 97.49% | 94.26% / 97.02% |
+| computed vs theoretical minimum | 1.26x | 1.93x |
+| requests with no cached prefix at all (isl over 8K) | 204, 21.5M tokens | 260, 38.2M tokens (94% of all prefill work) |
+| wait of those requests, mean / p90 | 24 s / 75 s | 64.5 s / 138 s |
+| scheduler queue at those requests, mean | 8 | 21 |
+
+The prefill is not slower at 64; it computes more tokens per second than at 48. It finishes fewer requests
+because nearly all its work is whole contexts computed from zero (147K tokens each on average), and about half
+of that (19.6M tokens) is cache that existed and was lost. Hits come from the host pool only (`#hbm-hit-token`
+is 0), which holds 8.06M tokens of full KV. Entry 8f put the working set at 7.2M at concurrency 48; scaled to 64
+that is about 9.6M, over the pool. Entry 14 showed a larger pool does nothing at 48 (the set fits); 64 is the
+first point where it should not fit, so this is a different regime, not a retry.
+
+Correction to entry 33, point 2: the queue at 48 is not empty (mean 8 at the logged requests). The sweep changed
+nothing there because the batch stream is dominated by long runs of 4,096-token chunks of single cold requests
+(76% of prefill tokens), which no reordering between requests can interleave.
+
+Test: `j-5ef152e5-0aa6-4ab3-8465`, concurrency 64 with prefill `hicache_size` 90 GB per rank (full pool about
+12M tokens). Hypothesis: cache read returns to about 96.5%, computed tokens per request to about 7K, throughput
+toward the 48 level. Falsifier: cache read stays near 94%. Risk: host memory, 8 x 90 GB plus about 100 GB of
+process memory against the 900 GiB request; 76 GB was already called near the limit in entry 8f.
+
+Dashboard: sheet `alisachen-muse-tpu7x-pd-pp8tp8-agentx-wbpf-mkv2dec-q4-run16-b` (the v2 decode curve) added to
+`d-4aaa44ce-fde5-4e63-a01b` at the owner's request (the dash belongs to junyanxu, so `--force`) and to
+`d-026c5a6c-5efd-439d-86ef`.
