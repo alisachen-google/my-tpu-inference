@@ -1525,3 +1525,73 @@ Conclusion for the attention kernel: the existing switches are exhausted and non
 kernel code: (1) a 16-bit pop path if the compiler allows one (up to the cast and half the pop of the 38%);
 (2) splitting the remaining 45%, which is the largest unexplained share; (3) a fused attention + MoE kernel
 across two chunks. None was built. All jobs deleted.
+
+## Entry 40 (small ops and window attention) (2026-12-02 20:00 UTC): nothing large outside the two big kernels
+
+Forked session; scope: everything in a PP8 prefill tick that is not global attention or the expert gmm. Tree copy
+`/mnt/disks/scratch/alisachen/sglang-pf-ops` (only the bench script changed there). Source for the attribution:
+`pp0.pkl`, `/device:TPU:0`, the 153.9 ms forward at 231.0 to 384.9 ms (7 layers: 2 global, 5 window; first layer is
+the stage's boundary layer). Scripts `repro/pf_ops_attr.py`, `repro/pf_ops_seg.py`.
+
+**Attribution** (ms per tick; the sync op line has no gaps, sum = union = 153.7 ms). Kernels: global attention
+54.0, expert gmm 48.5, window attention 5.5. The other 44.1 ms:
+
+| op family | n | ms | what it is (source) | avoidable? |
+|---|---|---|---|---|
+| `fusion`, the 34 ops over 0.1 ms | 34 | 18.8 | the dense matmuls: qkv 0.84, gate 0.71, o 0.69, pooler 0.35 per layer (`muse_spark.py` `MuseSparkAttention.forward`, `MuseSparkMoE.forward`) | no: bf16 x bf16 at about 74% of the bf16 MXU peak (2.34 TFLOP per layer in about 2.7 ms). Only fp8 activations would help (up to about 9 ms), which is new kernel work and a numerics change; the fp8 linear in the tree is for 64 rows or fewer |
+| `sc_ragged_gather_v2` | 14 | 4.6 | 2 per layer: rows into expert order before the gmm (0.35) and back to [token, slot] after it (0.30) (`fused_moe_op.py` 737, 1009) | partly: see below |
+| `multiply_reduce_fusion` | 27 | 4.5 | unpooler matmul (about 0.37) and the weighted sum over the 8 slots (`_combine_slots`) | partly |
+| `convert_reduce_fusion` | 14 | 2.5 | f32 sum of squares over [4096, 8, 4096] for the per-slot post-expert norm | partly |
+| `copy` | 107 | 2.9 | 13 copies of 0.17 ms once per forward in the stage's first layer (2.2 ms), the rest tiny | not examined further; one stage only |
+| sparse-core data-format calls | 45 | 2.1 | 3 x 0.095 ms per layer just before the attention kernel: q, k, v into the kernel's layout | would need the kernel to take the model's layout |
+| `subtract_convert`, `reshape`, `pad_maximum`, `pad` | 46 | 3.3 | window layers only (5 of 7): rotary embedding and input padding for the window kernel | no (global layers are NoPE and do not pay it) |
+| `multiply_convert`, `convert_multiply`, `rsqrt`, `bitcast_reduce`, `select_reduce`, `broadcast_add` | 80 | 3.4 | the five RMS norms, the two gated residuals, the sigmoid gate | only by fusing (megakernel) |
+| `topk`, `sort`, router | 28 | 0.7 | routing | no |
+| `gather_fusion`, `cat`, `add`, schedule | 9 | 1.2 | stage entry and exit | no |
+
+About 1,100 of the 1,335 ops are under 0.03 ms and sum to about 2.3 ms; the count is not the cost.
+
+The 92 ms of async `sparse-core-data-format-call` is not extra work: the spans are 2 x 27.3 ms, 7 x 2.4 ms and
+5 x 1.5 ms, each coinciding with a global attention call, an expert call and a window attention call. They are the
+async wrapper spans of those kernels. The 48 ms of `async-copy` (277 spans) overlaps the sync ops; `copy-done`
+waits sum to 0.05 ms. Nothing on the sync line waits for either.
+
+**Avoidable, estimated, none implemented.**
+
+1. Per-slot norm and combine (about 1.2 ms per layer, 8.3 ms per tick): in PP the experts run through plain
+   `fused_moe_call(no_combine=True)` (the fused-RS path with the in-kernel norm needs a TP world over 1), so the
+   output is unsorted to [4096, 8, 4096], normed in f32 and summed in PyTorch. Folding the norm scale into the
+   slot weight (`w' = w * rsqrt(mean((x * gain)^2) + eps)`, then one `dense_gather_reduce` and one multiply by the
+   gain) would save roughly 0.5 ms per layer, about 3.8 ms per tick (1.5%). Touches the jax op, its torch bridge
+   and the model; rounding differs slightly.
+2. The dispatch gather (2.5 ms per tick) would go with a gmm that gathers in-kernel; that is the MoE fork's topic.
+3. The q/k/v format calls (2.0 ms per tick).
+
+Upper bound for all of it about 8 to 10 ms of a 246 ms tick (3% to 4%), in three separate code changes, each
+below the 4% run-to-run noise of a serving run. A one-stage bench (7 real layers with KV pools, ForwardBatch and
+the PP runner, no server) would be needed to measure them; that is more than a few hours of work and was not
+started. The megakernel bench does not cover this path.
+
+**Window attention** (`repro/prefill-ops.bench-window.patch` adds `--window` and several `--rows` to
+`bench_muse_prefill_rpa.py`; helpers `repro/opsbench.sh`, `repro/opswait.sh`). One layer, window 2048, 8 ranks at
+once. Wall time of a call has about 3 ms of fixed dispatch, so the figure is the slope between 4,096 and 32,768
+query rows, in ms per 4,096 rows (kernel plus its q/k/v layout ops):
+
+| job | `SGLANG_TPU_RPA_SWA_PREFILL_BLOCKS` | 4,096 rows | 32,768 rows | ms per 4,096 rows | gain |
+|---|---|---|---|---|---|
+| `j-6cbbb499-d05f-4d3e-ac0a` | `128:512` (serving) | 4.70 | 16.61 | 1.70 | baseline |
+| `j-48880079-57aa-451c-a641` | `128:256` | 4.71 | 17.07 | 1.77 | -3.7% |
+| `j-5e59cb92-0190-4a91-b11c` | `128:1024` | 4.81 | 17.55 | 1.82 | -6.5% |
+| `j-420fce7a-c5f0-412a-81f4` | `256:512` | 5.21 | 20.94 | 2.25 | -24.3% |
+| `j-504cfabe-daf5-4819-8a5a` | `512:512` (the aggregated profile's value) | does not compile: 95.9M of 63.9M VMEM | | | |
+
+The baseline compiles the serving kernel (`RPAm-p256-b1-q128-k512-sw2048-tr-spq-nm`); 1.70 ms against 1.11 ms of
+kernel plus about 0.4 ms of layout ops in the serving profile. The serving shape is the best of those tried. The
+window kernel is 5x to 9x from its MXU floor but is 5.5 ms of the tick; no block shape recovers any of it.
+All five jobs deleted.
+
+**Conclusion.** Outside global attention and the expert gmm there is no lever worth a serving run: dense matmuls
+are at their bf16 floor, window attention is at its best block shape, and the avoidable small ops add up to 3% to
+4% of the tick. The 26 ms "small ops" figure of entry 36 is mostly work that has to happen (norms, rotary
+embedding, routing, gathers); a fused stage kernel would remove the format calls and the separate passes, not the
+work.

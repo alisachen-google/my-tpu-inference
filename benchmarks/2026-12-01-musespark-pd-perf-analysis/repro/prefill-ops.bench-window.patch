@@ -1,0 +1,74 @@
+--- sglang-agentx-wb/test/manual/tpu/bench_muse_prefill_rpa.py	2026-12-02 19:36:22.262875947 +0000
++++ sglang-pf-ops/test/manual/tpu/bench_muse_prefill_rpa.py	2026-12-02 19:46:19.432627128 +0000
+@@ -74,7 +74,7 @@
+ 
+ 
+ def bench(op, names, ctx: int, rows: int, seqs: int, pages_per_seq: int, sm_scale: float,
+-          steps: int, warmup: int, device, rank: int, xprof_dir: str) -> dict:
++          steps: int, warmup: int, device, rank: int, xprof_dir: str, window: int = 0) -> dict:
+     g = torch.Generator().manual_seed(1234 + rank)
+     kv_len = ctx + rows
+     n_pages = -(-kv_len // PAGE)
+@@ -101,7 +101,7 @@
+ 
+     def run(q, k, v, kv_cache, kv_lens, page_indices, cu_q, cu_kv, distribution):
+         return op(q, k, v, kv_cache, kv_lens, page_indices, cu_q, cu_kv, distribution,
+-                  None, sm_scale, None, None, 1.0, 1.0, 1, use_causal_mask=True, layer_idx=None)
++                  None, sm_scale, (window or None), None, 1.0, 1.0, 1, use_causal_mask=True, layer_idx=None)
+ 
+     args = (q, k, v, kv_cache, *meta)
+     fn, mode = run, "eager"
+@@ -201,6 +201,8 @@
+     t = sorted(times[max(0, warmup - 1):])
+     med = statistics.median(t)
+     flops = rows * 2 * 2 * Q_HEADS * HEAD_DIM * (ctx + rows / 2)  # QK + PV, causal within the chunk
++    if window:  # sliding-window layer: each row sees at most `window` keys
++        flops = rows * 2 * 2 * Q_HEADS * HEAD_DIM * min(window, ctx + rows / 2)
+     return {
+         "rank": rank,
+         "ctx": ctx,
+@@ -215,6 +217,8 @@
+         "overlap": overlap,
+         "ablate": os.environ.get("SGLANG_TPU_RPA_ABLATE", ""),
+         "blocks": os.environ.get("SGLANG_TPU_FORCE_RPA_PREFILL_BLOCKS", ""),
++        "window": window,
++        "swa_blocks": os.environ.get("SGLANG_TPU_RPA_SWA_PREFILL_BLOCKS", ""),
+         "env": _ENV,
+     }
+ 
+@@ -222,13 +226,15 @@
+ def main() -> None:
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--ctx", nargs="+", type=int, required=True)
+-    ap.add_argument("--rows", type=int, default=4096)
++    ap.add_argument("--rows", nargs="+", type=int, default=[4096])
+     ap.add_argument("--seqs", type=int, default=1)
+     ap.add_argument("--max-context", type=int, default=1048576)
+     ap.add_argument("--sm-scale", type=float, default=0.125)
+     ap.add_argument("--steps", type=int, default=12)
+     ap.add_argument("--warmup", type=int, default=2)
+     ap.add_argument("--xprof-dir", default="")
++    ap.add_argument("--window", type=int, default=0,
++                    help="sliding-window size (2048 for Muse's window layers); 0 = global layer")
+     args = ap.parse_args()
+ 
+     dist.init_process_group(backend="tpu_dist")
+@@ -253,13 +259,14 @@
+     if rank == 0:
+         print(f"RPA_BENCH_SETUP world={dist.get_world_size()} kv_layout={kv_layout()} env={json.dumps(_ENV)}", flush=True)
+     pages_per_seq = -(-args.max_context // PAGE)
+-    for ctx in args.ctx:
++    for rows in args.rows:
++      for ctx in args.ctx:
+         dist.barrier()
+         try:
+-            res = bench(op, names, ctx, args.rows, args.seqs, pages_per_seq, args.sm_scale,
+-                        args.steps, args.warmup, device, rank, args.xprof_dir)
++            res = bench(op, names, ctx, rows, args.seqs, pages_per_seq, args.sm_scale,
++                        args.steps, args.warmup, device, rank, args.xprof_dir, args.window)
+         except Exception as exc:
+-            print("RPA_BENCH_FAIL " + json.dumps({"rank": rank, "ctx": ctx, "error": repr(exc)[:600]}), flush=True)
++            print("RPA_BENCH_FAIL " + json.dumps({"rank": rank, "ctx": ctx, "rows": rows, "error": repr(exc)[:600]}), flush=True)
+             raise
+         print("RPA_BENCH " + json.dumps(res, default=str), flush=True)
+     print(f"RPA_BENCH_DONE rank={rank}", flush=True)
