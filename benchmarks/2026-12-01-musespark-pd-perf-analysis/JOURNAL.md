@@ -1053,3 +1053,28 @@ Addendum to entry 27 (12:05 UTC): `j-2414c270-1d1f-4953-84fe` finished: 24,026 t
 run each this is the size of run-to-run variation plus the capture, not a separate result. Job deleted.
 Next: `j-15372f61-825e-4c6b-9035` (same config, `MUSE_PREFILL_BATCH_TRACE`, patch `repro/prefill-tree.batch-trace.patch`)
 to get every batch's time and context for the hour.
+
+## Entry 28 (2026-12-02 12:00 UTC): v2 decode at concurrency 64; the overload cliff is still there
+
+`j-041e1c17-468c-4726-91db` (concurrency 64, 16 running, 3600 s) against v1 `j-be801cbb-1d19-4f66-b69e`:
+
+| metric | v1 decode | v2 decode | gain |
+|---|---|---|---|
+| tok/s per chip | 13,151 | 14,366 | +9.2% |
+| p90 interactivity (tok/s) | 98.7 | 146.9 | +48.8% |
+| mean TTFT (s) | 75.7 | 70.6 | -6.7% |
+
+2,997 requests, 0 transfer failures. The faster decode does not remove the cliff: throughput at 64 is 56% of the
+concurrency 40 point. This agrees with the prefill being the limit and with entry 18's finding that requests in
+flight evict each other's device KV on the prefill.
+
+v2-decode P/D curve (cap 16, QBLOCK=256, 3600 s each):
+
+| concurrency | job | tok/s per chip | p90 interactivity | mean TTFT (s) | gain in tok/s vs v1 | gain in interactivity vs v1 |
+|---|---|---|---|---|---|---|
+| 32 | `j-54fbc7c0-2b0c-4c92-905d` | 23,635 | 158.1 | 6.0 | +14.5% | +81.3% |
+| 40 | `j-50a7f18f-c144-4bde-86be` | 25,435 | 126.0 | 7.1 | +25.4% | +62.1% |
+| 48 | `j-4c05d489-6ae1-4509-8618` | 24,864 | 114.7 | 14.9 | +23.5% | +44.1% |
+| 64 | `j-041e1c17-468c-4726-91db` | 14,366 | 146.9 | 70.6 | +9.2% | +48.8% |
+
+The best operating point is concurrency 40. All four jobs are deleted.
