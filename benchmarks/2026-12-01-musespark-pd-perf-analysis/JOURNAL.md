@@ -789,3 +789,26 @@ Curve point: `j-e7d35150-585a-41a6-bdd6` (concurrency 40, cap 16, 4-token, write
 
 Disk: `/mnt/disks/scratch` is full (under 100 MB free; 71 GB is the root-owned docker directory). Removed
 `alisachen/tmp/uvcache` (unused uv cache). Asked the owner about pruning docker images; not done.
+
+## Entry 20 (2026-12-02 01:20 UTC): P/D probe on the submission tree fails on both roles
+
+`j-0f83d918-a88f-444c-bf51` (tree `musesub2-pd`, image `muse-submission-dcc5fd2f60`, 16 running, 4-token, decode
+QBLOCK=256, `MUSE_PD_SAL_DRAFT=1`, prefill PP8 with the write-back tree's prefill role settings). Failed after 38
+minutes, before serving. Evidence: `logs/j-0f83d918-a88f-444c-bf51.failure.txt.gz`.
+
+- **Prefill: the same stall as entry 13**, fourth time. `Capture target verify TPU graph begin` at 00:34:28, then
+  `TpuDiagnosticCoordinator: Stall detected` on every host at 00:42:34. Porting the write-back prefill settings
+  (RPA prefill blocks, SWA blocks, `mem_fraction_static`, no `max_total_tokens`, `scheduler_recv_interval=1`) and
+  keeping the image's tpu-sync did not change it. The submission tree's PP8 prefill is **dropped** for good.
+- **Decode: new error at scheduler start**, `ValueError: Raiden swa layers have differing page layouts`
+  (`raiden/pipeline.py` `layout_fingerprint`, reached from `DecodePreallocQueue` -> `PipelineTransfer` ->
+  `pp_swa.build`). A draft SWA pool is compared with the target SWA class and differs. Which field differs
+  (page shape, dtype, tiles) is not logged. Not seen in entry 13's first attempt (older commit, no sal draft, no
+  QBLOCK, 8-token), where the decode came up. Untested which of sal draft / QBLOCK / the new commits causes it.
+
+What is left to get the v2 decode kernel into P/D: a prefill that works (the write-back tree's) with the v2
+decode. Two routes, neither tried:
+1. Two trees in one job: write-back prefill pod + submission decode pod. Needs a per-role tree and image in the
+   recipe, the same draft mode on both sides, and matching Raiden layout fingerprints across the two code versions.
+2. Port `sglang_tpu/muse_megakernel_v2` (decode/tp, common, ops, expert requant) and its hook in
+   `models/muse_spark.py` into the write-back tree. Needs the pallas ops of the image to match.
