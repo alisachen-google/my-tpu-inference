@@ -962,7 +962,7 @@ gain is at the noise level and the 48-row gain is real but small. Outputs were n
 Expected end to end: under 3% on decode step time, P/D throughput unchanged (prefill-bound); better tested on the
 aggregated layout, where 9-12 requests are the common case. Not yet run end to end.
 
-## Entry 26 (2026-12-02 10:10 UTC): v2 decode at concurrency 40; concurrency 64 evicted; prefill profile resubmitted
+## Entry 26 (2026-12-02 09:45 UTC): v2 decode at concurrency 40; concurrency 64 evicted; prefill profile resubmitted
 
 Concurrency 40, 16 running, 3600 s, chunk deadline 600 s on both pods (`j-50a7f18f-c144-4bde-86be`) against the
 v1 decode point `j-e7d35150-585a-41a6-bdd6`:
