@@ -1,0 +1,32 @@
+diff --git a/recipes.yml b/recipes.yml
+index 689bb79d..aea81e65 100644
+--- a/recipes.yml
++++ b/recipes.yml
+@@ -2221,3 +2221,27 @@
+   description: 4-chip approximation of gxd-qwen38-decode-synthetic on tpu7x 2x2x1 (DP2 x TP4, EP8, num_experts cut 512->128 so 16 experts per rank, 12 seqs per DP rank, first 12 layers); same per-rank compute, smaller MoE all-gather/reduce-scatter
+   k8s_file: recipes/experimental/gxd/qwen38_decode_repo_single_host/qwen38-decode-synthetic-single-host.jsonnet
+   require_gcs_mount: true
++
++- name: pd1992-qwen3-30b-xpyd
++  owner: alisachen_google_com
++  description: "SGLang P/D over Raiden with the KV offload to decode DRAM (sglang-torchtpu PR 1992), Qwen3-30B-A3B FP8, NxM TP8 engines on 2x2x1 tpu7x hosts; PR tree and harness via --map-dir; STAGE=smoke|2p2d, SWITCH=true|false"
++  k8s_file: recipes/experimental/alisachen/pd1992-qwen3-30b-xpyd.jsonnet
++  require_gcs_mount: true
++
++- name: musespark-pd-agentx-alisachen
++  owner: alisachen_google_com
++  description: "AgentX replay of Muse Spark Open on sglang-torchtpu, P/D over Raiden on two tpu7x 2x2x1 hosts (prefill + router on pod 0, decode on pod 1), tree via --map-dir, per-role JSON overrides for tuning"
++  k8s_file: recipes/experimental/alisachen/musespark-pd-agentx.jsonnet
++  require_gcs_mount: true
++
++- name: muse-mk-bench-alisachen
++  owner: alisachen_google_com
++  description: "RUN_CMD on one tpu7x 2x2x1 host with a tree via --map-dir; Muse megakernel microbenchmarks, no weights or PVC"
++  k8s_file: recipes/experimental/alisachen/muse-mk-bench.yaml
++  require_gcs_mount: true
++
++- name: musespark-pd-offload-pp-alisachen
++  owner: alisachen_google_com
++  description: "Live check of the KV offload to decode DRAM behind a pipeline-parallel prefill on Muse Spark Open: nightly PP8 prefill + TP8 decode config, offload switch, scripted push/recall/passkey check through the router, active deadline"
++  k8s_file: recipes/experimental/alisachen/musespark-pd-offload-pp.jsonnet
++  require_gcs_mount: true
