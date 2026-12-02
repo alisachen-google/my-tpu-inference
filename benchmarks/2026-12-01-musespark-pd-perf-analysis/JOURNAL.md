@@ -1668,3 +1668,32 @@ the tick, before counting what a double chunk does to the attention and to the l
 nothing else. `repro/prefill-tree.gmm-experiments.patch` holds the two dev switches in `gmm_v2.py`; both are
 slower, and the patch also moves the weight load into a helper on the default path, which was not re-run with
 the switches off. Do not apply it to the serving tree. All nine jobs are deleted.
+
+## Entry 41 (2026-12-02 20:25 UTC): four parallel lines on the PP prefill: nothing from configuration; one follow-up run on chunk size
+
+Summary of entries 37 to 40 (forked sessions, one private tree copy each; the copies are deleted, patches and
+scripts are in `repro/`):
+
+| line | share of a 246 ms tick | outcome |
+|---|---|---|
+| global attention kernel (37) | 135 ms | serving tiles are the best tried; exp is 8% and QK 38%; the vector unit is saturated; 16-bit score pops do not compile; no op-level overlap on the device. New kernel code only |
+| expert gmm (38) | 48.5 ms | serving tiles are the best tried; cost is per expert tile, not per row |
+| cost-equalized chunking (39) | lockstep, 9% to 20% bound | simulated, slower under every cost split; dropped without a run |
+| small ops and window attention (40) | 51 ms | 8 to 10 ms avoidable (3 to 4%); dense matmuls already at 74% of bf16 peak |
+
+Corrections to entry 36: the global attention already runs fp8 q against fp8 K, so its floor is the fp8 one (it
+is at about 17% of it); the dense matmuls are at 74% of the bf16 peak, not 1.4x to 2.8x away in any way a
+switch can recover; the lockstep bound is 9% to 20% of prefill time by simulation, not 24%.
+
+One measurement points at a configuration change. Entry 38: one 8192-token gmm chunk costs 10.70 ms against
+13.44 ms for two of 4096, 20% less per token, because the cost is per expert tile. The per-call small ops
+(about 26 ms per stage) would also be paid once instead of twice. Entry 39's simulation of 8192 chunks was
+inconclusive (-14% to +5%) because it extrapolated to a size nobody had measured. Cold requests are 76% of prefill
+tokens and run as about 26 consecutive 4096 chunks, so they are where a larger chunk would act.
+
+Run: `j-dfacb535-0e51-4248-bbc6`, concurrency 48, prefill `chunked_prefill_size` 8192, `max_prefill_tokens` 8192,
+`tpu_compile_tokens` [2048, 4096, 8192]. Hypothesis: fewer, larger ticks for cold requests; prefill tokens per s up
+by 10% or more; throughput up if the decode can take it (entry 35: +36% headroom). Falsifiers: the batch trace
+shows the same tokens per s; or small cached batches now wait behind 8192-token ticks and TTFT rises. Risks: an
+8192-row chunk has never been compiled for this prefill (VMEM, the attention q blocks, the KV transfer chunk);
+a start-up failure is a result too.
