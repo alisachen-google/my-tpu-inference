@@ -1,0 +1,281 @@
+--- a/sglang_tpu/moe/pallas/gmm_v2.py	2026-11-19 10:17:27.505500862 +0000
++++ b/sglang_tpu/moe/pallas/gmm_v2.py	2026-12-02 20:02:30.838422657 +0000
+@@ -23,6 +23,7 @@
+ 
+ import dataclasses
+ import functools
++import os
+ from typing import Any, Callable, Tuple
+ 
+ import jax
+@@ -34,6 +35,12 @@
+ from sglang_tpu.envs import envs
+ 
+ _FP32_MOE_SCALES = envs.SGLANG_TPU_FP8_MOE_FP32_SCALES.get()
++# Dev switches for the prefill gmm microbenchmark (test/manual/tpu/bench_muse_prefill_gmm.py).
++# Unset, the kernel and its name are unchanged.
++_FP4_VIA_FP8 = os.environ.get("SGLANG_TPU_GMM_FP4_VIA_FP8", "0") == "1"
++_ROW_ADAPT = tuple(
++    int(x) for x in os.environ.get("SGLANG_TPU_GMM_ROW_ADAPT", "").split(",") if x
++)
+ 
+ 
+ def _scale_quantized_partial(partial, lhs_scale, rhs_scale, *, scales_dtype):
+@@ -528,73 +535,190 @@
+         # When rhs is packed (quantized dtype packed into uint32), unpack it
+         # back to the original dtype using pltpu.bitcast which operates on K
+         # axis. This expands the K dimension back to tile_k.
+-        tiled_rhs = tiled_rhs_ref.get_weight(cfgs.rhs_cfgs.quant_dtype)
+-
+-        if cfgs.rhs_cfgs.dequantize_in_vmem or cfgs.rhs_cfgs.requantize_in_vmem:
+-            # Zero-stride load broadcasts each group scale over its K rows.
+-            group_k = cfgs.rhs_cfgs.quant_block_size
+-
+-            def load_group_scales(ref):
+-                if cfgs.rhs_cfgs.scale_bf16_pairs:
+-                    # Zero-stride 32-bit load, then copy each bf16 half over the word.
+-                    rows = []
+-                    for j in range(ref.shape[0]):
+-                        word = lax.bitcast_convert_type(
+-                            ref[pl.ds(j, group_k // 2, 0), :], jnp.uint32
+-                        )
+-                        for half in (word & 0xFFFF, word >> 16):
+-                            rows.append(
+-                                pltpu.bitcast(half | (half << 16), jnp.bfloat16)
++        def _load_rhs():
++            # Weight tile as the matmul consumes it. A function so that the row-adaptive
++            # path can run it inside each branch: a value crossing a cond is spilled
++            # to VMEM, and the dequantized tile does not fit.
++            tiled_rhs = tiled_rhs_ref.get_weight(cfgs.rhs_cfgs.quant_dtype)
++
++            if cfgs.rhs_cfgs.dequantize_in_vmem or cfgs.rhs_cfgs.requantize_in_vmem:
++                # Zero-stride load broadcasts each group scale over its K rows.
++                group_k = cfgs.rhs_cfgs.quant_block_size
++
++                def load_group_scales(ref):
++                    if cfgs.rhs_cfgs.scale_bf16_pairs:
++                        # Zero-stride 32-bit load, then copy each bf16 half over the word.
++                        rows = []
++                        for j in range(ref.shape[0]):
++                            word = lax.bitcast_convert_type(
++                                ref[pl.ds(j, group_k // 2, 0), :], jnp.uint32
+                             )
+-                    return jnp.concatenate(rows, axis=0).reshape(
+-                        2 * ref.shape[0], group_k, ref.shape[-1]
+-                    )
+-                if len(ref.shape) == 2:
+-                    # [blocks, n] tile: per-row broadcast loads beat a value reshape.
+-                    nb, n = ref.shape
++                            for half in (word & 0xFFFF, word >> 16):
++                                rows.append(
++                                    pltpu.bitcast(half | (half << 16), jnp.bfloat16)
++                                )
++                        return jnp.concatenate(rows, axis=0).reshape(
++                            2 * ref.shape[0], group_k, ref.shape[-1]
++                        )
++                    if len(ref.shape) == 2:
++                        # [blocks, n] tile: per-row broadcast loads beat a value reshape.
++                        nb, n = ref.shape
++                        if ref.dtype == jnp.float32:
++                            rows = [ref[pl.ds(b, group_k, 0), :] for b in range(nb)]
++                        else:
++                            rows = [
++                                jnp.broadcast_to(ref[pl.ds(b, 1), :], (group_k, n))
++                                for b in range(nb)
++                            ]
++                        return jnp.concatenate(rows, axis=0).reshape(nb, group_k, n)
++                    # Mosaic strided loads need 32-bit elements; bf16 scales fall back.
+                     if ref.dtype == jnp.float32:
+-                        rows = [ref[pl.ds(b, group_k, 0), :] for b in range(nb)]
+-                    else:
+-                        rows = [
+-                            jnp.broadcast_to(ref[pl.ds(b, 1), :], (group_k, n))
+-                            for b in range(nb)
+-                        ]
+-                    return jnp.concatenate(rows, axis=0).reshape(nb, group_k, n)
+-                # Mosaic strided loads need 32-bit elements; bf16 scales fall back.
+-                if ref.dtype == jnp.float32:
+-                    return ref[:, pl.ds(0, group_k, 0), :]
+-                return jnp.broadcast_to(
+-                    ref[...], (ref.shape[0], group_k, ref.shape[-1])
+-                )
++                        return ref[:, pl.ds(0, group_k, 0), :]
++                    return jnp.broadcast_to(
++                        ref[...], (ref.shape[0], group_k, ref.shape[-1])
++                    )
+ 
+-            if isinstance(tiled_rhs_ref, FusedWeightsRef):
+-                scales = jnp.concatenate(
+-                    [
+-                        load_group_scales(tiled_rhs_ref.gate.scale),
+-                        load_group_scales(tiled_rhs_ref.up.scale),
+-                    ],
+-                    axis=-1,
+-                )
+-            else:
+-                scales = load_group_scales(tiled_rhs_ref.scale)
+-            rhs_shape = tiled_rhs.shape
+-            tiled_rhs = (
+-                tiled_rhs.astype(tiled_lhs.dtype).reshape(
+-                    num_quant_blocks_per_tile_k, group_k, rhs_shape[-1]
+-                )
+-                * scales.astype(tiled_lhs.dtype)
+-            ).reshape(rhs_shape)
+-            if cfgs.rhs_cfgs.requantize_in_vmem:
+-                # Group scales are pre-divided by the channel scale; fp8 lives only in VMEM.
+-                tiled_rhs = jnp.clip(tiled_rhs, -448, 448).astype(jnp.float8_e4m3fn)
+-            else:
+-                num_quant_blocks_per_tile_k = 1
++                if isinstance(tiled_rhs_ref, FusedWeightsRef):
++                    scales = jnp.concatenate(
++                        [
++                            load_group_scales(tiled_rhs_ref.gate.scale),
++                            load_group_scales(tiled_rhs_ref.up.scale),
++                        ],
++                        axis=-1,
++                    )
++                else:
++                    scales = load_group_scales(tiled_rhs_ref.scale)
++                rhs_shape = tiled_rhs.shape
++                if _FP4_VIA_FP8 and tiled_rhs.dtype == jnp.float4_e2m1fn:
++                    # Dev switch: widen fp4 codes through e4m3 (every e2m1 value is exact in
++                    # e4m3, so the result is bit-identical) as the fused-RS and megakernel
++                    # dequants do.
++                    tiled_rhs = tiled_rhs.astype(jnp.float8_e4m3fn)
++                tiled_rhs = (
++                    tiled_rhs.astype(tiled_lhs.dtype).reshape(
++                        cfgs.num_quant_blocks_per_tile_k, group_k, rhs_shape[-1]
++                    )
++                    * scales.astype(tiled_lhs.dtype)
++                ).reshape(rhs_shape)
++                if cfgs.rhs_cfgs.requantize_in_vmem:
++                    # Group scales are pre-divided by the channel scale; fp8 lives only in VMEM.
++                    tiled_rhs = jnp.clip(tiled_rhs, -448, 448).astype(jnp.float8_e4m3fn)
++                else:
++                    pass
+ 
++            return tiled_rhs
++
++        if cfgs.rhs_cfgs.dequantize_in_vmem and not cfgs.rhs_cfgs.requantize_in_vmem:
++            num_quant_blocks_per_tile_k = 1
++        tiled_rhs = None if _ROW_ADAPT else _load_rhs()
+         valid_k = cfgs.dims.size_k % cfgs.tiles.tile_k
+         if is_last_k_step and valid_k != 0:
++            if tiled_rhs is None:
++                tiled_rhs = _load_rhs()
+             mask_rhs = lax.broadcasted_iota(jnp.int32, tiled_rhs.shape, 0) < valid_k
+             tiled_rhs = jnp.where(mask_rhs, tiled_rhs, 0)
+ 
++        sub_rows = cfgs.dims.size_lhs_sublane
++        row_adapt = tuple(
++            r
++            for r in _ROW_ADAPT
++            if r % sub_rows == 0 and r < cfgs.tiles.tile_m
++        )
++        if (
++            row_adapt
++            and is_first_k_step
++            and is_last_k_step
++            and cfgs.lhs_cfgs.quant_dtype is None
++            and valid_k == 0
++        ):
++            # Dev switch: a gm tile holds one expert's rows, usually fewer than tile_m, and
++            # the MXU work of the step is tile_m rows whatever the count. Run the matmul on
++            # the smallest listed row count that covers the valid rows; the rows past it
++            # are masked to zero anyway, so the output is unchanged.
++            mxu_size = pltpu.get_tpu_info().mxu_column_size
++            rhs_qbs = (
++                cfgs.tiles.tile_k
++                if cfgs.rhs_cfgs.dequantize_in_vmem
++                else cfgs.rhs_cfgs.quant_block_size
++            )
++            gm_id = pl.program_id(1)
++            m_start = metadata_ref.gm_id_to_m_offset[gm_id]
++            m_end = metadata_ref.gm_id_to_m_offset[gm_id + 1]
++            m_offset = m_start - m_start % sub_rows
++            m_start_local = m_start - m_offset
++            m_end_local = m_end - m_offset
++
++            def run_rows(rows):
++                def body():
++                    lhs_r = tiled_lhs_ref.reshape(-1, cfgs.tiles.tile_k)[:rows, :]
++                    tiled_rhs = _load_rhs()
++                    if cfgs.rhs_cfgs.quant_dtype is not None:
++                        tiled_rhs = tiled_rhs.astype(lhs_r.dtype)
++                    rhs_cols = tiled_rhs.shape[1]
++                    acc_list = []
++                    for start_n in range(0, rhs_cols, mxu_size):
++                        end_n = min(rhs_cols, start_n + mxu_size)
++                        acc_n = jnp.zeros((rows, end_n - start_n), dtype=acc_ref.dtype)
++                        for b_id in range(num_quant_blocks_per_tile_k):
++                            k_start = b_id * rhs_qbs
++                            k_end = (b_id + 1) * rhs_qbs
++                            partial_result = jnp.matmul(
++                                lhs_r[:, k_start:k_end],
++                                tiled_rhs[k_start:k_end, start_n:end_n],
++                                preferred_element_type=jnp.float32,
++                            )
++                            if (
++                                cfgs.rhs_cfgs.has_scale
++                                and not cfgs.rhs_cfgs.dequantize_in_vmem
++                            ):
++                                scale = tiled_rhs_ref.get_scale(
++                                    b_id, cfgs.rhs_cfgs.scale_block_n
++                                )[..., start_n:end_n]
++                                partial_result *= jnp.tile(scale, (rows, 1))
++                            acc_n = acc_n + partial_result
++                        acc_list.append(acc_n.astype(acc_ref.dtype))
++                    acc = jnp.concatenate(acc_list, axis=1)
++                    if cfgs.rhs_cfgs.has_bias:
++                        acc += tiled_rhs_ref.get_bias().astype(acc.dtype)
++                    acc = apply_act_fn(acc, cfgs.tiles.tile_n, cfgs.fuse_act)
++                    iota = lax.broadcasted_iota(jnp.int32, acc.shape, 0)
++                    mask = jnp.logical_and(m_start_local <= iota, iota < m_end_local)
++                    acc = jnp.where(mask, acc, 0).astype(tiled_out_ref.dtype)
++                    n_out = tiled_out_ref.shape[-1]
++                    tiled_out_ref[pl.ds(0, rows // sub_rows)] = acc.reshape(
++                        rows // sub_rows, sub_rows, n_out
++                    )
++                    if rows < cfgs.tiles.tile_m:
++                        rest = (cfgs.tiles.tile_m - rows) // sub_rows
++                        tiled_out_ref[pl.ds(rows // sub_rows, rest)] = jnp.zeros(
++                            (rest, sub_rows, n_out), tiled_out_ref.dtype
++                        )
++
++                return body
++
++            chain = run_rows(cfgs.tiles.tile_m)
++            for r in sorted(row_adapt, reverse=True):
++                chain = functools.partial(
++                    lambda r, nxt: lax.cond(m_end_local <= r, run_rows(r), nxt),
++                    r,
++                    chain,
++                )
++            chain()
++
++            partial_out_zeros = jnp.zeros_like(partial_out_ref)
++            tiled_out_ref[0] += jnp.where(
++                gm_id == 0, partial_out_zeros, partial_out_ref[...]
++            )
++            last_row = m_end_local // sub_rows
++            partial_out_ref[...] = jnp.where(
++                m_end_local % sub_rows == 0,
++                partial_out_zeros,
++                tiled_out_ref[last_row],
++            )
++            return
++
++        if tiled_rhs is None:
++            tiled_rhs = _load_rhs()
+         if cfgs.lhs_cfgs.quant_dtype is None:
+             # Weight-only (W4A16): upcast the rhs in VMEM and let the MXU run
+             # a full-precision matmul; the rhs scale below dequantizes.
+@@ -1449,6 +1573,8 @@
+     return (
+         f"gmm_v2-g_{dims.size_group}-m_{dims.size_m}-k_{dims.size_k}-act_{cfgs.fuse_act}"
+         f"-n_{dims.size_n}-tm_{tiles.tile_m}-tk_{tiles.tile_k}-tn_{tiles.tile_n}"
++        + ("-viafp8" if _FP4_VIA_FP8 else "")
++        + ("-ra" + "_".join(map(str, _ROW_ADAPT)) if _ROW_ADAPT else "")
+     )
+ 
+ 

@@ -1595,3 +1595,76 @@ are at their bf16 floor, window attention is at its best block shape, and the av
 4% of the tick. The 26 ms "small ops" figure of entry 36 is mostly work that has to happen (norms, rotary
 embedding, routing, gathers); a fused stage kernel would remove the format calls and the separate passes, not the
 work.
+
+## Entry 38 (MoE kernel) (2026-12-02 20:10 UTC): microbenchmark of the prefill's expert `gmm_v2`; no kernel variant is faster; cost is per expert tile, not per row
+
+Forked session, private tree copy `/mnt/disks/scratch/alisachen/sglang-pf-moe` (the serving tree is untouched).
+
+**What the stage runs** (read from `fused_moe_op.py`, `fp4_moe.py`, `tuned_block_sizes.py`): stock Pallas
+`gmm_v2`, ep 1, all 256 NVFP4 experts on the device, group-16 block scales stored as int32 bf16 pairs, bf16
+activations (W4A16: the fp4 weights are cast to bf16 and multiplied by their scales in VMEM for every gm tile,
+then one bf16 matmul). 4096 tokens x top-8 = 32,768 expert-sorted rows; gmm1 = [32768, 4096] x w13 with the
+gated SiLU fused, gmm2 = [32768, 4096] x w2. Tiles pinned by `GMM_V2_TUNED_BLOCK_SIZES` to (192, 4096, 2048).
+
+**Bench**: `test/manual/tpu/bench_muse_prefill_gmm.py` (copy in `repro/`), one gmm_v2 call per op, random
+weights at real shapes, tiles from the serving lookup, all 8 devices of one host at once, about 5 minutes a job.
+Rows per expert: `uniform` (128 each) or top-8 of a lognormal expert popularity (`skew0.5`, `skew1.0`).
+Submit and collect (both in `repro/`):
+`bash gmmbench.sh <tag> "<env exports or true>" "--tokens 4096 --routing uniform skew0.5 skew1.0 --steps 12"`,
+then `bash gmmwait.sh <job-id>` (prints the table, deletes the job).
+
+**Baseline reproduces serving.** `j-93db358c-973c-4a3b-9539`: same kernel names
+(`gmm_v2-g_256-m_32768-k_4096-act_silu-n_4096-tm_192-tk_4096-tn_2048` and `...-act_None-...`); gmm1 3.78 / 4.38 /
+4.89 ms and gmm2 2.03 / 2.34 / 2.62 ms at uniform / skew0.5 / skew1.0, against 4.7 and 2.5 ms in the serving
+profile. Serving sits between skew0.5 and skew1.0. Spread over the 8 ranks 1% to 3%.
+
+**Variants** (ms, median of 8 ranks, skew0.5; gain = baseline / variant - 1, negative is slower):
+
+| job | change | gmm1 | gain | gmm2 | gain | numerics |
+|---|---|---|---|---|---|---|
+| `j-93db358c-973c-4a3b-9539` | none (192, 4096, 2048) | 4.379 | | 2.343 | | |
+| `j-d56e33b5-bf31-409a-a4ff` | tile_m 256 | 5.178 | -15.4% | 2.736 | -14.4% | same |
+| `j-c7ccfda2-058f-4301-9513` | tile_m 128 | 6.803 | -35.6% | 3.447 | -32.0% | same |
+| `j-6fca526b-f92d-407c-940b` | tile_n 1024 | 4.756 | -7.9% | 2.678 | -12.5% | same |
+| `j-18990aed-b99a-472b-9647` | fp4 widened through e4m3 before bf16 (`SGLANG_TPU_GMM_FP4_VIA_FP8=1`) | 4.781 | -8.4% | 2.441 | -4.0% | same (bit-identical cast) |
+| `j-bd989ae8-c9fe-4974-9eb4` | f32 rank-4 block scales instead of bf16 pairs | 4.294 | +2.0% | 2.319 | +1.0% | scales no longer rounded to bf16; needs a check; +1.6 GB HBM per layer |
+| `j-41d56918-caa9-4d3c-aee4` | matmul on 96 or 144 rows when the tile holds no more (`SGLANG_TPU_GMM_ROW_ADAPT=96,144`) | 4.749 | -7.8% | 2.502 | -6.4% | same |
+
+`j-f3de1f19-e4cd-4e82-92aa` was the first attempt at the last row: it did not compile (116.8M of 63.9M VMEM,
+because the dequantized weight tile crossed a `cond` and was spilled); fixed by dequantizing inside each branch.
+The uniform and skew1.0 columns move the same way in every job. The serving tile choice is the best of all tried;
+the only positive number (f32 scales, 1% to 2%) is inside the rank spread and costs memory.
+
+**Chunk-size scan** (`j-10c1ad50-0185-4c14-82d6`, serving tiles, ms gmm1 / gmm2):
+
+| tokens | uniform | skew0.5 |
+|---|---|---|
+| 2048 | 3.770 / 2.023 | 3.801 / 2.029 |
+| 4096 | 3.777 / 2.031 | 4.379 / 2.343 |
+| 8192 | 7.482 / 3.987 | 6.976 / 3.721 |
+
+**Reading.**
+
+1. The cost is per gm tile (one expert's rows, at most tile_m), not per row: 2048 tokens cost the same as 4096
+   (64 against 128 rows per expert, one tile each), and uniform 8192 costs exactly twice because 256 rows per
+   expert split into two tiles of 192. About 14.8 us per gmm1 tile and 7.9 us per gmm2 tile. What a tile pays for
+   is the weight side: 33.5M (gmm1) or 16.8M (gmm2) fp4 elements cast, scaled and streamed, whatever the rows.
+2. It is not bound by MXU rows: giving the MXU fewer rows (tile_m 128, or the row-adaptive switch) is slower,
+   not faster. At tile_m 192 the matmul runs at 0.87 PFLOP/s on the padded tile, 0.58 on the valid rows.
+   Weight traffic is 1.4 TB/s against 3.5. That leaves the vector unit's dequant, as the tile table's own
+   comment says ("W4A16 is VPU-bound on the per-gm-tile dequant"); not confirmed with a trace here.
+3. So no switch in this kernel helps, and the two kernel changes written for this entry are both slower.
+   Entry 36's ratio stands: 6.7 ms per layer at skew0.5 against 1.84 ms (HBM) to 2.8 ms (bf16 MXU).
+4. The one measured way to pay less per token is fewer tiles per token: at 8192 tokens per chunk the same kernel
+   costs 10.70 ms for 8192 tokens against 13.44 ms for two 4096 chunks (skew0.5), 20% less per token, with no
+   code change. Whether a tick can carry 8192 tokens is a scheduling question (chunk size, compile sizes,
+   lockstep), not a kernel one; tile_m 256 or 384 at 8192 tokens was not run.
+
+**Effect on the tick.** MoE is 48.5 ms of a 246 ms tick. Kernel knobs: nothing (best case +0.7 ms from f32
+scales). An 8192-token chunk would cut the MoE share by about 20% per token, about 10 ms per 4096 tokens, 4% of
+the tick, before counting what a double chunk does to the attention and to the lockstep.
+
+**Tree changes** (private copy only): `repro/prefill-tree.gmm-bench.patch` adds the bench file and touches
+nothing else. `repro/prefill-tree.gmm-experiments.patch` holds the two dev switches in `gmm_v2.py`; both are
+slower, and the patch also moves the weight load into a helper on the default path, which was not re-run with
+the switches off. Do not apply it to the serving tree. All nine jobs are deleted.
