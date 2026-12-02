@@ -737,3 +737,55 @@ Submitted (gsc shared queue, 3600 s, 4-token, cap 16):
 Collectors: `autofin.sh` for each pair; summaries append to `/dev/shm/gsclog/results.txt`.
 Dashboards `d-026c5a6c-5efd-439d-86ef` and `d-c48f8e92-e88b-460e-9b93` now carry the sheets
 `alisachen-muse-tpu7x-pd-pp8tp8-agentx-wb-q4-run8`, `-run12`, `-run16`.
+
+## Entry 19 (2026-12-02 00:35 UTC): the submission's v2 decode megakernel (dcc5fd2f60), microbenchmark
+
+Owner's request: look at `j-efba50e6-8112-4bd1-8628` and use its decode megakernel in our P/D; microbenchmark first.
+
+- `j-efba50e6-8112-4bd1-8628` (junyanxu, 4 chips aggregated, concurrency 32, 20 running, 4-token verify): 43,552
+  tok/s per chip, p90 interactivity 115.5, TTFT 6.1 s. Image `sglang-torchtpu:muse-submission-dcc5fd2f60`, branch
+  `upstream/inferencex/musespark_submission`. Megakernel v2 for decode and prefill (`MK_PREFILL=1`), experts
+  requantized in blocks of 256 (`MK_QBLOCK=256`). **This is a newer aggregated reference than the 33,860 of the
+  report: the gap from our best point is 2.1x, not 1.65x.**
+- The submission tree used in entries 6c and 13 was 8 commits older. Those 8 commits are the 4-token decode work
+  (#2420 attention, #2519 paired expert arms and depth-5 expert ring, #2528 unpaired y blocks, fp8 QK, pipelined
+  attention tail). Entry 6c's "v2 attention is a line-for-line port" does not hold for dcc5fd2f60.
+- The 4-token defaults only switch on with `SGLANG_TPU_MUSE_MK_QBLOCK=256` AND 16, 32 or 64 rows, i.e. 4, 8 or 16
+  requests of 4 tokens (`ops._q4_tuned`). At 12 or 20 requests the kernel runs without them.
+- New tree: `/mnt/disks/scratch/alisachen/sglang-musesub2`, branch `musesub2-pd` = dcc5fd2f60 + the two local commits
+  with the `MUSE_PD_*` knobs + the bench script. `MUSE_PD_PROFILE="16:4:64"` selects 16 running, 4-token verify;
+  `MUSE_PD_QBLOCK=256` passes `--mk-qblock`.
+- Bench port (subagent): [repro/bench_muse_megakernel_v2_step.py](repro/bench_muse_megakernel_v2_step.py), submit
+  script [repro/mkbench_v2.sh](repro/mkbench_v2.sh). Same cases and harness as the v1 bench of entry 6d.
+
+Results, 8 layers of which 2 global, random weights, 4-token verify, ms per step (median of 20). v1 is the
+write-back tree's kernel (entry 15/16 runs in `r-2a049`).
+
+| Case | v1 | v2, no QBLOCK `j-e4917068-9465-47c2-bc9c` | Speed-up | v2, QBLOCK=256 `j-37a053c5-cc33-4101-a4cb` | Speed-up | q4 defaults on |
+|---|---|---|---|---|---|---|
+| 4x4 @150K | 2.42 | 2.340 | 1.03x | 2.249 | 1.08x | yes |
+| 8x4 @150K | 3.47 | 3.376 | 1.03x | 2.962 | 1.17x | yes |
+| 12x4 @150K | 4.34 | 4.224 | 1.03x | 3.821 | 1.14x | no |
+| 16x4 @150K | 5.16 | 4.824 | 1.07x | 4.110 | 1.26x | yes |
+| 20x4 @150K | 5.97 | 5.456 | 1.09x | 4.749 | 1.26x | no |
+| 8x4 @2K | 3.18 | 3.116 | 1.02x | 2.770 | 1.15x | yes |
+| 16x4 @2K | 4.43 | 4.360 | 1.02x | 3.626 | 1.22x | yes |
+
+- The kernel runs outside a server and is 1.08x to 1.26x faster per step than v1 with its defaults on; without
+  QBLOCK it is 1.02x to 1.09x.
+- Most of the gain is in the short-context part (16x4 @2K: 0.80 ms of the 1.05 ms saved at 150K), i.e. experts and
+  fixed per-layer cost, not long-context attention.
+- Caveats: random weights route uniformly, so the MoE part reads high (entry 6d): relative only. The v1 numbers
+  ran on image `muse-disagg`, v2 on the submission image (different libtpu). Requantized experts change numerics;
+  in P/D the prefill would have to use the same weights for real acceptance.
+- Both jobs deleted.
+
+P/D probe on this tree: `j-08c8e62a-8f2f-4340-8727` (no QBLOCK; preempted in init, deleted) then
+`j-0f83d918-a88f-444c-bf51` (600 s, concurrency 32, 16 running, decode QBLOCK=256, prefill PP8 with the write-back
+tree's prefill role settings ported by config, image's own tpu-sync kept with `TPU_SYNC_VERSION=none`). Submit
+script: `/mnt/disks/scratch/alisachen/tmp/subsub.sh`. Running at the time of writing.
+
+Curve point: `j-e7d35150-585a-41a6-bdd6` (concurrency 40, cap 16, 4-token, write-back tree): 20,285 / 77.7.
+
+Disk: `/mnt/disks/scratch` is full (under 100 MB free; 71 GB is the root-owned docker directory). Removed
+`alisachen/tmp/uvcache` (unused uv cache). Asked the owner about pruning docker images; not done.

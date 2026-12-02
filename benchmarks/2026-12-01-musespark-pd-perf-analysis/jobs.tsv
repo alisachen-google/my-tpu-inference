@@ -74,3 +74,6 @@ prefill	j-5e0ad0dc-7c67-4e74-a399	4-token, prefill profile after 6,000 batches, 
 q4	j-e7d35150-585a-41a6-bdd6	4-token verify, concurrency 40, cap 16
 prefill	j-7ac7914a-0c58-41b2-a823	4-token, prefill max_running_requests 8, concurrency 64, cap 16
 prefill	j-ee24c98a-4ddb-44b9-89f3	4-token, prefill max_running_requests 8, concurrency 48, cap 16
+mkbench	j-e4917068-9465-47c2-bc9c	v2 decode megakernel (dcc5fd2f60) microbenchmark, no QBLOCK
+mkbench	j-37a053c5-cc33-4101-a4cb	v2 decode megakernel microbenchmark, QBLOCK=256 (q4 defaults)
+q4	j-0f83d918-a88f-444c-bf51	P/D probe on the submission tree: v2 decode QBLOCK=256, 16 running, 600 s
