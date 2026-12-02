@@ -901,3 +901,36 @@ fingerprint patch, requests complete.
 Submitted for the curve (3600 s, 16 running): `j-54fbc7c0-2b0c-4c92-905d` (concurrency 32) and
 `j-4c05d489-6ae1-4509-8618` (concurrency 48). References: `j-bab30a92-4f0c-4f8e-9f9f` (20,648 / 87.2) and
 `j-4be21d97-acd8-4188-907d` (20,135 / 79.6).
+
+## Entry 24 — v2 decode megakernel in P/D: measured gain on the 3600 s curve (2026-12-02)
+
+Mixed-tree P/D (write-back prefill tree + submission-tree decode with megakernel v2, QBLOCK=256, 4-token verify,
+16 running, PP8 prefill + TP8 decode, 8 chips, 3600 s AgentX). References are the pure write-back runs with the v1 decode.
+
+| conc | metric | v1 decode | v2 decode | gain |
+|---|---|---|---|---|
+| 32 | tok/s per chip | 20,648 (`j-bab30a92-4f0c-4f8e-9f9f`) | 23,635 (`j-54fbc7c0-2b0c-4c92-905d`) | +14.5% |
+| 32 | p90 interactivity tok/s | 87.2 | 158.1 | +81.3% |
+| 48 | tok/s per chip | 20,135 (`j-4be21d97-acd8-4188-907d`) | 24,864 (`j-4c05d489-6ae1-4509-8618`) | +23.5% |
+| 48 | p90 interactivity tok/s | 79.6 | 114.7 | +44.1% |
+| 48 | mean TTFT s | 18.5 | 14.9 | -19.5% |
+
+Other: c32 mean TTFT 6.04 s, 4,097 successful requests, cache read 97.31% of 97.82%; c48 4,838 successful, cache read
+96.81% of 97.43%. Both points move up and right at once: first landed improvement on the P/D curve. Gap to the aggregated
+reference `j-efba50e6-8112-4bd1-8628` (43,552 per chip at 115.5): 1.75x at matched interactivity (c48 point).
+
+Decode step, median ms (half-sampled log), c48 run: n=1 8.1, 2 8.5, 4 10.4, 8 16.4, 12 21.7, 16 26.3; fit `8.5 + 1.18 n`
+(v1 `6 + 2.0 n`: 38 ms at 16 -> 1.44x faster at 16). c32 run: n=1 6.7, 4 10.3, 8 17.0, 11 20.4. Accept length 3.05.
+The decode is now ~1,850 tok/s at 16 running; prefill is the next limiter (c48 TTFT 14.9 s).
+
+Transfer failures (`Raiden receive failed` on decode ranks 1-7): 40 rooms (c32) and 56 rooms (c48) in the kept log, all
+inside the client warmup phase (04:37-04:55), none in the 3600 s timed window. Client warmup errors: 0 and 1. First failure
+~123-125 s after warmup start in both. Hypothesis (unproven): the 60 s `SGLANG_RAIDEN_CHUNK_TRANSFER_TIMEOUT_S` read
+deadline expires while the cold decode is busy (megakernel builds, 34/51 cold primers at once). Smoke test
+`j-5757ef54-e95f-4178-9f02` (c48, 300 s, deadline 600 s on both sides, collector keeps megakernel-built/deadline lines;
+submit script `repro/submix_tmo.sh`) decides it.
+
+`j-5e0ad0dc-7c67-4e74-a399` (steady-state prefill profile) never started: `fetch-weights` init container exit 137 on one
+server pod, stuck 6.5 h; deleted. To be resubmitted.
+
+Side analysis (separate agent): aggregated headroom vs VR200 in `../2026-12-02-musespark-agg-headroom/README.md`.
