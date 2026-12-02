@@ -988,3 +988,61 @@ Concurrency 64 (`j-d45950f8-179b-4888-be92`) was evicted at 09:13 UTC in the tim
 Steady-state prefill profile resubmitted on the mixed-tree config: `j-2414c270-1d1f-4953-84fe` (concurrency 48,
 3600 s, xprof of 120 chunks opening after 6,000 prefill batches; script `repro/submix_pfprof.sh`). It replaces
 `j-5e0ad0dc-7c67-4e74-a399`, which never started. Its throughput number is not a curve point (profiling on).
+
+## Entry 27 (2026-12-02 11:20 UTC): steady-state prefill profile: the PP8 hand-off is a lockstep wave and every rank waits about half the time
+
+Source: `j-2414c270-1d1f-4953-84fe` (concurrency 48, v2 decode; still running when this was written). The xprof opened
+at 10:40:29 UTC, 8 minutes into the timed hour (timed phase started 10:32:26), so this is the first capture of warm
+serving. Traces: `gs://cloud-devkit/jobs/j-2414c270-1d1f-4953-84fe/outputs/.../sglang-server/xprof/profile-auto-*-EXTEND-TP-0-PP-<r>/`.
+Only the even ranks' files hold device planes (about 295 MB each); each holds two devices (`TPU:0`, `TPU:1`) = two
+pipeline ranks, so all eight ranks are covered. The device tracer kept the first 3.4 to 4.1 s (8 to 9 batches); host
+events cover all 120 batches (34 s). Extracted pickles: `/mnt/disks/scratch/alisachen/pprof2/pp<r>.pkl`.
+Scripts: `repro/extract.py`, `repro/rank.py`, `repro/tlk.py`, `repro/hostsum.py`, `repro/step_ops.py`.
+
+Measured (device module line, per batch, ms):
+
+| trace / device | forward avg [min..max] | hand-off avg [min..max] | idle in window |
+|---|---|---|---|
+| PP-0 / TPU:0 | 227 [137..522] | 150 [5..406] | 149 of 3,392 |
+| PP-0 / TPU:1 | 223 [5..542] | 122 [0..350] | 230 of 3,208 |
+| PP-2 / TPU:0 | 222 [12..541] | 213 [5..368] | 130 of 3,837 |
+| PP-2 / TPU:1 | 214 [14..540] | 224 [5..415] | 122 of 3,842 |
+| PP-4 / TPU:0 | 247 [151..539] | 254 [5..404] | 96 of 4,107 |
+| PP-4 / TPU:1 | 217 [5..540] | 295 [5..438] | 89 of 4,107 |
+| PP-6 / TPU:0 | 229 [69..541] | 204 [5..384] | 134 of 4,029 |
+
+- "Hand-off" is the module `tt_jit_call_custom_kernel_custom_kernel` that follows each forward. Its ops are one
+  `collective-permute` (5.0 ms) and a copy (0.3 ms); the rest of its 5 to 438 ms is waiting. The device reads as 93 to
+  96% busy on the module line, but 35 to 58% of that is this wait.
+- The hand-offs of different ranks end at the same instants (PP-0 trace, both devices: 426, 687, 922, 1508, 2083,
+  2642, 3199 ms; PP-4 trace, both devices: 695, 1270, 1829, 2386, 2942, 3500, 4059 ms).
+- One batch with a 522 to 543 ms forward is seen moving down the pipeline one rank per tick; while it is in the
+  pipeline every rank's tick is about 560 ms although the other batches' forwards are 137 to 210 ms.
+- Within a forward only the global attention changes with the batch: `RPAm-...-q256-k768` (2 ops per rank) is 36 ms
+  in a 137 ms forward, 54 ms in a 154 ms one and 421 ms in the 522 ms one. MoE (`gmm_v2`) 48 ms, sliding-window
+  attention 6 ms and the remaining ops (about 45 ms) do not move.
+- Host side: 120 batches in 33.5 s, mean interval 284 ms, median 240 ms. Host intervals are launch times, not device
+  ticks; they do not give a per-batch forward time.
+
+Cause, from the code: `sglang_tpu/pp_wave.py` implements the stage hand-off "as a lockstep wave": torch_tpu has no
+device send/recv, so one collective-permute is launched by every device of the slice in the same order. A tick ends
+when the slowest stage's forward ends. Tick time = max over the 8 batches in the pipeline, not their mean.
+
+Inferred (not measured over the hour):
+
+- In the traced window the mean forward is 214 to 247 ms and the mean tick 424 to 560 ms: the prefill delivers 45 to
+  55% of what the same forwards would give with buffered (non-lockstep) hand-offs. Over the 120 host batches the mean
+  interval is 284 ms against a forward floor of about 137 ms, so the hour-long loss is somewhere between 1.25x (if
+  the mean forward is about 227 ms) and 1.9x. The device tracer's 3.4 s limit is what keeps this from being measured.
+- This also explains the null result of entry 17 (`tpu_compile_tokens=[1024,2048,4096]`, no effect): a cheaper short
+  batch does not shorten a tick that is set by another batch.
+- A slow batch is a high-context one (entry 16: 0.68 ms per 1K tokens of context; 420 ms of global attention is
+  about 580K of context on this rank), and it costs 8 ticks of the whole pipeline.
+
+Levers this opens, cheapest first; none run yet:
+
+1. Order batches by cost in the prefill scheduler so that the 8 batches in flight have similar context (the tick
+   then approaches the mean). Software only, no kernel change.
+2. Pad the wave less: with ordering in place the smaller compile sizes of entry 17 would have an effect.
+3. Buffered hand-off between stages (host relay or a per-pair permute) so a stage never waits for a stage that is
+   not its neighbour. Needs a transport torch_tpu does not have today.
