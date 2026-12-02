@@ -1078,3 +1078,27 @@ v2-decode P/D curve (cap 16, QBLOCK=256, 3600 s each):
 | 64 | `j-041e1c17-468c-4726-91db` | 14,366 | 146.9 | 70.6 | +9.2% | +48.8% |
 
 The best operating point is concurrency 40. All four jobs are deleted.
+
+## Entry 29 (2026-12-02 12:25 UTC): first batch trace (warmup only): the lockstep loss is small while batches are homogeneous
+
+`j-15372f61-825e-4c6b-9035` was evicted at 12:00 UTC (`EvictionByEvictionAPI`, the second eviction today), before
+its timed phase. Its trace covers 11:44 to 12:02 UTC, 3,316 usable batches, all warmup (cold prompts).
+Copy: `/mnt/disks/scratch/alisachen/pprof2/pftrace-15372f61/`. Script: `repro/lockstep.py`.
+The trace line is `wall ms, iteration, total_len:extend_len:prefix_len per request` (`extend_len` prints -1 in this
+tree; `total_len` is the context after the chunk and is what the fit uses). Three ranks write a file each.
+
+Measured:
+
+- Interval between batches = `143 ms + 0.60 ms per 1K tokens of context` of the batch itself (R2 0.73). Using the
+  largest context of the last 8 batches fits worse (R2 0.53). Entry 16 had 145 + 0.68 from a device trace.
+- Per 5 minutes: the largest context of the last 8 batches is only 9% to 21% above the batch's own (123K vs 107K,
+  278K vs 256K, 294K vs 247K, 394K vs 327K); mean interval 191, 293, 297, 375 ms. In the last bucket the interval
+  (375 ms) matches the largest-of-8 prediction (379 ms) and not the own-context one (339 ms).
+
+So in warmup, where consecutive batches are chunks of the same long prompt, the lockstep costs at most about 1.1x.
+Entry 27's 1.25x to 1.9x came from a 3.4 s window with one 540 ms batch among 140 to 210 ms ones; whether the timed
+hour looks like that window or like warmup is not known. Entry 27's range stands as "not yet measured", and its
+upper end should not be quoted. Resubmitted as `j-3723e1fc-cd13-4444-b74c` to get the timed hour.
+
+Mistake to keep: a kill loop built from `pgrep -f <pattern>` matched the shell running it and killed the command
+half-way (job deleted, resubmission not done; redone by hand). Kill collectors by pid from `ps`.
