@@ -1391,3 +1391,34 @@ fp8 (110K at bf16) against the README's 38.3K for a full PP8 pipeline: 17% (35%)
 **Plan.** Kernel microbenchmark for the global attention op alone (one device, 4096 query rows, context swept),
 then tile and dtype variants, one job each on the 4-chip microbench recipe. Being built in a forked session;
 results in entry 37.
+
+## Entry 37 (2026-12-02 19:33 UTC): microbenchmark of the prefill's global-attention kernel; four tile variants, none faster
+
+`test/manual/tpu/bench_muse_prefill_rpa.py` in the prefill tree (copy in `repro/`): one layer of the batched RPA
+op as a PP stage runs it (128 query heads, 16 KV heads, head_dim 64, fp8 SEQ_ALONG_LANE pool, page 256, one
+request, 4,096 query rows over a cached context), random data, the prefill role's runtime env read from
+`agentic.py`; all 8 devices of one host run the same call at once. Submit with `repro/rpabench.sh <tag> "<env
+exports or true>" "<args>"`, collect with `repro/rpawait.sh <job>` (recipe `muse-mk-bench-alisachen`, gsc, about
+5 minutes a job, one variant per job). Wall time per call, median over the 8 ranks (spread under 1%):
+
+| job | change | kernel | 30K ctx | 172K ctx | 580K ctx | gain at 580K |
+|---|---|---|---|---|---|---|
+| `j-c0f7bd7f-0dcb-4765-91f3` | none (`256:32:768:2`) | `RPAm-p256-b1-q256-k768-tr-spq-nm` | 12.8 ms | 60.5 ms | 197.3 ms | baseline |
+| `j-b1a13730-7e27-4879-98dc` | q block 128 (`128:32:768:2`) | `...-q128-k768-...` | 13.1 | 63.3 | 207.1 | -4.7% |
+| `j-653c3424-a956-48db-bc18` | k block 1536 (`256:32:1536:2`) | `...-q256-k1536-...` | 19.9 | 96.7 | 318.4 | -38.0% |
+| `j-f79335da-d09c-4813-9ab4` | q compute chunk 64 (`256:64:768:2`) | same name as baseline | 35.6 | 181.0 | 600.7 | -67.2% |
+| `j-cd6e710c-f7c3-45de-8624` | `SGLANG_TPU_RPA_VALU_EXP2_EVERY=2` | same name as baseline | 12.6 | 60.3 | 197.1 | +0.1% |
+
+- The baseline reproduces serving: 197 ms per layer at 580K against 210 ms in the profile of entry 27 (421 ms for
+  2 layers, context estimated), same kernel name. The bench includes the layout ops around the kernel and one
+  host dispatch; it does not include the q/k/v projections.
+- The baseline runs at 336 to 396 TFLOP/s (QK + PV), 17% of the 2.36 PFLOP/s fp8 peak. The slope is 0.335 ms per
+  1K of context per layer.
+- The serving block config is already the best of the tile shapes tried. The larger k block and the wider q
+  compute chunk are much slower (the config comment in `agentic.py` describes the same code-size cliff).
+- `VALU_EXP2_EVERY=2` changes nothing; whether the switch is active in this tile was not checked with a trace.
+- `transposed.py` states that this tile already quantizes q to fp8 and that the single EUP (the exp unit) binds
+  the unshifted streaming tile, so the distance to the MXU floor is not a dtype or tile-size question. A faster
+  kernel needs new kernel code; the env switches are exhausted.
+
+All five jobs deleted.
