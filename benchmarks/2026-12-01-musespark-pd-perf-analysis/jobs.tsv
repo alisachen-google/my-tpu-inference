@@ -80,4 +80,4 @@ q4	j-0f83d918-a88f-444c-bf51	P/D probe on the submission tree: v2 decode QBLOCK=
 q4	j-9554b5de-dcaf-4b1c-8857	mixed trees: write-back prefill + submission v2 decode QBLOCK=256, 16 running, 600 s
 q4	j-54fbc7c0-2b0c-4c92-905d	mixed trees, v2 decode QBLOCK=256, concurrency 32, 16 running, 3600 s
 q4	j-4c05d489-6ae1-4509-8618	mixed trees, v2 decode QBLOCK=256, concurrency 48, 16 running, 3600 s
-j-5757ef54-e95f-4178-9f02	q4
+q4	j-5757ef54-e95f-4178-9f02	mixed trees smoke: chunk transfer deadline 600 s both sides, concurrency 48, 16 running, 300 s
