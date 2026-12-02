@@ -961,3 +961,30 @@ Both new plans compile and run (48 rows: scoped VMEM limit 62 MiB). The control 
 gain is at the noise level and the 48-row gain is real but small. Outputs were not compared (numerics unverified).
 Expected end to end: under 3% on decode step time, P/D throughput unchanged (prefill-bound); better tested on the
 aggregated layout, where 9-12 requests are the common case. Not yet run end to end.
+
+## Entry 26 (2026-12-02 10:10 UTC): v2 decode at concurrency 40; concurrency 64 evicted; prefill profile resubmitted
+
+Concurrency 40, 16 running, 3600 s, chunk deadline 600 s on both pods (`j-50a7f18f-c144-4bde-86be`) against the
+v1 decode point `j-e7d35150-585a-41a6-bdd6`:
+
+| metric | v1 decode | v2 decode | gain |
+|---|---|---|---|
+| tok/s per chip | 20,285 | 25,435 | +25.4% |
+| p90 interactivity (tok/s) | 77.7 | 126.0 | +62.1% |
+| mean TTFT (s) | 9.8 | 7.15 | -27% |
+
+4,731 requests. `Raiden receive failed` / `transfer failed` lines in the collected server logs: 0 (warmup included),
+so the 600 s deadline holds on a second full run. This is the best P/D point so far: it is above the concurrency 48
+point (24,864 at 114.7) on both axes. Gap to the aggregated reference (43,552 at 115.5): 1.71x.
+Decode step medians: 1 request 6.7 ms, 4: 10.2, 8: 16.5, 12: 21.9, 16: 25.5 (the script's linear fit is broken by
+outliers on this log; ignore the printed fit).
+
+Concurrency 64 (`j-d45950f8-179b-4888-be92`) was evicted at 09:13 UTC in the timed window
+(`EvictionByEvictionAPI`); the automatic retry failed in the bench container; no result. Resubmitted unchanged as
+`j-041e1c17-468c-4726-91db`. `autofin.sh` exits on the first failed job and stops watching the others: run one
+`autofin.sh` per job. From the evicted run's sampled decode log (08:40 to 09:12): 3.4 requests running on average,
+26 pre-allocated, 23 in transfer. Inferred, not yet a result: concurrency 64 is still starved by the prefill.
+
+Steady-state prefill profile resubmitted on the mixed-tree config: `j-2414c270-1d1f-4953-84fe` (concurrency 48,
+3600 s, xprof of 120 chunks opening after 6,000 prefill batches; script `repro/submix_pfprof.sh`). It replaces
+`j-5e0ad0dc-7c67-4e74-a399`, which never started. Its throughput number is not a curve point (profiling on).
