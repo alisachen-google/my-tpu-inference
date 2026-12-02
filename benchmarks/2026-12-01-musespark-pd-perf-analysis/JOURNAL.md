@@ -1046,3 +1046,10 @@ Levers this opens, cheapest first; none run yet:
 2. Pad the wave less: with ordering in place the smaller compile sizes of entry 17 would have an effect.
 3. Buffered hand-off between stages (host relay or a per-pair permute) so a stage never waits for a stage that is
    not its neighbour. Needs a transport torch_tpu does not have today.
+
+Addendum to entry 27 (12:05 UTC): `j-2414c270-1d1f-4953-84fe` finished: 24,026 tok/s per chip, p90 interactivity
+123.8, mean TTFT 16.4 s, 4,607 requests, 0 transfer failures. Against the unprofiled run of the same config
+(`j-4c05d489-6ae1-4509-8618`: 24,864 / 114.7 / 14.9 s) that is -3.4% throughput and +8.0% interactivity; with one
+run each this is the size of run-to-run variation plus the capture, not a separate result. Job deleted.
+Next: `j-15372f61-825e-4c6b-9035` (same config, `MUSE_PREFILL_BATCH_TRACE`, patch `repro/prefill-tree.batch-trace.patch`)
+to get every batch's time and context for the hour.
