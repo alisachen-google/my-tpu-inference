@@ -143,6 +143,61 @@ def bench(op, names, ctx: int, rows: int, seqs: int, pages_per_seq: int, sm_scal
             call()
         if trace is not None:
             stop_tpu_profile(trace)
+    overlap = {}
+    if os.environ.get("RPA_BENCH_OVERLAP", "0") == "1":
+        # Can a second program run on this device while the attention kernel does? A bf16
+        # matmul loop (MXU work, as the MoE) is timed alone, then started from a second
+        # thread together with the attention call: wall near max(a, b) means the device
+        # overlaps programs, near a + b means it runs them one after the other.
+        import threading
+
+        a = torch.randn(8192, 4096, generator=g).to(torch.bfloat16).to(device)
+        w = torch.randn(4096, 8192, generator=g).to(torch.bfloat16).to(device)
+
+        def mm_once():
+            return float((a @ w)[0, 0].float().item())
+
+        for _ in range(3):
+            mm_once()
+        t0 = time.perf_counter()
+        for _ in range(10):
+            mm_once()
+        t_mm1 = (time.perf_counter() - t0) / 10
+        rpa_ms = statistics.median(times[max(0, warmup - 1):])
+        reps = max(1, round(rpa_ms / t_mm1))
+
+        def mm_loop():
+            for _ in range(reps):
+                mm_once()
+
+        seq, both = [], []
+        for _ in range(5):
+            dist.barrier()
+            t0 = time.perf_counter()
+            mm_loop()
+            t_mm = time.perf_counter() - t0
+            t0 = time.perf_counter()
+            call()
+            seq.append((t_mm, time.perf_counter() - t0))
+        err = ""
+        for _ in range(5):
+            dist.barrier()
+            th = threading.Thread(target=mm_loop)
+            t0 = time.perf_counter()
+            th.start()
+            try:
+                call()
+            except Exception as exc:  # the runtime may refuse a second thread
+                err = repr(exc)[:200]
+            th.join()
+            both.append(time.perf_counter() - t0)
+        overlap = {
+            "mm_reps": reps,
+            "mm_alone_ms": round(statistics.median(x[0] for x in seq) * 1e3, 2),
+            "rpa_alone_ms": round(statistics.median(x[1] for x in seq) * 1e3, 2),
+            "both_threads_ms": round(statistics.median(both) * 1e3, 2),
+            "error": err,
+        }
     t = sorted(times[max(0, warmup - 1):])
     med = statistics.median(t)
     flops = rows * 2 * 2 * Q_HEADS * HEAD_DIM * (ctx + rows / 2)  # QK + PV, causal within the chunk
@@ -157,6 +212,8 @@ def bench(op, names, ctx: int, rows: int, seqs: int, pages_per_seq: int, sm_scal
         "tflop_per_s": round(flops / med / 1e12, 1),
         "first_call_s": round(t_first, 1),
         "mode": mode,
+        "overlap": overlap,
+        "ablate": os.environ.get("SGLANG_TPU_RPA_ABLATE", ""),
         "blocks": os.environ.get("SGLANG_TPU_FORCE_RPA_PREFILL_BLOCKS", ""),
         "env": _ENV,
     }

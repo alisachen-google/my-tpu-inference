@@ -1479,3 +1479,49 @@ the same context showing a small per-step term (then the middle column applies a
 or a trace where high-context batches are isolated among low-context ones (then equalizing would pay).
 
 Verdict: **dropped without a run.** Do not retry with another slack value.
+
+Entry 37 addendum (2026-12-02 20:05 UTC): where the time goes inside the global-attention tile, and whether anything can overlap
+
+Owner's request: look for "break the walls" and overlap opportunities in the prefill kernel. Same bench, same
+baseline (`j-c0f7bd7f-0dcb-4765-91f3`: 60.5 ms at 172K, 197.3 ms at 580K per layer). New dev switch in the prefill
+tree, timing only, wrong numerics by design: `SGLANG_TPU_RPA_ABLATE=qk|exp|pv|pv8` (`repro/prefill-tree.rpa-ablate.patch`;
+inert when unset). The kernel name now carries a suffix for each tile switch that is set (`-kc<n>`, `-ve<n>`,
+`-sbf`, `-cvt`, `-ab<x>`), so a run shows that the switch reached the program.
+
+| job | probe | 172K | 580K | change at 580K |
+|---|---|---|---|---|
+| `j-0542dda2-81d5-4beb-91f4` | no QK matmul (scores from a broadcast) | 37.8 | 121.3 | -38.5% |
+| `j-301a7b12-2199-4cd0-80d2` | no exponential | 55.8 | 181.1 | -8.2% |
+| `j-60f1e6b9-47f5-4659-b68b` | PV with 8 output rows instead of 80 | 55.6 | 180.8 | -8.4% |
+| `j-80ae8340-874b-4d3c-8ade` | PV replaced by a column sum | 129.8 | 429.6 | void: the substitute costs more than the matmul |
+| `j-e1073407-29a8-43c4-9c4a` | key chunk 128 | 176.1 | 584.5 | +196% (slower) |
+| `j-67a670c8-ce00-4e51-8e87` | key chunk 256 | 60.8 | 198.3 | +0.5% |
+| `j-7c639686-1908-46c6-9423` | key chunk 384 | 169.3 | 562.1 | +185% (slower) |
+| `j-db868a61-9b85-4e32-9a43` | V^T per key chunk (suffix `-cvt` present) | 60.4 | 197.2 | 0.0% |
+| `j-98b66da6-4edb-432f-84dc` | `VALU_EXP2_EVERY=2` | 60.4 | 197.1 | void, see below |
+| `j-e62189ba-2d06-4290-bf4e`, `j-dff6e9c6-c837-4620-9443` | bf16 score pops, alone and with key chunk 256 | - | - | does not compile |
+| `j-7f0abc1c-64c8-4923-92f5` | attention call plus a bf16 matmul loop from a second thread, same device | 60 and 59 alone, 120 together | | no overlap |
+
+- Of 197 ms at 580K: the QK step (matmul, f32 pop of every score, cast to bf16) is 76 ms (38%); the exponential
+  16 ms (8%); the 72 PV output rows that `pv8` removes 17 ms (8%). About 88 ms (45%) is left with all three
+  reduced: feeding the [768 keys x 256 lanes] probability block into the PV matmul, KV DMA, the loop. Not split
+  further.
+- The exponential is not the bound, against the comment in `transposed.py`. With the main session's
+  `VALU_EXP2_EVERY=1` run (`j-b858bc12-6191-47c0-b75d`, 5.3x slower) the picture is: the vector unit is the
+  tight one, and the kernel's cost is moving 3.0e11 scores per layer out of the matmul unit and back in, twice
+  per score, not the multiply (QK alone runs at about 22% of the fp8 peak).
+- `VALU_EXP2_EVERY=2` is void, not a null (main session's catch): at a 768-key block the tile has one key chunk,
+  so `(c0 // kc) % 2 == 1` never fires. The suffix shows the setting, not that any chunk took the path.
+- Key chunks: 256 equals the default, 128 and 384 are about 3x slower. No gain from chunking.
+- bf16 pops (`SGLANG_TPU_RPA_S_BF16=1`) fail in Mosaic: `'tpu.matmul' op Expected matmul acc to be 32-bit`
+  (`transposed.py` q_chunk, the QK `dot_general`). With this toolchain the score pop has to be 32-bit, so the one
+  switch that would halve the pop volume is not available.
+- Two programs on one device run one after the other (wall 118.7 to 122.1 ms on the 8 ranks against 60 + 59).
+  Overlapping the attention of one chunk with the MoE of another cannot be done by launching two ops; it needs
+  one fused kernel, and its gain depends on the attention leaving the matmul unit idle, which the QK ablation
+  suggests (QK is 38% of the time at 22% of peak) but does not prove.
+
+Conclusion for the attention kernel: the existing switches are exhausted and none helps. What is left needs new
+kernel code: (1) a 16-bit pop path if the compiler allows one (up to the cast and half the pop of the 38%);
+(2) splitting the remaining 45%, which is the largest unexplained share; (3) a fused attention + MoE kernel
+across two chunks. None was built. All jobs deleted.
