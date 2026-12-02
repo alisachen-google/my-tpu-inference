@@ -416,7 +416,7 @@ For tok/s per chip the aggregated layout is the better TPU architecture today.
 | # | Lever | Applies to | Expected | Status |
 |---|---|---|---|---|
 | 1 | v2 decode megakernel in P/D | P/D | +14.5% / +23.5% tok/s, +81% / +44% interactivity | **Measured** (entry 24) |
-| 2 | q4 plan for 24 and 48 rows (5-6, 9-12 requests; 32% of P/D decode time, ~60% aggregated) | both | ~1.05x | microbench A/B running: `j-8fcb1509-4626-4cb6-b3c1` (off), `j-de33f0ad-eaf6-44fa-8b36` (on) |
+| 2 | q4 plan for 24 and 48 rows (5-6, 9-12 requests; 32% of P/D decode time, ~60% aggregated) | both | ~1.05x | **microbench: 1.03x at 24 rows (noise level), 1.075x at 48 rows** (entry 25); e2e not run |
 | 3 | Decode cost per running request (1.17-1.18 ms slope) | both | ~1.4x if the slope reaches 0.4 ms | projected; roofline to be rederived |
 | 4 | Faster aggregated prefill, merge small prefill batches (30% under 4K tokens) | aggregated | 1.25-1.3x | projected |
 | 5 | Megakernel prefill inside P/D | P/D | up to the 1.75x that separates P/D from aggregated | blocked by the PP8 stall; not reopened |

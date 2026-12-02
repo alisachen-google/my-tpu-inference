@@ -944,3 +944,20 @@ deadline expiring; raising it removes them. One run per arm. The megakernel buil
 i.e. the decode is still compiling megakernel variants for ~15 min after the server is up. The 300 s result itself
 (13,586 per chip, p90 229.2, TTFT 3.7 s) is a short early-trace window and is not a curve point.
 Action: 600 s is now the default in `repro/submix.sh` for all further mixed-tree runs.
+
+## Entry 25 — q4 plan on 24 and 48 rows: step microbench A/B (2026-12-02)
+
+Knob added on `musesub2-pd`: `SGLANG_TPU_MUSE_MK_DEV_Q4_ROWS` (comma list) overrides `_Q4_TUNED_ROWS = (16, 32, 64)`.
+Stand-alone v2 step bench (`repro/mkbench_v2.sh`, 8 layers, global layers 1,5, 150K cached tokens, 20 steps,
+QBLOCK=256), one run per arm, median step ms:
+
+| case | rows | default `j-8fcb1509-4626-4cb6-b3c1` | q4 on 16,24,32,48,64 `j-de33f0ad-eaf6-44fa-8b36` | gain |
+|---|---|---|---|---|
+| 6x4 | 24 | 2.752 | 2.673 | 1.030x |
+| 12x4 | 48 | 3.926 | 3.653 | 1.075x |
+| 8x4 (control, plan unchanged) | 32 | 3.043 | 3.080 | 0.988x |
+
+Both new plans compile and run (48 rows: scoped VMEM limit 62 MiB). The control moves 1.2% between jobs, so the 24-row
+gain is at the noise level and the 48-row gain is real but small. Outputs were not compared (numerics unverified).
+Expected end to end: under 3% on decode step time, P/D throughput unchanged (prefill-bound); better tested on the
+aggregated layout, where 9-12 requests are the common case. Not yet run end to end.

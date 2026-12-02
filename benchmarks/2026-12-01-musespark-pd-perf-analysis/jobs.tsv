@@ -81,3 +81,5 @@ q4	j-9554b5de-dcaf-4b1c-8857	mixed trees: write-back prefill + submission v2 dec
 q4	j-54fbc7c0-2b0c-4c92-905d	mixed trees, v2 decode QBLOCK=256, concurrency 32, 16 running, 3600 s
 q4	j-4c05d489-6ae1-4509-8618	mixed trees, v2 decode QBLOCK=256, concurrency 48, 16 running, 3600 s
 q4	j-5757ef54-e95f-4178-9f02	mixed trees smoke: chunk transfer deadline 600 s both sides, concurrency 48, 16 running, 300 s
+mkv2	j-8fcb1509-4626-4cb6-b3c1	v2 step bench, rows 24/48/32, default plan
+mkv2	j-de33f0ad-eaf6-44fa-8b36	v2 step bench, rows 24/48/32, q4 plan on 16,24,32,48,64
