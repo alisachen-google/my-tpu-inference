@@ -2208,3 +2208,24 @@ Update to entry 56 (2026-12-03 08:30 UTC): `j-781538d4-0e58-4376-96e8` (concurre
 08:12 on the prefill pod with `START_SESSION failed` (TPU session, infrastructure; the same error as entry 51,
 this time on the prefill). Deleted, resubmitted unchanged: `j-fd4de811-0a8e-480f-8592`. Third occurrence in
 about fifteen starts today.
+
+### Entry 57: the victim fix on TPU (2026-12-03, 09:20 UTC)
+
+`j-c5057fcb-a90d-432b-8e04` (fix `0faac4cbfa`, same settings as `j-7c28e375-61e9-4aa2-9cf8`):
+
+| | without the fix | with the fix | gain |
+|---|---|---|---|
+| tok/s per chip | 12,922 | 12,682 | -1.9% |
+| p90 interactivity | 70.1 | 69.2 | -1.2% |
+| mean TTFT | 71.0 s | 71.0 s | 0% |
+| offers the prefill still held | 1,345 of 1,693 (79%) | 1,143 of 1,512 (76%) | -3 points |
+| recall pulls / pages | 348 / 260,855 | 369 / 292,110 | +6% / +12% |
+| store pages evicted of landed | 95% | 95% | |
+
+Behaviour: correct. Full hour, 2,790 requests, no transfer failure, no traceback, no stall in either pod's
+archived log; every stage logged the same counters. Effect: none within noise. Prediction "held share falls
+well under 79%" **refuted**. Reading: the push takes the coldest leaf, and in a closed loop of 64 sessions the
+coldest leaf belongs to the session whose next request is already queued; that request matches the branch and
+stamps it live again before the pool needs to evict it, so the victim stamp rarely decides an eviction. The fix
+removes a real asymmetry with the tensor-parallel path but is not a performance lever on this workload. It
+stays on the PR 2202 branch (correct, tested); no revert needed.
