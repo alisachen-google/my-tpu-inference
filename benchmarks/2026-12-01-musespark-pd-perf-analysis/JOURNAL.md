@@ -1894,3 +1894,7 @@ Prediction: throughput within 4% of 19,839 at 12 and 18K to 19.8K at 8 (output n
 beat the concurrency 40 point (25,435 at 126.0) on throughput; the 8-running point extends the curve only if its
 interactivity passes 158.1 (the concurrency 32 point, 23,635). Refuted if interactivity does not rise or
 throughput falls by more than 10%.
+
+Update to entry 47 (2026-12-03 04:20 UTC): the owner asked not to run the SP + TP prefill for now.
+`j-d87041c6-999f-4f63-be1c` was deleted while still starting (no result). The switch stays in the tree
+(`MUSE_PD_PREFILL_TP8`, off by default) and `repro/submktp.sh` stays; do not submit it without the owner's word.
