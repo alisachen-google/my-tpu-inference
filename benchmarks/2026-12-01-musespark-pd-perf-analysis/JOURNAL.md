@@ -2203,3 +2203,8 @@ up 0% to 10% from 24,485 at 115.6; concurrency 56 the best throughput of the swe
 no higher than 64 (prefill-bound, longer queue); cap 12 costs under 4% throughput and adds 10% to 20%
 interactivity wherever the prefill is the limit. A new frontier point is one above 24,485 at 115.6 on both
 axes or above the line through the 60 GB points.
+
+Update to entry 56 (2026-12-03 08:30 UTC): `j-781538d4-0e58-4376-96e8` (concurrency 40, cap 12) failed at
+08:12 on the prefill pod with `START_SESSION failed` (TPU session, infrastructure; the same error as entry 51,
+this time on the prefill). Deleted, resubmitted unchanged: `j-fd4de811-0a8e-480f-8592`. Third occurrence in
+about fifteen starts today.
