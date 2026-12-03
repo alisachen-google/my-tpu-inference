@@ -1,6 +1,6 @@
 # Muse Spark P/D on TPU7x: optimizing the PP8 prefill
 
-Status as of 2026-12-02 22:30 UTC. Evidence and commands for every number are in `JOURNAL.md` (entry numbers
+Status as of 2026-12-03 01:30 UTC. Evidence and commands for every number are in `JOURNAL.md` (entry numbers
 in brackets); job list in `JOBS.md`; scripts and patches in `repro/`.
 
 ## 1. Goal
@@ -30,7 +30,7 @@ So the working goal is: **prefill tick 246 ms to 190 ms (1.29x) first, then towa
 
 ### 2.1 Serving curve (decode megakernel v2, cap 16 running, 3600 s)
 
-| concurrency | job | tok/s/chip | p90 interactivity | p90 TTFT |
+| concurrency | job | tok/s/chip | p90 interactivity | mean TTFT |
 |---|---|---|---|---|
 | 32 | `j-54fbc7c0-2b0c-4c92-905d` | 23,635 | 158.1 | 6.0 s |
 | 40 | `j-50a7f18f-c144-4bde-86be` | 25,435 | 126.0 | 7.1 s |
@@ -38,6 +38,8 @@ So the working goal is: **prefill tick 246 ms to 190 ms (1.29x) first, then towa
 | 48 | `j-c649ee1a-8f33-4fcc-b91a` | 24,645 | 113.0 | 15.1 s |
 | 48 | `j-69503ee3-6cb6-4268-b1c1` | 23,945 | 119.0 | 16.7 s |
 | 64 | `j-041e1c17-468c-4726-91db` | 14,366 | 146.9 | 70.6 s |
+| 64, host pool 80 GB | `j-c0c11280-f7ff-46e6-97bc` | 19,839 | 105.6 | 43.2 s |
+| 48, 8192-token chunks | `j-dfacb535-0e51-4248-bbc6` | 22,406 | 151.3 | 21.0 s |
 
 Against the v1 decode: +9% to +25% throughput, +44% to +81% interactivity. Run-to-run noise at concurrency 48 is
 about 4%. The megakernel improved the decode only; the prefill is unchanged.
@@ -53,13 +55,14 @@ about 4%. The megakernel improved the decode only; the prefill is unchanged.
 | Does any switch of the expert `gmm_v2` help? | No: five of six variants slower, serving tiles are the best. Cost is per expert tile, not per row. | 38 |
 | Smaller, cost-equalized chunks? | Slower in simulation. Dropped. | 39 |
 | Anything outside the two big kernels? | 8 to 10 ms of small ops are avoidable; dense matmuls and window attention are at their best point. | 40 |
+| 8192-token prefill chunks? | No: -8.5% throughput, mean TTFT +35% at concurrency 48; prefill tokens/s +7%, inside the noise. Dropped. | 42 |
+| Larger host pool at concurrency 64? | +38% throughput (pool overflow confirmed), but the point stays under the concurrency-48 point on both axes. The prefill computes about 10K tokens/s in every run. | 43 |
 
-### 2.3 Running, not yet collected
+### 2.3 What the last two runs settle
 
-| job | change | prediction written before the result |
-|---|---|---|
-| `j-c0c11280-f7ff-46e6-97bc` | concurrency 64, prefill host pool 60 to 80 GB per rank (10.74M tokens) | if the cache holds (read rate about 96.5%): 26.6K to 33.8K tok/s/chip |
-| `j-dfacb535-0e51-4248-bbc6` | concurrency 48, prefill chunk 4096 to 8192 tokens | prefill tokens/s up 10% or more; refuted if tokens/s is flat or TTFT rises |
+The prefill computes 33M to 38M tokens in the timed hour (about 10K tok/s) in every run at concurrency 48 and 64,
+whatever the chunk size or pool size [42, 43]. No configuration lever is left: the curve moves only when a tick
+gets shorter.
 
 ## 3. Gap to the roofline
 
@@ -91,10 +94,10 @@ at every context (357 ms and 143 ms per chunk at zero context) [36].
 | part | now | realistic target | saves | basis |
 |---|---|---|---|---|
 | global attention | 135 ms | 79 ms (1.7x) | 56 ms | not implemented |
-| experts | 48.5 ms | 38 ms; 29 ms optimistic | 10 to 20 ms | 10 ms measured in the microbench; 20 ms is an extrapolation |
+| experts | 48.5 ms | 48.5 ms until 4.3 finds something | 0 | the 8192-chunk saving did not survive serving [42] |
 | small ops | 26 ms | 16 to 18 ms | 8 to 10 ms | estimate |
 | dense, window attention | 25 ms | unchanged | 0 | already at their best point |
-| **tick** | **246 ms** | **162 to 172 ms** | | **1.43x to 1.52x** |
+| **tick** | **246 ms** | **180 to 182 ms** | | **1.35x to 1.37x** |
 
 All three at their realistic targets fill the decode (1.29x). Parity with aggregated (1.75x) needs the attention
 at about 2.6x on top.
@@ -116,13 +119,11 @@ at about 2.6x on top.
 
 The cost is per tile, so the lever is fewer tiles per token.
 
-1. 8192-token chunks: 10.70 ms for 8192 tokens against 13.44 ms for two chunks of 4096, 20% less per token
-   (`j-10c1ad50-0185-4c14-82d6`). Serving run in progress (2.3).
-2. 8192 tokens with tile_m 256 or 384 (not run, no code): most experts go back to one tile. Extrapolated about
-   7.9 ms, about 40% less per token. Refuted if it is not below 10.70 ms.
-3. Confirm the bound by feeding pre-converted weights in the microbench.
-4. Read how the decode megakernel v2 handles the expert weights; port it if it is cheaper.
-5. Not possible: storing the weights as bf16 (about 26 GB per layer).
+1. 8192-token chunks: 20% less per token in the microbench (`j-10c1ad50-0185-4c14-82d6`), but slower in serving
+   [42]. Dropped, together with tile_m 256 / 384 at 8192 tokens.
+2. Confirm the bound by feeding pre-converted weights in the microbench.
+3. Read how the decode megakernel v2 handles the expert weights; port it if it is cheaper.
+4. Not possible: storing the weights as bf16 (about 26 GB per layer).
 
 ### 4.4 Small ops
 
@@ -145,13 +146,13 @@ it.
 
 ### 4.6 Not kernel work
 
-- Host KV pool size at high concurrency (run in 2.3).
+- Host KV pool: use 80 GB per rank above concurrency 48 [43]; it does not move the curve.
 - The lockstep 1.31x stays until stages can hand off without a slice-wide collective; ordering does not fix it.
 
 ### 4.7 Dropped (not to be retried in another form)
 
 TP8 megakernel prefill; PP8 prefill of the submission tree; prefill in-flight limit; smaller prefill compile
-sizes; context-sweep ordering; cost-equalized chunking; 2P1D; larger host pool at concurrency 48.
+sizes; context-sweep ordering; cost-equalized chunking; 2P1D; larger host pool at concurrency 48; 8192-token chunks.
 
 ## 5. Tools
 
@@ -169,9 +170,7 @@ two bench scripts have to be ported to its `JaxBenchCase` form.
 
 | step | work | time |
 |---|---|---|
-| 1 | expert tile_m 256 / 384 at 8192 tokens (microbench) | about 30 min |
 | 2 | attention attribution (4.2.1) | 1.5 to 2 h |
-| 3 | collect the two serving runs (2.3) | when they finish |
 | 4 | attention kernel change (4.2.2), numerics, serving A/B | 1 to 2 days |
 | 5 | small ops with a one-stage bench | 1 to 2 days |
 | 6 | fusion probe | about 1 h |

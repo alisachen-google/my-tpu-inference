@@ -1697,3 +1697,66 @@ by 10% or more; throughput up if the decode can take it (entry 35: +36% headroom
 shows the same tokens per s; or small cached batches now wait behind 8192-token ticks and TTFT rises. Risks: an
 8192-row chunk has never been compiled for this prefill (VMEM, the attention q blocks, the KV transfer chunk);
 a start-up failure is a result too.
+
+## Entry 42 (2026-12-03 01:20 UTC): 8192-token prefill chunks at concurrency 48: slower, dropped
+
+Collected late: the VM's credentials expired at about 22:30 UTC and were restored at 01:00 UTC.
+
+`j-dfacb535-0e51-4248-bbc6` (entry 41's run) against the three fcfs runs at concurrency 48
+(`j-4c05d489-6ae1-4509-8618`, `j-c649ee1a-8f33-4fcc-b91a`, `j-69503ee3-6cb6-4268-b1c1`). Prefill figures are
+sums over the `Prefill batch` lines of rank 0 in the timed hour, the same method for every run.
+
+| metric | 4096 chunks (mean of 3, range) | 8192 chunks | gain |
+|---|---|---|---|
+| tok/s per chip | 24,485 (23,945 to 24,864) | 22,406 | -8.5% |
+| p90 interactivity (tok/s) | 115.6 (113.0 to 119.0) | 151.3 | +31% |
+| requests completed | 4,740 (4,603 to 4,838) | 4,311 | -9.0% |
+| TTFT mean | 15.6 s | 21.0 s | +35% (worse) |
+| TTFT p50 | 10.3 s | 16.5 s | +60% (worse) |
+| TTFT p90 | 31.5 s | 34.1 s | +8% (worse) |
+| prefill batches in the hour | 10,585 | 6,627 | -37% |
+| tokens the prefill computed | 35.8M (33.0M to 37.3M) | 38.2M | +7%, inside the run-to-run range |
+| prompt cache read (aiperf) | 96.8% | 96.76% | 0 |
+
+Verdict: refuted by both falsifiers of entry 41. Prefill tokens per second did not rise by 10% (+7%, within the
+spread of the three baselines), and TTFT rose at every percentile, most at the median: requests with a small
+uncached tail now wait behind ticks twice as long. The point (22,406 at 151.3) is under the existing curve
+(concurrency 32 gives 23,635 at 158.1). The higher interactivity is the decode running emptier, not a gain.
+The 20% per-token saving of the expert kernel at 8192 rows (entry 38) is real in the microbench but is at most
+4% of a tick and does not survive the queueing cost. 8192-token chunks are dropped, and with them the planned
+microbench of expert tile_m 256 / 384 at 8192 rows.
+
+Correction: the "p90 TTFT" column in `PREFILL_PD_OPTIMIZATION.md` section 2.1 and the TTFT figures quoted in
+`HANDOFF.md` were mean TTFT (the collect script prints the mean). Both files are fixed.
+
+## Entry 43 (2026-12-03 01:25 UTC): concurrency 64 with an 80 GB host pool: +38%, still under the concurrency-48 point
+
+`j-c0c11280-f7ff-46e6-97bc` (prefill `hicache_size` 80 GB per rank, full pool 10.74M tokens) against
+`j-041e1c17-468c-4726-91db` (60 GB, 8.06M tokens), both concurrency 64.
+
+| metric | 60 GB | 80 GB | gain |
+|---|---|---|---|
+| tok/s per chip | 14,366 | 19,839 | +38% |
+| p90 interactivity (tok/s) | 146.9 | 105.6 | -28% |
+| requests completed | 2,997 | 4,196 | +40% |
+| TTFT mean / p50 / p90 | 70.6 / 53.9 / 146.9 s | 43.2 / 31.3 / 95.5 s | -39% / -42% / -35% (better) |
+| tokens the prefill computed | 45.1M | 36.9M | -18% |
+| tokens served from the host pool | 276M | 424M | +54% |
+| computed share of prefill input (server log) | 12.7% | 7.3% | |
+| prompt cache read (aiperf) | 94.09% | 93.01% | -1.1 points |
+| requests computed from zero, over 8K tokens | 260, 38.2M tokens (entry 34, sweep run) | 236, 25.6M tokens | |
+
+- Entry 34's hypothesis holds in part: the pool was overflowing, and a larger one returns 148M tokens of hits and
+  40% more requests.
+- My prediction (26.6K to 33.8K tok/s per chip) is refuted. It assumed that with the cache back the prefill
+  would have spare capacity. It has none: the prefill computes 33M to 38M tokens in the hour in every run at
+  48 and 64 (about 10K tok/s), whatever the configuration. At 64 each request still costs it 8.8K computed tokens
+  against 7.5K at 48 (computed share 7.3% against 6.0%), so fewer requests finish.
+- The 80 GB point (19,839 at 105.6) is below the concurrency-48 points (24,485 at 115.6) on both axes, so it adds
+  nothing to the curve. 80 GB is the right pool for any run above 48, but it is not a lever.
+- Not explained: the aiperf cache read falls by 1.1 points while the server log shows more hits. The two count
+  different sets of requests (aiperf only completed ones); I did not reconcile them.
+
+What both runs say together: the prefill delivers a fixed 10K computed tokens per second. The curve moves only
+if a tick gets shorter. Nothing in configuration is left; the next step is the attribution of the global
+attention time (`PREFILL_PD_OPTIMIZATION.md` 4.2).
