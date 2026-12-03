@@ -1906,3 +1906,30 @@ started with the same settings, so 80 GB per rank is at the edge of the host and
 memory at start. Deleted and resubmitted unchanged: `j-85c5fde1-6f64-44c3-ab57` (12 running),
 `j-b5dcd58f-1c6b-4793-be81` (8 running). If they fail the same way, the next attempt uses 76 GB and is no
 longer a like-for-like comparison with `j-c0c11280-f7ff-46e6-97bc`.
+
+## Entry 49 (2026-12-03 04:50 UTC): probe with the prefill pod on upstream main
+
+Owner's request: rerun the runs that failed at start-up for host memory with P/D on the main branch, which has
+recent fixes. The owner did not name the fix; main was taken at `2cae993ed2`.
+
+What main is, relative to our prefill tree (`musespark-pd-prefill-wb`, merge-base `eb503fb387`):
+- `server.py`, `server_pp8.py` and `configs/base.py` are identical, so our P/D config files (`agentic.py`,
+  `agentx*.py`, `windowed_draft.py`) overlay cleanly. Worktree `/mnt/disks/scratch/alisachen/sglang-mainpd`,
+  local branch `musespark-pd-prefill-main`, one commit on main.
+- Main's own `agentic.py` prefill role is a different engine (TP4 x DP4 attention, PP2); ours is PP8.
+- About 35 of the env flags our prefill config sets are not read anywhere on main, among them
+  `SGLANG_TPU_RPA_NO_MAX`, `SGLANG_TPU_RPA_SKIP_PAD_Q`, `SGLANG_TPU_FORCE_RPA_PREFILL_BLOCKS`,
+  `SGLANG_TPU_HICACHE_TRIM_BEFORE_ALLOC`, `SGLANG_HICACHE_SWA_HOST_FRACTION`,
+  `SGLANG_PREFILL_DECODE_INTERVAL_SKIP_IDLE`. Some became defaults on main (#2248, #2390), some belong to the
+  AgentX stack that main does not carry. I did not sort them one by one. So this is not the same prefill on a
+  newer base: kernels and cache policy may differ.
+- The per-batch trace and the `Recompute diag` line are not on main, so the prefill-side analysis of this run
+  is limited to the `Prefill batch` lines.
+
+Run: `j-14edb17d-8812-49dd-9563`, concurrency 64, decode cap 12, prefill pool 80 GB, prefill pod on the main
+worktree, decode pod unchanged (submission tree). Control: `j-85c5fde1-6f64-44c3-ab57` (same, prefill on our
+tree). Submit script `repro/submix_hc_tree.sh` (`PFTREE=<tree>`).
+
+Prediction: no better than the control; most likely outcome is a start-up or pairing failure (config flags or
+the Raiden layout fingerprint between a main prefill and a submission-tree decode), which is a result. If it
+runs: refuted if throughput exceeds the control by more than the 4% noise.
