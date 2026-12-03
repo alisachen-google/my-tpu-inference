@@ -1898,3 +1898,11 @@ throughput falls by more than 10%.
 Update to entry 47 (2026-12-03 04:20 UTC): the owner asked not to run the SP + TP prefill for now.
 `j-d87041c6-999f-4f63-be1c` was deleted while still starting (no result). The switch stays in the tree
 (`MUSE_PD_PREFILL_TP8`, off by default) and `repro/submktp.sh` stays; do not submit it without the owner's word.
+
+Update to entry 48: `j-67ead641-22b6-422c-ac17` and `j-71bc1d60-8c49-4677-b2d2` both failed 3 minutes into the
+prefill start-up, on rank 7: `ValueError: Not enough host memory available. Requesting 30.01 GB but only have
+28.51 GB free` (the sliding-window draft pool, allocated after the 80 GB full pool). `j-c0c11280-f7ff-46e6-97bc`
+started with the same settings, so 80 GB per rank is at the edge of the host and depends on the node's free
+memory at start. Deleted and resubmitted unchanged: `j-85c5fde1-6f64-44c3-ab57` (12 running),
+`j-b5dcd58f-1c6b-4793-be81` (8 running). If they fail the same way, the next attempt uses 76 GB and is no
+longer a like-for-like comparison with `j-c0c11280-f7ff-46e6-97bc`.
