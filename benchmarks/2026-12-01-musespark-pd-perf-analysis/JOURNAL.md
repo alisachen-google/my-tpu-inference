@@ -2307,3 +2307,30 @@ Effective means: tok/s per chip above 12,682 by more than 4%, or interactivity a
 without a throughput loss. Also read: `recall_kept_pages` against `recall_pulled_pages` (how much of each pull
 was already held), `recall_held_lost`, transfer failures. Expectation from entry 59: kept pages are a small
 share (a missing session is missing whole), throughput within noise. If so it does not go to the PR branch.
+
+### Entry 60: first results of the 76 GB sweep; a gain at concurrency 48 (2026-12-03, 10:35 UTC)
+
+Cap 16, write-back prefill + megakernel v2 decode, 3600 s. 60 GB points are the sheet `...-run16-b`.
+
+| concurrency | 60 GB pool: tok/s per chip at p90 interactivity | 76 GB pool | throughput gain | interactivity gain | mean TTFT (76 GB) |
+|---|---|---|---|---|---|
+| 32 | 23,635 at 158.1 (`j-54fbc7c0-2b0c-4c92-905d`) | 23,549 at 160.8 (`j-678ab24b-0c38-4654-a820`) | -0.4% | +1.7% | 6.1 s |
+| 40 | 25,435 at 126.0 (`j-50a7f18f-c144-4bde-86be`) | 25,401 at 127.4 (`j-ac1ad226-ea02-41ad-808a`) | -0.1% | +1.1% | 7.2 s |
+| 48 | 24,864 at 114.7 (`j-4c05d489-6ae1-4509-8618`; mean of three 60 GB runs 24,485 at 115.6) | 27,219 at 115.2 (`j-39b8b5fc-9b80-4346-875c`) | +9.5% (+11.2% on the mean) | +0.4% | 10.4 s |
+| 56 | none | 24,123 at 103.7 (`j-285b8d6e-d404-47d8-8b7d`) | | | 23.1 s |
+| 64 | 14,366 at 146.9 (`j-041e1c17-468c-4726-91db`) | 19,839 at 105.6 at 80 GB (`j-c0c11280-f7ff-46e6-97bc`); 76 GB run pending | | | |
+
+Predictions: 32 and 40 within 4% held. 48 up 0% to 10%: at the top of the range. 56 best of the sweep: wrong,
+48 is the peak and 56 is already past the knee (TTFT doubles).
+
+**27,219 tok/s per chip at 115.2 is the best P/D point so far**, above the previous best (24,485 to 24,864 at
+about 115) at the same interactivity. Change: prefill `hicache_size` 60 to 76 GB, nothing else. One run; the
+earlier three 60 GB runs spread from about 24.1K to 24.9K, so the difference is outside that spread, but a
+repeat is running (`j-8f160f96-a4e0-4de6-933a`), with concurrency 44 and 52 to place the peak
+(`j-9eb44374-88b3-46aa-b712`, `j-66dbfd95-3be7-4203-89ce`). Against the references: aggregated 43,552 at 115.5
+is 1.60x above (was 1.78x); VR200 165,142 at 120.3.
+
+`j-57d664bc-9a7b-4808-b10d` (concurrency 64, cap 16) failed: it was serving until 09:45, then the job went back
+to InQueue and Pending (pods recreated by the cluster), the new server pods stayed in PodInitializing and the
+surviving bench container failed. Infrastructure (preemption), the same event as the restart of
+`j-5be5e57b-583b-4bbc-9834`. Resubmitted: `j-d8759f2f-6015-4ebb-b469`.
