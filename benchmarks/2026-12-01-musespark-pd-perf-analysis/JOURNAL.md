@@ -1761,7 +1761,7 @@ What both runs say together: the prefill delivers a fixed 10K computed tokens pe
 if a tick gets shorter. Nothing in configuration is left; the next step is the attribution of the global
 attention time (`PREFILL_PD_OPTIMIZATION.md` 4.2).
 
-## Entry 44 (2026-12-03 02:35 UTC): global attention, where the unattributed 45% is: a quarter of the kernel is its empty loop
+## Entry 44 (2026-12-03 02:32 UTC): global attention, where the unattributed 45% is: a quarter of the kernel is its empty loop
 
 Three new timing-only switches in `transposed.py` (`SGLANG_TPU_RPA_ABLATE` now takes a list; `empty` skips the
 whole compute block, `acc` writes the block result without reading the accumulator). Same bench and blocks as
@@ -1794,7 +1794,7 @@ dropped.
 
 All four jobs deleted.
 
-## Entry 45 (2026-12-03 02:40 UTC): multi-host aggregated serving: no serving point exists; first TP16 kernel timings are slower per chip
+## Entry 45 (2026-12-03 02:33 UTC): multi-host aggregated serving: no serving point exists; first TP16 kernel timings are slower per chip
 
 Owner's questions. Sources: every sheet of dash `d-4aaa44ce-fde5-4e63-a01b` (one job per recipe read for its
 chip count), `cdk job list -a` for the last 12 h, the Anvil results bucket (last 1,500 sweeps).
@@ -1823,7 +1823,7 @@ chip count), `cdk job list -a` for the last 12 h, the Anvil results bucket (last
   per chip is the metric, so two independent one-host engines beat one two-host engine unless one host's HBM
   cannot hold the weights plus the KV of the running requests.
 
-## Entry 46 (2026-12-03 03:20 UTC): a larger attention query block does not compile: VMEM
+## Entry 46 (2026-12-03 02:43 UTC): a larger attention query block does not compile: VMEM
 
 Prediction of entry 44 (a): query block 512 halves the 15.4 ms of empty grid steps, total about 52.7 ms at 172K;
 refuted if not below 58 ms. Five jobs, `SGLANG_TPU_FORCE_RPA_PREFILL_BLOCKS` 512:32:768:2 and 1024:32:768:2,
@@ -1844,7 +1844,7 @@ compute. The rolled loop does not change it. Fewer grid steps by a larger query 
 per-query-row VMEM is cut by about half first (for example an accumulator per KV head instead of all 16 at
 once); that is new kernel structure, not a switch. All five jobs deleted.
 
-## Entry 47 (2026-12-03 03:55 UTC): megakernel prefill in P/D reopened with the SP + TP program; one serving run submitted
+## Entry 47 (2026-12-03 02:52 UTC): megakernel prefill in P/D reopened with the SP + TP program; one serving run submitted
 
 Reopened with the owner's approval (asked, because it was on the dropped list).
 
@@ -1879,7 +1879,7 @@ Refuted if the prefill computes 11.4K tokens/s or less, or the run does not star
 (weights of a TP8 megakernel engine plus KV for prompts near 1M tokens); the prefill is cold-cache each chunk at
 8192 tokens (entry 42 showed 8192 chunks hurt TTFT under PP; here it is the program's tuned size).
 
-## Entry 48 (2026-12-03 04:10 UTC): concurrency 64 with the 80 GB pool, decode capped at 12 and 8 running
+## Entry 48 (2026-12-03 02:54 UTC): concurrency 64 with the 80 GB pool, decode capped at 12 and 8 running
 
 Owner's question: can the point of `j-c0c11280-f7ff-46e6-97bc` (19,839 at 105.6) be moved to a better
 interactivity. In that run the decode puts out 1,209 tok/s, 65% of what 16 running can give (about 1,850), so
@@ -1895,7 +1895,7 @@ beat the concurrency 40 point (25,435 at 126.0) on throughput; the 8-running poi
 interactivity passes 158.1 (the concurrency 32 point, 23,635). Refuted if interactivity does not rise or
 throughput falls by more than 10%.
 
-Update to entry 47 (2026-12-03 04:20 UTC): the owner asked not to run the SP + TP prefill for now.
+Update to entry 47 (2026-12-03 02:55 UTC): the owner asked not to run the SP + TP prefill for now.
 `j-d87041c6-999f-4f63-be1c` was deleted while still starting (no result). The switch stays in the tree
 (`MUSE_PD_PREFILL_TP8`, off by default) and `repro/submktp.sh` stays; do not submit it without the owner's word.
 
@@ -1907,7 +1907,7 @@ memory at start. Deleted and resubmitted unchanged: `j-85c5fde1-6f64-44c3-ab57` 
 `j-b5dcd58f-1c6b-4793-be81` (8 running). If they fail the same way, the next attempt uses 76 GB and is no
 longer a like-for-like comparison with `j-c0c11280-f7ff-46e6-97bc`.
 
-## Entry 49 (2026-12-03 04:50 UTC): probe with the prefill pod on upstream main
+## Entry 49 (2026-12-03 03:22 UTC): probe with the prefill pod on upstream main
 
 Owner's request: rerun the runs that failed at start-up for host memory with P/D on the main branch, which has
 recent fixes. The owner did not name the fix; main was taken at `2cae993ed2`.

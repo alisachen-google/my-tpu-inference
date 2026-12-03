@@ -1,6 +1,6 @@
 # Muse Spark Open on TPU7x, AgentX: roofline of P/D against aggregated
 
-Written 2026-12-03 03:00 UTC. Model `Muse-Spark-Open-816B-A42B-NVFP4`, AgentX trace replay, metric
+Written 2026-12-03 02:34 UTC. Model `Muse-Spark-Open-816B-A42B-NVFP4`, AgentX trace replay, metric
 `token_throughput_per_chip` against `p90_interactivity_tok_s`. Evidence for the measured numbers is in
 `JOURNAL.md` (entry numbers in brackets). Every line says whether it is measured, derived or assumed.
 
