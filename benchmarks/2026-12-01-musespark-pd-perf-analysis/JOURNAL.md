@@ -2155,3 +2155,10 @@ point 3), the earlier eviction on the prefill adds recompute. Not a gain unless 
 
 Where it goes upstream: `main` has no pipeline push path (`stage_prefill_ops.py` is not in `upstream/main`); it
 lives in draft PR 2202 (`pd-dram-offload-pp`). The fix can only be submitted there.
+
+Update to entry 54 (2026-12-03 08:05 UTC): at the owner's word the fix is on the branch of draft PR 2202,
+`pd-dram-offload-pp`, commit `d378beba11` (pushed before the TPU run `j-c5057fcb-a90d-432b-8e04` reported).
+Two adaptations to that older branch: `len(path_tokens(...))` in place of `path_len` (not there), and the test
+imports `MatchPrefixParams` itself. Offload suites on that branch: push 40, recall 34, stage_branches 20,
+stage_channel 7, stage_layout_store 21, stage_pair 15, stage_prefill 13, validate 12, all pass. The PR stays a
+draft. If the TPU run shows wrong behaviour the commit has to be reverted there.
