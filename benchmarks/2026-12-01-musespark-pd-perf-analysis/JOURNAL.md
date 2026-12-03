@@ -2162,3 +2162,21 @@ Two adaptations to that older branch: `len(path_tokens(...))` in place of `path_
 imports `MatchPrefixParams` itself. Offload suites on that branch: push 40, recall 34, stage_branches 20,
 stage_channel 7, stage_layout_store 21, stage_pair 15, stage_prefill 13, validate 12, all pass. The PR stays a
 draft. If the TPU run shows wrong behaviour the commit has to be reverted there.
+
+### Entry 55: unified-branch decode with the offload on, concurrency 64 (2026-12-03, 07:25 UTC)
+
+`j-26051d61-9d94-4f52-8e48`: decode on `musespark-pd-unified` (megakernel v2 + offload + fixes), prefill on the
+write-back tree, offload on (store 36 GB, decode host pool 32 GB, push threshold 2,097,152; without the fix of
+entry 54). Ran its full hour, no transfer failures seen: the unified branch is confirmed on TPU in the decode role.
+
+| | offload off `j-041e1c17-468c-4726-91db` (60 GB prefill pool) | offload on | gain |
+|---|---|---|---|
+| tok/s per chip | 14,366 | 15,024 | +4.6% |
+| p90 interactivity | 146.9 | 94.0 | -36.0% |
+| mean TTFT | n/a | 62.7 s | |
+
+Counters: `push_stored=1385`, `recall_offers=1687`, `recall_pulls=311`, `recall_held=1376` (82% of offers),
+`landed_pages=499,890`, `evicted_pages=468,240` (94%), store 99.7% full. Same picture as entry 53. Decode step
+fit 18.8 ms + 1.01 ms per running request (30.2 ms at 16 running). The small throughput gain is at the edge of
+the 4% threshold and costs a third of the interactivity; the 80 GB prefill pool without offload
+(`j-c0c11280-f7ff-46e6-97bc`, 19,839 at 105.6) is better on both axes. Not a gain.
