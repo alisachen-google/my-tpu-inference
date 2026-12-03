@@ -2267,3 +2267,34 @@ pages [first, end). A stage that no longer holds the kept prefix at the start fa
 `recall_held_lost`. CPU only, at the owner's instruction: 4 worker tests and 2 end-to-end tests with real radix
 caches; suites push 42, recall 34, stage_branches 20, stage_channel 7, stage_layout_store 22, stage_pair 33,
 stage_prefill 17, validate 28, all pass. No TPU run submitted.
+
+### Entry 59: why the recalls did not lower the prefill's recompute (2026-12-03, 11:00 UTC)
+
+Owner's question. Numbers already collected, `j-7c28e375-61e9-4aa2-9cf8` (on) against `j-be801cbb-1d19-4f66-b69e` (off):
+
+| per hour | offload off | offload on |
+|---|---|---|
+| requests completed | 2,810 | 2,822 |
+| whole-prompt recomputes (no full-KV match, PP0 diag) | 198 | 213 |
+| recalls pulled from the decode | 0 | about 165 (348 over the 2 h 08 min of the log, average) |
+| requests that missed in the prefill pool (sum of the two) | 198 | about 378 |
+| tokens recomputed by large recomputes | 33.8M | 33.5M |
+| tokens pulled | 0 | about 31M (66.8M over the log) |
+
+The recalls are real and large (about as many tokens pulled per hour as recomputed), but the number of requests
+that miss in the prefill pool nearly doubled, so the recomputes did not fall. One recall, one extra miss.
+
+Reading (consistent with the counts, not isolated by an experiment): the prefill host pool is fixed (8.06M
+tokens, about 47 sessions of 171K) and always full at concurrency 64 (live set about 10.9M). A recall lands a
+whole session (about 192K tokens per pull) in that pool and must evict the same amount, which is another live
+session. That session misses on its next turn; it is recalled if the decode's store still has it, else
+recomputed. The store cannot cover it: it holds 8.13M tokens but 79% of what it offered was still in the
+prefill pool (pushed long before the prefill evicted it, threshold 2,097,152), and it evicts 95% of what lands.
+So prefill pool plus store behave like one pool of little more than 8M distinct tokens, not 16M, and the miss
+rate is set by live set minus distinct capacity, with or without recalls.
+
+What follows: the partial recall (entry 58) only removes the part of a pull the prefill already held; when a
+whole session is missing the pull still displaces a whole session. The lever is making the two pools hold
+different sessions: push at the point of eviction, not far ahead of it. `j-5be5e57b-583b-4bbc-9834` (threshold
+524,288, restarted by the cluster, still running) is the test of that; its held share of offers and pulls per
+hour are the numbers to read.
