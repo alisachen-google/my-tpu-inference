@@ -1977,3 +1977,41 @@ model code: main at `2cae993ed2` does not run on the image `sglang-torchtpu:muse
 (`ModuleNotFoundError` on `import blake3` from `sglang/srt/multimodal/cache/digest.py`, and `Failed to load
 plugin tpu_hooks`). Main needs a newer image; none was tried. Not retried: the owner's request turned out to be
 the offload (entry 50), which main cannot run behind a PP8 prefill anyway. Job deleted.
+
+## Entry 51 (2026-12-03 04:35 UTC): the unified branch exists and passes on CPU; two TPU runs submitted
+
+Branch `musespark-pd-unified`, worktree `/mnt/disks/scratch/alisachen/sglang-unified`, head `a6a5db1960`: the
+megakernel v2 submission tree (`bae77fb4ff`) plus 16 commits: the ten offload commits of the write-back tree
+(#1992, #2086, the pipeline-prefill support, #2234), the fixes #2235, #2423, #2461, #2481 from main, the three
+config knobs, and one fix-up commit. Ported by a forked session; not pushed yet.
+
+- 7 of the 10 offload commits and #2481 applied without conflict; no kernel, MoE, model or megakernel file
+  conflicted. Conflicts were in the Raiden messages and hooks, where both sides add fields: both kept.
+- Two defects found by the unit tests and fixed: start-up validation read an env flag this tree does not have
+  (`SGLANG_TPU_PD_PREFIX_PULL`; every engine with the offload on would have died), and an undefined name in the
+  merged host-read path.
+- CPU verification: 45 files compile; all offload unit-test modules pass (push 46, recall 40, validate 28, stage
+  branches/channel/layout/pair/prefill 20/7/22/29/13, Raiden host transfer 10, Raiden offload 35, DMA hicache 4);
+  `test_pd_decode_swa_hicache` has 2 errors that the base commit has too. The 45 offload call sites outside the
+  offload package are the same set as in the write-back tree.
+- Not verified: anything that needs a device. #2235's metadata path is inert in this tree (no codec registered;
+  the pipeline-stage push carries no metadata).
+
+Runs, concurrency 64, cap 16, 4-token verify, offload on, decode stage store 36 GB and decode cache 32 GB per
+rank, script `repro/subuni.sh`:
+
+| job | prefill pod | decode pod |
+|---|---|---|
+| `j-f90b3388-98b2-49da-9c8c` | write-back tree (as in every measured point), offload on | unified branch |
+| `j-b01464c6-219b-4292-8c94` | unified branch (the submission tree's PP8 prefill) with `hicache_size` 60, `scheduler_recv_interval` 1, `mem_fraction_static` 0.88 | unified branch |
+
+Baselines: megakernel v2 decode without offload at 64: `j-041e1c17-468c-4726-91db` (14,366 at 146.9, 60 GB pool)
+and `j-c0c11280-f7ff-46e6-97bc` (19,839 at 105.6, 80 GB pool). Offload with the v1 decode:
+`j-7c28e375-61e9-4aa2-9cf8` (running).
+
+Predictions. First run: starts; throughput above 14,366 by more than 4% if recalled branches cut recompute;
+risks are decode host memory and the layout agreement between the write-back prefill and this decode with the
+offload's messages (the #2235 fields are optional, expected to interoperate, untested). Second run: most likely
+stalls at the prefill warm-up as in entry 13 (the port does not touch that path; `SGLANG_TPU_FORCE_RPA_PREFILL_BLOCKS`
+is not read by this tree, so the difference the fork flagged cannot be set by env); if it starts, the single
+branch is runnable in both roles.
