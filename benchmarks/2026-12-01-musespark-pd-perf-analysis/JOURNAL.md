@@ -2021,3 +2021,8 @@ started and is running; `j-b5dcd58f-1c6b-4793-be81` (8 running) failed again at 
 place (host KV pool allocation). Two failures in three starts at 80 GB per rank: 80 GB is not a usable setting.
 Deleted and resubmitted with 76 GB (10.2M tokens): `j-5b07bb55-c777-40ad-9ba2`. It is no longer like for like
 with `j-c0c11280-f7ff-46e6-97bc` (80 GB); the pool is 5% smaller.
+
+Update to entry 51 (2026-12-03 04:27 UTC): `j-f90b3388-98b2-49da-9c8c` failed 10 minutes in on the decode pod,
+before any model or offload code: `tPU initialization failed: GRPC_ERROR ... START_SESSION failed` in
+`torch.distributed.init_process_group` on several ranks (infrastructure; the same error as
+`j-beb835de-ae93-4474-a958` on 2026-12-02). Deleted and resubmitted unchanged: `j-ba1db57f-4956-462d-a3a9`.
