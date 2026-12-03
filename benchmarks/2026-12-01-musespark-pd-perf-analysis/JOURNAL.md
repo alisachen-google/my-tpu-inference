@@ -2229,3 +2229,41 @@ coldest leaf belongs to the session whose next request is already queued; that r
 stamps it live again before the pool needs to evict it, so the victim stamp rarely decides an eviction. The fix
 removes a real asymmetry with the tensor-parallel path but is not a performance lever on this workload. It
 stays on the PR 2202 branch (correct, tested); no revert needed.
+
+### Entry 58: the reported cache-read share with the offload on, and the partial recall (2026-12-03, 10:40 UTC)
+
+Owner: why is the cache hit rate lower with the offload on (87.2% against 94.3%), it should rise.
+
+Client-side `Overall Usage Prompt Cache Read %`: off `j-be801cbb-1d19-4f66-b69e` 94.31; on
+`j-7c28e375-61e9-4aa2-9cf8` 87.18; on with the victim fix `j-c5057fcb-a90d-432b-8e04` 87.13 (fix against no fix:
+no difference). What the figure is: the prefill reports its prefix hit and the decode adds its own reuse beyond
+it (`decode_schedule_batch_mixin.py`: `delta = max(0, pre_len - already_computed)`; `decode.py` seeds
+`already_computed` with the prefill's figure). So it is prefill hit plus decode-side reuse, not what the prefill
+computed.
+
+What the prefill computed, from its own `Recompute diag` lines (PP0, last 60 minutes of the log, requests that
+compute a large share of their prompt):
+
+| | offload off | offload on | gain |
+|---|---|---|---|
+| requests | 265 | 275 | +3.8% |
+| tokens computed by them | 33.8M | 33.5M | -0.9% |
+| of which no full-KV match at all | 198 / 28.6M | 213 / 29.1M | |
+
+The prefill recomputed the same amount. The two runs differ on the decode: its own host pool was 56 GB
+(13.7M tokens) with the offload off and 32 GB (7.8M tokens) with it on, to make room for the 36 GB stage store.
+Reading: the 7 points are decode-side reuse lost with the smaller decode pool, not a lower prefill hit rate.
+Not shown directly (no per-request split of the two parts in the client output). My statement in the previous
+turn that each recall evicts 2.4% of the prefill pool and that this explains the 7 points was not supported by
+this: the prefill's recompute did not rise.
+
+The offload still does not reduce the prefill's recompute (33.5M against 33.8M), which is the result that matters.
+
+Partial recall (owner asked for it): write-back branch commit pushed after this entry. Each stage votes the
+length of its own contiguous host-backed prefix of the offer (`recall@room:pages` in the any-of list); all stages
+keep the minimum, host-lock it at the start of the pull, make room only for the rest and ask the decode for
+pages [first, end). A stage that no longer holds the kept prefix at the start fails the pull for all
+(`held_lost`). Window-only-missing keeps the old whole read. New counters `recall_kept_pages`,
+`recall_held_lost`. CPU only, at the owner's instruction: 4 worker tests and 2 end-to-end tests with real radix
+caches; suites push 42, recall 34, stage_branches 20, stage_channel 7, stage_layout_store 22, stage_pair 33,
+stage_prefill 17, validate 28, all pass. No TPU run submitted.
