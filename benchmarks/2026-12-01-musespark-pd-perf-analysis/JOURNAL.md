@@ -1933,3 +1933,41 @@ tree). Submit script `repro/submix_hc_tree.sh` (`PFTREE=<tree>`).
 Prediction: no better than the control; most likely outcome is a start-up or pairing failure (config flags or
 the Raiden layout fingerprint between a main prefill and a submission-tree decode), which is a result. If it
 runs: refuted if throughput exceeds the control by more than the 4% noise.
+
+## Entry 50 (2026-12-03 03:50 UTC): prefill KV offload to decode DRAM at concurrency 64; one branch for megakernel v2 + write-back + offload + fixes
+
+The owner clarified the request of entry 49: turn on the prefill KV offload to decode DRAM (spill-over) and rerun
+the point that failed for host memory; the recent fixes are #2234, #2235, #2423, #2461, #2481 on main.
+
+Where the offload exists:
+
+| tree | offload code | pipeline-prefill support (stage store) | megakernel v2 decode | the five fixes |
+|---|---|---|---|---|
+| write-back tree (`musespark-pd-prefill-wb`) | yes | yes | no (v1) | only #2234 (`3b811a0e70`) |
+| submission tree (`musesub2-pd`, our decode pod) | none | none | yes | none |
+| upstream main `2cae993ed2` | yes | no (`stage_prefill_ops.py` absent) | no | all |
+
+So the offload cannot be switched on in the mixed-tree P/D we run today: the decode pod's tree has no receiver.
+#2235 and #2423 do not cherry-pick cleanly onto the write-back tree (6 files conflict; both sides add fields to
+the same messages).
+
+1. Run now, offload as the write-back tree has it (without #2235, #2423, #2461, #2481), both pods on the
+   write-back tree: `j-7c28e375-61e9-4aa2-9cf8`, concurrency 64, cap 16, 4-token verify, prefill pool 60 GB (no
+   memory edge), decode stage store 36 GB per rank with the decode's own cache cut to 32 GB (the setting that
+   fitted the 900 GiB host in the 2026-11-19 campaign). Script `repro/suboff.sh`.
+   Baseline, same trees and settings with the offload off: `j-be801cbb-1d19-4f66-b69e`, 13,151 tok/s per chip,
+   p90 interactivity 98.7, mean TTFT 75.7 s.
+   Prediction: at 64 the prefill's host pool overflows (entry 34), so spilled branches recalled from the decode
+   should cut recompute; throughput up toward the +38% that a larger local pool gave (entry 43), about 17K to 18K.
+   Refuted if throughput is within 4% of 13,151 or lower (at concurrency 32 and 48 the offload cost 5% to 13% in
+   November, when the pool was not the limit).
+2. One branch (owner's request): worktree `/mnt/disks/scratch/alisachen/sglang-unified`, branch
+   `musespark-pd-unified`, base the submission tree (megakernel v2); the ten offload commits of the write-back
+   tree and the four missing fixes are being ported onto it by a forked session. A trial `git merge` of the whole
+   write-back branch conflicts in 44 files, most of them kernels and MoE where the two trees carry different
+   generations of the same AgentX stack, so the port is by cherry-pick of the offload series only.
+   Known risk: the submission tree's own PP8 prefill stalled at warm-up four times (entry 13); a single branch
+   has to serve the prefill pod too.
+
+The main-prefill probe of entry 49 (`j-14edb17d-8812-49dd-9563`) stays running as submitted; it does not have
+the offload on.
