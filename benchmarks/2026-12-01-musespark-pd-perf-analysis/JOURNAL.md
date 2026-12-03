@@ -1971,3 +1971,9 @@ the same messages).
 
 The main-prefill probe of entry 49 (`j-14edb17d-8812-49dd-9563`) stays running as submitted; it does not have
 the offload on.
+
+Update to entry 49 (2026-12-03 03:58 UTC): `j-14edb17d-8812-49dd-9563` failed at the prefill's start, before any
+model code: main at `2cae993ed2` does not run on the image `sglang-torchtpu:muse-disagg`
+(`ModuleNotFoundError` on `import blake3` from `sglang/srt/multimodal/cache/digest.py`, and `Failed to load
+plugin tpu_hooks`). Main needs a newer image; none was tried. Not retried: the owner's request turned out to be
+the offload (entry 50), which main cannot run behind a PP8 prefill anyway. Job deleted.
