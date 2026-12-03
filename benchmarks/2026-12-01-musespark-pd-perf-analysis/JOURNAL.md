@@ -2082,4 +2082,5 @@ write-back branch. The two trees are 69 and 20,863 commits from their merge base
 prefill role into the unified branch is a port, not a merge.
 
 **Third attempt of unified decode + write-back prefill** (`j-26051d61-9d94-4f52-8e48`): decode passed TPU
-initialization and is serving; the two `START_SESSION` failures were infrastructure.
+initialization and is serving with the offload active (at 06:14 UTC: `landed=430` of 432 pushes); the two
+`START_SESSION` failures were infrastructure. Branch `musespark-pd-unified` (`a6a5db1960`) pushed to the fork.
