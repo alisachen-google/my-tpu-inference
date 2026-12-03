@@ -1822,3 +1822,24 @@ chip count), `cdk job list -a` for the last 12 h, the Anvil results bucket (last
 - Reading: a two-host TP16 engine gives 0.35x to 0.62x the per-chip speed of a one-host TP8 engine. Throughput
   per chip is the metric, so two independent one-host engines beat one two-host engine unless one host's HBM
   cannot hold the weights plus the KV of the running requests.
+
+## Entry 46 (2026-12-03 03:20 UTC): a larger attention query block does not compile: VMEM
+
+Prediction of entry 44 (a): query block 512 halves the 15.4 ms of empty grid steps, total about 52.7 ms at 172K;
+refuted if not below 58 ms. Five jobs, `SGLANG_TPU_FORCE_RPA_PREFILL_BLOCKS` 512:32:768:2 and 1024:32:768:2,
+with and without `SGLANG_TPU_RPA_QCHUNK_LOOP=4`, and 512 with the `empty` switch.
+
+| job | blocks | result |
+|---|---|---|
+| `j-05873ba4-fb88-4e35-959e` | 512:32:768:2 | compile error: VMEM 98.42M of 63.94M |
+| `j-5efb35cb-da00-4bf7-a330` | 512:32:768:2, rolled loop 4 | same, 98.42M |
+| `j-b94f0b0a-0afb-4ee2-9a25` | 512:32:768:2, `empty` | same, 92.92M |
+| `j-3bdab680-f683-451e-94ff` | 1024:32:768:2 | same, 186.42M |
+| `j-a39e8a29-2d96-4f39-870e` | 1024:32:768:2, rolled loop 4 | same, 186.42M |
+
+No timing: none compiled. VMEM grows by 88M per 512 query rows (about 10M fixed), so the serving block of 256
+uses about 54M of the 64M and nothing larger fits. The `empty` variant needs almost as much (92.9M), so the
+memory is the kernel's buffers (q, accumulator, output for the whole query block across 16 KV heads), not the
+compute. The rolled loop does not change it. Fewer grid steps by a larger query block is closed unless the
+per-query-row VMEM is cut by about half first (for example an accumulator per KV head instead of all 16 at
+once); that is new kernel structure, not a switch. All five jobs deleted.
