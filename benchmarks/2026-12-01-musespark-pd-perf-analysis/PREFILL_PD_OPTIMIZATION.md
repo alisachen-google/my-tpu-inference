@@ -1,6 +1,6 @@
 # Muse Spark P/D on TPU7x: optimizing the PP8 prefill
 
-Status as of 2026-12-03 01:30 UTC. Evidence and commands for every number are in `JOURNAL.md` (entry numbers
+Status as of 2026-12-03 03:00 UTC. P/D against aggregated at the roofline: `ROOFLINE_PD_VS_AGG.md`. Evidence and commands for every number are in `JOURNAL.md` (entry numbers
 in brackets); job list in `JOBS.md`; scripts and patches in `repro/`.
 
 ## 1. Goal
@@ -104,15 +104,15 @@ at about 2.6x on top.
 
 ### 4.2 Global attention
 
-1. Attribute the 45% that the existing switches do not split: the accumulator update (every key chunk reads and
-   writes the whole `acc` block; the code notes it spills), the K/V load from HBM, the fixed cost of an empty
-   kernel, and the padding in each pop. Gate: 80% of the time attributed before any new kernel code.
-2. Then one of, chosen by step 1:
-   - accumulator dominant: keep it in registers across key chunks, write back once per query block (same
-     arithmetic, lowest risk);
-   - pops dominant: 16-bit pops. A direct dtype change is rejected by the compiler (`'tpu.matmul' op Expected
-     matmul acc to be 32-bit`), so this needs compiler support;
-   - padding visible: repack lanes so every pop is full.
+Attribution at 172K context, 60.4 ms per layer call [44]: grid-step overhead with no arithmetic 15.4 ms (25%,
+4.3 us per step, 3,584 steps), QK about 23 ms (38%), exp + PV about 17 ms (28%), mask and bookkeeping 5 ms (8%).
+The accumulator read costs nothing; that hypothesis is refuted.
+
+1. Fewer grid steps: query block 512 or 1024 with the rolled q-chunk loop (`SGLANG_TPU_RPA_QCHUNK_LOOP`), so
+   the larger block does not hit the code-size cliff of entry 37. Bound: 7.7 to 11.5 ms of 60.4 (7% to 10% of a
+   tick). Refuted if the empty-kernel time does not fall in proportion to the step count.
+2. The QK stage: 16-bit pops are rejected by the compiler (`'tpu.matmul' op Expected matmul acc to be 32-bit`),
+   so this needs compiler support or a different formulation.
 3. Every variant is compared element by element with the current kernel.
 
 ### 4.3 Experts
@@ -170,7 +170,7 @@ two bench scripts have to be ported to its `JaxBenchCase` form.
 
 | step | work | time |
 |---|---|---|
-| 2 | attention attribution (4.2.1) | 1.5 to 2 h |
+| 2 | attention: larger query block with the rolled loop (4.2.1), microbench | about 1 h |
 | 4 | attention kernel change (4.2.2), numerics, serving A/B | 1 to 2 days |
 | 5 | small ops with a one-stage bench | 1 to 2 days |
 | 6 | fusion probe | about 1 h |

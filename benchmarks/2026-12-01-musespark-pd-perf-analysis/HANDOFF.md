@@ -2,7 +2,7 @@
 
 Written 2026-12-02 22:50 UTC for the agent that continues this work. Read this file first, then
 `PREFILL_PD_OPTIMIZATION.md` (goal, runs, roofline gap, strategy). `JOURNAL.md` has the evidence for every number
-(entries numbered up to 43), `JOBS.md` the job list.
+(entries numbered up to 45; `ROOFLINE_PD_VS_AGG.md` compares P/D with aggregated at the floor), `JOBS.md` the job list.
 
 ## 1. Where things stand
 
@@ -89,7 +89,7 @@ of startup, 20 min of warmup and 3600 s timed. Tag every job `agent-jobs,alisach
    24,485 at 115.6, 15.6 s) and dropped; an 80 GB host pool at concurrency 64 (`j-c0c11280-f7ff-46e6-97bc`:
    19,839 at 105.6) is +38% over 60 GB but under the concurrency-48 point. The prefill computes about 10K tokens/s
    in every run; only a shorter tick moves the curve.
-2. Next experiments, in order (`PREFILL_PD_OPTIMIZATION.md` section 6): attribution of the 45% of attention time not yet split; attention kernel change; small ops; fusion probe.
+2. Next experiments, in order (`PREFILL_PD_OPTIMIZATION.md` section 6): attention with a larger query block and the rolled loop [entry 44: 25% of the kernel is empty grid steps]; QK stage; small ops; fusion probe.
 3. Anvil (kernel microbench service with xprof and LLO per case) would replace the cdk microbench loop. Its
    controller (`172.27.0.4`, ports 50060 and 50070) is reachable only inside its VPC; the analysis VM is not in it.
    Its public recipes `muse_spark_prefill_*` and the results bucket

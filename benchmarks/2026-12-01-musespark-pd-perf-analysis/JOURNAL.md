@@ -1760,3 +1760,65 @@ Correction: the "p90 TTFT" column in `PREFILL_PD_OPTIMIZATION.md` section 2.1 an
 What both runs say together: the prefill delivers a fixed 10K computed tokens per second. The curve moves only
 if a tick gets shorter. Nothing in configuration is left; the next step is the attribution of the global
 attention time (`PREFILL_PD_OPTIMIZATION.md` 4.2).
+
+## Entry 44 (2026-12-03 02:35 UTC): global attention, where the unattributed 45% is: a quarter of the kernel is its empty loop
+
+Three new timing-only switches in `transposed.py` (`SGLANG_TPU_RPA_ABLATE` now takes a list; `empty` skips the
+whole compute block, `acc` writes the block result without reading the accumulator). Same bench and blocks as
+entry 37 (`256:32:768:2`), median of 8 ranks, ms per call. gsc had 1,680 free chips at submission.
+
+| job | variant | 30K ctx | 172K ctx | 580K ctx | share of baseline at 172K |
+|---|---|---|---|---|---|
+| `j-918e1d7f-2f01-4543-84ab` | baseline | 12.66 | 60.42 | 197.12 | 100% |
+| `j-9071fbbc-d9b2-480b-a8bb` | `empty`: no compute at all (K/V pipeline, grid loop, store only) | 3.63 | 15.38 | 48.81 | 25% |
+| `j-c82695e1-8ded-49ad-ad0d` | `qk,exp,pv` all dropped (mask, sum and accumulator stay) | 4.79 | 20.27 | 63.82 | 34% |
+| `j-6c5cb71c-43f5-4aa1-b3dc` | `acc`: accumulator written, not read | 12.77 | 60.32 | 196.71 | 100% (gain 0.2%) |
+
+- The baseline reproduces entry 37 to 0.2% (60.42 against 60.5 ms).
+- 25% of the kernel is spent with no arithmetic in it. At 172K context the call makes 224 key tiles x 16 query
+  blocks = 3,584 grid steps, so an empty step costs 4.3 us. K and V of the whole context are re-streamed once per
+  query block: 16 x 352 MB = 5.6 GB, 1.6 ms at 3.5 TB/s, so this is per-step overhead, not HBM bandwidth.
+- The three matmul/exp stages together are 66% (40.2 ms); one at a time they were 38% + 8% + 8% = 54% (entry 37),
+  so they overlap by 12 points when run together. The mask, the column sum and the accumulator are the other 8%.
+- The accumulator read is free. The hypothesis "the accumulator spills on every key chunk" is refuted: with one
+  key chunk per tile (kc = bkv = 768) it is read once per query chunk, and removing the read changes nothing.
+- Revised split of the 60.4 ms: grid-step overhead 15.4 ms (25%), QK about 23 ms (38%), exp + PV + overlap about
+  17 ms (28%), mask and bookkeeping 5 ms (8%).
+
+What this changes in the plan (`PREFILL_PD_OPTIMIZATION.md` 4.2): the 80% attribution gate is met. Two targets:
+(a) fewer grid steps: a query block of 512 or 1024 halves or quarters the 15.4 ms, but entry 37 showed that
+larger blocks fall off a code-size cliff when unrolled, so it needs the rolled q-chunk loop
+(`SGLANG_TPU_RPA_QCHUNK_LOOP`) at the larger block, which was not tried; bound 7.7 to 11.5 ms of 60.4 (13% to
+19% of the attention, 7% to 10% of a tick). (b) the QK stage, the largest single part. The accumulator rewrite is
+dropped.
+
+All four jobs deleted.
+
+## Entry 45 (2026-12-03 02:40 UTC): multi-host aggregated serving: no serving point exists; first TP16 kernel timings are slower per chip
+
+Owner's questions. Sources: every sheet of dash `d-4aaa44ce-fde5-4e63-a01b` (one job per recipe read for its
+chip count), `cdk job list -a` for the last 12 h, the Anvil results bucket (last 1,500 sweeps).
+
+- Every TPU aggregated AgentX point on the dash is 4 chips, one host (`2x2x1`): the junyanxu sheets, the wjess
+  EP sheets, `devjain-tp-best`. The best one, `j-efba50e6-8112-4bd1-8628` (43,552 tok/s per chip at 115.5), has
+  `gke-tpu-topology: 2x2x1` in its recipe.
+- TPU points on more than one host are all P/D: `wjess-agentx-muse-pd-pp16*` (12 and 16 chips, PP16 prefill over
+  two hosts), the `t21-publish-level` sheets (8 and 12 chips), ours (8 chips).
+- GPU has multi-node aggregated points on the dash (`...-mn-nooffload-...-tp8ep8-...-8gpus` on GB300, the
+  8-GPU VR200 curve).
+- Anvil, sweeps of another user, megakernel on two hosts (`tpu7x:2x2x2`), device time:
+
+| case | TP8, one host | TP16, two hosts | speed-up with 2x the chips | per chip |
+|---|---|---|---|---|
+| megakernel prefill, 8192 tokens, context 8K (`t21_muse_mk_prefill_tp8ctl_sgl_s1` / `..._tp16_sgl_s1`) | 317.9 ms | 300.5 ms | 1.06x | 0.53x |
+| same, context 131K | 469.8 ms | 377.7 ms | 1.24x | 0.62x |
+| decode megakernel, 1 request x 4 tokens, context 16K (`t21_decode_par_AX_tp8` / `..._tp16`) | 4.20 ms | 6.02 ms | 0.70x | 0.35x |
+| same, context 131K | 4.41 ms | 6.21 ms | 0.71x | 0.36x |
+
+  I did not read these recipes' sources, so what model slice a case covers is not verified; the ratios compare
+  like with like by name and bucket. Until 2026-12-02 18:01 UTC the two-host cases failed with "no runner serves
+  2x2x2 ... the runner serves one host today"; they first ran on 2026-12-03 01:50 UTC. The EP16 variants still
+  fail at compile (`o proj tiles 512 / 64 do not fit H 8192 Ts 512`, a `TypeError`).
+- Reading: a two-host TP16 engine gives 0.35x to 0.62x the per-chip speed of a one-host TP8 engine. Throughput
+  per chip is the metric, so two independent one-host engines beat one two-host engine unless one host's HBM
+  cannot hold the weights plus the KV of the running requests.
