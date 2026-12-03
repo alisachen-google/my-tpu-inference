@@ -2131,3 +2131,27 @@ Test, one run, same trees and settings as `j-7c28e375-61e9-4aa2-9cf8` except pus
 Prediction: held share of offers falls well under 79% and new pages per landing fall; throughput rises more
 than 4% over 12,922 only if duplication was the waste. If throughput stays within 4%, the store is simply
 smaller than what the prefill pool lacks and the offload cannot help on this host at concurrency 64.
+
+### Entry 54: fix, a stored branch becomes the stage's next eviction victim (2026-12-03, 07:25 UTC)
+
+Owner asked to fix the duplication found in entry 53. The pipeline push path (`stage_prefill_ops.py`) listed it
+as a known simplification ("a stored branch is not made the next eviction victim"). Change, write-back branch
+`musespark-pd-prefill-wb` commit `0faac4cbfa`: `StagePushOps.finish` stamps a stored branch with
+`mark_next_victim` (as the tensor-parallel pusher does), from a per-stage counter that every stage advances in
+the same order (every stage finishes the same pushes in the same slot), and only if the leaf is still a leaf of
+the pushed length (a session that grew during the push is in use and the decode lacks its new tokens).
+
+CPU: two new tests in `test_decode_dram_offload_stage_pair.py` (stored: stamps negative, unique, equal on both
+stages, live again after a matching request; declined: stamps unchanged). The first fails without the fix.
+Suites: stage_pair 31, stage_prefill 13, push 42, recall 34, stage_branches 20, stage_layout_store 22,
+validate 28, stage_channel 7, all pass.
+
+TPU: `j-c5057fcb-a90d-432b-8e04`, same settings as `j-7c28e375-61e9-4aa2-9cf8` (push threshold 2,097,152,
+32 pages per window page) plus the fix (`SFX=-victim bash repro/suboff.sh 64 16 3600 on`).
+Correct behaviour means: starts and serves; no rank divergence (no stall, no transfer failures); the held share
+of offers falls from 79% and pulls rise. Throughput prediction: unknown direction. Each recall replaces a
+recompute but pulls about 170K tokens of KV; if the store still evicts before sessions return (entry 53,
+point 3), the earlier eviction on the prefill adds recompute. Not a gain unless above 13,151 by more than 4%.
+
+Where it goes upstream: `main` has no pipeline push path (`stage_prefill_ops.py` is not in `upstream/main`); it
+lives in draft PR 2202 (`pd-dram-offload-pp`). The fix can only be submitted there.
