@@ -2180,3 +2180,26 @@ Counters: `push_stored=1385`, `recall_offers=1687`, `recall_pulls=311`, `recall_
 fit 18.8 ms + 1.01 ms per running request (30.2 ms at 16 running). The small throughput gain is at the edge of
 the 4% threshold and costs a third of the interactivity; the 80 GB prefill pool without offload
 (`j-c0c11280-f7ff-46e6-97bc`, 19,839 at 105.6) is better on both axes. Not a gain.
+
+### Entry 56: concurrency sweep at the 76 GB prefill pool, caps 16 and 12 (2026-12-03, 07:55 UTC)
+
+Owner: use the free chips in parallel. gsc cdk queue had about 350 chips of quota free. Ten runs, 80 chips,
+write-back prefill + megakernel v2 decode, 4-token verify, 3600 s, prefill `hicache_size` 76 GB (80 GB fails
+two starts in three), `bash repro/submix_hc.sh <conc> <cap> 3600 hc76 76`:
+
+| concurrency | cap 16 | cap 12 |
+|---|---|---|
+| 32 | `j-678ab24b-0c38-4654-a820` | |
+| 40 | `j-ac1ad226-ea02-41ad-808a` | `j-781538d4-0e58-4376-96e8` |
+| 48 | `j-39b8b5fc-9b80-4346-875c` | `j-ab30f38f-a8e9-4724-a40e` |
+| 56 | `j-285b8d6e-d404-47d8-8b7d` | `j-4967494a-3222-4f62-be98` |
+| 64 | `j-57d664bc-9a7b-4808-b10d` | `j-24e00b01-c1c0-4996-9523` |
+| 80 | `j-ddf5b054-6999-4ef6-b578` | |
+
+Question: the 80 GB pool gave +38% at concurrency 64 (entry 43); the concurrency 32 to 48 curve was measured at
+60 GB. Does the larger pool move those points, and where is the knee between 48 and 64?
+Predictions: concurrency 32 and 40 within 4% of the 60 GB points (their live set fits 60 GB); concurrency 48
+up 0% to 10% from 24,485 at 115.6; concurrency 56 the best throughput of the sweep if 48 is not; concurrency 80
+no higher than 64 (prefill-bound, longer queue); cap 12 costs under 4% throughput and adds 10% to 20%
+interactivity wherever the prefill is the limit. A new frontier point is one above 24,485 at 115.6 on both
+axes or above the line through the 60 GB points.
