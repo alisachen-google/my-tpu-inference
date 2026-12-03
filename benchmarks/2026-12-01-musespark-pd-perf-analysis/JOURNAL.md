@@ -2334,3 +2334,21 @@ is 1.60x above (was 1.78x); VR200 165,142 at 120.3.
 to InQueue and Pending (pods recreated by the cluster), the new server pods stayed in PodInitializing and the
 surviving bench container failed. Infrastructure (preemption), the same event as the restart of
 `j-5be5e57b-583b-4bbc-9834`. Resubmitted: `j-d8759f2f-6015-4ebb-b469`.
+
+## 61. 2026-12-03 11:45 UTC: more 76 GB points; late push threshold gives nothing
+
+Measured (one run each, 76 GB prefill pool unless noted):
+
+| job | concurrency | decode cap | tok/s per chip | p90 interactivity | cache read % |
+|---|---|---|---|---|---|
+| `j-ab30f38f-a8e9-4724-a40e` | 48 | 12 | 26,276 | 131.0 | 96.7 |
+| `j-39b8b5fc-9b80-4346-875c` (entry 60) | 48 | 16 | 27,219 | 115.2 | |
+| `j-ddf5b054-6999-4ef6-b578` | 80 | 16 | 9,230 | 156.4 | 83.7 |
+| `j-5be5e57b-583b-4bbc-9834` (offload on, write-back tree both pods, push threshold 524,288, 48 store pages per window page, no fixes) | 64 | 16 | 12,615 | 67.1 | 87.2 |
+
+- Cap 12 at concurrency 48 trades 3.5% throughput for 13.7% interactivity against cap 16. It is the best point
+  measured near interactivity 130.
+- Concurrency 80 collapses (mean TTFT 152 s): the live set is far beyond the pool. The peak stays at 48.
+- Late push threshold: 12,615 at 67.1 against 12,922 at 70.1 with the 2,097,152 threshold
+  (`j-7c28e375-61e9-4aa2-9cf8`). No gain; dropped. The job was restarted by the cluster mid-run, so its prefill
+  log is partial and the recompute breakdown from it is not used.
