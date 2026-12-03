@@ -1843,3 +1843,38 @@ memory is the kernel's buffers (q, accumulator, output for the whole query block
 compute. The rolled loop does not change it. Fewer grid steps by a larger query block is closed unless the
 per-query-row VMEM is cut by about half first (for example an accumulator per KV head instead of all 16 at
 once); that is new kernel structure, not a switch. All five jobs deleted.
+
+## Entry 47 (2026-12-03 03:55 UTC): megakernel prefill in P/D reopened with the SP + TP program; one serving run submitted
+
+Reopened with the owner's approval (asked, because it was on the dropped list).
+
+Why the earlier verdict does not cover this. The dropped test (entries of 2026-12-01, `j-261db35b-f3ff-4bc7-bf8c`,
+10,000 to 11,400 new tokens/s) ran the submission tree at `341a163eaf`, whose megakernel prefill is the TP
+program (357 ms per 4096-token chunk at zero context). The SP + TP program (`prefill/sptp`, #2464, "served by
+default with TP experts") came later; `341a163eaf` has no `prefill/sptp` directory. It is what the aggregated
+best point `j-efba50e6-8112-4bd1-8628` serves.
+
+| prefill engine | 4 chips, computed tokens/s | source |
+|---|---|---|
+| PP8 as served in our P/D | about 10,000 (33M to 38M per hour) | measured [42, 43] |
+| megakernel TP program in P/D, old tree | 10,000 to 11,400 | measured 2026-12-01 |
+| megakernel SP + TP program, 8192 tokens at 131K context | 17,400 (469.8 ms) | Anvil `t21_muse_mk_prefill_tp8ctl_sgl_s1`, another user's sweep; the case is a whole-model sglang prefill step with dummy weights |
+| same at 8K context | 25,800 (317.9 ms) | same |
+
+In device time the SP + TP program and PP8 are level at long context (235 ms against about 214 ms per 4096 tokens
+at 131K). The difference is that a TP engine has no pipeline: no lockstep (1.31x) and no partly filled stages.
+
+Change: the `MUSE_PD_PREFILL_TP8` switch ported to the tree at `dcc5fd2f60` (`musesub2-pd`, one commit); submit
+script `repro/submktp.sh`. Both pods now run the submission tree: prefill TP8 with megakernel, `SP=1`, 8192-token
+chunks, block-256 experts; decode unchanged (TP8 megakernel v2, 16 running, 4-token verify). Plain Raiden transfer,
+draft KV shipped (`sal_draft`), `SGLANG_RAIDEN_MAX_MODEL_LEN=1048576`, host pool 96 GB (the fixes of the four
+probes of 2026-12-01).
+
+Run: `j-d87041c6-999f-4f63-be1c`, concurrency 48, 3600 s, gsc. Compare with the three PP8 runs at 48 (24,485
+tok/s per chip at 115.6, 4,740 requests, 35.8M computed tokens).
+
+Prediction: prefill computes at least 14K tokens/s (1.4x); requests rise until the decode is full (16 running),
+which caps throughput near 33.8K tok/s per chip [35]; interactivity falls toward 105 as the decode fills.
+Refuted if the prefill computes 11.4K tokens/s or less, or the run does not start. Risks: HBM on the prefill host
+(weights of a TP8 megakernel engine plus KV for prompts near 1M tokens); the prefill is cold-cache each chunk at
+8192 tokens (entry 42 showed 8192 chunks hurt TTFT under PP; here it is the program's tuned size).
