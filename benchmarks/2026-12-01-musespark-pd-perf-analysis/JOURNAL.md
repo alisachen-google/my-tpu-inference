@@ -2015,3 +2015,9 @@ offload's messages (the #2235 fields are optional, expected to interoperate, unt
 stalls at the prefill warm-up as in entry 13 (the port does not touch that path; `SGLANG_TPU_FORCE_RPA_PREFILL_BLOCKS`
 is not read by this tree, so the difference the fork flagged cannot be set by env); if it starts, the single
 branch is runnable in both roles.
+
+Update to entry 48 (2026-12-03 04:00 UTC): of the two resubmissions, `j-85c5fde1-6f64-44c3-ab57` (12 running)
+started and is running; `j-b5dcd58f-1c6b-4793-be81` (8 running) failed again at the prefill's start in the same
+place (host KV pool allocation). Two failures in three starts at 80 GB per rank: 80 GB is not a usable setting.
+Deleted and resubmitted with 76 GB (10.2M tokens): `j-5b07bb55-c777-40ad-9ba2`. It is no longer like for like
+with `j-c0c11280-f7ff-46e6-97bc` (80 GB); the pool is 5% smaller.
