@@ -2084,3 +2084,17 @@ prefill role into the unified branch is a port, not a merge.
 **Third attempt of unified decode + write-back prefill** (`j-26051d61-9d94-4f52-8e48`): decode passed TPU
 initialization and is serving with the offload active (at 06:14 UTC: `landed=430` of 432 pushes); the two
 `START_SESSION` failures were infrastructure. Branch `musespark-pd-unified` (`a6a5db1960`) pushed to the fork.
+
+Update to entry 52 (2026-12-03 06:25 UTC): **decode cap 8, 76 GB pool, concurrency 64** (`j-5b07bb55-c777-40ad-9ba2`;
+not like for like with the 80 GB runs, pool 5% smaller):
+
+| | cap 16 (80 GB) `j-c0c11280-f7ff-46e6-97bc` | cap 12 (80 GB) `j-85c5fde1-6f64-44c3-ab57` | cap 8 (76 GB) | gain of cap 8 over cap 16 |
+|---|---|---|---|---|
+| tok/s per chip | 19,839 | 19,393 | 16,984 | -14.4% |
+| p90 interactivity | 105.6 | 121.9 | 167.5 | +58.6% |
+| mean TTFT | n/a | 43.5 s | 52.8 s | |
+| prefill computed tokens (PP0 log) | 56.5M | 56.3M | 58.3M | +3.2% |
+
+Prediction (18K to 19.8K, above 150) half held: interactivity yes, throughput under the range. At 8 running the
+decode, not the prefill, limits completions (584 of the sampled steps at the cap, 16.3 ms). 167.5 is the highest
+p90 interactivity of any P/D point so far; 12 running is the better trade at concurrency 64.
