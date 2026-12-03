@@ -1878,3 +1878,19 @@ which caps throughput near 33.8K tok/s per chip [35]; interactivity falls toward
 Refuted if the prefill computes 11.4K tokens/s or less, or the run does not start. Risks: HBM on the prefill host
 (weights of a TP8 megakernel engine plus KV for prompts near 1M tokens); the prefill is cold-cache each chunk at
 8192 tokens (entry 42 showed 8192 chunks hurt TTFT under PP; here it is the program's tuned size).
+
+## Entry 48 (2026-12-03 04:10 UTC): concurrency 64 with the 80 GB pool, decode capped at 12 and 8 running
+
+Owner's question: can the point of `j-c0c11280-f7ff-46e6-97bc` (19,839 at 105.6) be moved to a better
+interactivity. In that run the decode puts out 1,209 tok/s, 65% of what 16 running can give (about 1,850), so
+throughput is set by the prefill, and the cap on running requests trades TTFT for interactivity (the cap result
+of 2026-12-01: +12% to +56% interactivity for 0% to -2.4% throughput).
+
+Runs, same configuration as `j-c0c11280-f7ff-46e6-97bc` except the cap: `j-67ead641-22b6-422c-ac17` (12 running)
+and `j-71bc1d60-8c49-4677-b2d2` (8 running; 32 rows, so the 4-token kernel defaults stay on; at 12 they are off).
+
+Prediction: throughput within 4% of 19,839 at 12 and 18K to 19.8K at 8 (output needed 1,209 tok/s against about
+1,500 at 8 running); p90 interactivity 120 to 130 at 12 and above 150 at 8; TTFT higher in both. Neither can
+beat the concurrency 40 point (25,435 at 126.0) on throughput; the 8-running point extends the curve only if its
+interactivity passes 158.1 (the concurrency 32 point, 23,635). Refuted if interactivity does not rise or
+throughput falls by more than 10%.
