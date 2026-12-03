@@ -2298,3 +2298,12 @@ whole session is missing the pull still displaces a whole session. The lever is 
 different sessions: push at the point of eviction, not far ahead of it. `j-5be5e57b-583b-4bbc-9834` (threshold
 524,288, restarted by the cluster, still running) is the test of that; its held share of offers and pulls per
 hour are the numbers to read.
+
+Update to entry 58 (2026-12-03 11:05 UTC): owner asked to test the partial recall on TPU and to put it on the
+PR branch only if it has an effect. `j-1219b6b8-57f1-455a-845b`: write-back head `c4bc2118e1` (victim fix +
+partial recall), same settings as `j-c5057fcb-a90d-432b-8e04` (victim fix only, 12,682 at 69.2, the baseline)
+(`SFX=-partial bash repro/suboff.sh 64 16 3600 on`).
+Effective means: tok/s per chip above 12,682 by more than 4%, or interactivity above 69.2 by more than 4%
+without a throughput loss. Also read: `recall_kept_pages` against `recall_pulled_pages` (how much of each pull
+was already held), `recall_held_lost`, transfer failures. Expectation from entry 59: kept pages are a small
+share (a missing session is missing whole), throughput within noise. If so it does not go to the PR branch.
