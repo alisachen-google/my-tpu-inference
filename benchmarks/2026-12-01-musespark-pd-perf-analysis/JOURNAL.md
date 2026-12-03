@@ -2026,3 +2026,15 @@ Update to entry 51 (2026-12-03 04:27 UTC): `j-f90b3388-98b2-49da-9c8c` failed 10
 before any model or offload code: `tPU initialization failed: GRPC_ERROR ... START_SESSION failed` in
 `torch.distributed.init_process_group` on several ranks (infrastructure; the same error as
 `j-beb835de-ae93-4474-a958` on 2026-12-02). Deleted and resubmitted unchanged: `j-ba1db57f-4956-462d-a3a9`.
+
+Update to entry 51 (2026-12-03 04:55 UTC): the resubmission `j-ba1db57f-4956-462d-a3a9` failed the same way
+(decode pod, `START_SESSION failed` in `init_process_group`, 7 minutes after the decode's start; the prefill pod
+was healthy and compiling). What I checked:
+- different nodes each time (`gke-tpu-a6c34738-*`, `gke-tpu-d2b5cf68-*`), so not one bad node;
+- the decode's tree and env are identical to those of `j-b01464c6-219b-4292-8c94`, whose decode got past TPU
+  initialization and allocated its host pools; so the failure is not in the decode's code or config;
+- the only difference between the two jobs is the prefill pod's tree and the `DECODE_CODE` copy step, which
+  every mixed-tree run since 2026-12-01 has used.
+Reading: infrastructure, twice in a row (not proven; two of two for this job shape is unusual). Third attempt
+unchanged: `j-26051d61-9d94-4f52-8e48`. If it fails the same way a third time, stop resubmitting and look at
+what the prefill pod is doing on the slice at the moment the decode opens its session.
