@@ -2038,3 +2038,48 @@ was healthy and compiling). What I checked:
 Reading: infrastructure, twice in a row (not proven; two of two for this job shape is unusual). Third attempt
 unchanged: `j-26051d61-9d94-4f52-8e48`. If it fails the same way a third time, stop resubmitting and look at
 what the prefill pod is doing on the slice at the moment the decode opens its session.
+
+### Entry 52: decode cap 12 at concurrency 64, offload on (v1 decode), single-branch stall (2026-12-03, 06:25 UTC)
+
+**Decode cap 12, 80 GB pool, concurrency 64** (`j-85c5fde1-6f64-44c3-ab57` against cap 16 `j-c0c11280-f7ff-46e6-97bc`):
+
+| | cap 16 | cap 12 | gain |
+|---|---|---|---|
+| tok/s per chip | 19,839 | 19,393 | -2.2% |
+| p90 interactivity | 105.6 | 121.9 | +15.5% |
+| mean TTFT | n/a here | 43.5 s | |
+| prefill computed tokens (PP0 log) | 56.5M | 56.3M | -0.4% |
+
+Prediction (about 19.8K within 4%, 120 to 130) held. The cap trades nothing on throughput because the prefill is
+the limit; it moves the concurrency-64 point to 121.9. It is still under the concurrency-48 curve (24,485 at 115.6),
+so it is a better point for concurrency 64, not a new frontier.
+
+**Offload on, both pods write-back tree, v1 decode, concurrency 64** (`j-7c28e375-61e9-4aa2-9cf8` against
+`j-be801cbb-1d19-4f66-b69e`):
+
+| | offload off | offload on (store 36 GB, decode host pool 32 GB) | gain |
+|---|---|---|---|
+| tok/s per chip | 13,151 | 12,922 | -1.7% |
+| p90 interactivity | 98.7 | 70.1 | -29.0% |
+| mean TTFT | 75.7 s | 71.0 s | -6.2% |
+| prefill computed tokens (PP0 log) | 71.8M | 75.5M | +5.2% |
+| prefill cached tokens | 296.9M | 345.3M | +16.3% |
+
+Prediction (17K to 18K) **refuted**: within 4% on throughput, worse on interactivity. The feature ran: prefill
+`push_stored=1606` of 1611, `recall_pulls=348` (260,855 pages), `recall_held=1345`; decode `landed_pages=688,647`,
+`evicted_pages=657,247` (95%), store 31,744 pages, 99% full. Reading: the 36 GB stage store holds about 80
+windows for 64 live trajectories and evicts nearly everything it lands before it is recalled; the recalls that do
+happen replace host-pool hits, not recompute (computed tokens did not fall). The interactivity loss is on the
+decode pod (step fit 16.7 ms + 1.79 ms per running request), which gave 36 GB of host memory to the store.
+Not a gain at this store size; a larger store does not fit beside the decode's host pool on this host.
+
+**Single branch in both roles** (`j-b01464c6-219b-4292-8c94`): decode ready at 04:43; the prefill stalled at
+warm-up exactly as in entry 13 (`Capture target verify TPU graph begin` at 04:10:04, last scheduler line 04:10:16,
+`Harvesting hardware telemetry for stalled chips` on all hosts at 04:18, `/health` 503 for two hours). Evidence:
+`logs/j-b01464c6-219b-4292-8c94.p.stall.txt.gz`. Deleted. Fourth failure of that tree's PP8 prefill; the port did
+not touch it. The unified branch is therefore runnable as the decode role only; the prefill pod stays on the
+write-back branch. The two trees are 69 and 20,863 commits from their merge base, so moving the write-back
+prefill role into the unified branch is a port, not a merge.
+
+**Third attempt of unified decode + write-back prefill** (`j-26051d61-9d94-4f52-8e48`): decode passed TPU
+initialization and is serving; the two `START_SESSION` failures were infrastructure.
