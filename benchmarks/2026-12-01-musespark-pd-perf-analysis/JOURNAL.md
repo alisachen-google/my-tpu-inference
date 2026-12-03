@@ -2098,3 +2098,36 @@ not like for like with the 80 GB runs, pool 5% smaller):
 Prediction (18K to 19.8K, above 150) half held: interactivity yes, throughput under the range. At 8 running the
 decode, not the prefill, limits completions (584 of the sampled steps at the cap, 16.3 ms). 167.5 is the highest
 p90 interactivity of any P/D point so far; 12 running is the better trade at concurrency 64.
+
+### Entry 53: why the stage store churned in `j-7c28e375-61e9-4aa2-9cf8` (2026-12-03, 06:50 UTC)
+
+Question from the owner: could the evicted pages have stayed, and were pages stored that should not have been?
+Read from the code (`stage_layout_store.py`, `stage_prefill_ops.py`, `stage_prefill_workers.py`) and the final
+counters (the archive keeps only the last minutes of the server log, so there is no time series).
+
+Derived from the counters:
+- Store: 31,744 pages of 256 tokens = 8.13M tokens; 124 windows of 8 pages. A pushed branch averaged 667 pages
+  (171K tokens: 429 new + 238 already held). 64 live sessions need about 10.9M tokens, so the store holds about
+  three quarters of one copy of the live set. LRU over a set larger than the cache evicts every branch before
+  its session returns: each landing evicted one branch (657,247 pages / 1,527 windows = 430 pages).
+- 1,607 landings for 64 sessions is about 25 per session: the same session's branch was sent again and again
+  with 110K new tokens each time, because its earlier copy had been evicted. 176M tokens of KV were pushed,
+  66.8M pulled back.
+- **Stored but not needed:** `recall_held=1345` of 1,693 offers (79%). The decode offered a stored prefix and the
+  prefill still held all of it. Cause: I set `SGLANG_PD_OFFLOAD_PUSH_FREE_TOKENS=2097152`; the prefill host pool
+  is 8.06M tokens, so "under pressure" is true whenever the pool is more than 74% full, i.e. always, and the
+  prefill pushes its coldest leaf continuously, long before it would evict it. In this (pipeline) path the
+  prefill keeps its own copy after a stored push (`finish` only unlocks; the tensor-parallel pusher's
+  `mark_next_victim` is not used). So most of the store duplicated the prefill's pool instead of extending it.
+- **Evicted but could have stayed:** the store was page-bound (99% of pages) with 44 of 124 windows unused.
+  `SGLANG_PD_OFFLOAD_STAGE_PAGES_PER_WINDOW_PAGE=32` sizes a branch at 65K tokens; measured 392 pages per used
+  window, i.e. 49. The unused windows' memory could have been pages (size not known without the store-ready
+  line; modest).
+- Not decidable from counters: how many pushed branches belonged to trajectories that had ended.
+
+Test, one run, same trees and settings as `j-7c28e375-61e9-4aa2-9cf8` except push threshold 524,288 tokens
+(about three sessions of headroom) and 48 pages per window page: `j-5be5e57b-583b-4bbc-9834`
+(`PUSHFREE=524288 PPWP=48 SFX=-pf512k bash repro/suboff.sh 64 16 3600 on`).
+Prediction: held share of offers falls well under 79% and new pages per landing fall; throughput rises more
+than 4% over 12,922 only if duplication was the waste. If throughput stays within 4%, the store is simply
+smaller than what the prefill pool lacks and the offload cannot help on this host at concurrency 64.
