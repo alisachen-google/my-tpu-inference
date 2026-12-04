@@ -8,10 +8,54 @@ server log of `j-66dbfd95-3be7-4203-89ce` prints that commit), decode branch `mu
 `bae77fb4ff`,
 and on the bench client `SemiAnalysisAI/aiperf` at `754356e9`. Numbers in brackets are journal entries.
 
-Version 2.3 replaces version 2.2 of two hours earlier (`4b28813`). Version 2.2 misread the prefill batch trace:
+Version 2.3 replaces version 2.2 of two hours earlier (`4b28813`). An addendum of 03:00 PST has the first
+measurements of its items on Anvil; it comes before section 1. Version 2.2 misread the prefill batch trace:
 its section on what the first pipeline stage does while requests wait, and the lever built on it, were wrong.
 Section 9 lists what changed and why. The runs, the forecast check, the client model and the prediction model
 of 2.2 stand.
+
+## Addendum, 2026-12-04 03:00 PST: Anvil round 6
+
+Four of the plan's items can be measured on Anvil. Round 6 ran them (sweep ids in the skill's
+[anvil.md](../skills/musespark-perf/references/anvil.md)). Predictions were written before the run.
+
+**Decode megakernel, device time of one step** (megakernel v2 plus KV write, all 62 layers, 4 rows per
+request, synthetic weights with a routing bias, `sweeps/20261204-101425-4b35`):
+
+| running requests | 2 | 4 | 6 | 8 | 12 | 16 |
+|---|---|---|---|---|---|---|
+| rows | 8 | 16 | 24 | 32 | 48 | 64 |
+| 32K context, ms | 5.20 | 6.97 | 9.15 | 10.33 | 13.02 | 14.58 |
+| 131K context, ms | 5.48 | 7.57 | 10.16 | 11.48 | 14.92 | 16.82 |
+| 262K context, ms | 5.92 | 8.21 | 11.49 | 12.91 | 17.35 | 19.78 |
+| step in the best serving run, ms | 7.9 | 10.7 | 12.7 | 16.7 | 22.0 | 26.4 |
+| megakernel at 131K as a share of that step | 70% | 70% | 80% | 69% | 68% | 64% |
+
+The serving step is running requests x accept length / generation throughput, medians over the decode log of
+`j-39b8b5fc-9b80-4346-875c`. The 60 GB run of entry 24 gives the same steps within 0.9 ms.
+
+- **A decode step in serving is longer than its megakernel by 2 to 3 ms at 2 requests and by 6.6 to 9.6 ms at
+  the cap of 16** (the range is 262K to 131K of context). At 1 or 2 requests the difference cannot come from
+  expert routing. Nobody has measured what fills it: the draft model's forward, sampling, and the scheduler's
+  own work are the candidates. I had taken the megakernel for nearly the whole step (my forecast was 65% to
+  100%, and 0.9 to 1.2 ms per request where the megakernel has 0.8).
+- This is the largest unmeasured piece now. The step at the cap sets p90 interactivity, and by the model a step
+  10% shorter is +4.5% throughput. A profile of the decode pod at 16 running requests is the next serving-side
+  step. No size is predicted before it.
+- **C1 measured:** the q4 plan on 24 and 48 rows shortens the megakernel by 5.0% to 6.7% at 24 rows and 3.9% to
+  5.4% at 48 rows. Those rows are 25% of decode time and the megakernel about two thirds of a step, so the
+  mean step falls about 0.8% and throughput about +0.4% (was +0.4% to +0.8%). Not refuted.
+- C1's accuracy check is void: on 62 layers of random weights any rounding difference grows to order 1 (it
+  reported 1.9 and 2.4). Round 7 repeats it on 6 layers with a self check. The same plan already serves 16, 32
+  and 64 rows.
+
+**Experts, W4A8 block 256 against the serving W4A16** (`sweeps/20261204-101423-0e8d`): faster at routing skew
+0.5, 0.7 and 1.0 by 0.9% to 3.2% as measured, 3.7% to 6.6% without a copy the serving kernel would not have.
+That is 0.65 to 3.4 ms of a 246 ms tick: under +0.2% on the curve, and it changes numerics. Settled, not pursued.
+
+**One prefill stage on sglang's ModelRunner** (for the dense fp8 patch and the small ops): did not run. The
+compilers stopped in the stock expert kernel, which asks for the chip kind, and the runners could not resolve a
+topology for one rank. Both have a one-line fix in round 7. The dense patch has still never run on a TPU.
 
 ## 1. Answer first
 
@@ -309,7 +353,7 @@ on every run from now on.
 
 | # | lever | direct effect | throughput | how to read it | odds |
 |---|---|---|---|---|---|
-| C1 | tuned 4-token plan on 24 and 48 rows too | mean decode step -0.9% to -1.7% | +0.4% to +0.8% | step time at 10 to 12 running requests | 60% |
+| C1 | tuned 4-token plan on 24 and 48 rows too | megakernel -5% at those rows (measured on Anvil), mean step about -0.8% | about +0.4% | step time at 6 and 9 to 12 running requests | measured on the kernel; not served |
 | C2 | window share of the prefill's host pool 0.45 to 0.30 | about 400 fewer recomputed tokens per request | under +0.6% | cache read share above 96.8% | 40% |
 | C3 | cap 14 or 18 | moves along the curve | -1.7% at 126, +0.8% at 106 | the published point | a curve point |
 

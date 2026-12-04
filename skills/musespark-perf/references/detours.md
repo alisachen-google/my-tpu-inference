@@ -282,7 +282,9 @@ What the table says:
 - X8 is not settled. It is slower at uniform routing and faster at skew 0.5 (1.3 ms per tick there), and serving
   sits between skew 0.5 and 1.0, where it was not measured. Its device time includes a copy of 0.14 and 0.08 ms
   that the serving kernel does not have; the kernel alone is 6% faster at skew 0.5. It changes numerics; the
-  decode pod already serves block-256 experts [19, 24]. One sweep with `skew` 10 in the grid would settle it.
+  decode pod already serves block-256 experts [19, 24]. Settled in round 6 (`sweeps/20261204-101423-0e8d`):
+  at skew 0.5 / 0.7 / 1.0 it is 2.5% / 2.5% / 0.9% faster for gmm1 and 3.2% / 3.2% / 1.5% for gmm2 (3.7% to
+  6.6% without the copy). That is 0.65 to 3.4 ms per tick, under +0.2% on the curve. Not pursued.
 - X9 was predicted 16% faster from a borrowed figure (M2).
 
 **X11. 8192-row chunks** are 20% cheaper per token in the microbench (10.70 against 13.44 ms for two 4096 chunks)
@@ -345,7 +347,12 @@ the best tried [40].
 - Stream halving above 96 rows, fp8 queries, fp8 probabilities: all within 1% to 2% [6e, 6f].
 - The decode microbench with random weights reads the expert part about 1.8x too high, because random weights
   route uniformly. Use it for relative changes only [6d].
-- The 4-token plan on 24 and 48 rows: 1.03x and 1.075x in the microbench, not run end to end [25].
+- The 4-token plan on 24 and 48 rows: 1.03x and 1.075x in the microbench, not run end to end [25]. On Anvil
+  (62 layers, device time, `sweeps/20261204-101425-4b35`): 5.0% to 6.7% faster at 24 rows, 3.9% to 5.4% at 48.
+  About +0.4% on the curve. Outputs not yet compared in a sound way.
+- The megakernel is not the whole decode step. Device time of megakernel plus KV write at 16 requests of 4
+  rows: 16.8 ms at 131K context, 19.8 ms at 262K. The serving step there is 26.4 ms. At 2 requests: 5.5 ms
+  against 7.9 ms. What fills the rest (draft model, sampling, scheduler) has not been measured.
 
 ## M. Wrong predictions, and the step each one missed
 

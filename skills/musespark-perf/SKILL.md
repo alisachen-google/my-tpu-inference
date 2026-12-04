@@ -99,7 +99,9 @@ because more lanes start more trees in the hour. Requests per second are not the
 model: PLAN.md, sections 4 to 7.
 
 Decode: a step costs 8.5 ms + 1.18 ms per running request [24]. At the best point the decode gives 84% of its
-output at the cap and is at the cap 32% of the time.
+output at the cap and is at the cap 32% of the time. The megakernel is about two thirds of a step: on Anvil it
+takes 16.8 ms at 16 requests and 131K context where the serving step is 26.4 ms. The rest is unmeasured
+(PLAN.md, addendum of 2026-12-04).
 
 The saved server logs are samples: 39% to 91% of the timed hour. Scale hourly totals by the coverage; the
 journal's "about 10K computed tokens per second in every run" [42, 43] is an unscaled sum. The prefill's queue

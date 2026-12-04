@@ -74,6 +74,16 @@ under `python/` and `sglang_tpu` at its root), `--detach`, `--env K=V` (one swee
   the e4m3 recipe settled it: 0.17% rms against an f32 reference with that order, 141% with the other.
 - **Check that the baseline case reproduces serving** before reading a variant: same kernel name as in the
   serving profile, and a time within a few percent of it.
+- **The SDK ships recipes for this model.** Its Muse Spark set has the decode megakernel step (a JAX case with
+  synthetic weights and a routing bias) and cases that build sglang's ModelRunner. Round 6 pointed the
+  megakernel recipe at our decode commit and it ran unchanged. Those recipes are the service's code and are not
+  bundled here. A finished sweep's JSON holds the source of the recipe that ran.
+- **An accuracy number from a deep model with random weights is void.** Sixty-two random layers amplify any
+  rounding difference to order 1. Compare on a few layers and include a bucket that compares a path with
+  itself.
+- **A ModelRunner case with one rank** needs `TORCH_TPU_TOPOLOGY=1,1,1` in its rank environment (the tree cannot
+  look up a topology for one rank), and a model on the stock expert kernel needs JAX not pinned to cpu on the
+  compilers (the kernel asks JAX for the chip). Found in round 6; the fixes have not run yet.
 
 ## 4. Hazards on the shared fleet
 
@@ -132,6 +142,10 @@ Times are UTC on 2026-12-03 unless noted. Results are in [detours.md](detours.md
 | 3 | `sweeps/20261203-100338-87a5` (repeat `...103710-5d39`) | dense with fp8 activations, JAX | 1.81x and 1.71x (D2) |
 | 4 | `sweeps/20261203-204747-bc61` | reorder the attention tile, 22 variants, compile-only | every variant longer (A7) |
 | 5 | `sweeps/20261204-013421-fb8e` (2026-12-04 01:34) | dense W8A8 on the torch_tpu path | 1.59x to 1.84x (D2) |
+| 6 | `sweeps/20261204-101423-0e8d` (2026-12-04 10:14) | experts W4A8 block 256 at skew 0.5, 0.7, 1.0 | 0.9% to 3.2% faster (X8) |
+| 6 | `sweeps/20261204-101425-4b35` | decode megakernel v2 step, 2 to 16 requests of 4 rows; q4 plan on 24 and 48 rows | 5.2 to 19.8 ms; q4 plan 4% to 7% faster (K) |
+| 6 | `sweeps/20261204-101435-7b04` | outputs of the q4 plan against the served plan, 62 layers | void: random layers amplify rounding (K) |
+| 6 | `sweeps/20261204-101437-1802`, `...101446-6757` | one PP8 stage on sglang's ModelRunner, with and without dense W8A8 | failed at compile and at set-up (section 3) |
 
 The repeats of round 3 were an accident (section 4); they agree with the first run to 0.4%.
 
