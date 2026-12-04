@@ -9,8 +9,9 @@ Written 2026-12-03 from entries 1 to 61 of
 [JOURNAL.md](../../benchmarks/2026-12-01-musespark-pd-perf-analysis/JOURNAL.md) (this repo at `27b9eadd`) and five
 Anvil rounds run the same day. Numbers in brackets are journal entries. Kernel facts were read on the fork
 `alisachen-google/sglang-torchtpu`, prefill branch `musespark-pd-prefill-wb` at `eb2d5df71c`; the Anvil runners had
-jax 0.10.2 and libtpu 0.0.50. Sections 2, 3 and 6 were revised the same evening, after the saved server logs
-were re-read for [PLAN.md](../../musespark-optimization/PLAN.md). Section 8 lists what is not verified.
+jax 0.10.2 and libtpu 0.0.50. Sections 2, 3, 6 and 7 were revised twice the same evening for
+[PLAN.md](../../musespark-optimization/PLAN.md), the second time (23:10 PST) from the job outputs in the bucket:
+the published results of 19 runs and the complete prefill traces of 7. Section 8 lists what is not verified.
 
 The journal holds the evidence. This skill is the short form: what is closed and why, the rules that came out of
 it, and what is still open. The owner's rules in the journal ("Rules the owner has set") apply, and so does the
@@ -39,7 +40,8 @@ it, and what is still open. The owner's rules in the journal ("Rules the owner h
 
 | point | tok/s per chip | p90 interactivity | run |
 |---|---|---|---|
-| P/D best | 27,219 | 115.2 | `j-39b8b5fc-9b80-4346-875c`: concurrency 48, cap 16, prefill pool 76 GB; one run |
+| P/D best | 27,219 | 115.2 | `j-39b8b5fc-9b80-4346-875c`: concurrency 48, cap 16, prefill pool 76 GB |
+| its repeat | 27,031 | 117.1 | `j-8f160f96-a4e0-4de6-933a`: same configuration |
 | P/D near 130 | 26,276 | 131.0 | `j-ab30f38f-a8e9-4724-a40e`: concurrency 48, cap 12 |
 | TPU aggregated | 43,552 | 115.5 | `j-efba50e6-8112-4bd1-8628`; 1.60x above the P/D best |
 | GPU VR200 | 165,142 | 120.3 | dashboard sheet named in the journal |
@@ -49,10 +51,15 @@ What moved the curve, in order:
 1. Decode running cap 8: p90 interactivity 62.6 to 118.6 at concurrency 32 for 4.1% of throughput [5].
 2. 4-token verify: +9.6% to +12.6% throughput, +14.2% to +24.3% interactivity [17].
 3. Megakernel v2 decode: +14.5% to +25.4% throughput at concurrency 32 to 48 [24, 26].
-4. Prefill host pool 60 to 76 GB at concurrency 48: +9.5% throughput, one run [60].
+4. Prefill host pool 60 to 76 GB at concurrency 48: +10.8% throughput, the mean of two runs against the mean of
+   three [60, PLAN.md section 2].
 
-At this point neither pod is saturated: the prefill idles 15% of the time and the decode runs at its cap 32% of
-the time (PLAN.md, section 2). "The prefill is the bottleneck" held with the 60 GB pool. `HANDOFF.md` and
+Concurrency 48 is the peak of this configuration: 44 gave 25,842 at 125.4 (`j-9eb44374-88b3-46aa-b712`) and 52
+gave 26,860 at 111.0 (`j-66dbfd95-3be7-4203-89ce`), under the best point on both axes.
+
+At this point neither pod is saturated: the prefill's first stage launches new chunks 32% of the time and the
+decode runs at its cap 32% of the time (PLAN.md, sections 5 and 6). "The prefill is the bottleneck" held with the
+60 GB pool. `HANDOFF.md` and
 `PREFILL_PD_OPTIMIZATION.md` predate entry 46. Three of their statements are out of date: that one, "every
 configuration lever is null", and the dropped item "a larger host pool at concurrency 48" (it is item 4 above).
 
@@ -70,21 +77,27 @@ mean context of 172K it costs about 246 ms of device time [36, 40]:
 | window attention | 5.5 | 2% | serving block shape is the best tried |
 
 On the wall a tick costs more. The PP hand-off is a lockstep wave, so every stage waits for the slowest batch in
-the pipeline: 1.31x by one fit, 1.10x by another [33, 39]. The mean launch interval while busy is 277 to 285 ms
-in the runs at concurrency 48. Batches carry 3.4K tokens on average with the 60 GB pool and 2.4K at the best
-point, where chunks shrink by design when little work is pending.
+the pipeline: 1.31x by one fit, 1.10x by another [33, 39]. At the best point the first stage starts an iteration
+every 276 ms on average (median 223 ms), and one iteration takes 1.6 s from the first stage to the last.
 
-A request at the best point takes 16.4 s: 7.7 s until its KV is on the decode (bootstrap wait 1.9 s, prefill
-queue 1.8 s, 4.0 s from the first launch to the landing), 0.9 s of decode queue, 7.8 s of decode. The client's
-first token comes about 2 s after the decode could send it: it waits for the prefill's release. A lane's cycle is
-20.8 s + 0.775 x response time over 11 runs, so a saved second is worth about 1.3% of throughput once the decode
-queue has reacted. Tables and model: PLAN.md, sections 2 and 3.
+A request at the best point takes 17.0 s, with its first token at 10.4 s: 5.9 s before it first appears in a
+prefill batch, 1.8 s until its KV is on the decode, 0.9 s of decode queue, 1.8 s until the client sees a token
+(1.0 s of that is a held stream start), then 6.6 s of streaming. While a request waits to appear, the first stage
+launches new chunks for 2.3 s and nothing new for 3.3 s. An iteration that repeats a chunk never launches a new
+one, and it takes as long as a launch. The cause is open (PLAN.md, section 5.1).
+
+A lane's cycle is 20.9 s + 0.733 x response time, so a saved second is worth about 1.3% of throughput once the
+decode queue has reacted. Tokens per request fall as lanes are added (166K input at 32, 149K at 48, 142K at 52),
+because more lanes start more trees in the hour. Requests per second are not the benchmark's metric. Tables and
+model: PLAN.md, sections 4 to 7.
 
 Decode: a step costs 8.5 ms + 1.18 ms per running request [24]. At the best point the decode gives 84% of its
 output at the cap and is at the cap 32% of the time.
 
-The saved server logs are samples: 39% to 91% of the timed hour. Scale hourly totals by the coverage. The
-journal's "about 10K computed tokens per second in every run" [42, 43] is an unscaled sum.
+The saved server logs are samples: 39% to 91% of the timed hour. The journal's "about 10K computed tokens per
+second in every run" [42, 43] is an unscaled sum. The sample is also biased: in the best run the kept prefill
+lines are 40% of the batches and carry 66% of the tokens, so totals scaled by the coverage are too high. For the
+prefill side use the complete batch trace and the client's per-request records (section 7).
 
 ## 4. Rules that came out of the detours
 
@@ -126,10 +139,12 @@ microbench), and only then a serving A/B.
 | 21 | Empty-loop time is not savings. Measure the exposed part with a two-point comparison. | Grid steps: 15.4 ms of empty loop [44], but 0.7 to 1.0 us per step exposed (round 2). |
 | 22 | New kernel shape: compile-only first, and a bucket timeout on timed sweeps. | Key block 1024 hung a shared Anvil runner twice (round 2). |
 | 23 | Give ceiling and expected value separately, with odds. One change per probe variant. | Round 4 could name the cause because each variant changed one thing. |
-| 24 | After every landed change, re-read both pods' state before sizing the next lever. | Prefill items were sized for a saturated prefill; with the 76 GB pool it idles 15% and a kernel item is worth under +1%. |
-| 25 | A kernel saving is not a throughput gain. Ask where a request waits, then convert. | Dense fp8 was reported as 3.5% to 4% (its share of the tick); on the curve it is +0.5% to +0.8%. |
-| 26 | Saved server logs are samples. Scale totals by the coverage, or use ratios. | "About 10K computed tokens per second in every run" [42, 43] was an unscaled sum. |
+| 24 | After every landed change, re-read both pods' state before sizing the next lever. | Prefill items were sized for a saturated prefill; with the 76 GB pool its first stage launches new work a third of the time and a kernel item is worth under +0.5%. |
+| 25 | A kernel saving is not a throughput gain. Ask where a request waits, then convert. | Dense fp8 was reported as 3.5% to 4% (its share of the tick); on the curve it is +0.2% to +0.3%. |
+| 26 | Saved server logs are samples, and biased ones. Use them for ratios on the decode side. For prefill times and token counts use the complete batch trace joined to the client's records. | Log-based "computed tokens per request" was 5,052; the trace says 2,214. It had matched the client's 5,021 by coincidence. |
 | 27 | Check a model on a quantity it was not given. A fitted constant that varies across your own runs means the model is wrong. | The first cycle model took each run's think time as an input: its checks passed while that think time ran from 17 s to below zero. |
+| 28 | The benchmark counts tokens; the cycle model counts requests. Tokens per request depend on the lane count. | 52 lanes: requests per second +3.7% as predicted, tokens per request -4.5%, throughput -1.0% against a forecast of +3.5% to +4.0%. |
+| 29 | Before saying a result cannot be read, try the documented read path. | "The finished runs are on the VM" was said without trying. Results, per-request records and batch traces are in the job bucket. |
 
 ## 5. Closed directions
 
@@ -148,30 +163,31 @@ and its "reopen if" condition in [references/detours.md](references/detours.md) 
 ## 6. Open directions
 
 The ranked plan, with a predicted gain for each lever and the order of work, is
-[PLAN.md](../../musespark-optimization/PLAN.md) (version 2.1, 2026-12-03). It supersedes any order implied here:
-at the best point a prefill kernel item is worth under +1% of throughput. The larger items that need no new
-kernel are more lanes with a host pool that holds them, the bootstrap wait and the decode step. This table keeps
-the evidence for each direction.
+[PLAN.md](../../musespark-optimization/PLAN.md) (version 2.2, 2026-12-03). It supersedes any order implied here:
+at the best point a prefill kernel item is worth under +0.5% of throughput, and what is left without new code is
+about +1%. The larger items are the wait before a request's first launch and the decode step. More lanes are
+closed. This table keeps the evidence for each direction.
 
 | # | direction | ceiling | evidence so far | missing |
 |---|---|---|---|---|
 | 1 | SP + TP megakernel prefill as the P/D prefill engine | prefill 1.4x or more (journal prediction) | kernel timing only: 17,400 tok/s at 131K context in another user's Anvil sweep, against about 10,000 served by PP8 [47] | never served; needs the owner's word; `repro/submktp.sh` |
 | 2 | buffered PP hand-off, no lockstep | 1.10x to 1.31x [33, 39] | batch traces and a simulation | a stage-to-stage transport torch_tpu does not have [27] |
 | 3 | fuller prefill batches | none shown | 3.4K tokens per batch at 60 GB, 2.4K at the best point; chunks shrink by design when little is pending | not a lever as stated; ordering and the in-flight limit did not help [22, 33] |
-| 4 | dense projections in fp8 (W8A8) | 8.7 to 9.9 ms per tick at 4,096 rows; +0.5% to +0.8% on the curve | 1.59x to 1.84x per projection on the torch path, rms error 3.8% (round 5) | accuracy run, then a serving A/B |
+| 4 | dense projections in fp8 (W8A8) | 8.7 to 9.9 ms per tick at 4,096 rows; +0.2% to +0.3% on the curve | 1.59x to 1.84x per projection on the torch path, rms error 3.8% (round 5) | accuracy run, then a serving A/B |
 | 5 | small ops | 8 to 10 ms per tick [40] | attribution only | a one-stage bench |
 | 6 | attention redesign: QK and PV interleaved in small key blocks, ALU exp per register | 24 ms per tick on paper; 5 to 14 expected if it works; about one chance in four | paper only | a compile-only probe |
 | 7 | experts as W4A8 with block-256 scales | unknown at serving routing; 1.3 ms per tick at skew 0.5 | 3% faster at skew 0.5, 9% slower at uniform (round 1) | one sweep at skew 1.0; numerics |
-| 8 | decode step | 5% off the step is +2.5% throughput (model) | decode at its cap 32% of the time at the best point | tuned 4-token plan for every row count [25]; the per-request slope is the megakernel author's area |
-| 9 | time until the KV is on the decode (7.7 s) | landing -1 s is +1.3% (model) | bootstrap wait 1.9 s; 4.0 s from launch to landing for 9 to 10 ticks of compute | per-request stage timings (`enable_request_time_stats_logging`); then the bootstrap consensus |
-| 10 | more lanes | 52 lanes: +3.5% to +4.0% (model) | decode at its cap 32% of the time; host pool needs 0.19M tokens per lane | window share 0.30 on the prefill; the decode KV pool is the wall after about 52 |
+| 8 | decode step | 5% off the step is +2.4% throughput (model) | decode at its cap 32% of the time at the best point | tuned 4-token plan for every row count [25]: +0.4% to +0.8%; the per-request slope is the megakernel author's area |
+| 9 | the wait before a request first appears in a prefill batch (5.9 s) | 1 s is +1.3%, 3 s is +3.5% (model) | the first stage launches nothing new for 3.3 s of it; a repeat never coincides with a launch (7 runs) | per-request stage timings (`enable_request_time_stats_logging`), then the fork owner's call |
+| 10 | more lanes | none | 52 lanes: 26,860 at 111.0, under the 48-lane point on both axes; 44 lanes: 25,842 at 125.4 | closed: detours S12 |
 
 Item 4 is below the 4% noise of a serving run: read the dense op time in the batch trace or xprof, not the
 throughput. It changes numerics, so it is the owner's decision; the gate is
 [accuracy-gate.md](../../musespark-optimization/accuracy-gate.md). No accuracy run has been done.
 
-Results to read first, submitted but not in the journal at entry 61: the repeat of the best point
-`j-8f160f96-a4e0-4de6-933a` and the partial-recall run `j-1219b6b8-57f1-455a-845b`.
+Read from the bucket on 2026-12-03 and not in the journal at entry 61: the repeat of the best point, the 44-lane
+and the 52-lane run (section 2), and cap 12 at 56 and 64 lanes (PLAN.md, section 2). Not analysed here: the
+partial-recall run `j-1219b6b8-57f1-455a-845b`, which published 13,796 at 70.1.
 
 ## 7. Tools
 
@@ -180,11 +196,18 @@ Results to read first, submitted but not in the journal at entry 61: the repeat 
 | cdk serving run on gsc | about 125 min | the only proof of a serving gain | `repro/submix*.sh`, `repro/autofin.sh`, cdk-gsc skill |
 | cdk microbench `muse-mk-bench-alisachen` | 5 min plus queue | wall time of one kernel, one variant per job | `repro/rpabench.sh`, `repro/gmmbench.sh`, `repro/opsbench.sh` |
 | Anvil sweep | minutes | device time per case, xprof ops, schedule dumps, compile-only | [references/anvil.md](references/anvil.md), [anvil/](anvil/) |
-| per-batch prefill trace | rides on a serving run | tick time and context of every batch | `MUSE_PREFILL_BATCH_TRACE=<dir>`, `repro/lockstep.py` |
+| per-batch prefill trace | rides on a serving run | every batch of every pipeline stage, complete | `MUSE_PREFILL_BATCH_TRACE=<dir>`, `repro/lockstep.py` |
+| published result of a run | seconds | the client's numbers of any run, from the job bucket | `musespark-optimization/analysis/fetch_results.py` |
+| client records joined to the batch trace | seconds | where a request waits before its first token | `musespark-optimization/analysis/stagejoin.py`, `reqstats.py` |
 | attention ablation switches | one microbench each | share of QK, exp, PV and the empty loop | `SGLANG_TPU_RPA_ABLATE` [37 addendum, 44] |
 | simulators | seconds | queueing and chunking ideas before a run | `repro/reqsim.py`, `repro/sweeptest.py`, `repro/eqchunk_sim.py` |
 
 `repro/` is `benchmarks/2026-12-01-musespark-pd-perf-analysis/repro/` in this repo.
+
+A job's outputs stay in `gs://cloud-devkit/jobs/<job>/` after the job is deleted: `logs/` has the bench log with
+the published result, `outputs/` has the client's per-request records and the prefill batch traces, and
+`recipe.yaml` is the configuration that ran. The archived server log there is only the last minutes; the
+collector's samples are the only copy of the rest.
 
 ## 8. Verified and not verified
 
@@ -197,13 +220,15 @@ Verified on 2026-12-03:
 - the five bundled recipes ran in rounds 1, 2, 3 and 5; only their docstrings were edited afterwards;
 - both bundled patches pass `git apply --check` on `eb2d5df71c` and on the branch head `c4bc2118e1`;
 - `read_round.py` was run against the real bucket after it was generalized for this skill;
-- the pod and request figures of sections 2 and 3 are the output of `musespark-optimization/analysis/regime.py` on
-  the saved logs.
+- the pod and request figures of sections 2 and 3 are the output of the scripts in
+  `musespark-optimization/analysis/` on the saved logs and on the job outputs in the bucket;
+- the best P/D point was repeated: 27,219 and 27,031.
 
 Not verified:
 
 - the dense patch has never run on a TPU, and there is no accuracy run for it;
-- the best P/D point is one run;
+- why requests wait while the first prefill stage launches nothing new, and why the batch trace shows fewer
+  computed tokens than the client's usage numbers (PLAN.md, section 5.1);
 - the SP + TP prefill in serving, and the partial recall on TPU;
 - `run_on_vm.sh` and `vm_submit.sh` were generalized for this skill after their last real use (host alias,
   environment variables, one argument per sweep): tested only against stub `ssh`, `curl` and `anvil` commands;

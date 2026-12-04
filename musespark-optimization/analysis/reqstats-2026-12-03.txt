@@ -1,0 +1,63 @@
+== 32 lanes, j-678ab24b-0c38-4654-a820: 4094 requests over 3623 s (1.130/s); latency 10.51 s, time to first token 6.14 s, first token -> end 4.37 s
+tokens per request: input 165664, output 1037, input minus the usage's cache read 4394
+by kind: weka_flat 16% of requests, input 228K; weka_main 54% of requests, input 203K; weka_subagent 30% of requests, input 63K
+trees 61 (67 requests each); busy tree time / sum of latencies 0.877
+per request: latency 10.51 s, busy tree time 9.21 s, lane time 28.32 s, idle lane time 19.11 s
+start of the stream: second token within 2 ms of the first in 93.8% of responses
+   responses with 12 or more chunks (3970): chunks in the leading burst mean 60.3, median 46, none in 6%
+   median gap between chunks in the body of a response 9.9 ms -> the burst holds 0.60 s of decode output on average
+
+== 40 lanes, j-ac1ad226-ea02-41ad-808a: 4734 requests over 3622 s (1.307/s); latency 13.11 s, time to first token 7.22 s, first token -> end 5.89 s
+tokens per request: input 154412, output 1085, input minus the usage's cache read 4461
+by kind: weka_flat 14% of requests, input 206K; weka_main 57% of requests, input 189K; weka_subagent 29% of requests, input 61K
+trees 78 (61 requests each); busy tree time / sum of latencies 0.870
+per request: latency 13.11 s, busy tree time 11.41 s, lane time 30.61 s, idle lane time 19.20 s
+start of the stream: second token within 2 ms of the first in 87.6% of responses
+   responses with 12 or more chunks (4591): chunks in the leading burst mean 56.7, median 45, none in 12%
+   median gap between chunks in the body of a response 14.7 ms -> the burst holds 0.83 s of decode output on average
+
+== 44 lanes, j-9eb44374-88b3-46aa-b712: 4919 requests over 3629 s (1.356/s); latency 14.83 s, time to first token 8.90 s, first token -> end 5.93 s
+tokens per request: input 151432, output 1070, input minus the usage's cache read 4864
+by kind: weka_flat 16% of requests, input 261K; weka_main 54% of requests, input 173K; weka_subagent 30% of requests, input 56K
+trees 90 (55 requests each); busy tree time / sum of latencies 0.862
+per request: latency 14.83 s, busy tree time 12.79 s, lane time 32.46 s, idle lane time 19.67 s
+start of the stream: second token within 2 ms of the first in 88.5% of responses
+   responses with 12 or more chunks (4767): chunks in the leading burst mean 62.8, median 50, none in 12%
+   median gap between chunks in the body of a response 15.1 ms -> the burst holds 0.95 s of decode output on average
+
+== 48 lanes, j-39b8b5fc-9b80-4346-875c: 5274 requests over 3628 s (1.454/s); latency 17.01 s, time to first token 10.38 s, first token -> end 6.63 s
+tokens per request: input 148752, output 1044, input minus the usage's cache read 5021
+by kind: weka_flat 16% of requests, input 296K; weka_main 51% of requests, input 166K; weka_subagent 33% of requests, input 52K
+trees 98 (54 requests each); busy tree time / sum of latencies 0.821
+per request: latency 17.01 s, busy tree time 13.98 s, lane time 33.02 s, idle lane time 19.04 s
+start of the stream: second token within 2 ms of the first in 77.7% of responses
+   responses with 12 or more chunks (5112): chunks in the leading burst mean 54.0, median 44, none in 22%
+   median gap between chunks in the body of a response 19.0 ms -> the burst holds 1.03 s of decode output on average
+
+== 48 lanes, j-8f160f96-a4e0-4de6-933a: 5232 requests over 3626 s (1.443/s); latency 17.33 s, time to first token 10.92 s, first token -> end 6.40 s
+tokens per request: input 148826, output 1045, input minus the usage's cache read 4990
+by kind: weka_flat 16% of requests, input 297K; weka_main 51% of requests, input 166K; weka_subagent 33% of requests, input 52K
+trees 98 (53 requests each); busy tree time / sum of latencies 0.823
+per request: latency 17.33 s, busy tree time 14.25 s, lane time 33.27 s, idle lane time 19.01 s
+start of the stream: second token within 2 ms of the first in 79.4% of responses
+   responses with 12 or more chunks (5070): chunks in the leading burst mean 58.6, median 47, none in 21%
+   median gap between chunks in the body of a response 18.2 ms -> the burst holds 1.07 s of decode output on average
+
+== 52 lanes, j-66dbfd95-3be7-4203-89ce: 5447 requests over 3627 s (1.502/s); latency 20.34 s, time to first token 13.31 s, first token -> end 7.03 s
+tokens per request: input 142023, output 1048, input minus the usage's cache read 5456
+by kind: weka_flat 15% of requests, input 294K; weka_main 51% of requests, input 161K; weka_subagent 34% of requests, input 49K
+trees 105 (52 requests each); busy tree time / sum of latencies 0.803
+per request: latency 20.34 s, busy tree time 16.33 s, lane time 34.62 s, idle lane time 18.29 s
+start of the stream: second token within 2 ms of the first in 68.3% of responses
+   responses with 12 or more chunks (5286): chunks in the leading burst mean 49.6, median 39, none in 32%
+   median gap between chunks in the body of a response 21.4 ms -> the burst holds 1.06 s of decode output on average
+
+== 56 lanes, j-285b8d6e-d404-47d8-8b7d: 4828 requests over 3630 s (1.330/s); latency 30.42 s, time to first token 23.06 s, first token -> end 7.36 s
+tokens per request: input 144028, output 1056, input minus the usage's cache read 6828
+by kind: weka_flat 16% of requests, input 300K; weka_main 51% of requests, input 160K; weka_subagent 34% of requests, input 49K
+trees 107 (45 requests each); busy tree time / sum of latencies 0.778
+per request: latency 30.42 s, busy tree time 23.66 s, lane time 42.10 s, idle lane time 18.44 s
+start of the stream: second token within 2 ms of the first in 59.1% of responses
+   responses with 12 or more chunks (4680): chunks in the leading burst mean 46.6, median 29, none in 41%
+   median gap between chunks in the body of a response 21.7 ms -> the burst holds 1.01 s of decode output on average
+

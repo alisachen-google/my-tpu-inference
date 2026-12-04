@@ -1,374 +1,385 @@
-# Muse Spark P/D on TPU7x: optimization plan, version 2.1
+# Muse Spark P/D on TPU7x: optimization plan, version 2.2
 
-Written 2026-12-03 21:15 PST from the saved server logs of 13 serving runs (journal entries 24 to 61, this repo at
-`87ed0b4`) and the five Anvil rounds of the same day. Code facts were read on the fork
-`alisachen-google/sglang-torchtpu`, prefill branch `musespark-pd-prefill-wb` at `c4bc2118e1`, decode branch
-`musespark-pd-decode-mkv2` at `bae77fb4ff`, and on the bench client `SemiAnalysisAI/aiperf` at `754356e9`.
-Numbers in brackets are journal entries. What was already tried is in the
-[detours](../skills/musespark-perf/references/detours.md).
+Written 2026-12-03 23:10 PST. Sources: the results the bench client published for 19 serving runs, the client's
+per-request records and the complete prefill batch traces of 7 of them, all read from the job bucket
+(`gs://cloud-devkit/jobs/<job>/`), and the saved server logs in this repo at `23582e2`. Code facts were read on
+the fork `alisachen-google/sglang-torchtpu`, prefill branch `musespark-pd-prefill-wb` at `c4bc2118e1`, decode
+branch `musespark-pd-decode-mkv2` at `bae77fb4ff`, and on the bench client `SemiAnalysisAI/aiperf` at `754356e9`.
+Numbers in brackets are journal entries.
 
-Version 2.1 replaces version 2 of the same evening (`87ed0b4`). Two things in version 2 were wrong: the client
-model (a fixed think time) and the reading of the hand-over. Section 8 lists every number that changed. It also
-records the owner's word of 2026-12-03 20:39 PST: the SP + TP megakernel prefill run is not wanted for now.
+Version 2.2 replaces version 2.1 of the same evening (`23582e2`). Three runs that 2.1 forecast are in, and its
+largest item was wrong. Section 3 scores the forecasts, section 9 lists every statement that changed.
 
 ## 1. Answer first
 
-1. At the best point (27,219 tok/s per chip at p90 interactivity 115.2, `j-39b8b5fc-9b80-4346-875c`: 48 lanes,
-   decode cap 16, prefill pool 76 GB) neither pod is saturated. The prefill is idle 15% of the time. The decode is
-   at its cap 32% of the time and puts out 84% of what it gives at the cap.
-2. A request takes 16.4 s there: 7.7 s until its KV is on the decode ("landing"), 0.9 s in the decode queue,
-   7.8 s decoding. Landing is 1.9 s of bootstrap wait, 1.8 s of prefill queue and 4.0 s from the first launch to
-   the landing, of which the request's own compute needs 9 to 10 ticks (2.6 s).
-3. A lane's cycle is 20.8 s + 0.775 x response time, a line through 11 runs. A saved second of response is worth
-   0.78 s of cycle: 2.4% of throughput before the decode queue reacts, about 1.3% after.
-4. The largest item that is feasible now is not a kernel. It is more lanes with a host pool that holds them:
-   52 lanes gives +3.5% to +4.0% by the model. Past about 28 requests present on the decode, its KV pool is the
-   wall.
-5. Prefill side: landing -1 s is +1.3%, -2 s is +2.5%. A prefill kernel item is worth under +1%.
-6. Decode: step -3% is +1.6%, -10% is +4.8%.
-7. The client's first token arrives about 2 s after the decode could send it: it waits for the prefill's release
-   (code and timings agree, no timestamp yet). That is a TTFT item, about +0.5% of throughput.
-8. Ceiling of this decode pod at cap 16: 32.5K tok/s per chip (+19.5%) if it never idles. The aggregated
-   reference (43,552 at 115.5) is out of its reach.
+1. **More lanes do not raise the curve.** 52 lanes gave 26,860 tok/s per chip at p90 interactivity 111.0. That is
+   under the 48-lane point on both axes. Version 2.1 predicted +3.5% to +4.0% for it.
+2. **Why it was wrong.** Requests per second rose 3.7%, as the model said. Tokens per request fell 4.5%. More
+   lanes start more conversation trees in the hour (98 at 48 lanes, 105 at 52), and a younger tree has a shorter
+   context. The model works in requests per second and I multiplied by a fixed number of tokens.
+3. **48 lanes is the peak of this configuration**, and the best point is now two runs: 27,219 at 115.2
+   (`j-39b8b5fc-9b80-4346-875c`) and 27,031 at 117.1 (`j-8f160f96-a4e0-4de6-933a`).
+4. **Where the 10.4 s to the first token go at the best point:** 5.9 s before the request first appears in a
+   prefill batch, 1.8 s until its KV is on the decode, 0.9 s in the decode queue, 1.8 s until the client sees a
+   token (1.0 s of that is a held stream start).
+5. **The 5.9 s are mostly not prefill work.** While a request waits, the first pipeline stage launches new chunks
+   for 2.3 s and launches nothing new for 3.3 s. Over the hour it launches new chunks 32% of the time. For 60% of
+   the hour it launches nothing new while a request sent more than a second ago is waiting. The cause is not
+   identified.
+6. **What a saved second is worth** (model, 48 lanes): 1 s less before the decode queue is +1.3%, 2 s is +2.4%,
+   3 s is +3.5%. A decode step 5% shorter is +2.4%.
+7. **What is left without new code is about +1%**, below what one serving run resolves. Larger gains need code:
+   the wait before the first launch (up to +3.5%) and the decode step (10% shorter is +4.5%). The decode pod at
+   cap 16 gives at most +19.5% if it never idles.
 
-## 2. What the saved logs say
+## 2. The runs
 
-Method: [analysis/regime.py](analysis/regime.py) over `benchmarks/2026-12-01-musespark-pd-perf-analysis/logs/`;
-output in [analysis/regime-2026-12-03.txt](analysis/regime-2026-12-03.txt) and `.json`. Know three things:
+Every number is what the bench client published at the end of the run (`fetch_results.py`), all with exit code 0.
+Response is the client's mean end-to-end latency.
 
-- The saved logs are samples. The prefill lines kept by the collector cover 39% to 91% of the timed hour. Hourly
-  totals are divided by that coverage.
-- Seconds per request are a mean queue length divided by requests per second (Little's law).
-- Requests per second of the 76 GB runs are not in the journal. They are derived from tok/s per chip with the
-  tokens per request of the 60 GB run at the same concurrency (143K assumed at 56 lanes).
+| lanes | cap | pool GB | job | tok/s per chip | p90 interactivity | req/s | response s | first token s | input tokens | cache read / theoretical % | note |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 32 | 16 | 60 | `j-54fbc7c0-2b0c-4c92-905d` | 23,635 | 158.1 | 1.132 | 10.40 | 6.04 | 166.1K | 97.31 / 97.82 |  |
+| 32 | 16 | 76 | `j-678ab24b-0c38-4654-a820` | 23,549 | 160.8 | 1.130 | 10.51 | 6.14 | 165.7K | 97.35 / 97.81 |  |
+| 40 | 16 | 60 | `j-50a7f18f-c144-4bde-86be` | 25,435 | 126.0 | 1.306 | 13.09 | 7.15 | 154.8K | 97.11 / 97.60 |  |
+| 40 | 16 | 76 | `j-ac1ad226-ea02-41ad-808a` | 25,401 | 127.4 | 1.307 | 13.11 | 7.22 | 154.4K | 97.11 / 97.59 |  |
+| 44 | 16 | 76 | `j-9eb44374-88b3-46aa-b712` | 25,842 | 125.4 | 1.356 | 14.83 | 8.90 | 151.4K | 96.79 / 97.43 | read after 2.1 |
+| 48 | 16 | 60 | `j-4c05d489-6ae1-4509-8618` | 24,864 | 114.7 | 1.334 | 20.79 | 14.89 | 148.1K | 96.81 / 97.43 |  |
+| 48 | 16 | 60 | `j-c649ee1a-8f33-4fcc-b91a` | 24,645 | 113.0 | 1.318 | 21.01 | 15.07 | 148.6K | 96.83 / 97.45 |  |
+| 48 | 16 | 60 | `j-69503ee3-6cb6-4268-b1c1` | 23,945 | 119.0 | 1.269 | 22.19 | 16.70 | 150.0K | 96.84 / 97.49 |  |
+| 48 | 16 | 60 | `j-dfacb535-0e51-4248-bbc6` | 22,406 | 151.3 | 1.189 | 25.07 | 21.01 | 149.9K | 96.76 / 97.48 | 8192-token chunks |
+| 48 | 16 | 76 | `j-39b8b5fc-9b80-4346-875c` | 27,219 | 115.2 | 1.454 | 17.01 | 10.38 | 148.8K | 96.62 / 97.36 | best |
+| 48 | 16 | 76 | `j-8f160f96-a4e0-4de6-933a` | 27,031 | 117.1 | 1.444 | 17.33 | 10.92 | 148.8K | 96.65 / 97.37 | repeat of best; read after 2.1 |
+| 48 | 12 | 76 | `j-ab30f38f-a8e9-4724-a40e` | 26,276 | 131.0 | 1.404 | 18.10 | 11.85 | 148.7K | 96.70 / 97.38 |  |
+| 52 | 16 | 76 | `j-66dbfd95-3be7-4203-89ce` | 26,860 | 111.0 | 1.503 | 20.34 | 13.31 | 142.0K | 96.16 / 97.17 | read after 2.1 |
+| 56 | 16 | 76 | `j-285b8d6e-d404-47d8-8b7d` | 24,123 | 103.7 | 1.331 | 30.42 | 23.06 | 144.0K | 95.26 / 97.14 |  |
+| 56 | 12 | 76 | `j-4967494a-3222-4f62-be98` | 23,134 | 119.8 | 1.280 | 32.07 | 25.16 | 143.5K | 95.35 / 97.14 | read after 2.1 |
+| 64 | 16 | 60 | `j-041e1c17-468c-4726-91db` | 14,366 | 146.9 | 0.826 | 75.11 | 70.62 | 138.2K | 94.09 / 97.00 |  |
+| 64 | 16 | 76 | `j-d8759f2f-6015-4ebb-b469` | 18,476 | 111.5 | 1.064 | 54.95 | 48.97 | 138.0K | 92.38 / 96.95 | read after 2.1 |
+| 64 | 12 | 76 | `j-24e00b01-c1c0-4996-9523` | 18,268 | 125.0 | 1.074 | 53.38 | 47.23 | 135.0K | 92.18 / 96.83 | read after 2.1 |
+| 64 | 16 | 80 | `j-c0c11280-f7ff-46e6-97bc` | 19,839 | 105.6 | 1.156 | 49.92 | 43.16 | 136.3K | 93.01 / 96.79 |  |
 
-### 2.1 Response time and the lane's cycle
+- Tokens per request depend on the lane count, not on speed: the seven runs at 48 lanes have 148.1K to 150.0K
+  input tokens per request.
+- Two runs at the best point differ by 0.7% in throughput. Three runs at 48 lanes with 60 GB differ by 3.8% [33].
+- The 44-lane and 52-lane runs have the configuration of the best run except for the lane count: their
+  `recipe.yaml` differs only there.
 
-The decode knows a request from its arrival to its last token. Requests present on the decode (in transfer,
-waiting for pages, waiting for a slot, running), divided by requests per second, is the response time.
+## 3. Forecasts of version 2.1 against the results
 
-| run | req/s | landing | decode queue | decode | response | cycle | present on decode |
+The forecasts were written before the runs were read.
+
+| run | forecast | measured | verdict |
+|---|---|---|---|
+| repeat of the best point `j-8f160f96-a4e0-4de6-933a` | 26.8K to 27.2K at 115 | 27,031 at 117.1 | inside |
+| 44 lanes `j-9eb44374-88b3-46aa-b712` | 25.6K to 26.5K at 119 to 123 | 25,842 at 125.4 | throughput inside, p90 2.4 above |
+| 52 lanes `j-66dbfd95-3be7-4203-89ce` | 27.6K to 28.3K if the host pool holds | 26,860 at 111.0 | missed by 2.7% |
+
+The 52-lane forecast had a second branch, "26.5K to 26.9K if the pool overflows". The result lands in it, but the
+pool did not overflow by that forecast's own test (tokens not read from cache under 6K per request: 5,456). The
+branch that applied is the one that missed.
+
+What the model got right at 52 lanes: requests per second. It said +3.5% to +4.0%; measured is +3.7% against the
+mean of the two 48-lane runs (1.503 against 1.449). That match is partly luck. The response time was 20.3 s, not
+the 17 to 17.5 s the forecast assumed, and the cycle line is 3.5% off at this point.
+
+## 4. The client
+
+### 4.1 The cycle line
+
+    cycle = lanes / requests per second = 20.90 + 0.733 x response
+
+Both sides are measured by the client. The line was fitted on the 11 runs with 32 to 56 lanes that version 2.1
+knew. The six runs read afterwards are within 3.5% of it (mean 1.8%). Refitted on all 15 runs with 32 to 56 lanes
+it is 21.19 + 0.712 x response, and leaving one run out moves the slope between 0.697 and 0.732.
+
+The slope has a second, independent measurement in the per-request records (`reqstats.py`):
+
+| lanes | trees started | requests per tree | input tokens per request | main / flat / subagent input | idle lane time per request | busy tree time / sum of latencies | leading burst |
 |---|---|---|---|---|---|---|---|
-| 32 lanes, 76 GB `j-678ab24b-0c38-4654-a820` | 1.134 | 4.1 | 0.0 | 4.9 | 9.1 | 28.2 | 10.3 |
-| 40 lanes, 76 GB `j-ac1ad226-ea02-41ad-808a` | 1.313 | 5.4 | 0.3 | 6.7 | 12.4 | 30.5 | 16.3 |
-| 48 lanes, 76 GB `j-39b8b5fc-9b80-4346-875c` (best) | 1.463 | 7.7 | 0.9 | 7.8 | 16.4 | 32.8 | 23.9 |
-| 48 lanes, 76 GB, cap 12 `j-ab30f38f-a8e9-4724-a40e` | 1.413 | 7.1 | 2.9 | 6.9 | 16.9 | 34.0 | 23.9 |
-| 48 lanes, 60 GB, three runs [33] | 1.28 to 1.34 | 12.0 to 14.3 | 0.7 to 1.0 | 6.5 to 7.0 | 19.8 to 21.5 | 35.7 to 37.5 | 26.6 to 27.5 |
-| 56 lanes, 76 GB `j-285b8d6e-d404-47d8-8b7d` | 1.350 | 15.6 | 3.3 | 8.5 | 27.3 | 41.5 | 36.9 |
-| 64 lanes, 80 GB `j-c0c11280-f7ff-46e6-97bc` | 1.166 | 36.5 | 2.9 | 8.3 | 47.6 | 54.9 | 55.5 |
+| 32 | 61 | 67 | 165.7K | 203K / 228K / 63K | 19.11 s | 0.877 | 0.60 s |
+| 40 | 78 | 61 | 154.4K | 189K / 206K / 61K | 19.20 s | 0.870 | 0.83 s |
+| 44 | 90 | 55 | 151.4K | 173K / 261K / 56K | 19.67 s | 0.862 | 0.95 s |
+| 48 | 98 | 54 | 148.8K | 166K / 296K / 52K | 19.04 s | 0.821 | 1.03 s |
+| 48 | 98 | 53 | 148.8K | 166K / 297K / 52K | 19.01 s | 0.823 | 1.07 s |
+| 52 | 105 | 52 | 142.0K | 161K / 294K / 49K | 18.29 s | 0.803 | 1.06 s |
+| 56 | 107 | 45 | 144.0K | 160K / 300K / 49K | 18.44 s | 0.778 | 1.01 s |
 
-Cycle = lanes / requests per second. Cycle minus response falls from 19 s at 32 lanes to 16 s at 48 and 7 s at
-64: the client does not have a fixed think time (section 3.1).
+- A lane is idle 18.3 to 19.7 s per request at every load. That is the 20.9 s of the line.
+- Requests of one tree overlap, and more so when responses are slow: the time a tree has a request in flight is
+  0.88 of the summed latencies at 32 lanes and 0.78 at 56. Per request it is 9.2 s at a latency of 10.5 s and
+  23.7 s at 30.4 s: 0.73 s per second of latency. That is the slope.
 
-### 2.2 Landing by stage, and what happens after it
+### 4.2 Tokens per request
 
-| run | bootstrap | prefill queue | launch to landing | landing | first token after landing | release after landing |
-|---|---|---|---|---|---|---|
-| 32 lanes, 76 GB | 0.97 | 0.53 | 2.6 | 4.1 | 2.0 | 1.9 |
-| 40 lanes, 76 GB | 1.28 | 0.54 | 3.5 | 5.4 | 1.9 | 1.8 |
-| 48 lanes, 76 GB (best) | 1.87 | 1.82 | 4.0 | 7.7 | 2.7 | 2.2 |
-| 48 lanes, 60 GB, mean of three | 2.14 | 5.97 | 4.7 | 12.9 | 2.7 | 1.9 |
-| 48 lanes, 60 GB, 8192 chunks `j-dfacb535-0e51-4248-bbc6` | 4.66 | 7.33 | 4.6 | 16.6 | 4.5 | 4.6 |
+A lane replays one tree at a time, and an hour is not enough to finish the trees. More lanes start more trees
+(61 at 32 lanes, 107 at 56) and each gets fewer requests (67, then 45). The main conversation's context shrinks
+from 203K to 160K tokens. So requests per second gained by adding lanes do not turn into tokens per second.
 
-- **bootstrap** and **prefill queue**: the prefill's two queues, from its log.
-- **launch to landing**: landing minus those two. It is 9 to 19 ticks; the request's own compute is its chunks
-  plus 8 stages, 9 to 10 ticks.
-- **first token after landing**: measured mean TTFT minus landing.
-- **release after landing**: the prefill-side time to the release (both queues, the pipeline, the in-flight
-  queue of rank 0) minus landing. It is 5 to 8 ticks in the 4096-chunk runs.
+## 5. Where the time before the first token goes
 
-What the table shows:
+Method: `stagejoin.py` joins the client's per-request records to the prefill's batch trace. The trace has one
+line per batch on each of the 8 pipeline stages and is complete, unlike the sampled server log. All requests of
+the seven runs were matched. Output: [analysis/stagejoin-2026-12-03.txt](analysis/stagejoin-2026-12-03.txt).
+All seven runs have the 76 GB pool and cap 16.
 
-- The first token reaches the client 1.6 to 2.9 s after the KV has landed, in runs whose decode queue is 0.0 to
-  1.0 s. That delay tracks the prefill's release, also in the run with ticks twice as long. The code says why:
-  the server sends its response headers only with its first chunk (`serving_chat.py`,
-  `_handle_streaming_request`); the prefill's only chunk comes at the release; the router waits for both servers'
-  headers before it streams (`mini_lb.py`, `generate_stream`). So the client's stream opens at the later of the
-  decode's first token and the prefill's release. The decode is not held up by it.
-- The bootstrap wait is 4 to 8 ticks in the 4096-chunk runs at 32 to 48 lanes. My reading of the pipeline loop
-  (`scheduler_pp_mixin.py`, "Prefill Server Schedule") is that the bootstrap list goes around the ring of stages
-  once before a request may enter the queue. Not confirmed with timestamps.
-- At 56 and 64 lanes landing also contains the wait for decode KV pages (3.2 s and 15.8 s per request).
-
-### 2.3 Prefill pod
-
-| run | idle | tick ms, mean (median) | tokens per batch | computed per request | computed share | queue |
-|---|---|---|---|---|---|---|
-| 32 lanes, 76 GB | 27% | 253 (163) | 1,628 | 4,287 | 2.79% | 0.6 |
-| 40 lanes, 76 GB | 21% | 261 (190) | 2,005 | 4,735 | 3.11% | 0.7 |
-| 48 lanes, 76 GB (best) | 15% | 281 (222) | 2,380 | 5,052 | 3.38% | 2.7 |
-| 48 lanes, 60 GB, three runs | 4% to 10% | 277 to 285 (240 to 249) | 3,370 to 3,469 | 8,632 to 8,773 | 5.9% to 6.0% | 7.4 to 8.6 |
-| 56 lanes, 76 GB | 11% | 293 (257) | 3,317 | 7,514 | 5.49% | 9.9 |
-| 64 lanes, 80 GB | 12% | 298 (265) | 3,857 | 9,877 | 7.40% | 16.6 |
-
-Idle is the share of time in launch intervals above 1.5 s. The full-KV host pool held the live set in the runs
-with 0.20M tokens of pool per lane or more (8.06M at 40 lanes, 10.2M at 48) and overflowed at 0.18M or less
-(8.06M at 48 lanes, 10.2M at 56, 10.7M at 64).
-
-### 2.4 Decode pod
-
-Time averages over the logged steps, each weighted by its step time.
-
-| run | running | at the cap | output tok/s | output at the cap | queue | in transfer | KV pool, mean / p90 |
+| lanes | job | first token | send to first appearance, mean (median) | appearance to first token | zero-length pass to first token | requests with a zero-length pass only | new tokens per request |
 |---|---|---|---|---|---|---|---|
-| 32 lanes, 76 GB | 5.6 | 3% | 1,175 | 1,908 | 0.0 | 4.7 | 0.30 / 0.49 |
-| 40 lanes, 76 GB | 8.9 | 14% | 1,420 | 1,890 | 0.4 | 7.0 | 0.45 / 0.66 |
-| 48 lanes, 76 GB (best) | 11.5 | 32% | 1,550 | 1,853 | 1.3 | 11.1 | 0.60 / 0.84 |
-| 48 lanes, 76 GB, cap 12 | 9.7 | 53% | 1,474 | 1,675 | 4.1 | 9.8 | 0.60 / 0.83 |
-| 48 lanes, 60 GB, three runs | 8.3 to 9.3 | 15% to 22% | 1,333 to 1,400 | 1,854 to 1,866 | 0.9 to 1.4 | 15.9 to 17.8 | 0.65 to 0.67 / 0.90 to 0.93 |
-| 56 lanes, 76 GB | 11.5 | 46% | 1,512 | 1,888 | 4.4 | 16.7 | 0.75 / 0.98 |
+| 32 | `j-678ab24b-0c38-4654-a820` | 6.14 | 3.57 (2.95) | 2.56 | 2.19 | 33% | 1,537 |
+| 40 | `j-ac1ad226-ea02-41ad-808a` | 7.22 | 3.99 (3.47) | 3.23 | 2.85 | 38% | 1,630 |
+| 44 | `j-9eb44374-88b3-46aa-b712` | 8.90 | 5.12 (4.25) | 3.78 | 3.35 | 42% | 2,005 |
+| 48 | `j-39b8b5fc-9b80-4346-875c` | 10.38 | 5.92 (4.66) | 4.46 | 4.02 | 47% | 2,214 |
+| 48 | `j-8f160f96-a4e0-4de6-933a` | 10.92 | 6.31 (4.76) | 4.61 | 4.15 | 47% | 2,143 |
+| 52 | `j-66dbfd95-3be7-4203-89ce` | 13.31 | 7.77 (5.31) | 5.54 | 5.00 | 51% | 2,785 |
+| 56 | `j-285b8d6e-d404-47d8-8b7d` | 23.06 | 15.67 (8.31) | 7.39 | 6.41 | 58% | 4,519 |
 
-- The pool is 6.72M tokens. A request holds its pages from its arrival, through the whole prefill.
-- p90 interactivity is the rate at the cap: 115.2 where the output at the cap is 1,853 / 16 = 115.8 tok/s per
-  request. It was 10% lower (103.7) in the run whose pool was full.
-- The kept decode log of the best run shows the megakernel built for 8 rows (1 and 2 requests), 24 (6), 32 (7)
-  and 48 (10): requests are padded to 8, 16, 24, 32, 48 or 64 rows. Its tuned 4-token plan is on at 16, 32 and
-  64 rows only [19]. With that mapping the decode spends 54% of its time on 64 rows and 29% on the three untuned
-  sizes (8 rows 4%, 24 rows 7%, 48 rows 18%). The sizes for the request counts not in the kept lines are
-  inferred.
+Seconds per request, means. "First appearance" is the first time stage 0 lists the request in a batch.
 
-## 3. How the predictions are made
+At the best point the chain is: 5.92 s to the first appearance (trace and client), 7.71 s until the KV is on the
+decode (decode log), 0.86 s of decode queue (decode log), first token at 10.38 s (client). The decode log and the
+client disagree by 3% on the response time, so the two middle steps are good to about 0.5 s.
+
+### 5.1 What stage 0 does while requests wait
+
+| lanes | launching new chunks | nothing new | not iterating | nothing launched while a request has waited over 1 s | wait per request: launching / nothing new / not iterating | one iteration, stage 0 to last stage |
+|---|---|---|---|---|---|---|
+| 32 | 18% | 58% | 23% | 52% | 0.88 / 1.84 / 0.41 s | 1.20 s |
+| 40 | 23% | 59% | 18% | 59% | 1.08 / 2.08 / 0.42 s | 1.33 s |
+| 44 | 28% | 56% | 16% | 60% | 1.71 / 2.46 / 0.54 s | 1.53 s |
+| 48 | 32% | 54% | 14% | 60% | 2.31 / 2.71 / 0.56 s | 1.61 s |
+| 48 | 31% | 53% | 16% | 60% | 2.44 / 2.79 / 0.67 s | 1.65 s |
+| 52 | 40% | 49% | 11% | 54% | 3.79 / 3.04 / 0.57 s | 1.75 s |
+| 56 | 53% | 37% | 10% | 43% | 9.71 / 4.61 / 1.01 s | 1.94 s |
+
+Shares are of the timed hour on stage 0. An iteration "launches" when it lists a chunk that the iteration before
+did not. "Not iterating" is a gap of more than 1.5 s. The fifth column is the share of the hour in which stage 0
+launched nothing new although a request sent more than 1 s earlier had not appeared yet.
+
+- Even at 32 lanes, where stage 0 launches new chunks 18% of the time, a request waits 3.6 s to appear.
+- An iteration that repeats a chunk never launches a new one: 1 case in 36,480 such iterations over the seven
+  runs. A request's last chunk is listed again for up to 7 more iterations, then once more with nothing left to
+  compute (the "zero-length pass").
+- A repeat takes as long as a launch of the same size. At the best point an iteration that only repeats a chunk
+  of up to 256, up to 1,024 or more than 1,024 tokens takes 146, 185 or 237 ms (medians). One that launches such
+  a chunk takes 128, 174 or 236 ms.
+- 33% to 58% of the requests have only that zero-length pass: the batch trace shows nothing computed for them.
+  They wait as long as the others (5.8 s at the best point).
+
+What I do not know:
+
+- Why stage 0 holds requests back. Three things in the code could: the list of bootstrapped requests is agreed
+  stage by stage with the pipeline's iterations before a request may enter the queue (`scheduler_pp_mixin.py`,
+  `event_loop_pp_disagg_prefill`); the scheduler keeps one chunked request at a time (`scheduler.py`,
+  `_get_new_batch_prefill_raw`); and the repeat rule above. I have not ranked them. There is no fixed floor of 8
+  iterations in the data: of the requests sent while the pipeline was iterating, 20% appear in fewer at 32 lanes
+  and 7% at the best point.
+- Whether a repeated iteration runs the kernels again or only waits for the later stages. Either way it takes a
+  full tick.
+- Why the trace shows fewer computed tokens than the client's usage numbers: 2,214 new tokens per request by the
+  trace against 5,021 prompt tokens not read from cache by the usage, at the best point. The usage's cache read at
+  one turn is the previous turn's prompt length rounded down to 256 in the conversations I checked. The prefill's
+  cached prefix is longer than that. I have not found where the difference is counted.
+
+### 5.2 The start of the stream
+
+The client's first chunk carries a burst: 54 chunks on average arrive at once at the best point, 1.03 s of decode
+output. 78% of the responses have their second token within 2 ms of the first. The code says why (version 2.1,
+verified there): the router opens the client's stream only when both servers have answered, and the prefill
+answers at its release.
+
+Opening the stream earlier would lower the reported time to first token by about 1.0 s. It would not raise the
+curve. Interactivity is measured from the first token to the end, so the burst makes responses look faster today.
+Without it the reported interactivity falls. This is not a lever for the curve.
+
+## 6. The decode pod
+
+From the saved decode logs (`regime.py`), time-weighted. They agree with the client's totals within 3%.
+
+| run | running | at the cap | output tok/s | output at the cap | queue s | KV pool, mean / p90 |
+|---|---|---|---|---|---|---|
+| 32 lanes, 76 GB | 5.6 | 3% | 1,175 | 1,908 | 0.0 | 0.30 / 0.49 |
+| 40 lanes, 76 GB | 8.9 | 14% | 1,420 | 1,890 | 0.3 | 0.45 / 0.66 |
+| 48 lanes, 76 GB (best) | 11.5 | 32% | 1,550 | 1,853 | 0.9 | 0.60 / 0.84 |
+| 48 lanes, 76 GB, cap 12 | 9.7 | 53% | 1,474 | 1,675 | 2.9 | 0.60 / 0.83 |
+| 56 lanes, 76 GB | 11.5 | 46% | 1,512 | 1,888 | 3.3 | 0.75 / 0.98 |
+
+- p90 interactivity is the rate at the cap: 115.2 where the output at the cap is 1,853 / 16 = 115.8 per request.
+- The KV pool is 6.72M tokens and is full at 56 lanes.
+- The megakernel's tuned 4-token plan is on at 16, 32 and 64 rows only [19]. The decode spends 29% of its time
+  on the untuned sizes (8 rows 4%, 24 rows 7%, 48 rows 18%). Part of that mapping is inferred from the kept log.
+
+## 7. The model
 
 [analysis/cycle_model.py](analysis/cycle_model.py), output in
 [analysis/cycle_model-2026-12-03.txt](analysis/cycle_model-2026-12-03.txt).
 
-### 3.1 The client
+    cycle = 20.90 + 0.733 x response                                  the client, section 4.1
+    response = P + decode queue + decode time                         P = everything before the decode queue
+    decode time = K_D x step(running),  step = 8.5 + 1.18 x running ms [24],  running = requests per s x decode time
+    decode queue = a function of the decode's load, in two forms      one constant each, fitted on the best run
 
-    cycle = lanes / requests per second = 20.83 + 0.775 x response
+At the best point the response of 17.01 s is P 8.27 + decode queue 0.86 + decode 7.88. P is an input: the model
+does not predict the prefill side. It gives requests per second. Tokens per request are taken at 48 lanes, so it
+says nothing about another lane count.
 
-Least squares over the 11 runs with 32 to 56 lanes. The line misses 10 of them by 1.2% or less, the best run by
-2.1% and the 8192-chunk run by 3.9%. Leaving one run out moves the slope between 0.743 and 0.800. The two
-64-lane runs, not in the fit, are missed by 5.2% and 0.9%.
+Checks (inputs per run: lanes, cap, P; the rest is global): within 3.4% at 32 to 48 lanes, +5.4% at 56 lanes
+where the decode pool is full, +4% to +6% at 64 lanes.
 
-A client with a fixed think time would give a slope of 1. The bench client replays trajectories with subagent
-streams, and a parent's join turn fires at the later of its recorded deadline and the children's completion
-(`agentic_replay.py`), so part of a slow response is absorbed. I did not derive 0.775 from the trace. It is the
-slope the runs show.
-
-### 3.2 The decode
-
-    decode time  = K_D x step(running),  step = 8.5 + 1.18 x running  ms  [24],  running = requests per second x decode time
-    decode queue = a function of the load, in two forms
-
-The two queue forms (Erlang C with a factor; decode time x u^3 / (1 - u), u = running / cap) have one constant
-each, fitted on the best run with K_D. Erlang is too steep: it gives 4.1 s for the cap-12 run, where 2.9 s was
-measured and the other form gives 2.8 s. Predictions carry both.
-
-Landing is an input. The model does not predict the prefill side.
-
-### 3.3 Checks
-
-Inputs per run: lanes, cap, landing. Everything else is global.
-
-| run | req/s measured | model, two queue forms | error |
-|---|---|---|---|
-| 32 lanes, 60 GB and 76 GB | 1.138, 1.134 | 1.115 to 1.124 | -0.9% to -2.0% |
-| 40 lanes, 60 GB and 76 GB | 1.314, 1.313 | 1.317 to 1.325 | +0.3% to +0.9% |
-| 48 lanes, 60 GB, three runs | 1.344, 1.327, 1.279 | 1.291 to 1.348 | 0.0% to +1.2% |
-| 48 lanes, 76 GB, cap 12 | 1.413 | 1.370, 1.403 | -3.0%, -0.7% |
-| 48 lanes, 60 GB, 8192 chunks | 1.198 | 1.242, 1.244 | +3.7%, +3.9% |
-| 56 lanes, 76 GB | 1.349 | 1.429, 1.431 | +5.9%, +6.0% |
-| 64 lanes, 80 GB and 60 GB | 1.166, 0.833 | 1.188, 0.845 | +1.9%, +1.5% |
-
-The model is within 3% at 32 to 48 lanes with 4096-token chunks. It is 6% high at 56 lanes: there the decode
-queue was 3.3 s because the KV pool was full, which the model does not have. A prediction under 2% is below the
-model error and below the 4% spread of one serving run [33]. It can only be confirmed on the stage it changes.
-
-### 3.4 What a change is worth at the best point
-
-Middle of the two queue forms; range over both forms and over the slope range.
-
-| change | throughput | range | tok/s per chip | p90 interactivity |
+| change at the best point | throughput | range | tok/s per chip | p90 interactivity |
 |---|---|---|---|---|
-| landing -0.4 s | +0.5% | +0.5 to +0.6 | 27.4K | 115 |
-| landing -1 s | +1.3% | +1.2 to +1.4 | 27.6K | 115 |
-| landing -2 s | +2.5% | +2.3 to +2.8 | 27.9K | 115 |
-| landing -4 s | +4.6% | +4.1 to +5.1 | 28.5K | 115 |
-| decode step x 0.98 | +1.0% | +1.0 to +1.1 | 27.5K | 118 if the step at the cap falls too |
-| decode step x 0.97 | +1.6% | +1.4 to +1.7 | 27.6K | 119, same condition |
-| decode step x 0.95 | +2.5% | +2.4 to +2.7 | 27.9K | 121 |
-| decode step x 0.90 | +4.8% | +4.5 to +5.1 | 28.5K | 128 |
-| cap 18 | +0.8% | +0.6 to +1.1 | 27.5K | 106 |
-| cap 14 | -1.8% | -2.3 to -1.2 | 26.7K | 126 |
-| 52 lanes, landing +0 to +0.5 s | +3.5% to +4.0% | +3.2 to +4.4 | 28.2K to 28.3K | 115 |
-| 56 lanes, landing +1 s | +5.9% | +5.3 to +6.6 | 28.8K | 115 if the decode pool holds |
-| landing -2 s and decode step x 0.97 | +4.5% | +4.3 to +4.7 | 28.4K | 115 to 119 |
+| time before the decode queue -0.5 s | +0.6% | +0.6 to +0.7 | 27.4K | 115 |
+| -1 s | +1.3% | +1.2 to +1.4 | 27.6K | 115 |
+| -2 s | +2.4% | +2.2 to +2.6 | 27.9K | 115 |
+| -3 s | +3.5% | +3.2 to +3.8 | 28.2K | 115 |
+| -4 s | +4.4% | +4.0 to +4.9 | 28.4K | 115 |
+| decode step x 0.98 | +1.0% | +0.9 to +1.1 | 27.5K | 118 |
+| decode step x 0.95 | +2.4% | +2.3 to +2.6 | 27.9K | 121 |
+| decode step x 0.90 | +4.5% | +4.3 to +4.8 | 28.5K | 128 |
+| cap 14 | -1.7% | -2.2 to -1.2 | 26.8K | 126 |
+| cap 18 | +0.8% | +0.6 to +1.0 | 27.4K | 106 |
+| -2 s and decode step x 0.98 | +3.7% | +3.5 to +3.8 | 28.2K | 118 |
 
-- A shorter prefill tick shortens the stages counted in ticks (5.9 s of the landing) and the prefill queue:
-  about 0.2 s of landing, +0.26% of throughput, per 1% of tick.
-- More lanes only help while landing stays put, which needs the host pool to hold the live set (section 2.3) and
-  the decode pool to hold the requests present (section 2.4).
+A saved second is worth less than its share of the cycle because the decode queue grows as lanes cycle faster:
+in the -2 s row the decode queue goes from 0.9 s to 1.4 to 1.6 s. A prediction under 2% is below the model's error
+and below the spread of one serving run. It can only be confirmed on the stage it changes.
 
-## 4. What is feasible now
+## 8. What can be done
 
-"Odds" is my estimate that the direct effect appears at the stated size. Throughput is against 27,219. The
-predictions are the model's; none of these has been run.
+Throughput is against the best point. "Odds" is my estimate that the direct effect appears at the stated size.
+None of these has been run.
 
-### 4.1 Configuration only
+### 8.1 Configuration only
 
-| # | lever | direct effect | throughput | p90 | basis | odds |
-|---|---|---|---|---|---|---|
-| F1 | 52 lanes | landing +0 to +0.5 s | +3.5% to +4.0% | 115 | cycle line and decode model | 55% |
-| F2 | window share of the host pool 0.45 to 0.30: full-KV pool 10.2M to 13.0M tokens | keeps computed tokens per request near 5K at 52 to 56 lanes | 0 to +0.5% at 48 lanes | 115 | pool per lane (2.3); share 0.30 ran once at 60 GB [14] | 60% |
-| F3 | tuned 4-token plan on 24 and 48 rows too | mean decode step -0.9% to -1.7% | +0.5% to +0.9% | 115 | microbench 1.03x and 1.075x [25]; time shares (2.4) | 60% |
-| F4 | per-request stage timings | none; it is the probe for F6 to F8 | | | `enable_request_time_stats_logging` | |
-| F5 | cap 18 | step at the cap +8.6% | +0.8% | 106 | model; cap 12 measured -3.5% [61] | a curve point |
+| # | lever | direct effect | throughput | how to read it | odds |
+|---|---|---|---|---|---|
+| C1 | tuned 4-token plan on 24 and 48 rows too | mean decode step -0.9% to -1.7% | +0.4% to +0.8% | step time at 10 to 12 running requests | 60% |
+| C2 | window share of the prefill's host pool 0.45 to 0.30 | about 400 fewer recomputed tokens per request | under +0.4% | cache read share above 96.8% | 40% |
+| C3 | cap 14 or 18 | moves along the curve | -1.7% at 126, +0.8% at 106 | the published point | a curve point |
+| P1 | per-request stage timings | none: it splits the 5.9 s of section 5 | | `ReqTimeStats` lines | |
 
-- **F1** stays inside what the decode pool has carried: about 27 requests present, the level of the 60 GB runs
-  at 48 lanes. At share 0.45 the pool is 0.196M tokens per lane, at the threshold of section 2.3, so F1 may need
-  F2. The 52-lane run at share 0.45 is already finished (section 5).
-- **F2** as it ran in entry 14: `SGLANG_HICACHE_SWA_HOST_FRACTION=0.30` with the session cache off and
-  `SGLANG_HICACHE_SWA_HOST_EVICT_PASSED_FIRST=1` on the prefill. It was closed there as "+0.9%, inside the
-  spread", with the v1 decode at cap 8.
-- **F3**: `SGLANG_TPU_MUSE_MK_DEV_Q4_ROWS=16,24,32,48,64` in the decode's environment (the switch is on the
-  decode branch, `muse_megakernel_v2/ops.py`). Outputs were not compared when the two plans were timed [25].
-  p90 does not move: the 64-row plan is already tuned. Read it on the step table at 5 to 6 and 9 to 12 requests.
-- **F4**: `"enable_request_time_stats_logging": true` in `MUSE_PD_ARGS_JSON` of both roles, and `ReqTimeStats`
-  added to the collector's pattern. Each line has the bootstrap, queue, forward and transfer durations of one
-  request, with its `bootstrap_room` to join the two pods.
+- **C1**: `SGLANG_TPU_MUSE_MK_DEV_Q4_ROWS=16,24,32,48,64` in the decode's environment (the switch is on the decode
+  branch, `muse_megakernel_v2/ops.py`). The microbench gave 1.03x at 24 rows and 1.075x at 48 [25]; outputs were
+  not compared there. p90 does not move because the 64-row plan is already tuned. Refuted if the step at 10 to 12
+  running requests falls by less than 3%.
+- **C2**: `SGLANG_HICACHE_SWA_HOST_FRACTION=0.30` with the session cache off and
+  `SGLANG_HICACHE_SWA_HOST_EVICT_PASSED_FIRST=1` on the prefill, as in entry 14. The size comes from the usage's
+  cache read: it is 0.74 points under the theoretical hit at 48 lanes and 0.46 to 0.48 points at 32 and 40.
+- **P1**: `"enable_request_time_stats_logging": true` in `MUSE_PD_ARGS_JSON` of both roles, and `ReqTimeStats`
+  added to the collector's pattern. Costs nothing. Do it on every run from now on.
 
-### 4.2 Small code changes in the fork
+Together C1 and C2 are about +1%. One serving run cannot show that.
+
+### 8.2 Needs code in the fork
 
 | # | lever | direct effect | throughput | basis | odds |
 |---|---|---|---|---|---|
-| F6 | open the client's stream without waiting for the prefill's release | reported TTFT -1.6 to -2.0 s | about +0.5% | code and timings (2.2) | 75% |
-| F7 | bootstrap without the trip around the ring | landing -1.0 to -1.9 s | +1.3% to +2.4% | code reading; logged queue | 35% |
-| F8 | launch to landing: about 4 ticks beyond the request's compute at the best point | landing up to -1.2 s | up to +1.6% | a difference of two logged times | unknown until F4 |
+| S1 | launch waiting requests when stage 0 has nothing new | up to 3.3 s less before the first appearance | up to +3.5% | section 5.1, measured; the model | unknown until P1 |
+| S2 | megakernel step at long context | step -5% or -10% | +2.4% or +4.5%, p90 121 or 128 | the model | the megakernel author's area |
 
-- **F6** changes what the client sees, not what the decode does. Throughput moves only through the responses that
-  are shorter than the release wait and end at the release today: about 40% of them and 0.4 s per request on
-  average, by my estimate from the output lengths of entry 35 (median 418 tokens, mean 1,028). Two places can fix
-  it: the prefill role answers its headers at once, or the router streams the decode as soon as the decode
-  answers. Reported median interactivity may fall with it: today the first tokens of many responses reach the
-  client in a burst. p90 should not move.
-- **F7** also returns decode KV pages: a request holds them while it waits.
-- F7 and F8 are scheduler work in the pipeline loop. Both are structural: the numbers are what the model gives
-  if the seconds go.
+- **S1** is the largest item with a measured basis. The 3.3 s is an upper bound: some of it is time a request
+  needs before it may be launched. P1 says how much, and it refutes S1 if requests are not launchable during
+  that time. This is scheduler work in the pipeline loop, and the request lists must stay identical on all
+  stages. It replaces F7 and F8 of version 2.1.
 
-### 4.3 Prefill kernels, behind the accuracy gate
+### 8.3 Prefill kernels, behind the accuracy gate
 
-| # | lever | direct effect | throughput | basis | odds |
-|---|---|---|---|---|---|
-| F9 | dense projections in fp8 (W8A8) | tick -2.2% to -3.3% | +0.5% to +0.8% | Anvil round 5: 1.59x to 1.84x per projection | 80%; accuracy open |
-| F10 | small ops, three changes | tick -1.2% to -3.6% | +0.3% to +0.9% | attribution only [40] | 50% |
-| F11 | experts as W4A8 with block-256 scales | tick -0.3% to -1.1% | +0.1% to +0.3% | Anvil round 1 at skew 0.5 | 50% |
+Dense projections in fp8 (patch in the skill, never run on TPU): the prefill tick falls 2.2% to 3.3% (Anvil
+round 5). At most 7 s of a request's path run at the pace of the tick, so that is at most 0.15 to 0.23 s:
++0.2% to +0.3%.
+The small-op and expert items are smaller. No accuracy run has been done: [accuracy-gate.md](accuracy-gate.md).
 
-The saving goes with the rows of a batch: at the best point 35% of the batches carry 1,024 tokens or fewer. F9
-changes numerics: [accuracy-gate.md](accuracy-gate.md). No accuracy run has been done.
+### 8.4 Not gains, and not now
 
-### 4.4 Together
+| lever | status |
+|---|---|
+| more lanes | measured: 52 lanes is under 48 on both axes, 44 lanes is under too |
+| open the client's stream earlier | first token 1.0 s sooner, reported interactivity lower (section 5.2) |
+| SP + TP megakernel prefill as the prefill pod | not now: the owner's word, 2026-12-03 |
+| buffered hand-off between stages | torch_tpu has no such transport [27] |
+| decode KV pages reserved when the prefill completes | needs the optimistic prefill, off for a pipeline prefill |
+| attention redesign | paper only |
 
-| set | throughput | tok/s per chip at p90 about 115 |
+### 8.5 Order
+
+1. P1 on every run. Free, and S1 cannot be sized without it.
+2. C1 on one run, read on the decode step table.
+3. Show section 5.1 to the fork's owner. S1 is their call.
+4. Parked: C2, the kernel items.
+
+### 8.6 Ceilings
+
+| bound | value |
+|---|---|
+| decode at cap 16, never idle | 1,853 tok/s of output, 32.5K tok/s per chip (+19.5%) |
+| decode KV pool | 6.72M tokens, full at 56 lanes |
+| aggregated reference | 43,552 at 115.5 on 4 chips: 1.60x, out of this pairing's reach |
+
+## 9. What changed from version 2.1
+
+| version 2.1 | version 2.2 | why |
 |---|---|---|
-| F1 to F3 (configuration) | +4% to +5% | 28.3K to 28.6K |
-| plus F6 and F7 | +6% to +8% | 28.9K to 29.4K |
-| plus F9 to F11 | +7% to +10% | 29.1K to 29.9K |
+| F1, 52 lanes: +3.5% to +4.0% | refuted: -1.0% against the two 48-lane runs, p90 111 | tokens per request fall with lanes |
+| "the largest item is more lanes" | 48 lanes is the peak | measured |
+| cycle = 20.83 + 0.775 x response | 20.90 + 0.733 x response | fitted on the client's response time, not the decode log's |
+| requests per second of the 76 GB runs derived (best: 1.463) | measured (1.454) | read from the bench log |
+| bootstrap 1.9 s, prefill queue 1.8 s, launch to landing 4.0 s | 5.9 s to the first appearance, 1.8 s to landing | complete trace instead of the sampled log |
+| the prefill computes 5,052 tokens per request, idle 15% | 2,214 by the trace; not iterating 14%, launching new chunks 32% | the kept log lines are 40% of the batches and 66% of the tokens |
+| F7, bootstrap ring trip: +1.3% to +2.4% | S1: up to +3.5%, cause open | no 8-iteration floor in the trace |
+| F8, 4 ticks beyond the request's compute | dropped | one iteration crosses the 8 stages in 1.6 s |
+| F6, stream start: about 2 s, +0.5% | 1.0 s, and not a curve gain | measured burst; interactivity is first token to end |
+| F2, pool share: 0 to +0.5% | C2: under +0.4% | sized on the cache read gap |
+| F3, tuned plan: +0.5% to +0.9% | C1: +0.4% to +0.8% | the new slope |
+| dense fp8: +0.5% to +0.8% | +0.2% to +0.3% | the new slope and stage times |
+| configuration alone: +4% to +5% | about +1% | F1 gone |
+| "the best point is one run" | two runs, 0.7% apart | the repeat |
 
-Single items do not add exactly: every gain pushes the decode closer to its cap. As a check on the size, the
-model run with landing -2 s, 56 lanes (which add 1 s back) and decode step x 0.97 together gives +9.8%.
+Which steps of the prediction checklist failed in version 2.1:
 
-### 4.5 Not now
+- "Convert a component saving into the end metric." The model gave requests per second and I quoted tokens per
+  second. My own table already had tokens per request falling from 166K at 32 lanes to 149K at 48.
+- "Check a model only on quantities it was not given." The log-based 5,052 tokens per request matched the
+  client's 5,021, and I took that as confirmation. Both were wrong for the same quantity.
+- Outside the list: I wrote that the three finished runs could not be read from here. I had not tried. They are
+  in the job bucket.
 
-| lever | why not | what it would be worth |
-|---|---|---|
-| SP + TP megakernel prefill as the prefill pod | the owner's word, 2026-12-03 | unknown until served; if it removed the bootstrap wait and the stage crossing, landing -3 to -5 s: +3.6% to +5.5% |
-| megakernel step at long context | the megakernel author's area | step -10% is +4.8% and 11% more interactivity |
-| buffered hand-off between stages | torch_tpu has no such transport [27] | tick -10% to -20%: +2.6% to +5% |
-| decode KV pages reserved when the prefill completes | needs the optimistic prefill, which the server turns off for a pipeline prefill (`serving_hook.py`) | lifts the wall at 56 lanes and more |
-| attention redesign | paper only, one chance in four | +0.3% to +1.3% |
+## 10. Reproduce
 
-## 5. Order of work
+    A=musespark-optimization/analysis
+    python3 $A/fetch_results.py --json runs.json <job id> ...            # section 2 (needs read access to the bucket)
+    python3 $A/reqstats.py "<label>" <lanes> profile_export.jsonl          # section 4
+    python3 $A/stagejoin.py "<label>" profile_export.jsonl prefill-batches-*.tsv   # section 5
+    python3 $A/regime.py [logs directory] --json regime.json               # section 6
+    python3 $A/cycle_model.py                                              # section 7
 
-| step | what | cost | expected |
-|---|---|---|---|
-| 0 | read the three finished runs (below) | none | tests the model |
-| 1 | F4 on every run from now on | none | splits landing; confirms or refutes F6 and F7 |
-| 2 | F1 with F2: 52 lanes, share 0.30 | one serving run | 27.9K to 28.3K at 115 |
-| 3 | F3 on the same configuration | one serving run, read on the step table | +0.5% to +0.9% |
-| 4 | F6 | a few lines and the router's stream tests | TTFT -1.6 to -2.0 s |
-| 5 | F7 if step 1 confirms the ring | scheduler work | landing -1.0 to -1.9 s |
-| parked | F9 to F11 | accuracy gate first | under +1% each |
+Standard library only. The per-request records and the batch traces are not in this repo (36 MB and 5 MB per
+run); `fetch_results.py` names their paths in the bucket. `runs-2026-12-03.json` is the client's result of each
+run with the decode cap, the pool size and a note added by hand. A note that starts with `new` marks a run read
+after the cycle line was first fitted; `cycle_model.py` keeps those out of the fit.
 
-Forecasts for runs that are finished but not read (entry 60). Written before reading them:
-
-| run | forecast | refuted if |
-|---|---|---|
-| repeat of the best point `j-8f160f96-a4e0-4de6-933a` | 26.8K to 27.2K at 115 | outside 25.8K to 28.3K |
-| 44 lanes `j-9eb44374-88b3-46aa-b712` | 25.6K to 26.5K at 119 to 123 | outside 24.6K to 27.5K |
-| 52 lanes, share 0.45 `j-66dbfd95-3be7-4203-89ce` | 27.6K to 28.3K if the pool holds (computed tokens per request under 6K); 26.5K to 26.9K if it overflows | above 28.3K or under 25.5K |
-
-The best run sits 2.1% above the cycle line, so its repeat is more likely under 27,219 than over.
-
-## 6. Ceilings
-
-| bound | value | meaning |
-|---|---|---|
-| decode at cap 16, never idle | 1,853 tok/s of output, 32.5K tok/s per chip (+19.5%) | lanes and prefill-side changes approach it, none passes it |
-| decode KV pool | 6.72M tokens; full at 37 requests present, fine at 27.5 | the wall for lanes above about 52 |
-| host pool on the prefill | 0.19M tokens of full KV per lane | 10.2M: 48 to 52 lanes; 13.0M at share 0.30: about 62 |
-| aggregated reference | 43,552 at 115.5 on 4 chips | 1.60x; needs a faster decode kernel or another chip split |
-
-## 7. Corrections to earlier statements
-
-| statement | where | what the logs say |
-|---|---|---|
-| "The prefill is the bottleneck"; filling the decode needs the prefill 1.29x to 1.36x faster | journal 35, plan of 2026-12-03, the musespark-perf skill | true at 60 GB; at 76 GB the prefill idles 15% and the decode is at its cap 32% of the time |
-| "The prefill computes about 10K tokens per second in every run" | journal 42, 43 | unscaled sums over sampled logs; scaled: 11.0K to 11.7K at 48 lanes with 60 GB, 7.4K with 76 GB |
-| dense fp8 is worth 3.5% to 4% | my report of round 5 | that is its share of the tick; on the curve it is +0.5% to +0.8% |
-| "Batches carry 3,382 of 4,096 tokens" | the skill, first version | 3.4K at 60 GB; 2.4K at the best point, where chunks shrink by design when little is pending |
-
-## 8. What changed from version 2
-
-| version 2 | version 2.1 | why |
-|---|---|---|
-| a lane has a fixed think time of 14.6 s | cycle = 20.83 + 0.775 x response | think time was fitted per run; across runs it went from 17 s to below zero |
-| checks "within 3.3%" | within 3% at 32 to 48 lanes, 6% at 56 | the old checks took each run's think time as an input, so they tested the decode part only |
-| decode step x 0.95: +3.2%; x 0.90: +6.2% | +2.5%; +4.8% | the slope 0.775 |
-| TTFT -2 s: +2.5%; -4 s: +4.3% | landing -2 s: +2.5%; -4 s: +4.6% | about the same |
-| 52 lanes: +3.2% | +3.5% to +4.0% | the slope 0.775 |
-| "about 8 of the 10.4 s to first token are hand-over" | 7.7 s to landing; the release wait comes after it and delays only the client's stream | the decode log gives landing directly |
-| the stage sum matches TTFT within 4% in nine runs | the decode queue and the release wait overlap; they do not add | first token = later of the two |
-| H1, bootstrap and release consensus: +2% to +4% | F7 bootstrap: +1.3% to +2.4%; F6 release: TTFT only, about +0.5% | the release is not on the request's path |
-| D1, tuned plan everywhere: +1% to +2% | F3: +0.5% to +0.9% | untuned sizes are 29% of decode time, measured |
-| dense fp8: +0.5% to +1.0% | +0.5% to +0.8% | the slope 0.775 |
-| H2, SP + TP prefill: step 4 of the order | not now | the owner's word |
-
-The step of the prediction checklist that failed in version 2: the model was checked on a quantity it had been
-given. The table of that version already showed the think time falling with load.
-
-## 9. Reproduce
-
-    python3 musespark-optimization/analysis/regime.py [logs directory] [--json out.json]   # tables of section 2
-    python3 musespark-optimization/analysis/cycle_model.py                                  # sections 3 and 4
-    python3 musespark-optimization/analysis/pfstats.py benchmarks/2026-12-01-musespark-pd-perf-analysis/logs/<job>.p.txt.gz
-    python3 musespark-optimization/analysis/dstats.py  benchmarks/2026-12-01-musespark-pd-perf-analysis/logs/<job>.d.txt.gz
-
-Standard library only. `regime.py` holds the headline numbers of each run, copied from the journal.
-`cycle_model.py` reads `regime-2026-12-03.json`.
-
-## 10. Verified and not verified
+## 11. Verified and not verified
 
 Verified on 2026-12-03:
 
-- the tables of sections 2 and 3 are the output of the scripts on the logs at `27b9eadd`;
-- the launch interval of a batch is its new tokens over the logged input throughput (`metrics_reporter.py`);
-- the server awaits its first chunk before it returns the streaming response (`serving_chat.py`); the router
-  awaits both servers before it streams (`mini_lb.py`); the prefill answers the client at the transfer's success
-  (`disaggregation/prefill.py`);
-- the next turn of a trajectory is dispatched a recorded delay after the live response returns, and trajectories
-  have subagent streams with gated joins (`agentic_replay.py` of the bench client);
-- `SGLANG_TPU_MUSE_MK_DEV_Q4_ROWS` is read on the decode branch; the megakernel sizes built in the best run are
-  in its decode log;
-- window share 0.45 and the 60 GB default are in `agentic.py`; the optimistic prefill is turned off for
-  `pp_size > 1` in `serving_hook.py`; `enable_request_time_stats_logging` exists and logs `ReqTimeStats` lines.
+- every number in sections 2 to 7 is the output of the scripts named there;
+- the three new runs finished with exit code 0, and their recipes differ from the best run's only in the lane
+  count (`recipe.yaml` in the bucket);
+- the trace line is written once per prefill batch with the wall time, the iteration and each request's range
+  (`metrics_reporter.py`, `_trace_prefill_batch`); the 8 files of a run list the same batches 1.2 to 1.9 s
+  apart from first to last, and I take them as the 8 pipeline stages;
+- the pipeline prefill loop agrees on bootstrapped requests stage by stage before they enter the waiting queue
+  (`scheduler_pp_mixin.py`);
+- the code facts of version 2.1 that are still used: the router waits for both servers before it streams, the
+  next turn is dispatched a recorded delay after the live response, `SGLANG_TPU_MUSE_MK_DEV_Q4_ROWS` and
+  `enable_request_time_stats_logging` exist.
 
 Not verified:
 
-- no timestamp confirms the release gating (F6) or the ring trip of the bootstrap (F7); both rest on code
-  reading and on queue lengths;
-- why the cycle line has the slope 0.775; the trace was not read;
-- requests per second of the 76 GB runs (derived), within about 2%;
-- the model beyond 32 to 52 lanes, caps 12 and 16;
-- that the router in the P/D job is the prefill tree's `mini_lb.py` (its log lines are in the prefill pod's log);
-- every "direct effect" of F6 to F8 and of section 4.5: none has a probe yet;
-- the best point itself is one run.
+- why requests wait while stage 0 launches nothing new (section 5.1);
+- whether a repeated iteration runs the kernels again, and what the zero-length pass does;
+- why the trace and the usage disagree on the tokens a request needs computed;
+- that the bench pod's and the server pod's clocks agree. The smallest waits are 0.03 to 0.2 s and two first
+  tokens in 34,528 precede their zero-length pass, so the offset is small;
+- the model away from the best point: its checks cover 32 to 56 lanes with each run's own P as an input, and caps
+  12 and 16;
+- the decode-side numbers for the three new runs: their server logs are not saved in this repo;
+- every "direct effect" in section 8: none has been run.

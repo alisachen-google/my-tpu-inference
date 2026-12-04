@@ -84,6 +84,12 @@ tokens per request against 6,116 at 48, because the live set no longer fits its 
 only moves the point: cap 12 gives 19,393 at 121.9, cap 8 (76 GB) 16,984 at 167.5 [52]. Caps 16 and 12 sit under
 the concurrency-48 points on both axes; cap 8 has the highest interactivity of any P/D point at 16,984.
 
+Concurrency 52 was run after a model said +3.5% to +4.0% for it: 26,860 at 111.0 (`j-66dbfd95-3be7-4203-89ce`),
+under the two runs at 48 on both axes. Requests per second did rise 3.7%; tokens per request fell 4.5%, because
+more lanes start more trees in the hour and a young tree has a short context (M13). Concurrency 44 is under too:
+25,842 at 125.4 (`j-9eb44374-88b3-46aa-b712`). 48 is the peak. Reopen if the benchmark's token accounting or the
+timed duration changes.
+
 ## C. Cache and offload
 
 **C1. "The prefix cache is too small" at concurrency 48: closed, then reopened by a regime change.** Closed in
@@ -310,7 +316,8 @@ Round 5, torch_tpu path, 4,096 rows, device time, `sweeps/20261204-013421-fb8e`.
 serving profile of entry 40 within 3% to 6%. The error is against the bf16 path and includes the weight rounding;
 weights are random Gaussian, so real weights still need an accuracy run. Per tick of 7 or 8 layers: 8.7 to 9.9 ms
 for all five projections, 6.7 to 7.7 ms for qkv, gate and o. On the curve that is about +0.5% to +0.8% at the best
-point, where the prefill is not saturated ([PLAN.md](../../../musespark-optimization/PLAN.md), F9). The JAX probe
+point by the first estimate and +0.2% to +0.3% by the plan's version 2.2, where the prefill is not saturated
+([PLAN.md](../../../musespark-optimization/PLAN.md), section 8.3). The JAX probe
 of round 3
 (`sweeps/20261203-100338-87a5`) had 1.81x and 1.71x with 2.6% rms from the activations alone.
 
@@ -353,9 +360,14 @@ the best tried [40].
 | M7 | cache restored at concurrency 64 gives 26.6K to 33.8K | 19,839 [43] | Assumed spare prefill capacity that no run had shown. |
 | M8 | lockstep loss 1.65x, ordering recovers it | 1.31x, ordering 0.0% (S6) | One batch per request in the model; a request is about 2.5 batches. |
 | M9 | "the decode is half used" | 73% used [35] | Used the mean number of running requests instead of output tokens. |
-| M10 | dense fp8 worth 3.5% to 4% | +0.5% to +0.8% on the curve (PLAN.md, F9) | Gave its share of the tick as the gain. Never asked where a request waits. |
-| M11 | "the prefill is the bottleneck" at the 76 GB point | prefill idle 15%, decode at its cap 32% of the time | Carried the 60 GB regime forward without re-reading the logs. |
+| M10 | dense fp8 worth 3.5% to 4% | +0.2% to +0.3% on the curve (PLAN.md, section 8.3) | Gave its share of the tick as the gain. Never asked where a request waits. |
+| M11 | "the prefill is the bottleneck" at the 76 GB point | its first stage launches new chunks 32% of the time; decode at its cap 32% of the time | Carried the 60 GB regime forward without re-reading the logs. |
 | M12 | decode step -5% is +3.2%; "8 of the 10.4 s to first token are hand-over" (plan version 2) | +2.5%; 7.7 s to landing, and the release wait comes after it (version 2.1) | Fitted a fixed think time per run and checked the model with that same input. The table already showed it falling with load. |
+
+| M13 | 52 lanes: +3.5% to +4.0% (plan version 2.1, its largest item) | -1.0%: 26,860 at 111.0 (S12) | The model gives requests per second; multiplied by a fixed number of tokens per request. The plan's own table had it falling from 166K at 32 lanes to 149K at 48. |
+| M14 | "the prefill computes 5,052 tokens per request, idle 15%" (version 2.1) | 2,214 by the complete trace; launching new chunks 32% of the time | Scaled a sampled log by its coverage. The kept lines are 40% of the batches with 66% of the tokens. It matched the client's 5,021 and that was taken as a check. |
+| M15 | bootstrap ring trip worth +1.3% to +2.4%; "4 ticks beyond the request's compute" (version 2.1) | no 8-iteration floor in the trace; one iteration crosses the stages in 1.6 s | Built two levers on queue lengths from the sampled log and on a reading of the code, with no per-request timing. |
+| M16 | "the finished runs are on the VM and cannot be read from here" | they were in the job bucket, readable | Said without trying the read path. |
 
 The evidence against M1 and M2 was already in hand when they were made. The kernel's own comment says the tile
 streams in key chunks "so a chunk's scores and probabilities never leave vregs" (`transposed.py`). For M2: the
@@ -374,8 +386,11 @@ The journal keeps its own list under "Mistakes worth keeping" and in entries 18,
 - A result published with `exit=1` (a run cut short) looks like a point on the dash. Check the bench log.
 - A job still running when a booking window ends is restarted from zero.
 - The xprof device tracer keeps the first 3 to 4 s. Use rank PP-0 and few steps [16, 27].
-- Saved gsc server logs are samples: 39% to 91% of the timed hour in the runs of entries 24 to 61. Ratios and means
-  are usable; totals must be scaled by the coverage (`musespark-optimization/analysis/regime.py`) [18].
+- Saved gsc server logs are samples: 39% to 91% of the timed hour in the runs of entries 24 to 61 [18]. The
+  prefill sample is biased toward large batches (M14): do not scale its totals. Use the complete batch trace
+  (`musespark-optimization/analysis/stagejoin.py`).
+- A deleted job's results are still in `gs://cloud-devkit/jobs/<job>/`
+  (`musespark-optimization/analysis/fetch_results.py`).
 - `autofin.sh` exits on the first failed job: run one per job [26].
 - A kill loop built on `pgrep -f <pattern>` matched its own shell. Kill collectors by pid [29].
 - The bench downloads its dataset on every run and can fail on a Hugging Face 429 [29 addendum].

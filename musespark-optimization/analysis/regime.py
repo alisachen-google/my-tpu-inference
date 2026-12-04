@@ -4,8 +4,8 @@
   python3 regime.py [logs directory] [--json out.json]
       (default logs directory: benchmarks/2026-12-01-musespark-pd-perf-analysis/logs of this repo)
 
-Inputs: <job>.p.txt.gz / <job>.d.txt.gz (server-log samples kept by the collector) and the headline numbers of each
-run from the journal (hard-coded below). Everything derived here is an estimate from sampled logs:
+Inputs: <job>.p.txt.gz / <job>.d.txt.gz (server-log samples kept by the collector) and the client's published result of each
+run (runs-2026-12-03.json). Everything derived here is an estimate from sampled logs:
 - prefill lines cover only part of the hour; `cov` is the sum of logged launch intervals over 3600 s, and hourly
   totals are divided by it;
 - queue lengths are averaged over logged batches, weighted by the launch interval before the batch;
@@ -36,22 +36,18 @@ DC = re.compile(
 )
 TS = lambda s: datetime.datetime.strptime(s, "%Y-%m-%d %H:%M:%S").timestamp()
 
-# job, label, concurrency, cap, tok/s per chip, p90 interactivity, mean TTFT (s), requests in the hour (0 = not in the journal), tokens per request (K) used when requests is 0
-RUNS = [
-    ("j-54fbc7c0-2b0c-4c92-905d", "c32 60GB", 32, 16, 23635, 158.1, 6.04, 4097, 0),
-    ("j-678ab24b-0c38-4654-a820", "c32 76GB", 32, 16, 23549, 160.8, 6.1, 0, 166.1),
-    ("j-50a7f18f-c144-4bde-86be", "c40 60GB", 40, 16, 25435, 126.0, 7.15, 4731, 0),
-    ("j-ac1ad226-ea02-41ad-808a", "c40 76GB", 40, 16, 25401, 127.4, 7.2, 0, 154.8),
-    ("j-4c05d489-6ae1-4509-8618", "c48 60GB", 48, 16, 24864, 114.7, 14.9, 4838, 0),
-    ("j-c649ee1a-8f33-4fcc-b91a", "c48 60GB", 48, 16, 24645, 113.0, 15.1, 4778, 0),
-    ("j-69503ee3-6cb6-4268-b1c1", "c48 60GB", 48, 16, 23945, 119.0, 16.7, 4603, 0),
-    ("j-39b8b5fc-9b80-4346-875c", "c48 76GB BEST", 48, 16, 27219, 115.2, 10.4, 0, 148.8),
-    ("j-ab30f38f-a8e9-4724-a40e", "c48 76GB cap12", 48, 12, 26276, 131.0, float("nan"), 0, 148.8),
-    ("j-285b8d6e-d404-47d8-8b7d", "c56 76GB", 56, 16, 24123, 103.7, 23.1, 0, 143.0),
-    ("j-c0c11280-f7ff-46e6-97bc", "c64 80GB", 64, 16, 19839, 105.6, 43.2, 4196, 0),
-    ("j-041e1c17-468c-4726-91db", "c64 60GB", 64, 16, 14366, 146.9, 70.6, 2997, 0),
-    ("j-dfacb535-0e51-4248-bbc6", "c48 60GB 8192", 48, 16, 22406, 151.3, 21.0, 4311, 0),
-]
+def load_runs():
+    """Published client results (runs-2026-12-03.json, written from the bench logs by fetch_results.py)."""
+    runs = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "runs-2026-12-03.json")))
+    out = []
+    for r in runs:
+        label = f"c{r['lanes']} {r['pool_gb']}GB" + (f" cap{r['cap']}" if r["cap"] != 16 else "") + (" 8192" if "8192" in r["note"] else "") + (" BEST" if r["note"] == "best" else "")
+        out.append((r["job"], label, r["lanes"], r["cap"], round(r["token_throughput_per_chip"]), r["p90_interactivity_tok_s"],
+                    r["mean_ttft_ms"] / 1e3, r["request_throughput"], r["mean_e2el_ms"] / 1e3))
+    return out
+
+
+RUNS = load_runs()
 STEP = lambda n: 8.5 + 1.18 * n  # ms, megakernel v2 decode, 4-token verify (journal entry 24)
 HERE = os.path.dirname(os.path.abspath(__file__))
 ARGS = [a for a in sys.argv[1:]]
@@ -111,33 +107,35 @@ def decode(job, cap):
 
 def main():
     out = []
-    for job, label, c, cap, tput, p90, ttft, reqs, tpr in RUNS:
+    for job, label, c, cap, tput, p90, ttft, x, e2e in RUNS:
         try:
             p, d = prefill(job), decode(job, cap)
-        except FileNotFoundError as e:
-            print("missing", e, file=sys.stderr)
+        except FileNotFoundError:
+            print(f"no saved server logs for {job} ({label}); skipped", file=sys.stderr)
             continue
-        x = reqs / 3600 if reqs else tput * 8 / (tpr * 1e3)
         cycle = c / x
         dres = d["run"] / x                     # decode residence per request (Little)
         pipe = (max(p["batches_h"] / (x * 3600) - 1, 0) + 8) * p["tick"] / 1e3   # launch of the last chunk plus 8 stages
         ttft_est = (p["boot"] + p["queue"] + p["inflight"]) / x + pipe + (d["dq"] + d["prealloc"]) / x
-        out.append((label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, ttft_est))
+        out.append((label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, ttft_est, e2e))
+    print("NOTE: the prefill tables below come from the saved server log, which is a biased sample: in the best run the kept")
+    print("      lines are 40% of the batches and carry 66% of the tokens. Use stagejoin.py (complete traces) for prefill-side")
+    print("      times and token counts. The decode tables agree with the client's totals within 3%.")
     print("== client cycle (Little's law): cycle = concurrency / requests per s; think = cycle - TTFT - decode residence")
     print(f"{'run':16s} {'tok/s/chip':>10s} {'p90':>6s} {'req/s':>6s} {'cycle':>6s} {'TTFT':>6s} {'decode':>6s} {'think':>6s}")
-    for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est in out:
+    for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est, e2e in out:
         print(f"{label:16s} {tput:10d} {p90:6.1f} {x:6.3f} {cycle:6.1f} {ttft:6.1f} {dres:6.1f} {cycle - ttft - dres:6.1f}")
     print("\n== prefill pod (rank 0 lines; cov = share of the hour the kept lines cover)")
     print(f"{'run':16s} {'cov':>5s} {'idle':>5s} {'tick':>5s} {'med':>5s} {'tok/batch':>9s} {'Mtok/h':>7s} {'tok/req':>7s} {'share':>6s} {'busyK/s':>7s} {'queue':>6s} {'boot':>5s} {'infl':>5s} {'cold/h':>6s} {'coldM/h':>7s} {'wait':>5s}")
-    for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est in out:
+    for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est, e2e in out:
         print(f"{label:16s} {p['cov']:5.2f} {100*p['idle']:4.0f}% {p['tick']:5.0f} {p['tick_med']:5.0f} {p['per_batch']:9.0f} {p['new_h']/1e6:7.1f} {p['new_h']/(x*3600):7.0f} {100*p['share']:5.2f}% {p['busy_rate']/1e3:7.1f} {p['queue']:6.2f} {p['boot']:5.2f} {p['inflight']:5.2f} {p['cold_h']:6.0f} {p['cold_tok_h']/1e6:7.1f} {p['cold_wait']:5.1f}")
     print("\n== decode pod (time-weighted over logged steps)")
     print(f"{'run':16s} {'lines':>5s} {'running':>7s} {'at cap':>6s} {'<=4':>5s} {'out tok/s':>9s} {'at-cap out':>10s} {'queue':>6s} {'q>0':>5s} {'transfer':>8s} {'prealloc':>8s} {'pool':>5s} {'p90':>5s}")
-    for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est in out:
+    for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est, e2e in out:
         print(f"{label:16s} {d['n']:5d} {d['run']:7.2f} {100*d['at_cap']:5.0f}% {100*d['low']:4.0f}% {d['out']:9.0f} {d['cap_out']:10.0f} {d['dq']:6.2f} {100*d['dq_pos']:4.0f}% {d['transfer']:8.1f} {d['prealloc']:8.1f} {d['usage']:5.2f} {d['usage_p90']:5.2f}")
     print("\n== TTFT rebuilt from queue lengths (seconds per request = mean queue length / requests per s)")
     print(f"{'run':16s} {'bootstrap':>9s} {'pf queue':>8s} {'pipeline':>8s} {'hand-over':>9s} {'dec queue':>9s} {'sum':>6s} {'measured':>8s} {'ratio':>6s}")
-    for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est in out:
+    for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est, e2e in out:
         print(f"{label:16s} {p['boot']/x:9.2f} {p['queue']/x:8.2f} {pipe:8.2f} {p['inflight']/x:9.2f} {(d['dq']+d['prealloc'])/x:9.2f} {est:6.1f} {ttft:8.1f} {est/ttft:6.2f}")
 
     print("\n== response time as the lane sees it, from the decode log (requests present / requests per s)")
@@ -145,14 +143,14 @@ def main():
     print("   release-landing = prefill-side time to the release (bootstrap + queue + pipeline + hand-over) minus landing")
     print(f"{'run':16s} {'landing':>7s} {'dec queue':>9s} {'decode':>6s} {'response':>8s} {'cycle':>6s} {'think':>6s} | {'TTFT-landing':>12s} {'release-landing':>15s} {'in ticks':>8s}")
     rows = []
-    for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est in out:
+    for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est, e2e in out:
         land = (d["transfer"] + d["prealloc"]) / x
         dq = d["dq"] / x
         resp = land + dq + dres
         release = (p["boot"] + p["queue"] + p["inflight"]) / x + pipe
         print(f"{label:16s} {land:7.2f} {dq:9.2f} {dres:6.2f} {resp:8.2f} {cycle:6.1f} {cycle - resp:6.1f} | {ttft - land:12.2f} {release - land:15.2f} {1e3 * (release - land) / p['tick']:8.1f}")
         rows.append(dict(label=label, job=job, lanes=c, cap=cap, tok_s_chip=tput, p90=p90, ttft=ttft, x=round(x, 4),
-                         cycle=round(cycle, 3), landing=round(land, 3), dec_queue=round(dq, 3), decode=round(dres, 3),
+                         cycle=round(cycle, 3), e2e=round(e2e, 3), landing=round(land, 3), dec_queue=round(dq, 3), decode=round(dres, 3),
                          response=round(resp, 3), running=round(d["run"], 3), at_cap=round(d["at_cap"], 3),
                          out_at_cap=round(d["cap_out"], 1), out_mean=round(d["out"], 1), tick_ms=round(p["tick"], 1), pf_idle=round(p["idle"], 3),
                          pf_tok_per_req=round(p["new_h"] / (x * 3600)), pf_queue_s=round(p["queue"] / x, 3),

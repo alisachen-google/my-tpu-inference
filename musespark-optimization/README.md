@@ -5,10 +5,26 @@ dated write-ups under [benchmarks/](../benchmarks/); this directory holds what i
 
 | file | what |
 |---|---|
-| [PLAN.md](PLAN.md) | the current plan: where a request's time goes, every lever with a predicted gain, what is feasible now, the order of work (version 2.1, 2026-12-03) |
+| [PLAN.md](PLAN.md) | the current plan: the measured runs, where a request's time goes, every lever with a predicted gain, what changed from the version before (version 2.2, 2026-12-03) |
 | [accuracy-gate.md](accuracy-gate.md) | how to check a change that alters numerics; the serving benchmark cannot see it |
-| [analysis/](analysis/) | the scripts and outputs behind the plan's tables: `regime.py` (state of each run from its saved logs, also as JSON), `cycle_model.py` (the prediction model, reads that JSON), `pfstats.py`, `dstats.py` |
+| [analysis/](analysis/) | the scripts and outputs behind the plan's tables: `fetch_results.py` (a run's published result, from the job bucket), `reqstats.py` (the client's per-request records), `stagejoin.py` (those records joined to the prefill batch trace), `regime.py` (state of each run from its saved logs), `cycle_model.py` (the prediction model), `pfstats.py`, `dstats.py` |
 | [../skills/musespark-perf/](../skills/musespark-perf/SKILL.md) | the skill: rules, what was already tried and why it failed, Anvil kernel probes |
 
 When the plan changes, write a new dated version at the top of `PLAN.md` and keep the predictions of the old one:
-they are what the next result is checked against.
+they are what the next result is checked against. Version 2.1 is at commit `23582e2`; its forecasts and how they
+came out are sections 3 and 9 of the current plan.
+
+## Where a run's data is
+
+A cdk job leaves its files in `gs://cloud-devkit/jobs/<job>/`, also after the job is deleted:
+
+| path under the job | what |
+|---|---|
+| `logs/<job>-bench-0/<pod>/bench.log.gz` | the bench log; its `Publishing c<N> to CDK (exit=...)` line is the result |
+| `outputs/<job>-bench-0/<pod>/bench/conc_<N>/aiperf_artifacts/profile_export.jsonl` | one record per request: send time, first token, chunk gaps, token counts |
+| `outputs/<job>-sglang-server-0/<pod>/sglang-server/pftrace/prefill-batches-<pid>.tsv` | the prefill's batch trace, one file per pipeline stage |
+| `logs/<job>-sglang-server-0/<pod>/sglang-server.log.gz` | the server log, last minutes only |
+| `recipe.yaml` | the configuration that ran |
+
+A job that was restarted has several pods: take the one whose files were written last. The saved server-log
+samples in `benchmarks/2026-12-01-musespark-pd-perf-analysis/logs/` exist nowhere else.
