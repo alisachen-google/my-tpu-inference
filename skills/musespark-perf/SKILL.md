@@ -74,10 +74,11 @@ the pipeline: 1.31x by one fit, 1.10x by another [33, 39]. The mean launch inter
 in the runs at concurrency 48. Batches carry 3.4K tokens on average with the 60 GB pool and 2.4K at the best
 point, where chunks shrink by design when little work is pending.
 
-A request's time at the best point: 14.6 s of think time that is in the trace, 10.4 s to the first token, 7.8 s
-of decode. About 8 of the 10.4 s are the hand-over of a pipeline prefill (bootstrap wait, the 8 stages, release),
-not compute and not queueing. The stage table, and the model that turns a saved second into throughput, are in
-PLAN.md, sections 2 and 3.
+A request at the best point takes 16.4 s: 7.7 s until its KV is on the decode (bootstrap wait 1.9 s, prefill
+queue 1.8 s, 4.0 s from the first launch to the landing), 0.9 s of decode queue, 7.8 s of decode. The client's
+first token comes about 2 s after the decode could send it: it waits for the prefill's release. A lane's cycle is
+20.8 s + 0.775 x response time over 11 runs, so a saved second is worth about 1.3% of throughput once the decode
+queue has reacted. Tables and model: PLAN.md, sections 2 and 3.
 
 Decode: a step costs 8.5 ms + 1.18 ms per running request [24]. At the best point the decode gives 84% of its
 output at the cap and is at the cap 32% of the time.
@@ -125,9 +126,10 @@ microbench), and only then a serving A/B.
 | 21 | Empty-loop time is not savings. Measure the exposed part with a two-point comparison. | Grid steps: 15.4 ms of empty loop [44], but 0.7 to 1.0 us per step exposed (round 2). |
 | 22 | New kernel shape: compile-only first, and a bucket timeout on timed sweeps. | Key block 1024 hung a shared Anvil runner twice (round 2). |
 | 23 | Give ceiling and expected value separately, with odds. One change per probe variant. | Round 4 could name the cause because each variant changed one thing. |
-| 24 | After every landed change, re-read both pods' state before sizing the next lever. | Prefill items were sized for a saturated prefill; with the 76 GB pool it idles 15% and a kernel item is worth about +1%. |
-| 25 | A kernel saving is not a throughput gain. Ask where a request waits, then convert. | Dense fp8 was reported as 3.5% to 4% (its share of the tick); on the curve it is +0.5% to +1.0%. |
+| 24 | After every landed change, re-read both pods' state before sizing the next lever. | Prefill items were sized for a saturated prefill; with the 76 GB pool it idles 15% and a kernel item is worth under +1%. |
+| 25 | A kernel saving is not a throughput gain. Ask where a request waits, then convert. | Dense fp8 was reported as 3.5% to 4% (its share of the tick); on the curve it is +0.5% to +0.8%. |
 | 26 | Saved server logs are samples. Scale totals by the coverage, or use ratios. | "About 10K computed tokens per second in every run" [42, 43] was an unscaled sum. |
+| 27 | Check a model on a quantity it was not given. A fitted constant that varies across your own runs means the model is wrong. | The first cycle model took each run's think time as an input: its checks passed while that think time ran from 17 s to below zero. |
 
 ## 5. Closed directions
 
@@ -146,21 +148,23 @@ and its "reopen if" condition in [references/detours.md](references/detours.md) 
 ## 6. Open directions
 
 The ranked plan, with a predicted gain for each lever and the order of work, is
-[PLAN.md](../../musespark-optimization/PLAN.md) (version 2, 2026-12-03). It supersedes any order implied here: at
-the best point a prefill kernel item is worth about +1% of throughput, and the large items are the hand-over
-latency of the pipeline prefill and the decode step. This table keeps the evidence for each direction.
+[PLAN.md](../../musespark-optimization/PLAN.md) (version 2.1, 2026-12-03). It supersedes any order implied here:
+at the best point a prefill kernel item is worth under +1% of throughput. The larger items that need no new
+kernel are more lanes with a host pool that holds them, the bootstrap wait and the decode step. This table keeps
+the evidence for each direction.
 
 | # | direction | ceiling | evidence so far | missing |
 |---|---|---|---|---|
 | 1 | SP + TP megakernel prefill as the P/D prefill engine | prefill 1.4x or more (journal prediction) | kernel timing only: 17,400 tok/s at 131K context in another user's Anvil sweep, against about 10,000 served by PP8 [47] | never served; needs the owner's word; `repro/submktp.sh` |
 | 2 | buffered PP hand-off, no lockstep | 1.10x to 1.31x [33, 39] | batch traces and a simulation | a stage-to-stage transport torch_tpu does not have [27] |
 | 3 | fuller prefill batches | none shown | 3.4K tokens per batch at 60 GB, 2.4K at the best point; chunks shrink by design when little is pending | not a lever as stated; ordering and the in-flight limit did not help [22, 33] |
-| 4 | dense projections in fp8 (W8A8) | 8.7 to 9.9 ms per tick at 4,096 rows; +0.5% to +1.0% on the curve | 1.59x to 1.84x per projection on the torch path, rms error 3.8% (round 5) | accuracy run, then a serving A/B |
+| 4 | dense projections in fp8 (W8A8) | 8.7 to 9.9 ms per tick at 4,096 rows; +0.5% to +0.8% on the curve | 1.59x to 1.84x per projection on the torch path, rms error 3.8% (round 5) | accuracy run, then a serving A/B |
 | 5 | small ops | 8 to 10 ms per tick [40] | attribution only | a one-stage bench |
 | 6 | attention redesign: QK and PV interleaved in small key blocks, ALU exp per register | 24 ms per tick on paper; 5 to 14 expected if it works; about one chance in four | paper only | a compile-only probe |
 | 7 | experts as W4A8 with block-256 scales | unknown at serving routing; 1.3 ms per tick at skew 0.5 | 3% faster at skew 0.5, 9% slower at uniform (round 1) | one sweep at skew 1.0; numerics |
-| 8 | decode step | 5% off the step is +3.2% throughput (model) | decode at its cap 32% of the time at the best point | tuned 4-token plan for every row count [25]; the per-request slope is the megakernel author's area |
-| 9 | hand-over latency of the pipeline prefill | +2% to +6% (model) | about 8 s of TTFT at the best point | stage timestamps; then the ring consensus or a TP8 prefill engine |
+| 8 | decode step | 5% off the step is +2.5% throughput (model) | decode at its cap 32% of the time at the best point | tuned 4-token plan for every row count [25]; the per-request slope is the megakernel author's area |
+| 9 | time until the KV is on the decode (7.7 s) | landing -1 s is +1.3% (model) | bootstrap wait 1.9 s; 4.0 s from launch to landing for 9 to 10 ticks of compute | per-request stage timings (`enable_request_time_stats_logging`); then the bootstrap consensus |
+| 10 | more lanes | 52 lanes: +3.5% to +4.0% (model) | decode at its cap 32% of the time; host pool needs 0.19M tokens per lane | window share 0.30 on the prefill; the decode KV pool is the wall after about 52 |
 
 Item 4 is below the 4% noise of a serving run: read the dense op time in the batch trace or xprof, not the
 throughput. It changes numerics, so it is the owner's decision; the gate is

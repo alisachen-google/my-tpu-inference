@@ -5,9 +5,9 @@ dated write-ups under [benchmarks/](../benchmarks/); this directory holds what i
 
 | file | what |
 |---|---|
-| [PLAN.md](PLAN.md) | the current plan: where a request's time goes, every lever with a predicted gain, the order of work (version 2, 2026-12-03) |
+| [PLAN.md](PLAN.md) | the current plan: where a request's time goes, every lever with a predicted gain, what is feasible now, the order of work (version 2.1, 2026-12-03) |
 | [accuracy-gate.md](accuracy-gate.md) | how to check a change that alters numerics; the serving benchmark cannot see it |
-| [analysis/](analysis/) | the scripts and outputs behind the plan's tables: `regime.py` (state of each run from its saved logs), `cycle_model.py` (the prediction model), `pfstats.py`, `dstats.py` |
+| [analysis/](analysis/) | the scripts and outputs behind the plan's tables: `regime.py` (state of each run from its saved logs, also as JSON), `cycle_model.py` (the prediction model, reads that JSON), `pfstats.py`, `dstats.py` |
 | [../skills/musespark-perf/](../skills/musespark-perf/SKILL.md) | the skill: rules, what was already tried and why it failed, Anvil kernel probes |
 
 When the plan changes, write a new dated version at the top of `PLAN.md` and keep the predictions of the old one:

@@ -10,10 +10,10 @@ reviewers already covered so nothing is repeated.
 ## Muse Spark optimization (added 2026-12-03)
 
 [musespark-optimization/](musespark-optimization/README.md) is the directory for work on Muse Spark serving speed
-on TPU7x. [PLAN.md](musespark-optimization/PLAN.md) is the current plan: from the saved logs of 13 runs it shows
-where a request's time goes at the best P/D point (neither pod is saturated; about 8 s of the 10.4 s to first
-token are the hand-over of the pipeline prefill), and gives every lever a predicted gain from a small model checked
-on eight runs. [accuracy-gate.md](musespark-optimization/accuracy-gate.md) describes how to check a change that
+on TPU7x. [PLAN.md](musespark-optimization/PLAN.md) is the current plan (version 2.1): from the saved logs of 13
+runs it shows where a request's time goes at the best P/D point (neither pod is saturated; 7.7 s until the KV is on
+the decode, 0.9 s of decode queue, 7.8 s of decode), fits the client's cycle as a line through 11 runs, and gives
+every lever that is feasible now a predicted gain, with forecasts for three runs not yet read. [accuracy-gate.md](musespark-optimization/accuracy-gate.md) describes how to check a change that
 alters numerics (not run yet). The skill with the rules and everything already tried is
 [skills/musespark-perf/](skills/musespark-perf/SKILL.md).
 

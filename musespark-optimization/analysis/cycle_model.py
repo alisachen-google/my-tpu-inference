@@ -1,119 +1,167 @@
 #!/usr/bin/env python3
-"""A small closed-loop model of the Muse Spark P/D pairing, used for the predictions in PLAN.md.
+"""Closed-loop model of the Muse Spark P/D pairing behind the predictions in PLAN.md (version 2.1).
 
-One lane (one of the `c` concurrent trajectories) cycles through
-    think  ->  prefill side (bootstrap, prefill queue, pipeline, hand-over)  ->  decode queue  ->  decode
-so requests per second X = c / (Z + T_pre + T_dq + D), with
-    D     = K_D * step(n)            decode residence, n = mean running requests = X * D
-    step  = 8.5 + 1.18 n  ms         megakernel v2 decode, 4-token verify (journal entry 24)
-    T_dq  = KAPPA * ErlangC wait     waiting for one of `cap` decode slots
-Z (think time between a response and the lane's next request) and T_pre are inputs.
+It reads regime-2026-12-03.json (written by regime.py) and needs nothing else.
 
-K_D and KAPPA are fitted on the best run (c48, 76 GB, cap 16). Everything else is a check or a prediction.
+Structure:
+    cycle = lanes / requests per second = A + B x response            (1) the client, fitted on the runs
+    response = landing + decode queue + decode time                   (2) arrival until the last token
+    decode time  = K_D x step(running), step = 8.5 + 1.18 x running ms, running = requests per second x decode time
+    decode queue = a function of the decode's load, two forms         (3) the weak part, so both are carried
+
+(1) is an empirical line over the runs with 32 to 56 lanes. A fixed think time would give B = 1. The runs give
+B well under 1: a second of response time costs a lane less than a second of its cycle. The client replays
+trajectories with subagent streams and with join turns that fire at the later of a recorded deadline and the
+children's completion, so part of a slow response is absorbed. A and B are properties of the trace replay.
+
+(3) Form "erlang": KAPPA x the Erlang C wait for `cap` slots. Form "power": C_P x decode time x u^3 / (1 - u),
+u = running / cap. Each has one constant, fitted on the best run. Erlang is too steep (it overshoots the cap-12
+run), the power form is flatter. Predictions are given for both.
+
+Landing (arrival until the KV is on the decode) is an input: this model does not predict the prefill side.
+
 Run it: python3 cycle_model.py
 """
+import json
 import math
+import os
 
-STEP = lambda n: 8.5 + 1.18 * n  # ms
+HERE = os.path.dirname(os.path.abspath(__file__))
+STEP = lambda n: 8.5 + 1.18 * n  # ms, megakernel v2 decode, 4-token verify (journal entry 24)
+ACCEPT = 3.06  # tokens per step and request (simulated acceptance of the 4-token verify)
 
 
 def erlang_c_wait(servers, load, service):
-    """Mean wait of an M/M/c queue: `load` in erlangs (= mean busy servers), `service` in seconds."""
     if load >= servers:
         return float("inf")
     s = sum(load**k / math.factorial(k) for k in range(servers))
     top = load**servers / math.factorial(servers) * servers / (servers - load)
-    p_wait = top / (s + top)
-    return p_wait * service / (servers - load)
+    return top / (s + top) * service / (servers - load)
 
 
-def solve(c, cap, think, t_pre, k_d, kappa, step_scale=1.0):
-    """Fixed point of the cycle. Returns (X, n, D, T_dq)."""
+def queue_wait(form, const, cap, n, d):
+    if n >= cap:
+        return float("inf")
+    if form == "erlang":
+        return const * erlang_c_wait(cap, n, d)
+    u = n / cap
+    return const * d * u**3 / (1 - u)
+
+
+def solve(lanes, cap, landing, a, b, k_d, form, const, step_scale=1.0):
+    """Fixed point: requests per second, running, decode time, decode queue."""
     lo, hi = 0.01, 5.0
-    for _ in range(80):
+    for _ in range(100):
         x = (lo + hi) / 2
-        # n = x * D(n), D = k_d * step(n) * step_scale / 1000
-        a = x * k_d * step_scale
-        if 1 - a * 1.18 <= 0:
+        g = x * k_d * step_scale
+        if 1 - g * 1.18 <= 0:
             hi = x
             continue
-        n = a * 8.5 / (1 - a * 1.18)
+        n = g * 8.5 / (1 - g * 1.18)
         d = n / x
-        t_dq = kappa * erlang_c_wait(cap, n, d)
-        if c / (think + t_pre + t_dq + d) > x:
+        q = queue_wait(form, const, cap, n, d)
+        if lanes / (a + b * (landing + q + d)) > x:
             lo = x
         else:
             hi = x
-    return x, n, d, t_dq
+    return x, n, d, q
 
 
-def fit(c, cap, think, t_pre, x, n, t_dq):
-    k_d = (n / x) / STEP(n)
-    kappa = t_dq / erlang_c_wait(cap, n, n / x)
-    return k_d, kappa
+def fit_line(pts):
+    n = len(pts)
+    mx = sum(p[0] for p in pts) / n
+    my = sum(p[1] for p in pts) / n
+    b = sum((p[0] - mx) * (p[1] - my) for p in pts) / sum((p[0] - mx) ** 2 for p in pts)
+    return my - b * mx, b
 
 
 def main():
-    # The best run, from regime.py: 48 lanes, cap 16, X 1.463, think 14.6, TTFT 10.4 of which decode queue 0.97,
-    # mean running 11.46.
-    base = dict(c=48, cap=16, think=14.6, t_pre=10.4 - 0.97)
-    k_d, kappa = fit(x=1.463, n=11.46, t_dq=0.97, **base)
-    print(f"fitted on the best run: K_D = {k_d:.4f} s per ms of step, KAPPA = {kappa:.2f} x Erlang C")
-    x0, n0, d0, q0 = solve(k_d=k_d, kappa=kappa, **base)
-    print(f"  reproduces it: X {x0:.3f}, running {n0:.2f}, decode {d0:.2f} s, decode queue {q0:.2f} s\n")
+    runs = json.load(open(os.path.join(HERE, "regime-2026-12-03.json")))
+    best = next(r for r in runs if "BEST" in r["label"])
 
-    print("checks on other runs (think time and prefill-side TTFT of each run are inputs; X, running and decode queue are predicted)")
-    print(f"{'run':18s} {'X meas':>7s} {'X model':>8s} {'err':>6s} {'run meas':>8s} {'model':>6s} {'dq meas':>7s} {'model':>6s}")
-    checks = [  # label, c, cap, think, measured TTFT, measured decode queue, measured X, measured running
-        ("c32 76GB", 32, 16, 17.2, 6.1, 0.02, 1.134, 5.59),
-        ("c40 76GB", 40, 16, 16.5, 7.2, 0.30, 1.313, 8.85),
-        ("c40 60GB", 40, 16, 16.6, 7.15, 0.40, 1.314, 8.84),
-        ("c48 60GB", 48, 16, 13.9, 14.9, 1.04, 1.344, 9.33),
-        ("c48 60GB", 48, 16, 14.1, 15.1, 1.19, 1.327, 9.27),
-        ("c48 60GB", 48, 16, 14.3, 16.7, 1.09, 1.279, 8.32),
-        ("c48 60GB 8192", 48, 16, 13.0, 21.0, 0.54, 1.198, 7.33),
-        ("c48 76GB cap12", 48, 12, 14.6, 9.0 + 3.09, 3.09, 1.413, 9.72),
-    ]
-    for label, c, cap, think, ttft, dq, x, n in checks:
-        xm, nm, dm, qm = solve(c, cap, think, ttft - dq, k_d, kappa)
-        print(f"{label:18s} {x:7.3f} {xm:8.3f} {100*(xm/x-1):+5.1f}% {n:8.2f} {nm:6.2f} {dq:7.2f} {qm:6.2f}")
+    # (1) the client: cycle against response, runs with 32 to 56 lanes.
+    fit_runs = [r for r in runs if r["lanes"] <= 56]
+    a, b = fit_line([(r["response"], r["cycle"]) for r in fit_runs])
+    print(f"(1) cycle = {a:.2f} + {b:.3f} x response   (least squares, {len(fit_runs)} runs with 32 to 56 lanes)")
+    print(f"{'run':16s} {'response':>8s} {'cycle':>6s} {'line':>6s} {'error':>6s}")
+    for r in runs:
+        line = a + b * r["response"]
+        mark = "" if r in fit_runs else "   (not in the fit)"
+        print(f"{r['label']:16s} {r['response']:8.2f} {r['cycle']:6.1f} {line:6.1f} {100 * (line / r['cycle'] - 1):+5.1f}%{mark}")
+    # how much the slope moves with the choice of runs
+    slopes = []
+    for skip in fit_runs:
+        slopes.append(fit_line([(r["response"], r["cycle"]) for r in fit_runs if r is not skip])[1])
+    a_all, b_all = fit_line([(r["response"], r["cycle"]) for r in runs])
+    print(f"    slope with one run left out: {min(slopes):.3f} to {max(slopes):.3f}; with the 64-lane runs included: {b_all:.3f}")
 
-    def show(label, **kw):
+    # (2), (3): decode constants from the best run.
+    k_d = best["decode"] / STEP(best["running"])
+    kappa = best["dec_queue"] / erlang_c_wait(best["cap"], best["running"], best["decode"])
+    u = best["running"] / best["cap"]
+    c_p = best["dec_queue"] / (best["decode"] * u**3 / (1 - u))
+    forms = (("erlang", kappa), ("power", c_p))
+    print(f"\n(2) K_D = {k_d:.4f} s of decode per ms of step; (3) KAPPA = {kappa:.2f}, C_P = {c_p:.3f}  (best run)")
+    # shift A so that the model reproduces the best run exactly; the line misses it by the error printed above
+    a0 = best["cycle"] - b * best["response"]
+    print(f"    A re-anchored on the best run for the predictions: {a0:.2f} (line: {a:.2f})")
+
+    print("\nchecks: only lanes, cap and landing of each run are inputs; A, B, K_D and the queue constants are global")
+    print(f"{'run':16s} {'req/s':>6s} | {'erlang':>7s} {'err':>6s} {'queue':>5s} | {'power':>7s} {'err':>6s} {'queue':>5s} | {'queue meas':>10s} {'running':>7s} {'model':>6s}")
+    worst = {"erlang": 0.0, "power": 0.0}
+    for r in runs:
+        if r is best:
+            continue
+        cells = []
+        for form, const in forms:
+            x, n, d, q = solve(r["lanes"], r["cap"], r["landing"], a, b, k_d, form, const)
+            err = 100 * (x / r["x"] - 1)
+            if r["lanes"] <= 56:
+                worst[form] = max(worst[form], abs(err))
+            cells.append(f"{x:7.3f} {err:+5.1f}% {q:5.2f}")
+        print(f"{r['label']:16s} {r['x']:6.3f} | {cells[0]} | {cells[1]} | {r['dec_queue']:10.2f} {r['running']:7.2f} {n:6.2f}")
+    print(f"    largest error at 32 to 56 lanes: erlang {worst['erlang']:.1f}%, power {worst['power']:.1f}%")
+
+    base = dict(lanes=best["lanes"], cap=best["cap"], landing=best["landing"])
+    x0 = best["x"]
+    rate0 = best["p90"]  # p90 interactivity of the best run; scales with the step at the cap
+
+    def show(label, step_scale=1.0, **kw):
         args = dict(base)
-        scale = kw.pop("step_scale", 1.0)
         cut = kw.pop("cut", 0.0)
         args.update(kw)
-        args["t_pre"] -= cut
-        res = []
-        for kap in (kappa * 0.6, kappa, kappa * 1.5):  # the decode-queue fit is the weakest part
-            x, n, d, q = solve(k_d=k_d, kappa=kap, step_scale=scale, **args)
-            res.append((x, n, d, q))
-        x, n, d, q = res[1]
-        lo, hi = min(r[0] for r in res), max(r[0] for r in res)
-        tput = lambda v: 27219 * v / x0
-        print(f"{label:46s} X {x:.3f} ({100*(x/x0-1):+5.1f}%, {100*(lo/x0-1):+.1f} to {100*(hi/x0-1):+.1f})  "
-              f"{tput(x):6.0f} tok/s/chip  running {n:5.2f}  decode queue {q:4.2f} s  at-cap rate {3060/STEP(args['cap'])/scale:5.1f} tok/s")
+        args["landing"] -= cut
+        res = [solve(a=a0, b=b, k_d=k_d, form=f, const=c, step_scale=step_scale, **args) for f, c in forms]
+        res += [solve(a=best["cycle"] - bb * best["response"], b=bb, k_d=k_d, form=f, const=c, step_scale=step_scale, **args)
+                for bb in (min(slopes), max(slopes)) for f, c in forms]
+        gains = [100 * (r[0] / x0 - 1) for r in res]
+        mid = (gains[0] + gains[1]) / 2
+        p90 = rate0 * STEP(best["cap"]) / (STEP(args["cap"]) * step_scale)
+        tput = best["tok_s_chip"] * (1 + mid / 100)
+        print(f"{label:44s} {mid:+5.1f}%  ({min(gains):+.1f} to {max(gains):+.1f})  {tput:6.0f} tok/s/chip  p90 about {p90:5.1f}  "
+              f"running {res[0][1]:5.2f}/{res[1][1]:5.2f}  decode queue {res[0][3]:4.2f}/{res[1][3]:4.2f} s")
 
-    print("\npredictions at the best point (48 lanes, 76 GB pool). Range: decode-queue factor x0.6 to x1.5")
-    for s in (0.5, 1, 2, 3, 4, 6, 8):
-        show(f"prefill-side TTFT -{s} s", cut=s)
+    print("\npredictions at the best point. Middle of the two queue forms; range over both forms and the slope range")
+    for s in (0.4, 1, 2, 3, 4, 6):
+        show(f"landing -{s} s", cut=s)
     print()
-    for f in (0.97, 0.95, 0.90, 0.80):
+    for f in (0.99, 0.98, 0.97, 0.95, 0.90, 0.80):
         show(f"decode step x{f}", step_scale=f)
     print()
-    show("cap 14", cap=14)
-    show("cap 18", cap=18)
-    show("cap 20", cap=20)
+    for cap in (14, 18, 20):
+        show(f"cap {cap}", cap=cap)
     print()
-    show("TTFT -4 s and decode step x0.95", cut=4, step_scale=0.95)
-    show("TTFT -4 s and decode step x0.90, cap 18", cut=4, step_scale=0.90, cap=18)
-    show("TTFT -6 s and decode step x0.80, cap 20", cut=6, step_scale=0.80, cap=20)
+    for lanes, add in ((52, 0.0), (52, 0.5), (56, 0.0), (56, 1.0), (60, 1.5), (64, 2.0)):
+        show(f"{lanes} lanes, landing {add:+.1f} s", lanes=lanes, cut=-add)
     print()
-    for dz in (-0.7, 0.7):
-        show(f"think time {dz:+.1f} s (sensitivity)", think=base["think"] + dz)
-    for c in (44, 52):
-        show(f"{c} lanes, same think and prefill-side TTFT", c=c)
-
+    show("56 lanes, landing +1.0 s, cap 18", lanes=56, cut=-1.0, cap=18)
+    show("56 lanes, landing +1.0 s, decode step x0.97", lanes=56, cut=-1.0, step_scale=0.97)
+    show("landing -2 s and decode step x0.97", cut=2, step_scale=0.97)
+    show("landing -2 s, 56 lanes (+1.0 s), step x0.97", lanes=56, cut=1.0, step_scale=0.97)
+    print()
+    ceiling = best["tok_s_chip"] * best["out_at_cap"] / best["out_mean"]
+    print(f"ceiling of this decode pod at cap {best['cap']}: {best['out_at_cap']:.0f} tok/s of output at the cap against "
+          f"{best['out_mean']:.0f} on average today -> {ceiling:.0f} tok/s/chip ({100 * (ceiling / best['tok_s_chip'] - 1):+.1f}%) if it never idles")
 
 if __name__ == "__main__":
     main()

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """One table over the saved P/D runs: client cycle, prefill state, decode state, and TTFT rebuilt from queue lengths.
 
-  python3 regime.py [logs directory]     (default: benchmarks/2026-12-01-musespark-pd-perf-analysis/logs of this repo)
+  python3 regime.py [logs directory] [--json out.json]
+      (default logs directory: benchmarks/2026-12-01-musespark-pd-perf-analysis/logs of this repo)
 
 Inputs: <job>.p.txt.gz / <job>.d.txt.gz (server-log samples kept by the collector) and the headline numbers of each
 run from the journal (hard-coded below). Everything derived here is an estimate from sampled logs:
@@ -9,10 +10,15 @@ run from the journal (hard-coded below). Everything derived here is an estimate 
   totals are divided by it;
 - queue lengths are averaged over logged batches, weighted by the launch interval before the batch;
 - decode lines are per logged step; time averages weight each line by the step time 8.5 + 1.18 n ms.
+
+The decode knows a request from its arrival to its last token, so the requests present on the decode (in transfer,
+waiting for pages, waiting for a slot, running) divided by requests per second is the response time as the lane
+sees it, split into: landing (arrival until the KV is on the decode), decode queue, decode.
 """
 import collections
 import datetime
 import gzip
+import json
 import os
 import re
 import statistics as st
@@ -48,7 +54,13 @@ RUNS = [
 ]
 STEP = lambda n: 8.5 + 1.18 * n  # ms, megakernel v2 decode, 4-token verify (journal entry 24)
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOGS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "..", "benchmarks", "2026-12-01-musespark-pd-perf-analysis", "logs")
+ARGS = [a for a in sys.argv[1:]]
+JSON_OUT = None
+if "--json" in ARGS:
+    i = ARGS.index("--json")
+    JSON_OUT = ARGS[i + 1]
+    del ARGS[i:i + 2]
+LOGS = ARGS[0] if ARGS else os.path.join(HERE, "..", "..", "benchmarks", "2026-12-01-musespark-pd-perf-analysis", "logs")
 
 
 def prefill(job):
@@ -127,6 +139,28 @@ def main():
     print(f"{'run':16s} {'bootstrap':>9s} {'pf queue':>8s} {'pipeline':>8s} {'hand-over':>9s} {'dec queue':>9s} {'sum':>6s} {'measured':>8s} {'ratio':>6s}")
     for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est in out:
         print(f"{label:16s} {p['boot']/x:9.2f} {p['queue']/x:8.2f} {pipe:8.2f} {p['inflight']/x:9.2f} {(d['dq']+d['prealloc'])/x:9.2f} {est:6.1f} {ttft:8.1f} {est/ttft:6.2f}")
+
+    print("\n== response time as the lane sees it, from the decode log (requests present / requests per s)")
+    print("   landing = arrival until the KV is on the decode (in transfer + waiting for pages); think = cycle - response")
+    print("   release-landing = prefill-side time to the release (bootstrap + queue + pipeline + hand-over) minus landing")
+    print(f"{'run':16s} {'landing':>7s} {'dec queue':>9s} {'decode':>6s} {'response':>8s} {'cycle':>6s} {'think':>6s} | {'TTFT-landing':>12s} {'release-landing':>15s} {'in ticks':>8s}")
+    rows = []
+    for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est in out:
+        land = (d["transfer"] + d["prealloc"]) / x
+        dq = d["dq"] / x
+        resp = land + dq + dres
+        release = (p["boot"] + p["queue"] + p["inflight"]) / x + pipe
+        print(f"{label:16s} {land:7.2f} {dq:9.2f} {dres:6.2f} {resp:8.2f} {cycle:6.1f} {cycle - resp:6.1f} | {ttft - land:12.2f} {release - land:15.2f} {1e3 * (release - land) / p['tick']:8.1f}")
+        rows.append(dict(label=label, job=job, lanes=c, cap=cap, tok_s_chip=tput, p90=p90, ttft=ttft, x=round(x, 4),
+                         cycle=round(cycle, 3), landing=round(land, 3), dec_queue=round(dq, 3), decode=round(dres, 3),
+                         response=round(resp, 3), running=round(d["run"], 3), at_cap=round(d["at_cap"], 3),
+                         out_at_cap=round(d["cap_out"], 1), out_mean=round(d["out"], 1), tick_ms=round(p["tick"], 1), pf_idle=round(p["idle"], 3),
+                         pf_tok_per_req=round(p["new_h"] / (x * 3600)), pf_queue_s=round(p["queue"] / x, 3),
+                         bootstrap_s=round(p["boot"] / x, 3), pipeline_s=round(pipe, 3), handover_s=round(p["inflight"] / x, 3)))
+    if JSON_OUT:
+        with open(JSON_OUT, "w") as f:
+            json.dump(rows, f, indent=1)
+            f.write("\n")
 
 
 if __name__ == "__main__":

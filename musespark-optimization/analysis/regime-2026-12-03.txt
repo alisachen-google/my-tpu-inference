@@ -61,3 +61,21 @@ c56 76GB              5.58     7.31     2.72      4.35      6.46   26.4     23.1
 c64 80GB             18.85    14.22     2.85      4.65     18.66   59.2     43.2   1.37
 c64 60GB             36.60    28.58     3.10      3.75     31.92  104.0     70.6   1.47
 c48 60GB 8192         4.66     7.33     4.19      4.99      0.54   21.7     21.0   1.03
+
+== response time as the lane sees it, from the decode log (requests present / requests per s)
+   landing = arrival until the KV is on the decode (in transfer + waiting for pages); think = cycle - response
+   release-landing = prefill-side time to the release (bootstrap + queue + pipeline + hand-over) minus landing
+run              landing dec queue decode response  cycle  think | TTFT-landing release-landing in ticks
+c32 60GB            4.41      0.09   5.08     9.58   28.1   18.5 |         1.63            1.75      6.9
+c32 76GB            4.13      0.02   4.93     9.08   28.2   19.1 |         1.97            1.95      7.7
+c40 60GB            5.17      0.40   6.73    12.30   30.4   18.1 |         1.98            1.70      6.6
+c40 76GB            5.35      0.30   6.74    12.40   30.5   18.1 |         1.85            1.77      6.8
+c48 60GB           12.01      0.84   6.94    19.78   35.7   15.9 |         2.89            2.20      7.9
+c48 60GB           12.20      1.03   6.99    20.21   36.2   16.0 |         2.90            2.07      7.4
+c48 60GB           14.33      0.67   6.50    21.51   37.5   16.0 |         2.37            1.50      5.3
+c48 76GB BEST       7.67      0.86   7.83    16.36   32.8   16.4 |         2.73            2.18      7.8
+c48 76GB cap12      7.12      2.92   6.88    16.92   34.0   17.1 |          nan            1.88      6.7
+c56 76GB           15.56      3.27   8.50    27.33   41.5   14.2 |         7.54            4.39     15.0
+c64 80GB           36.53      2.85   8.26    47.64   54.9    7.3 |         6.67            4.04     13.6
+c64 60GB           66.23      0.12   6.87    73.22   76.9    3.7 |         4.37            5.81     21.2
+c48 60GB 8192      16.55      0.16   6.12    22.83   40.1   17.3 |         4.45            4.62      9.3

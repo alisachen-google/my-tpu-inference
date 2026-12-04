@@ -154,7 +154,7 @@ not run on the `muse-disagg` image, and main has no pipeline-prefill support for
 
 **E7. SP + TP megakernel prefill as the P/D prefill engine (open, not a detour yet).** Prepared in entry 47
 (`repro/submktp.sh`), deleted before it produced a result at the owner's request. Do not submit it without the
-owner's word.
+owner's word. Asked again on 2026-12-03: not for now.
 
 **E8. A megakernel for the PP stage.** Not the first lever: a PP stage has no cross-device traffic to hide and its
 ops are large, so the fusable overhead is the 26 ms of small ops [36].
@@ -309,8 +309,8 @@ TP prefill have not adopted it.
 Round 5, torch_tpu path, 4,096 rows, device time, `sweeps/20261204-013421-fb8e`. The bf16 column matches the
 serving profile of entry 40 within 3% to 6%. The error is against the bf16 path and includes the weight rounding;
 weights are random Gaussian, so real weights still need an accuracy run. Per tick of 7 or 8 layers: 8.7 to 9.9 ms
-for all five projections, 6.7 to 7.7 ms for qkv, gate and o. On the curve that is about +0.5% to +1.0% at the best
-point, where the prefill is not saturated ([PLAN.md](../../../musespark-optimization/PLAN.md), P1). The JAX probe
+for all five projections, 6.7 to 7.7 ms for qkv, gate and o. On the curve that is about +0.5% to +0.8% at the best
+point, where the prefill is not saturated ([PLAN.md](../../../musespark-optimization/PLAN.md), F9). The JAX probe
 of round 3
 (`sweeps/20261203-100338-87a5`) had 1.81x and 1.71x with 2.6% rms from the activations alone.
 
@@ -353,8 +353,9 @@ the best tried [40].
 | M7 | cache restored at concurrency 64 gives 26.6K to 33.8K | 19,839 [43] | Assumed spare prefill capacity that no run had shown. |
 | M8 | lockstep loss 1.65x, ordering recovers it | 1.31x, ordering 0.0% (S6) | One batch per request in the model; a request is about 2.5 batches. |
 | M9 | "the decode is half used" | 73% used [35] | Used the mean number of running requests instead of output tokens. |
-| M10 | dense fp8 worth 3.5% to 4% | +0.5% to +1.0% on the curve (PLAN.md, P1) | Gave its share of the tick as the gain. Never asked where a request waits. |
+| M10 | dense fp8 worth 3.5% to 4% | +0.5% to +0.8% on the curve (PLAN.md, F9) | Gave its share of the tick as the gain. Never asked where a request waits. |
 | M11 | "the prefill is the bottleneck" at the 76 GB point | prefill idle 15%, decode at its cap 32% of the time | Carried the 60 GB regime forward without re-reading the logs. |
+| M12 | decode step -5% is +3.2%; "8 of the 10.4 s to first token are hand-over" (plan version 2) | +2.5%; 7.7 s to landing, and the release wait comes after it (version 2.1) | Fitted a fixed think time per run and checked the model with that same input. The table already showed it falling with load. |
 
 The evidence against M1 and M2 was already in hand when they were made. The kernel's own comment says the tile
 streams in key chunks "so a chunk's scores and probabilities never leave vregs" (`transposed.py`). For M2: the

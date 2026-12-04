@@ -1,40 +1,68 @@
-fitted on the best run: K_D = 0.3557 s per ms of step, KAPPA = 3.71 x Erlang C
-  reproduces it: X 1.462, running 11.45, decode 7.83 s, decode queue 0.96 s
+(1) cycle = 20.83 + 0.775 x response   (least squares, 11 runs with 32 to 56 lanes)
+run              response  cycle   line  error
+c32 60GB             9.58   28.1   28.3  +0.5%
+c32 76GB             9.09   28.2   27.9  -1.2%
+c40 60GB            12.30   30.4   30.4  -0.3%
+c40 76GB            12.40   30.5   30.4  -0.1%
+c48 60GB            19.78   35.7   36.2  +1.2%
+c48 60GB            20.21   36.2   36.5  +0.9%
+c48 60GB            21.51   37.5   37.5  -0.1%
+c48 76GB BEST       16.36   32.8   33.5  +2.1%
+c48 76GB cap12      16.92   34.0   33.9  -0.1%
+c56 76GB            27.33   41.5   42.0  +1.2%
+c64 80GB            47.64   54.9   57.7  +5.2%   (not in the fit)
+c64 60GB            73.22   76.9   77.6  +0.9%   (not in the fit)
+c48 60GB 8192       22.83   40.1   38.5  -3.9%
+    slope with one run left out: 0.743 to 0.800; with the 64-lane runs included: 0.748
 
-checks on other runs (think time and prefill-side TTFT of each run are inputs; X, running and decode queue are predicted)
-run                 X meas  X model    err run meas  model dq meas  model
-c32 76GB             1.134    1.106  -2.4%     5.59   6.24    0.02   0.00
-c40 76GB             1.313    1.321  +0.6%     8.85   8.97    0.30   0.09
-c40 60GB             1.314    1.323  +0.7%     8.84   8.99    0.40   0.09
-c48 60GB             1.344    1.369  +1.9%     9.33   9.73    1.04   0.20
-c48 60GB             1.327    1.362  +2.6%     9.27   9.61    1.19   0.17
-c48 60GB             1.279    1.308  +2.3%     8.32   8.77    1.09   0.07
-c48 60GB 8192        1.198    1.211  +1.1%     7.33   7.45    0.54   0.01
-c48 76GB cap12       1.413    1.367  -3.3%     9.72   9.70    3.09   4.42
+(2) K_D = 0.3556 s of decode per ms of step; (3) KAPPA = 3.28, C_P = 0.085  (best run)
+    A re-anchored on the best run for the predictions: 20.13 (line: 20.83)
 
-predictions at the best point (48 lanes, 76 GB pool). Range: decode-queue factor x0.6 to x1.5
-prefill-side TTFT -0.5 s                       X 1.473 ( +0.7%, +0.0 to +1.4)   27408 tok/s/chip  running 11.66  decode queue 1.15 s  at-cap rate 111.8 tok/s
-prefill-side TTFT -1 s                         X 1.482 ( +1.3%, +0.6 to +2.1)   27584 tok/s/chip  running 11.86  decode queue 1.36 s  at-cap rate 111.8 tok/s
-prefill-side TTFT -2 s                         X 1.499 ( +2.5%, +1.7 to +3.4)   27899 tok/s/chip  running 12.22  decode queue 1.84 s  at-cap rate 111.8 tok/s
-prefill-side TTFT -3 s                         X 1.513 ( +3.5%, +2.6 to +4.5)   28166 tok/s/chip  running 12.54  decode queue 2.40 s  at-cap rate 111.8 tok/s
-prefill-side TTFT -4 s                         X 1.526 ( +4.3%, +3.3 to +5.4)   28393 tok/s/chip  running 12.82  decode queue 3.03 s  at-cap rate 111.8 tok/s
-prefill-side TTFT -6 s                         X 1.545 ( +5.6%, +4.6 to +6.8)   28750 tok/s/chip  running 13.28  decode queue 4.45 s  at-cap rate 111.8 tok/s
-prefill-side TTFT -8 s                         X 1.559 ( +6.6%, +5.5 to +7.8)   29012 tok/s/chip  running 13.63  decode queue 6.02 s  at-cap rate 111.8 tok/s
+checks: only lanes, cap and landing of each run are inputs; A, B, K_D and the queue constants are global
+run               req/s |  erlang    err queue |   power    err queue | queue meas running  model
+c32 60GB          1.138 |   1.117  -1.9%  0.00 |   1.115  -2.0%  0.05 |       0.09    5.78   6.34
+c32 76GB          1.134 |   1.124  -0.9%  0.00 |   1.123  -1.0%  0.05 |       0.02    5.59   6.42
+c40 60GB          1.314 |   1.325  +0.9%  0.08 |   1.321  +0.5%  0.23 |       0.40    8.84   8.97
+c40 76GB          1.313 |   1.321  +0.6%  0.08 |   1.317  +0.3%  0.22 |       0.30    8.85   8.90
+c48 60GB          1.344 |   1.348  +0.3%  0.12 |   1.344  -0.0%  0.28 |       0.84    9.33   9.32
+c48 60GB          1.327 |   1.343  +1.2%  0.11 |   1.339  +0.9%  0.27 |       1.03    9.27   9.25
+c48 60GB          1.279 |   1.294  +1.2%  0.05 |   1.291  +1.0%  0.18 |       0.67    8.32   8.52
+c48 76GB cap12    1.413 |   1.370  -3.0%  4.10 |   1.403  -0.7%  2.81 |       2.92    9.72  10.31
+c56 76GB          1.349 |   1.431  +6.0%  0.49 |   1.429  +5.9%  0.60 |       3.27   11.47  10.78
+c64 80GB          1.166 |   1.189  +2.0%  0.01 |   1.188  +1.9%  0.08 |       2.85    9.62   7.16
+c64 60GB          0.833 |   0.845  +1.5%  0.00 |   0.845  +1.4%  0.01 |       0.12    5.72   3.95
+c48 60GB 8192     1.198 |   1.244  +3.9%  0.02 |   1.242  +3.7%  0.12 |       0.16    7.33   7.84
+    largest error at 32 to 56 lanes: erlang 6.0%, power 5.9%
 
-decode step x0.97                              X 1.491 ( +1.9%, +1.4 to +2.5)   27748 tok/s/chip  running 11.12  decode queue 0.70 s  at-cap rate 115.2 tok/s
-decode step x0.95                              X 1.509 ( +3.2%, +2.7 to +3.7)   28091 tok/s/chip  running 10.89  decode queue 0.56 s  at-cap rate 117.6 tok/s
-decode step x0.9                               X 1.553 ( +6.2%, +5.9 to +6.5)   28909 tok/s/chip  running 10.23  decode queue 0.29 s  at-cap rate 124.2 tok/s
-decode step x0.8                               X 1.631 (+11.5%, +11.4 to +11.6)   30356 tok/s/chip  running  8.72  decode queue 0.05 s  at-cap rate 139.7 tok/s
+predictions at the best point. Middle of the two queue forms; range over both forms and the slope range
+landing -0.4 s                                +0.5%  (+0.5 to +0.6)   27367 tok/s/chip  p90 about 115.2  running 11.62/11.64  decode queue 0.98/0.94 s
+landing -1 s                                  +1.3%  (+1.2 to +1.4)   27581 tok/s/chip  p90 about 115.2  running 11.84/11.90  decode queue 1.18/1.09 s
+landing -2 s                                  +2.5%  (+2.3 to +2.8)   27912 tok/s/chip  p90 about 115.2  running 12.19/12.32  decode queue 1.58/1.37 s
+landing -3 s                                  +3.6%  (+3.3 to +4.0)   28208 tok/s/chip  p90 about 115.2  running 12.51/12.72  decode queue 2.06/1.73 s
+landing -4 s                                  +4.6%  (+4.1 to +5.1)   28469 tok/s/chip  p90 about 115.2  running 12.79/13.08  decode queue 2.61/2.16 s
+landing -6 s                                  +6.1%  (+5.5 to +6.8)   28888 tok/s/chip  p90 about 115.2  running 13.27/13.70  decode queue 3.88/3.25 s
 
-cap 14                                         X 1.424 ( -2.7%, -3.6 to -1.6)   26494 tok/s/chip  running 10.69  decode queue 2.18 s  at-cap rate 122.3 tok/s
-cap 18                                         X 1.483 ( +1.4%, +1.1 to +1.7)   27596 tok/s/chip  running 11.87  decode queue 0.34 s  at-cap rate 102.9 tok/s
-cap 20                                         X 1.491 ( +1.9%, +1.8 to +2.0)   27743 tok/s/chip  running 12.04  decode queue 0.09 s  at-cap rate  95.3 tok/s
+decode step x0.99                             +0.5%  (+0.5 to +0.6)   27363 tok/s/chip  p90 about 116.4  running 11.33/11.32  decode queue 0.76/0.79 s
+decode step x0.98                             +1.0%  (+1.0 to +1.1)   27504 tok/s/chip  p90 about 117.6  running 11.19/11.17  decode queue 0.67/0.72 s
+decode step x0.97                             +1.6%  (+1.4 to +1.7)   27643 tok/s/chip  p90 about 118.8  running 11.05/11.01  decode queue 0.58/0.66 s
+decode step x0.95                             +2.5%  (+2.4 to +2.7)   27912 tok/s/chip  p90 about 121.3  running 10.76/10.70  decode queue 0.44/0.54 s
+decode step x0.9                              +4.8%  (+4.5 to +5.1)   28537 tok/s/chip  p90 about 128.0  running  9.96/ 9.89  decode queue 0.20/0.34 s
+decode step x0.8                              +8.8%  (+8.3 to +9.2)   29612 tok/s/chip  p90 about 144.0  running  8.29/ 8.25  decode queue 0.03/0.12 s
 
-TTFT -4 s and decode step x0.95                X 1.592 ( +8.9%, +7.9 to +10.0)   29635 tok/s/chip  running 12.53  decode queue 2.25 s  at-cap rate 117.6 tok/s
-TTFT -4 s and decode step x0.90, cap 18        X 1.696 (+16.0%, +15.4 to +16.6)   31570 tok/s/chip  running 12.85  decode queue 0.69 s  at-cap rate 114.3 tok/s
-TTFT -6 s and decode step x0.80, cap 20        X 1.919 (+31.2%, +30.9 to +31.4)   35710 tok/s/chip  running 13.05  decode queue 0.19 s  at-cap rate 119.2 tok/s
+cap 14                                        -1.8%  (-2.3 to -1.2)   26734 tok/s/chip  p90 about 126.1  running 10.81/11.10  decode queue 2.13/1.56 s
+cap 18                                        +0.8%  (+0.6 to +1.1)   27450 tok/s/chip  p90 about 106.1  running 11.79/11.65  decode queue 0.28/0.51 s
+cap 20                                        +1.2%  (+0.9 to +1.5)   27546 tok/s/chip  p90 about  98.3  running 11.90/11.76  decode queue 0.07/0.33 s
 
-think time -0.7 s (sensitivity)                X 1.477 ( +1.0%, +0.3 to +1.7)   27480 tok/s/chip  running 11.74  decode queue 1.23 s  at-cap rate 111.8 tok/s
-think time +0.7 s (sensitivity)                X 1.447 ( -1.0%, -1.6 to -0.5)   26934 tok/s/chip  running 11.14  decode queue 0.74 s  at-cap rate 111.8 tok/s
-44 lanes, same think and prefill-side TTFT     X 1.393 ( -4.8%, -5.1 to -4.5)   25917 tok/s/chip  running 10.13  decode queue 0.29 s  at-cap rate 111.8 tok/s
-52 lanes, same think and prefill-side TTFT     X 1.509 ( +3.2%, +2.3 to +4.1)   28078 tok/s/chip  running 12.43  decode queue 2.20 s  at-cap rate 111.8 tok/s
+52 lanes, landing +0.0 s                      +4.0%  (+3.6 to +4.4)   28314 tok/s/chip  p90 about 115.2  running 12.63/12.86  decode queue 2.27/1.88 s
+52 lanes, landing +0.5 s                      +3.5%  (+3.2 to +3.9)   28182 tok/s/chip  p90 about 115.2  running 12.48/12.68  decode queue 2.02/1.69 s
+56 lanes, landing +0.0 s                      +6.5%  (+5.8 to +7.2)   28994 tok/s/chip  p90 about 115.2  running 13.40/13.86  decode queue 4.35/3.62 s
+56 lanes, landing +1.0 s                      +5.9%  (+5.3 to +6.6)   28826 tok/s/chip  p90 about 115.2  running 13.20/13.60  decode queue 3.67/3.02 s
+60 lanes, landing +1.5 s                      +7.4%  (+6.6 to +8.2)   29237 tok/s/chip  p90 about 115.2  running 13.70/14.23  decode queue 5.66/4.82 s
+64 lanes, landing +2.0 s                      +8.4%  (+7.6 to +9.2)   29503 tok/s/chip  p90 about 115.2  running 14.06/14.63  decode queue 7.86/6.93 s
+
+56 lanes, landing +1.0 s, cap 18              +8.3%  (+8.0 to +8.5)   29465 tok/s/chip  p90 about 106.1  running 14.24/14.33  decode queue 2.03/1.89 s
+56 lanes, landing +1.0 s, decode step x0.97   +8.4%  (+7.8 to +9.0)   29502 tok/s/chip  p90 about 118.8  running 12.97/13.29  decode queue 2.92/2.39 s
+landing -2 s and decode step x0.97            +4.5%  (+4.3 to +4.7)   28441 tok/s/chip  p90 about 118.8  running 11.85/11.90  decode queue 1.15/1.06 s
+landing -2 s, 56 lanes (+1.0 s), step x0.97   +9.8%  (+9.1 to +10.5)   29889 tok/s/chip  p90 about 118.8  running 13.40/13.85  decode queue 4.21/3.51 s
+
+ceiling of this decode pod at cap 16: 1852 tok/s of output at the cap against 1550 on average today -> 32537 tok/s/chip (+19.5%) if it never idles
