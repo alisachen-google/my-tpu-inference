@@ -118,9 +118,10 @@ def main():
         pipe = (max(p["batches_h"] / (x * 3600) - 1, 0) + 8) * p["tick"] / 1e3   # launch of the last chunk plus 8 stages
         ttft_est = (p["boot"] + p["queue"] + p["inflight"]) / x + pipe + (d["dq"] + d["prealloc"]) / x
         out.append((label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, ttft_est, e2e))
-    print("NOTE: the prefill tables below come from the saved server log, which is a biased sample: in the best run the kept")
-    print("      lines are 40% of the batches and carry 66% of the tokens. Use stagejoin.py (complete traces) for prefill-side")
-    print("      times and token counts. The decode tables agree with the client's totals within 3%.")
+    print("NOTE: the saved server logs are samples (about 40% of the prefill's batches in the 76 GB runs). A prefill line is")
+    print("      written when a batch's result is processed, not when it is launched. The prefill's queue lengths, divided by")
+    print("      requests per second, reproduce the wait before the first launch that stagejoin.py estimates from the complete")
+    print("      batch trace within 6% in the four runs that have both. The decode tables agree with the client within 3%.")
     print("== client cycle (Little's law): cycle = concurrency / requests per s; think = cycle - TTFT - decode residence")
     print(f"{'run':16s} {'tok/s/chip':>10s} {'p90':>6s} {'req/s':>6s} {'cycle':>6s} {'TTFT':>6s} {'decode':>6s} {'think':>6s}")
     for label, job, c, cap, tput, p90, ttft, x, cycle, p, d, dres, pipe, est, e2e in out:

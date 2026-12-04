@@ -1,154 +1,91 @@
 == 32 lanes, j-678ab24b-0c38-4654-a820: requests 4094, matched 4094 (100.0%), pipeline stages 8
-requests with chunks of their own 2756 (67%), with a zero-length pass only 1338 (33%)
-new tokens per request by the trace 1537 (requests with chunks: 2283 in 1.42 chunks)
-prompt minus the usage's cache read 4394 (requests with chunks 6043, zero-length pass only 999)
+batches per request 3.18; requests done in one batch 33%; prompt tokens not read from cache (client usage) 4394 per request, 999 for one-batch requests
 seconds per request, mean:
-  send -> appears on stage 0                3.57   (median 2.95; with chunks 3.33; zero-length pass only 4.08)
-  appears -> first token                    2.56
-     with chunks: first chunk -> last chunk 0.10, last chunk -> zero-length pass 0.44
-     zero-length pass -> first token        2.19
-  time to first token                       6.14
-checks: first token before the zero-length pass 0 requests; smallest send -> appears 0.19 s, 1st percentile 0.77 s
-while a request waits to appear, stage 0 is: launching 0.88 s, nothing new 1.84 s, not iterating 0.41 s   (stage-0 iterations in between: mean 10.7, median 9, 5th percentile 0)
-requests sent while stage 0 was iterating (an iteration within 0.35 s before and after): 1799; iterations until they appear: 5th percentile 3, 25th 8, median 12; fewer than 8 in 20%
-stage 0 over the timed window (3600 s): launching 18%, nothing new 58%, not iterating 23%
-   of the window, with a request sent over 1.0 s ago that has not appeared: nothing new 41%, not iterating 11%
-   of the window, with a request sent over 2.5 s ago that has not appeared: nothing new 21%, not iterating 4%
-iterations that repeat a chunk 5582; of those, iterations that also launch a new chunk 0
-median time to the next iteration, by the tokens listed:
-   iterations that launch new chunks: up to 256 tokens 92 ms (904), 257 to 1024 106 ms (1416), over 1024 224 ms (3570)
-   iterations that only repeat a chunk: up to 256 tokens 102 ms (1547), 257 to 1024 125 ms (2362), over 1024 211 ms (1646)
-one iteration, stage 0 -> last stage: mean 1.20 s, median 1.03 s; stage-0 iteration interval (under 1.5 s): mean 258 ms, median 179 ms
+  send -> first batch done on stage 0          3.57   (median 2.95)
+  first batch done -> last batch done          0.37
+  last batch done -> first token (client)      2.20
+  time to first token                          6.14
+estimate, 76% of the requests (first batch behind 8 batches without a gap): send -> launch of the first batch 1.57 s (median 0.96), launch -> its line 1.98 s
+checks: requests with fewer batches than their uncached tokens need 0; first token before the prefill is complete 0; smallest send -> first batch done 0.05 s
+stage 0 over the timed window (3599 s): 11431 batches (3.18/s, 2.79 per request); gaps over 1.5 s between batches 23% of the time
+   interval between batches (gaps excluded): mean 250 ms, median 161 ms; 8 intervals: mean 2.05 s, median 1.95 s
+   the same batch on stage 0 and on the last stage: mean 1.20 s apart, median 1.03 s
 
 == 40 lanes, j-ac1ad226-ea02-41ad-808a: requests 4734, matched 4734 (100.0%), pipeline stages 8
-requests with chunks of their own 2927 (62%), with a zero-length pass only 1807 (38%)
-new tokens per request by the trace 1630 (requests with chunks: 2636 in 1.50 chunks)
-prompt minus the usage's cache read 4461 (requests with chunks 6547, zero-length pass only 1082)
+batches per request 2.95; requests done in one batch 38%; prompt tokens not read from cache (client usage) 4461 per request, 1082 for one-batch requests
 seconds per request, mean:
-  send -> appears on stage 0                3.99   (median 3.47; with chunks 3.72; zero-length pass only 4.43)
-  appears -> first token                    3.23
-     with chunks: first chunk -> last chunk 0.13, last chunk -> zero-length pass 0.47
-     zero-length pass -> first token        2.85
-  time to first token                       7.22
-checks: first token before the zero-length pass 0 requests; smallest send -> appears 0.20 s, 1st percentile 0.84 s
-while a request waits to appear, stage 0 is: launching 1.08 s, nothing new 2.08 s, not iterating 0.42 s   (stage-0 iterations in between: mean 11.9, median 11, 5th percentile 2)
-requests sent while stage 0 was iterating (an iteration within 0.35 s before and after): 2399; iterations until they appear: 5th percentile 5, 25th 10, median 13; fewer than 8 in 14%
-stage 0 over the timed window (3599 s): launching 23%, nothing new 59%, not iterating 18%
-   of the window, with a request sent over 1.0 s ago that has not appeared: nothing new 48%, not iterating 11%
-   of the window, with a request sent over 2.5 s ago that has not appeared: nothing new 29%, not iterating 6%
-iterations that repeat a chunk 5559; of those, iterations that also launch a new chunk 0
-median time to the next iteration, by the tokens listed:
-   iterations that launch new chunks: up to 256 tokens 101 ms (833), 257 to 1024 134 ms (1503), over 1024 224 ms (4413)
-   iterations that only repeat a chunk: up to 256 tokens 114 ms (1314), 257 to 1024 149 ms (2194), over 1024 207 ms (2019)
-one iteration, stage 0 -> last stage: mean 1.33 s, median 1.18 s; stage-0 iteration interval (under 1.5 s): mean 262 ms, median 193 ms
+  send -> first batch done on stage 0          3.99   (median 3.47)
+  first batch done -> last batch done          0.37
+  last batch done -> first token (client)      2.86
+  time to first token                          7.22
+estimate, 81% of the requests (first batch behind 8 batches without a gap): send -> launch of the first batch 1.79 s (median 1.38), launch -> its line 2.10 s
+checks: requests with fewer batches than their uncached tokens need 0; first token before the prefill is complete 0; smallest send -> first batch done 0.20 s
+stage 0 over the timed window (3599 s): 11810 batches (3.28/s, 2.49 per request); gaps over 1.5 s between batches 18% of the time
+   interval between batches (gaps excluded): mean 256 ms, median 179 ms; 8 intervals: mean 2.07 s, median 1.94 s
+   the same batch on stage 0 and on the last stage: mean 1.33 s apart, median 1.18 s
 
 == 44 lanes, j-9eb44374-88b3-46aa-b712: requests 4919, matched 4919 (100.0%), pipeline stages 8
-requests with chunks of their own 2829 (58%), with a zero-length pass only 2090 (42%)
-new tokens per request by the trace 2005 (requests with chunks: 3486 in 1.70 chunks)
-prompt minus the usage's cache read 4864 (requests with chunks 7567, zero-length pass only 1205)
+batches per request 2.89; requests done in one batch 43%; prompt tokens not read from cache (client usage) 4864 per request, 1208 for one-batch requests
 seconds per request, mean:
-  send -> appears on stage 0                5.12   (median 4.25; with chunks 4.99; zero-length pass only 5.29)
-  appears -> first token                    3.78
-     with chunks: first chunk -> last chunk 0.22, last chunk -> zero-length pass 0.54
-     zero-length pass -> first token        3.35
-  time to first token                       8.90
-checks: first token before the zero-length pass 1 requests; smallest send -> appears 0.04 s, 1st percentile 0.86 s
-while a request waits to appear, stage 0 is: launching 1.71 s, nothing new 2.46 s, not iterating 0.54 s   (stage-0 iterations in between: mean 14.7, median 13, 5th percentile 3)
-requests sent while stage 0 was iterating (an iteration within 0.35 s before and after): 2622; iterations until they appear: 5th percentile 5, 25th 11, median 14; fewer than 8 in 10%
-stage 0 over the timed window (3598 s): launching 28%, nothing new 56%, not iterating 16%
-   of the window, with a request sent over 1.0 s ago that has not appeared: nothing new 48%, not iterating 12%
-   of the window, with a request sent over 2.5 s ago that has not appeared: nothing new 34%, not iterating 8%
-iterations that repeat a chunk 5263; of those, iterations that also launch a new chunk 0
-median time to the next iteration, by the tokens listed:
-   iterations that launch new chunks: up to 256 tokens 116 ms (731), 257 to 1024 159 ms (1358), over 1024 237 ms (5496)
-   iterations that only repeat a chunk: up to 256 tokens 135 ms (1098), 257 to 1024 168 ms (1991), over 1024 224 ms (2144)
-one iteration, stage 0 -> last stage: mean 1.53 s, median 1.37 s; stage-0 iteration interval (under 1.5 s): mean 275 ms, median 215 ms
+  send -> first batch done on stage 0          5.10   (median 4.24)
+  first batch done -> last batch done          0.44
+  last batch done -> first token (client)      3.36
+  time to first token                          8.90
+estimate, 83% of the requests (first batch behind 8 batches without a gap): send -> launch of the first batch 2.74 s (median 1.95), launch -> its line 2.27 s
+checks: requests with fewer batches than their uncached tokens need 0; first token before the prefill is complete 0; smallest send -> first batch done 0.04 s
+stage 0 over the timed window (3598 s): 11464 batches (3.19/s, 2.33 per request); gaps over 1.5 s between batches 16% of the time
+   interval between batches (gaps excluded): mean 270 ms, median 203 ms; 8 intervals: mean 2.17 s, median 2.03 s
+   the same batch on stage 0 and on the last stage: mean 1.53 s apart, median 1.37 s
 
 == 48 lanes, j-39b8b5fc-9b80-4346-875c: requests 5274, matched 5274 (100.0%), pipeline stages 8
-requests with chunks of their own 2812 (53%), with a zero-length pass only 2462 (47%)
-new tokens per request by the trace 2214 (requests with chunks: 4152 in 1.86 chunks)
-prompt minus the usage's cache read 5021 (requests with chunks 8339, zero-length pass only 1231)
+batches per request 2.84; requests done in one batch 47%; prompt tokens not read from cache (client usage) 5021 per request, 1236 for one-batch requests
 seconds per request, mean:
-  send -> appears on stage 0                5.92   (median 4.66; with chunks 6.03; zero-length pass only 5.79)
-  appears -> first token                    4.46
-     with chunks: first chunk -> last chunk 0.26, last chunk -> zero-length pass 0.57
-     zero-length pass -> first token        4.02
-  time to first token                      10.38
-checks: first token before the zero-length pass 0 requests; smallest send -> appears 0.09 s, 1st percentile 0.96 s
-while a request waits to appear, stage 0 is: launching 2.31 s, nothing new 2.71 s, not iterating 0.56 s   (stage-0 iterations in between: mean 17.5, median 14, 5th percentile 5)
-requests sent while stage 0 was iterating (an iteration within 0.35 s before and after): 3160; iterations until they appear: 5th percentile 7, 25th 12, median 15; fewer than 8 in 7%
-stage 0 over the timed window (3600 s): launching 32%, nothing new 54%, not iterating 14%
-   of the window, with a request sent over 1.0 s ago that has not appeared: nothing new 48%, not iterating 12%
-   of the window, with a request sent over 2.5 s ago that has not appeared: nothing new 37%, not iterating 8%
-iterations that repeat a chunk 5260; of those, iterations that also launch a new chunk 0
-median time to the next iteration, by the tokens listed:
-   iterations that launch new chunks: up to 256 tokens 128 ms (627), 257 to 1024 174 ms (1383), over 1024 236 ms (6252)
-   iterations that only repeat a chunk: up to 256 tokens 146 ms (972), 257 to 1024 185 ms (1825), over 1024 237 ms (2429)
-one iteration, stage 0 -> last stage: mean 1.61 s, median 1.45 s; stage-0 iteration interval (under 1.5 s): mean 276 ms, median 223 ms
+  send -> first batch done on stage 0          5.91   (median 4.65)
+  first batch done -> last batch done          0.44
+  last batch done -> first token (client)      4.03
+  time to first token                         10.38
+estimate, 84% of the requests (first batch behind 8 batches without a gap): send -> launch of the first batch 3.63 s (median 2.26), launch -> its line 2.29 s
+checks: requests with fewer batches than their uncached tokens need 0; first token before the prefill is complete 0; smallest send -> first batch done 0.01 s
+stage 0 over the timed window (3600 s): 11658 batches (3.24/s, 2.21 per request); gaps over 1.5 s between batches 14% of the time
+   interval between batches (gaps excluded): mean 271 ms, median 212 ms; 8 intervals: mean 2.17 s, median 2.04 s
+   the same batch on stage 0 and on the last stage: mean 1.61 s apart, median 1.45 s
 
 == 48 lanes, j-8f160f96-a4e0-4de6-933a: requests 5232, matched 5232 (100.0%), pipeline stages 8
-requests with chunks of their own 2770 (53%), with a zero-length pass only 2462 (47%)
-new tokens per request by the trace 2143 (requests with chunks: 4048 in 1.84 chunks)
-prompt minus the usage's cache read 4990 (requests with chunks 8325, zero-length pass only 1238)
+batches per request 2.82; requests done in one batch 47%; prompt tokens not read from cache (client usage) 4990 per request, 1246 for one-batch requests
 seconds per request, mean:
-  send -> appears on stage 0                6.31   (median 4.76; with chunks 6.51; zero-length pass only 6.09)
-  appears -> first token                    4.61
-     with chunks: first chunk -> last chunk 0.30, last chunk -> zero-length pass 0.57
-     zero-length pass -> first token        4.15
-  time to first token                      10.92
-checks: first token before the zero-length pass 0 requests; smallest send -> appears 0.03 s, 1st percentile 0.95 s
-while a request waits to appear, stage 0 is: launching 2.44 s, nothing new 2.79 s, not iterating 0.67 s   (stage-0 iterations in between: mean 17.9, median 14, 5th percentile 5)
-requests sent while stage 0 was iterating (an iteration within 0.35 s before and after): 2972; iterations until they appear: 5th percentile 6, 25th 12, median 16; fewer than 8 in 7%
-stage 0 over the timed window (3595 s): launching 31%, nothing new 53%, not iterating 16%
-   of the window, with a request sent over 1.0 s ago that has not appeared: nothing new 47%, not iterating 13%
-   of the window, with a request sent over 2.5 s ago that has not appeared: nothing new 36%, not iterating 10%
-iterations that repeat a chunk 5236; of those, iterations that also launch a new chunk 0
-median time to the next iteration, by the tokens listed:
-   iterations that launch new chunks: up to 256 tokens 133 ms (683), 257 to 1024 169 ms (1311), over 1024 240 ms (6384)
-   iterations that only repeat a chunk: up to 256 tokens 139 ms (1043), 257 to 1024 177 ms (1795), over 1024 239 ms (2361)
-one iteration, stage 0 -> last stage: mean 1.65 s, median 1.47 s; stage-0 iteration interval (under 1.5 s): mean 278 ms, median 223 ms
+  send -> first batch done on stage 0          6.30   (median 4.76)
+  first batch done -> last batch done          0.47
+  last batch done -> first token (client)      4.16
+  time to first token                         10.92
+estimate, 83% of the requests (first batch behind 8 batches without a gap): send -> launch of the first batch 3.80 s (median 2.33), launch -> its line 2.31 s
+checks: requests with fewer batches than their uncached tokens need 0; first token before the prefill is complete 0; smallest send -> first batch done 0.03 s
+stage 0 over the timed window (3595 s): 11359 batches (3.16/s, 2.17 per request); gaps over 1.5 s between batches 16% of the time
+   interval between batches (gaps excluded): mean 273 ms, median 211 ms; 8 intervals: mean 2.17 s, median 2.03 s
+   the same batch on stage 0 and on the last stage: mean 1.65 s apart, median 1.47 s
 
 == 52 lanes, j-66dbfd95-3be7-4203-89ce: requests 5447, matched 5447 (100.0%), pipeline stages 8
-requests with chunks of their own 2651 (49%), with a zero-length pass only 2796 (51%)
-new tokens per request by the trace 2785 (requests with chunks: 5723 in 2.28 chunks)
-prompt minus the usage's cache read 5456 (requests with chunks 9820, zero-length pass only 1318)
+batches per request 2.90; requests done in one batch 52%; prompt tokens not read from cache (client usage) 5456 per request, 1336 for one-batch requests
 seconds per request, mean:
-  send -> appears on stage 0                7.77   (median 5.31; with chunks 8.66; zero-length pass only 6.93)
-  appears -> first token                    5.54
-     with chunks: first chunk -> last chunk 0.50, last chunk -> zero-length pass 0.60
-     zero-length pass -> first token        5.00
-  time to first token                      13.31
-checks: first token before the zero-length pass 1 requests; smallest send -> appears 0.10 s, 1st percentile 1.05 s
-while a request waits to appear, stage 0 is: launching 3.79 s, nothing new 3.04 s, not iterating 0.57 s   (stage-0 iterations in between: mean 22.8, median 17, 5th percentile 6)
-requests sent while stage 0 was iterating (an iteration within 0.35 s before and after): 3436; iterations until they appear: 5th percentile 7, 25th 13, median 18; fewer than 8 in 5%
-stage 0 over the timed window (3599 s): launching 40%, nothing new 49%, not iterating 11%
-   of the window, with a request sent over 1.0 s ago that has not appeared: nothing new 44%, not iterating 10%
-   of the window, with a request sent over 2.5 s ago that has not appeared: nothing new 35%, not iterating 8%
-iterations that repeat a chunk 5134; of those, iterations that also launch a new chunk 1
-median time to the next iteration, by the tokens listed:
-   iterations that launch new chunks: up to 256 tokens 131 ms (518), 257 to 1024 181 ms (1286), over 1024 246 ms (7230)
-   iterations that only repeat a chunk: up to 256 tokens 152 ms (850), 257 to 1024 190 ms (1704), over 1024 240 ms (2544)
-one iteration, stage 0 -> last stage: mean 1.75 s, median 1.58 s; stage-0 iteration interval (under 1.5 s): mean 280 ms, median 234 ms
+  send -> first batch done on stage 0          7.75   (median 5.29)
+  first batch done -> last batch done          0.54
+  last batch done -> first token (client)      5.02
+  time to first token                         13.31
+estimate, 88% of the requests (first batch behind 8 batches without a gap): send -> launch of the first batch 5.50 s (median 2.84), launch -> its line 2.36 s
+checks: requests with fewer batches than their uncached tokens need 1; first token before the prefill is complete 0; smallest send -> first batch done 0.07 s
+stage 0 over the timed window (3600 s): 11684 batches (3.25/s, 2.15 per request); gaps over 1.5 s between batches 11% of the time
+   interval between batches (gaps excluded): mean 277 ms, median 227 ms; 8 intervals: mean 2.22 s, median 2.08 s
+   the same batch on stage 0 and on the last stage: mean 1.75 s apart, median 1.58 s
 
 == 56 lanes, j-285b8d6e-d404-47d8-8b7d: requests 4828, matched 4828 (100.0%), pipeline stages 8
-requests with chunks of their own 2038 (42%), with a zero-length pass only 2790 (58%)
-new tokens per request by the trace 4519 (requests with chunks: 10704 in 3.55 chunks)
-prompt minus the usage's cache read 6828 (requests with chunks 14221, zero-length pass only 1428)
+batches per request 3.23; requests done in one batch 58%; prompt tokens not read from cache (client usage) 6828 per request, 1436 for one-batch requests
 seconds per request, mean:
-  send -> appears on stage 0               15.67   (median 8.31; with chunks 20.78; zero-length pass only 11.94)
-  appears -> first token                    7.39
-     with chunks: first chunk -> last chunk 1.61, last chunk -> zero-length pass 0.69
-     zero-length pass -> first token        6.41
-  time to first token                      23.06
-checks: first token before the zero-length pass 0 requests; smallest send -> appears 0.08 s, 1st percentile 1.21 s
-while a request waits to appear, stage 0 is: launching 9.71 s, nothing new 4.61 s, not iterating 1.01 s   (stage-0 iterations in between: mean 45.1, median 21, 5th percentile 8)
-requests sent while stage 0 was iterating (an iteration within 0.35 s before and after): 3201; iterations until they appear: 5th percentile 10, 25th 17, median 23; fewer than 8 in 3%
-stage 0 over the timed window (3599 s): launching 53%, nothing new 37%, not iterating 10%
-   of the window, with a request sent over 1.0 s ago that has not appeared: nothing new 34%, not iterating 9%
-   of the window, with a request sent over 2.5 s ago that has not appeared: nothing new 30%, not iterating 8%
-iterations that repeat a chunk 4446; of those, iterations that also launch a new chunk 0
-median time to the next iteration, by the tokens listed:
-   iterations that launch new chunks: up to 256 tokens 164 ms (341), 257 to 1024 229 ms (919), over 1024 262 ms (9479)
-   iterations that only repeat a chunk: up to 256 tokens 183 ms (485), 257 to 1024 206 ms (1215), over 1024 260 ms (2722)
-one iteration, stage 0 -> last stage: mean 1.94 s, median 1.77 s; stage-0 iteration interval (under 1.5 s): mean 290 ms, median 254 ms
+  send -> first batch done on stage 0         15.62   (median 8.27)
+  first batch done -> last batch done          0.95
+  last batch done -> first token (client)      6.49
+  time to first token                         23.06
+estimate, 89% of the requests (first batch behind 8 batches without a gap): send -> launch of the first batch 13.82 s (median 5.42), launch -> its line 2.50 s
+checks: requests with fewer batches than their uncached tokens need 1; first token before the prefill is complete 0; smallest send -> first batch done 0.08 s
+stage 0 over the timed window (3599 s): 11259 batches (3.13/s, 2.33 per request); gaps over 1.5 s between batches 10% of the time
+   interval between batches (gaps excluded): mean 291 ms, median 253 ms; 8 intervals: mean 2.35 s, median 2.18 s
+   the same batch on stage 0 and on the last stage: mean 1.94 s apart, median 1.77 s
 

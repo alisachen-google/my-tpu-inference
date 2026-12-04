@@ -10,12 +10,14 @@ reviewers already covered so nothing is repeated.
 ## Muse Spark optimization (added 2026-12-03)
 
 [musespark-optimization/](musespark-optimization/README.md) is the directory for work on Muse Spark serving speed
-on TPU7x. [PLAN.md](musespark-optimization/PLAN.md) is the current plan (version 2.2). It holds the client's
-published results of 19 P/D runs and scores the forecasts of the version before: more lanes do not raise the curve
+on TPU7x. [PLAN.md](musespark-optimization/PLAN.md) is the current plan (version 2.3). It holds the client's
+published results of 19 P/D runs and scores the forecasts of an earlier version: more lanes do not raise the curve
 (52 lanes is under 48 on both axes, because tokens per request fall as lanes are added). From the complete prefill
-traces of 7 runs it shows where the 10.4 s to the first token go at the best point: 5.9 s pass before a request
-first appears in a prefill batch, most of it while the first pipeline stage launches nothing new. Every lever has
-a predicted gain; what is left without new code is about +1%.
+traces of 7 runs and the server logs it shows where the 10.4 s to the first token go at the best point: about
+3.6 s before a request's first batch is launched, 2.7 s in the prefill pipeline, 1.3 s for the KV transfer. It
+lists what can be done, easiest first: two switches of the serving tree that were never run in this pairing (a
+buffered hand-off between pipeline stages, a KV transfer that overlaps the prefill), settings worth about +1%,
+and the items that need code.
 [accuracy-gate.md](musespark-optimization/accuracy-gate.md) describes how to check a change that
 alters numerics (not run yet). The skill with the rules and everything already tried is
 [skills/musespark-perf/](skills/musespark-perf/SKILL.md).
