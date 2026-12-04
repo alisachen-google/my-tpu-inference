@@ -9,7 +9,8 @@ server log of `j-66dbfd95-3be7-4203-89ce` prints that commit), decode branch `mu
 and on the bench client `SemiAnalysisAI/aiperf` at `754356e9`. Numbers in brackets are journal entries.
 
 Version 2.3 replaces version 2.2 of two hours earlier (`4b28813`). An addendum of 03:00 PST has the first
-measurements of its items on Anvil; it comes before section 1. Version 2.2 misread the prefill batch trace:
+measurements of its items on Anvil; it comes before section 1. A second addendum of 03:30 PST says what the
+serving decode step contains and names the probe that splits it. Version 2.2 misread the prefill batch trace:
 its section on what the first pipeline stage does while requests wait, and the lever built on it, were wrong.
 Section 9 lists what changed and why. The runs, the forecast check, the client model and the prediction model
 of 2.2 stand.
@@ -56,6 +57,60 @@ That is 0.65 to 3.4 ms of a 246 ms tick: under +0.2% on the curve, and it change
 **One prefill stage on sglang's ModelRunner** (for the dense fp8 patch and the small ops): did not run. The
 compilers stopped in the stock expert kernel, which asks for the chip kind, and the runners could not resolve a
 topology for one rank. Both have a one-line fix in round 7. The dense patch has still never run on a TPU.
+
+## Addendum 2, 2026-12-04 03:30 PST: what the serving step contains, and the probe that splits it
+
+Read on the decode branch at `bae77fb4ff`: the code that writes the `Decode batch` line, and the scheduler's
+stage timer.
+
+- **The "step in the best serving run" of the table above is wall time per decode forward.** The line is
+  written every `decode_log_interval` forwards. Its throughput is the tokens generated since the previous line
+  over the wall time since the previous line. So that step holds the forward (draft model, megakernel,
+  sampling) and everything else the decode pod's loop did in between: receiving requests, the hand-over
+  queues, forming the batch, processing results. The running count on the line is the batch at that moment, so
+  the medians per count are smeared over neighbouring counts.
+- **The part the megakernel does not explain has a fourth candidate:** taking in handed-over requests on the
+  same loop. At the best point that is 1.45 requests per second, each with about 149K tokens of KV.
+- **The split needs no code change.** With `enable_metrics` (the Muse configs set it) each engine exports
+  `sglang:scheduler_stage_seconds_total`: wall time of the scheduler loop by stage, in the label `category`
+  (`recv_requests`, `process_input_requests`, `process_queue`, `get_next_batch_to_run`, `run_batch`,
+  `process_batch_result`, `idle`, `other`). The stages exclude each other and add up to the loop's wall time.
+  On the decode loop the hand-over intake is `process_queue`. Two copies of the decode engine's `/metrics`,
+  one before and one after the replay, give each stage's share.
+- **Why no run has it:** the bench container's wrapper reads `/metrics` on port 8000. That is the router, which
+  has no `sglang:` series, so every bench log says `SGLANG c<n>: verify=0 gen=0 prompt=0 cached=0`. The
+  engines serve on port 30000, and the decode pod is server pod 1 (`NUM_PREFILL` is 1).
+- **Change for the next run**, in the bench wrapper around the replay call (`$1` is the result directory, which
+  the job uploads):
+
+  ```bash
+  D="http://${JS_NAME}-sglang-server-0-1.${JS_NAME}:30000/metrics"
+  mkdir -p "$1"; curl -sf "$D" > "$1/decode_metrics_before.txt" || true
+  _orig_run_agentic_replay "$@"
+  rc=$?
+  curl -sf "$D" > "$1/decode_metrics_after.txt" || true
+  ```
+
+  Not verified: that the bench pod reaches port 30000 of the decode pod (the router reaches it by the same
+  name), and what the counter shows on a TPU decode pod. Nobody has read it there.
+- **How to read it.** If `run_batch` plus `process_batch_result` are about two thirds of the wall time, the
+  megakernel is nearly the whole forward and the rest is the loop's own work: intake and scheduling are the
+  lever. If they are nearly all of the wall time, the missing part is inside the forward (draft model,
+  sampling), and the next step is a device profile of the decode pod (`SGLANG_TPU_ENABLE_PROFILE_AUTO=1`). No
+  gain is predicted before the split.
+
+**Round 7 on Anvil** (prepared, not run): the one-stage bench with its two fixes; the megakernel with named
+regions at 12 and 16 requests; C1's output check on 6 layers with a self check; and an A/B of
+`SGLANG_TPU_MUSE_MK_ATTN_HOIST_MAX_ROWS=64`, the one decode knob the kernel reads and the pod leaves unset
+(default 0). That knob touches only the chunk loops of the global layers: about 3.0 ms of 16.8 ms at 131K of
+context, read from round 6's context slope. Ceiling about +1% (those loops 20% faster). The author ships it
+off, so I give a gain 30% odds. Unknown until measured.
+
+**C1 waits for its output check.** `SGLANG_TPU_MUSE_MK_DEV_Q4_ROWS=16,24,32,48,64` goes into a serving run
+after round 7's check on 6 layers.
+
+**Dashboards.** A point joins a curve when its job carries the curve's sheet tag. A cdk guide lists
+`cdk job tag|untag <job> tag1,tag2` for a job that already exists. Not tried here.
 
 ## 1. Answer first
 
