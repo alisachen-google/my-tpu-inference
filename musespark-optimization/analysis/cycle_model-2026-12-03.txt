@@ -1,0 +1,40 @@
+fitted on the best run: K_D = 0.3557 s per ms of step, KAPPA = 3.71 x Erlang C
+  reproduces it: X 1.462, running 11.45, decode 7.83 s, decode queue 0.96 s
+
+checks on other runs (think time and prefill-side TTFT of each run are inputs; X, running and decode queue are predicted)
+run                 X meas  X model    err run meas  model dq meas  model
+c32 76GB             1.134    1.106  -2.4%     5.59   6.24    0.02   0.00
+c40 76GB             1.313    1.321  +0.6%     8.85   8.97    0.30   0.09
+c40 60GB             1.314    1.323  +0.7%     8.84   8.99    0.40   0.09
+c48 60GB             1.344    1.369  +1.9%     9.33   9.73    1.04   0.20
+c48 60GB             1.327    1.362  +2.6%     9.27   9.61    1.19   0.17
+c48 60GB             1.279    1.308  +2.3%     8.32   8.77    1.09   0.07
+c48 60GB 8192        1.198    1.211  +1.1%     7.33   7.45    0.54   0.01
+c48 76GB cap12       1.413    1.367  -3.3%     9.72   9.70    3.09   4.42
+
+predictions at the best point (48 lanes, 76 GB pool). Range: decode-queue factor x0.6 to x1.5
+prefill-side TTFT -0.5 s                       X 1.473 ( +0.7%, +0.0 to +1.4)   27408 tok/s/chip  running 11.66  decode queue 1.15 s  at-cap rate 111.8 tok/s
+prefill-side TTFT -1 s                         X 1.482 ( +1.3%, +0.6 to +2.1)   27584 tok/s/chip  running 11.86  decode queue 1.36 s  at-cap rate 111.8 tok/s
+prefill-side TTFT -2 s                         X 1.499 ( +2.5%, +1.7 to +3.4)   27899 tok/s/chip  running 12.22  decode queue 1.84 s  at-cap rate 111.8 tok/s
+prefill-side TTFT -3 s                         X 1.513 ( +3.5%, +2.6 to +4.5)   28166 tok/s/chip  running 12.54  decode queue 2.40 s  at-cap rate 111.8 tok/s
+prefill-side TTFT -4 s                         X 1.526 ( +4.3%, +3.3 to +5.4)   28393 tok/s/chip  running 12.82  decode queue 3.03 s  at-cap rate 111.8 tok/s
+prefill-side TTFT -6 s                         X 1.545 ( +5.6%, +4.6 to +6.8)   28750 tok/s/chip  running 13.28  decode queue 4.45 s  at-cap rate 111.8 tok/s
+prefill-side TTFT -8 s                         X 1.559 ( +6.6%, +5.5 to +7.8)   29012 tok/s/chip  running 13.63  decode queue 6.02 s  at-cap rate 111.8 tok/s
+
+decode step x0.97                              X 1.491 ( +1.9%, +1.4 to +2.5)   27748 tok/s/chip  running 11.12  decode queue 0.70 s  at-cap rate 115.2 tok/s
+decode step x0.95                              X 1.509 ( +3.2%, +2.7 to +3.7)   28091 tok/s/chip  running 10.89  decode queue 0.56 s  at-cap rate 117.6 tok/s
+decode step x0.9                               X 1.553 ( +6.2%, +5.9 to +6.5)   28909 tok/s/chip  running 10.23  decode queue 0.29 s  at-cap rate 124.2 tok/s
+decode step x0.8                               X 1.631 (+11.5%, +11.4 to +11.6)   30356 tok/s/chip  running  8.72  decode queue 0.05 s  at-cap rate 139.7 tok/s
+
+cap 14                                         X 1.424 ( -2.7%, -3.6 to -1.6)   26494 tok/s/chip  running 10.69  decode queue 2.18 s  at-cap rate 122.3 tok/s
+cap 18                                         X 1.483 ( +1.4%, +1.1 to +1.7)   27596 tok/s/chip  running 11.87  decode queue 0.34 s  at-cap rate 102.9 tok/s
+cap 20                                         X 1.491 ( +1.9%, +1.8 to +2.0)   27743 tok/s/chip  running 12.04  decode queue 0.09 s  at-cap rate  95.3 tok/s
+
+TTFT -4 s and decode step x0.95                X 1.592 ( +8.9%, +7.9 to +10.0)   29635 tok/s/chip  running 12.53  decode queue 2.25 s  at-cap rate 117.6 tok/s
+TTFT -4 s and decode step x0.90, cap 18        X 1.696 (+16.0%, +15.4 to +16.6)   31570 tok/s/chip  running 12.85  decode queue 0.69 s  at-cap rate 114.3 tok/s
+TTFT -6 s and decode step x0.80, cap 20        X 1.919 (+31.2%, +30.9 to +31.4)   35710 tok/s/chip  running 13.05  decode queue 0.19 s  at-cap rate 119.2 tok/s
+
+think time -0.7 s (sensitivity)                X 1.477 ( +1.0%, +0.3 to +1.7)   27480 tok/s/chip  running 11.74  decode queue 1.23 s  at-cap rate 111.8 tok/s
+think time +0.7 s (sensitivity)                X 1.447 ( -1.0%, -1.6 to -0.5)   26934 tok/s/chip  running 11.14  decode queue 0.74 s  at-cap rate 111.8 tok/s
+44 lanes, same think and prefill-side TTFT     X 1.393 ( -4.8%, -5.1 to -4.5)   25917 tok/s/chip  running 10.13  decode queue 0.29 s  at-cap rate 111.8 tok/s
+52 lanes, same think and prefill-side TTFT     X 1.509 ( +3.2%, +2.3 to +4.1)   28078 tok/s/chip  running 12.43  decode queue 2.20 s  at-cap rate 111.8 tok/s

@@ -81,8 +81,8 @@ against 10.4 s at 48 (`j-285b8d6e-d404-47d8-8b7d`) [60]. Concurrency 64: 14,366 
 (`j-041e1c17-468c-4726-91db`) [28] and 19,839 at 105.6 with 80 GB (`j-c0c11280-f7ff-46e6-97bc`) [43]. Concurrency
 80 collapses: 9,230, mean TTFT 152 s (`j-ddf5b054-6999-4ef6-b578`) [61]. Why: at 64 the prefill computes 14,349
 tokens per request against 6,116 at 48, because the live set no longer fits its host pool [34]. A decode cap at 64
-only moves the point: cap 12 gives 19,393 at 121.9, cap 8 (76 GB) 16,984 at 167.5 [52]. All of them sit under the
-concurrency-48 point.
+only moves the point: cap 12 gives 19,393 at 121.9, cap 8 (76 GB) 16,984 at 167.5 [52]. Caps 16 and 12 sit under
+the concurrency-48 points on both axes; cap 8 has the highest interactivity of any P/D point at 16,984.
 
 ## C. Cache and offload
 
@@ -90,8 +90,10 @@ concurrency-48 point.
 entry 14: the bench log prints `Theoretical Prefix Cache Hit (%) 97.36` and the run reads 96.48%, so no cache can
 gain more than 0.9 points; a 76 GB host pool gave +1.7% (`j-d6a71b96-588d-4c8c-9cd1`). That was with the v1 decode,
 8-token verify and cap 8. With the v2 decode the same change gives 27,219 against 24,864, +9.5%
-(`j-39b8b5fc-9b80-4346-875c`), and nothing at concurrency 32 and 40 (-0.4%, -0.1%) [60]. My reading, not measured:
-in entry 14 the decode was the bound, so a prefill saving could not show. Above 48 the pool matters more: 80 GB at
+(`j-39b8b5fc-9b80-4346-875c`), and nothing at concurrency 32 and 40 (-0.4%, -0.1%) [60]. The saved logs show the
+mechanism with the v2 decode: computed tokens per request 8.7K with 60 GB and 5.1K with 76 GB, prefill queue wait
+6.0 s and 1.8 s ([PLAN.md](../../../musespark-optimization/PLAN.md), section 2). In entry 14 the v1 decode was the
+bound, so the same saving could not show (my reading). Above 48 the pool matters more: 80 GB at
 concurrency 64 is +38% over 60 GB [43]. Pool sizes: 76 GB is the largest that starts reliably (rule 10 in SKILL.md).
 
 **C2. KV offload of the prefill to decode DRAM, concurrency 64.** Expected: 17K to 18K tok/s per chip, because the
@@ -132,8 +134,9 @@ faster than PP8, and the 600 s run gave 9,089 tok/s per chip (`j-261db35b-f3ff-4
 README already had it 2x to 3x slower than PP8 at every context [12]. This verdict does not cover the later SP + TP
 program (E7).
 
-**E2. The submission tree's own PP8 prefill.** Stalled in the first warm-up program in all five attempts, each with
-different settings, the last one on the unified branch [13, 20, 52]. The prefill pod stays on the write-back branch.
+**E2. The submission tree's own PP8 prefill.** Stalled in the first warm-up program every time: three attempts in
+entry 13, one in entry 20, one on the unified branch in entry 52, each with different settings. The prefill pod
+stays on the write-back branch.
 Reopen only with someone who knows that tree's PP8 prefill.
 
 **E3. A second prefill engine (2P1D).** By arithmetic 22.9K tok/s per chip on 12 chips, below the 1P1D point of the
@@ -202,7 +205,7 @@ unit and 48% for pops on the same kernel: it averages over the whole compiled pr
 
 **A7. Reordering the tile (round 4, compile-only, `sweeps/20261203-204747-bc61`).** A stand-alone kernel with the
 tile's compute core (QK matmul, exp, PV matmul, accumulate) for 32 chunks, fully unrolled. Its served-order variant
-is within 2% of the real tile's cycles per chunk, so relative changes carry over. Prediction: 15% to 20% shorter.
+is 2% longer per chunk than the real tile, so relative changes carry over. Prediction: 15% to 20% shorter.
 Result, schedule length per chunk with the served order as 1.00:
 
 | variant | length |
@@ -235,7 +238,7 @@ tree's f32 cubic and is still too slow (A7). Check script: [exp2_bf16_check.py](
 
 **A10. The one design left (paper only).** QK and PV interleaved on both matmul units in key blocks of 256, ALU
 exps spread per register instead of per chunk. On paper all four tight resources sit between 78% and 100%; the
-floor is 23% under the served tile (24 ms per tick). My estimate if it works: 5 to 14 ms per tick; odds about one
+floor is 22% under the served tile (24 ms per tick). My estimate if it works: 5 to 14 ms per tick; odds about one
 in four; then the port into the real kernel still meets the code-size limit. Run a compile-only probe before
 anything else, and ask the megakernel author first.
 
@@ -290,8 +293,9 @@ example weights that stream past fixed tokens; untested), not with another dtype
 **D1. What serving runs.** In the PP8 prefill the qkv, gate, o, pre_expert and post_expert projections are plain
 bf16 x bf16 linears (`quant_config=None` in `sglang_tpu/models/muse_spark.py`). The bf16-activation x fp8-weight
 path belongs to the megakernel. `TpuFp8LinearMethod` quantizes weights only and falls back to bf16 above 64 rows.
-A full W8A8 path with no row limit exists as `fp8_linear.apply_tpu_fp8_linear`. The megakernel v2 README says its
-own dense dots already run fp8 x fp8 with e4m3 activations and a row scale.
+A full W8A8 path with no row limit exists as `fp8_linear.apply_tpu_fp8_linear`. The megakernel v2 README lists
+fp8 x fp8 dense dots (e4m3 activations with a row scale) as its target: its SP prefill follows it, its decode and
+TP prefill have not adopted it.
 
 **D2. fp8 activations for the dense projections (the one kernel-side item that measured faster).**
 
@@ -305,7 +309,9 @@ own dense dots already run fp8 x fp8 with e4m3 activations and a row scale.
 Round 5, torch_tpu path, 4,096 rows, device time, `sweeps/20261204-013421-fb8e`. The bf16 column matches the
 serving profile of entry 40 within 3% to 6%. The error is against the bf16 path and includes the weight rounding;
 weights are random Gaussian, so real weights still need an accuracy run. Per tick of 7 or 8 layers: 8.7 to 9.9 ms
-for all five projections, 6.7 to 7.7 ms for qkv, gate and o. The JAX probe of round 3
+for all five projections, 6.7 to 7.7 ms for qkv, gate and o. On the curve that is about +0.5% to +1.0% at the best
+point, where the prefill is not saturated ([PLAN.md](../../../musespark-optimization/PLAN.md), P1). The JAX probe
+of round 3
 (`sweeps/20261203-100338-87a5`) had 1.81x and 1.71x with 2.6% rms from the activations alone.
 
 Mistake on the way: the first report used the mixed path as the baseline and said 2.0x to 2.2x (M3).
@@ -314,7 +320,8 @@ Mistake on the way: the first report used the mixed path as the baseline and sai
 `SGLANG_TPU_MUSE_DENSE_W8A8` (comma list of qkv, gate, o, pre_expert, post_expert, or all; empty keeps bf16) and
 `SGLANG_TPU_MUSE_DENSE_W8A8_DROP_BF16`. It installs a W8A8 method on the stage's linears before the KV pool is
 sized. Each converted linear keeps an extra fp8 weight copy unless the bf16 one is dropped. Never run on a TPU.
-Order of tests: accuracy run with the switch on the prefill only, then a serving A/B read from the dense op time.
+Order of tests: the accuracy gate ([accuracy-gate.md](../../../musespark-optimization/accuracy-gate.md); not run
+yet), then a serving A/B read from the dense op time.
 
 **D4. Small ops.** 8 to 10 ms of a tick are avoidable in three changes (fold the per-slot norm scale into the slot
 weight, gather into expert order inside the gmm, let the attention kernel take the model's q/k/v layout), each
@@ -346,6 +353,8 @@ the best tried [40].
 | M7 | cache restored at concurrency 64 gives 26.6K to 33.8K | 19,839 [43] | Assumed spare prefill capacity that no run had shown. |
 | M8 | lockstep loss 1.65x, ordering recovers it | 1.31x, ordering 0.0% (S6) | One batch per request in the model; a request is about 2.5 batches. |
 | M9 | "the decode is half used" | 73% used [35] | Used the mean number of running requests instead of output tokens. |
+| M10 | dense fp8 worth 3.5% to 4% | +0.5% to +1.0% on the curve (PLAN.md, P1) | Gave its share of the tick as the gain. Never asked where a request waits. |
+| M11 | "the prefill is the bottleneck" at the 76 GB point | prefill idle 15%, decode at its cap 32% of the time | Carried the 60 GB regime forward without re-reading the logs. |
 
 The evidence against M1 and M2 was already in hand when they were made. The kernel's own comment says the tile
 streams in key chunks "so a chunk's scores and probabilities never leave vregs" (`transposed.py`). For M2: the
@@ -364,7 +373,8 @@ The journal keeps its own list under "Mistakes worth keeping" and in entries 18,
 - A result published with `exit=1` (a run cut short) looks like a point on the dash. Check the bench log.
 - A job still running when a booking window ends is restarted from zero.
 - The xprof device tracer keeps the first 3 to 4 s. Use rank PP-0 and few steps [16, 27].
-- Saved gsc server logs are about half of the lines. Ratios and means are usable, counts per second are not [18].
+- Saved gsc server logs are samples: 39% to 91% of the timed hour in the runs of entries 24 to 61. Ratios and means
+  are usable; totals must be scaled by the coverage (`musespark-optimization/analysis/regime.py`) [18].
 - `autofin.sh` exits on the first failed job: run one per job [26].
 - A kill loop built on `pgrep -f <pattern>` matched its own shell. Kill collectors by pid [29].
 - The bench downloads its dataset on every run and can fail on a Hugging Face 429 [29 addendum].

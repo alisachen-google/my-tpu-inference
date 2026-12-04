@@ -84,7 +84,7 @@ under `python/` and `sglang_tpu` at its root), `--detach`, `--env K=V` (one swee
 - **Do not submit a round twice.** Every run of `vm_submit.sh` creates new sweeps. Round 3 was run again half an
   hour after a run that had already submitted, and both ran in full. A dropped or slow SSH connection does not
   mean the submit failed: run `vm_status.sh` before submitting again.
-- **Quote device time, not wall time.** Wall time includes dispatch: in round 5 it was 1.4x to 10x the device
+- **Quote device time, not wall time.** Wall time includes dispatch: in round 5 it was 1.3x to 10x the device
   time of the same case.
 - `anvil sweep check` exists (it compiles and runs the smallest shape of a recipe). We did not use it.
 
@@ -107,7 +107,7 @@ Reading a schedule dump, the way that worked:
    (less than half of the lines for the serving attention kernel), so cut the dump at the tile's first and last
    cycle.
 2. **Normalize and compare inside one sweep.** Use cycles per unit of work (per chunk). Check once that the
-   as-served variant of a probe matches the real kernel; ours was within 2%.
+   as-served variant of a probe matches the real kernel; ours was 2% longer.
 3. **Capacity.** The utilization report in the same zip states how many of each unit one cycle can hold, and the
    register names in the dump show how many vector registers exist. Read both from the dump of the chip and
    toolchain you run on. Do not carry them over from memory, another chip or a README.

@@ -7,6 +7,16 @@ Snapshot taken 2026-10-21 (heads as listed in each note). Each note has a recomm
 findings ordered by severity with ready-to-paste comment text, questions, nits, and a list of threads other
 reviewers already covered so nothing is repeated.
 
+## Muse Spark optimization (added 2026-12-03)
+
+[musespark-optimization/](musespark-optimization/README.md) is the directory for work on Muse Spark serving speed
+on TPU7x. [PLAN.md](musespark-optimization/PLAN.md) is the current plan: from the saved logs of 13 runs it shows
+where a request's time goes at the best P/D point (neither pod is saturated; about 8 s of the 10.4 s to first
+token are the hand-over of the pipeline prefill), and gives every lever a predicted gain from a small model checked
+on eight runs. [accuracy-gate.md](musespark-optimization/accuracy-gate.md) describes how to check a change that
+alters numerics (not run yet). The skill with the rules and everything already tried is
+[skills/musespark-perf/](skills/musespark-perf/SKILL.md).
+
 ## SGLang torchtpu PR reviews (added 2026-11-20)
 
 Reviewed in order against the exact heads below. Each note explains the change,

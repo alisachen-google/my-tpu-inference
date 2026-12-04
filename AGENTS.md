@@ -13,6 +13,7 @@ Read this file first, then the file for your task.
 |---|---|---|
 | `README.md` | Index of everything here, with dates | Always, to find the latest notes |
 | `benchmarks/<date>-<topic>/` | Benchmark write-ups with raw results, harness and recipes | Reproducing or extending a measurement |
+| `musespark-optimization/` | Muse Spark optimization: the current plan with a predicted gain per lever (`PLAN.md`), the accuracy gate, the analysis scripts behind the plan | Any work on Muse Spark serving speed; read it with the skill `skills/musespark-perf/` |
 | `handoff/decode-dram-kv-tier.md` | Current state of the "decode DRAM as an extension of the prefill KV cache" project: how vllm-torchtpu, tpu-sync/Raiden and sglang-torchtpu work; the victim-cache branch solution with measurements, code on the fork and in tpu-sync, next steps, hosts, harness, rules | Continuing any P/D disaggregation, HiCache, Raiden or KV offload work |
 | `handoff/pd-victim-prefix-cache-review-2026-10-26.md` | Illustrated design reference, code map, reproduced cleanup/rank/idle bugs and corrections, remaining native I/O limitation, and validation scope | Reviewing the host pull-serve integration or continuing its reliability work |
 | `tests/pd_victim_review/` | Extra CPU/Gloo regression probes and the owned-child native socket-deadline probe; kept out of the SGLang feature commit | Reproducing the review findings; read its README before running |

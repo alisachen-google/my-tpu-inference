@@ -9,7 +9,8 @@ Written 2026-12-03 from entries 1 to 61 of
 [JOURNAL.md](../../benchmarks/2026-12-01-musespark-pd-perf-analysis/JOURNAL.md) (this repo at `27b9eadd`) and five
 Anvil rounds run the same day. Numbers in brackets are journal entries. Kernel facts were read on the fork
 `alisachen-google/sglang-torchtpu`, prefill branch `musespark-pd-prefill-wb` at `eb2d5df71c`; the Anvil runners had
-jax 0.10.2 and libtpu 0.0.50. Section 8 lists what is not verified.
+jax 0.10.2 and libtpu 0.0.50. Sections 2, 3 and 6 were revised the same evening, after the saved server logs
+were re-read for [PLAN.md](../../musespark-optimization/PLAN.md). Section 8 lists what is not verified.
 
 The journal holds the evidence. This skill is the short form: what is closed and why, the rules that came out of
 it, and what is still open. The owner's rules in the journal ("Rules the owner has set") apply, and so does the
@@ -17,6 +18,7 @@ it, and what is still open. The owner's rules in the journal ("Rules the owner h
 
 | file | read it |
 |---|---|
+| [../../musespark-optimization/PLAN.md](../../musespark-optimization/PLAN.md) | first: the current plan, with where a request's time goes and a predicted gain per lever |
 | [references/detours.md](references/detours.md) | before proposing any lever: each idea tried, its result, why, and when to reopen |
 | [references/anvil.md](references/anvil.md) | before a kernel probe: access, recipe rules, hazards, reading results, the five rounds |
 | [anvil/](anvil/) | recipes and scripts for Anvil sweeps |
@@ -49,9 +51,10 @@ What moved the curve, in order:
 3. Megakernel v2 decode: +14.5% to +25.4% throughput at concurrency 32 to 48 [24, 26].
 4. Prefill host pool 60 to 76 GB at concurrency 48: +9.5% throughput, one run [60].
 
-The prefill is the bottleneck. `HANDOFF.md` and `PREFILL_PD_OPTIMIZATION.md` predate entry 46. Two of their
-statements are out of date: "every configuration lever is null", and the dropped item "a larger host pool at
-concurrency 48" (it is item 4 above).
+At this point neither pod is saturated: the prefill idles 15% of the time and the decode runs at its cap 32% of
+the time (PLAN.md, section 2). "The prefill is the bottleneck" held with the 60 GB pool. `HANDOFF.md` and
+`PREFILL_PD_OPTIMIZATION.md` predate entry 46. Three of their statements are out of date: that one, "every
+configuration lever is null", and the dropped item "a larger host pool at concurrency 48" (it is item 4 above).
 
 ## 3. Where the time goes
 
@@ -67,12 +70,20 @@ mean context of 172K it costs about 246 ms of device time [36, 40]:
 | window attention | 5.5 | 2% | serving block shape is the best tried |
 
 On the wall a tick costs more. The PP hand-off is a lockstep wave, so every stage waits for the slowest batch in
-the pipeline: 1.31x by one fit, 1.10x by another [33, 39]. Batches carry 3,382 of 4,096 tokens on average (35.8M
-tokens in 10,585 batches [42]). The prefill computed about 10K tokens per second in every run at concurrency 48
-and 64 with the 60 GB and 80 GB pools [42, 43]; this was not re-read for the 76 GB runs.
+the pipeline: 1.31x by one fit, 1.10x by another [33, 39]. The mean launch interval while busy is 277 to 285 ms
+in the runs at concurrency 48. Batches carry 3.4K tokens on average with the 60 GB pool and 2.4K at the best
+point, where chunks shrink by design when little work is pending.
 
-Decode: a step costs 8.5 ms + 1.18 ms per running request [24]. At concurrency 48 with the 60 GB pool it was 73%
-used [35], so filling it needs the prefill 1.29x to 1.36x faster.
+A request's time at the best point: 14.6 s of think time that is in the trace, 10.4 s to the first token, 7.8 s
+of decode. About 8 of the 10.4 s are the hand-over of a pipeline prefill (bootstrap wait, the 8 stages, release),
+not compute and not queueing. The stage table, and the model that turns a saved second into throughput, are in
+PLAN.md, sections 2 and 3.
+
+Decode: a step costs 8.5 ms + 1.18 ms per running request [24]. At the best point the decode gives 84% of its
+output at the cap and is at the cap 32% of the time.
+
+The saved server logs are samples: 39% to 91% of the timed hour. Scale hourly totals by the coverage. The
+journal's "about 10K computed tokens per second in every run" [42, 43] is an unscaled sum.
 
 ## 4. Rules that came out of the detours
 
@@ -110,10 +121,13 @@ microbench), and only then a serving A/B.
 | 17 | Use the peak rate in the busiest chunk, not the tile average. | ALU exps fit on average but not in the chunk that needs them (round 4). |
 | 18 | Verify the baseline in the serving code before computing a ratio. | Dense fp8 reported as 2.0x to 2.2x; the served path is bf16 x bf16, so 1.7x to 1.8x (round 3). |
 | 19 | A borrowed number keeps its baseline. Different baseline: direction only. | "~24% faster per gmm" belongs to the megakernel's path; on PP8 it measured 4% to 5% slower (round 2). |
-| 20 | A measured negative beats a paper estimate, unless you can name what differs. | Entry 38 already had the expert tile bound by the vector unit; relieving the matmul unit was predicted 16% faster anyway (round 2). |
+| 20 | A measured negative beats a paper estimate, unless you can name what differs. | Entry 38 already pointed at the vector unit as the expert bound; relieving the matmul unit was predicted 16% faster anyway (round 2). |
 | 21 | Empty-loop time is not savings. Measure the exposed part with a two-point comparison. | Grid steps: 15.4 ms of empty loop [44], but 0.7 to 1.0 us per step exposed (round 2). |
 | 22 | New kernel shape: compile-only first, and a bucket timeout on timed sweeps. | Key block 1024 hung a shared Anvil runner twice (round 2). |
 | 23 | Give ceiling and expected value separately, with odds. One change per probe variant. | Round 4 could name the cause because each variant changed one thing. |
+| 24 | After every landed change, re-read both pods' state before sizing the next lever. | Prefill items were sized for a saturated prefill; with the 76 GB pool it idles 15% and a kernel item is worth about +1%. |
+| 25 | A kernel saving is not a throughput gain. Ask where a request waits, then convert. | Dense fp8 was reported as 3.5% to 4% (its share of the tick); on the curve it is +0.5% to +1.0%. |
+| 26 | Saved server logs are samples. Scale totals by the coverage, or use ratios. | "About 10K computed tokens per second in every run" [42, 43] was an unscaled sum. |
 
 ## 5. Closed directions
 
@@ -129,21 +143,28 @@ and its "reopen if" condition in [references/detours.md](references/detours.md) 
 | X. Expert kernel | tile sizes; row-adaptive matmul; fp4 through fp8; fp4 requantized to e4m3; bf16 weights |
 | D. Dense and small ops | window attention block shapes; each small-op change is below serving noise |
 
-## 6. Open directions, largest expected gain first
+## 6. Open directions
+
+The ranked plan, with a predicted gain for each lever and the order of work, is
+[PLAN.md](../../musespark-optimization/PLAN.md) (version 2, 2026-12-03). It supersedes any order implied here: at
+the best point a prefill kernel item is worth about +1% of throughput, and the large items are the hand-over
+latency of the pipeline prefill and the decode step. This table keeps the evidence for each direction.
 
 | # | direction | ceiling | evidence so far | missing |
 |---|---|---|---|---|
 | 1 | SP + TP megakernel prefill as the P/D prefill engine | prefill 1.4x or more (journal prediction) | kernel timing only: 17,400 tok/s at 131K context in another user's Anvil sweep, against about 10,000 served by PP8 [47] | never served; needs the owner's word; `repro/submktp.sh` |
 | 2 | buffered PP hand-off, no lockstep | 1.10x to 1.31x [33, 39] | batch traces and a simulation | a stage-to-stage transport torch_tpu does not have [27] |
-| 3 | fuller prefill batches | 1.21x if every batch carried 4,096 tokens | 3,382 tokens per batch [42] | an idea; ordering and the in-flight limit did not help [22, 33] |
-| 4 | dense projections in fp8 (W8A8) | 8.7 to 9.9 ms per tick, 3.5% to 4% | 1.59x to 1.84x per projection on the torch path, rms error 3.8% (round 5) | accuracy run, then a serving A/B |
+| 3 | fuller prefill batches | none shown | 3.4K tokens per batch at 60 GB, 2.4K at the best point; chunks shrink by design when little is pending | not a lever as stated; ordering and the in-flight limit did not help [22, 33] |
+| 4 | dense projections in fp8 (W8A8) | 8.7 to 9.9 ms per tick at 4,096 rows; +0.5% to +1.0% on the curve | 1.59x to 1.84x per projection on the torch path, rms error 3.8% (round 5) | accuracy run, then a serving A/B |
 | 5 | small ops | 8 to 10 ms per tick [40] | attribution only | a one-stage bench |
 | 6 | attention redesign: QK and PV interleaved in small key blocks, ALU exp per register | 24 ms per tick on paper; 5 to 14 expected if it works; about one chance in four | paper only | a compile-only probe |
 | 7 | experts as W4A8 with block-256 scales | unknown at serving routing; 1.3 ms per tick at skew 0.5 | 3% faster at skew 0.5, 9% slower at uniform (round 1) | one sweep at skew 1.0; numerics |
-| 8 | decode slope | none while the prefill is the bound | decode 73% used [35] | a faster prefill first |
+| 8 | decode step | 5% off the step is +3.2% throughput (model) | decode at its cap 32% of the time at the best point | tuned 4-token plan for every row count [25]; the per-request slope is the megakernel author's area |
+| 9 | hand-over latency of the pipeline prefill | +2% to +6% (model) | about 8 s of TTFT at the best point | stage timestamps; then the ring consensus or a TP8 prefill engine |
 
 Item 4 is below the 4% noise of a serving run: read the dense op time in the batch trace or xprof, not the
-throughput. It changes numerics, so it is the owner's decision.
+throughput. It changes numerics, so it is the owner's decision; the gate is
+[accuracy-gate.md](../../musespark-optimization/accuracy-gate.md). No accuracy run has been done.
 
 Results to read first, submitted but not in the journal at entry 61: the repeat of the best point
 `j-8f160f96-a4e0-4de6-933a` and the partial-recall run `j-1219b6b8-57f1-455a-845b`.
@@ -171,7 +192,9 @@ Verified on 2026-12-03:
   `_MAX_ROWS = 64`; `fp8_linear.py` has `apply_tpu_fp8_linear`;
 - the five bundled recipes ran in rounds 1, 2, 3 and 5; only their docstrings were edited afterwards;
 - both bundled patches pass `git apply --check` on `eb2d5df71c` and on the branch head `c4bc2118e1`;
-- `read_round.py` was run against the real bucket after it was generalized for this skill.
+- `read_round.py` was run against the real bucket after it was generalized for this skill;
+- the pod and request figures of sections 2 and 3 are the output of `musespark-optimization/analysis/regime.py` on
+  the saved logs.
 
 Not verified:
 
