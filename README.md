@@ -137,6 +137,13 @@ Each PR head was checked out in a worktree and diffed against its true base (for
 (`bodaborg-tpu7x-gsc`): how to connect from the CDK VM, the three changes a JobSet needs there, bookings and queues
 (2026-12-01). It is linked into `~/.claude/skills/cdk-gsc` on that VM.
 
+[skills/musespark-perf/](skills/musespark-perf/SKILL.md) is a skill for performance work on the Muse Spark P/D
+pairing on TPU7x (2026-12-03): where the prefill tick goes, every lever already measured with its run id and why it
+failed ([detours](skills/musespark-perf/references/detours.md)), the rules that came out of the wrong predictions,
+how to run kernel probes on Anvil with the recipes of five rounds
+([anvil](skills/musespark-perf/references/anvil.md)), and a drafted fp8 dense patch that is not yet run in serving.
+Link it into `~/.claude/skills/musespark-perf` to use it on the CDK VM.
+
 [benchmarks/2026-12-01-musespark-pd-perf-analysis/](benchmarks/2026-12-01-musespark-pd-perf-analysis/README.md) is the
 performance analysis of the Muse Spark P/D pairing on TPU7x: the decode running cap (interactivity 62.6 to 118.6
 at 4% of throughput), an xprof of the decode step (MoE experts are 56% of it), the prefill recomputing cached context

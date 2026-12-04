@@ -1,0 +1,147 @@
+diff --git a/sglang_tpu/envs.py b/sglang_tpu/envs.py
+index 7c76616..9ac29ca 100644
+--- a/sglang_tpu/envs.py
++++ b/sglang_tpu/envs.py
+@@ -563,6 +563,14 @@ class TpuEnvs:
+     # on the kernel's fp8 K-major copies (per-column scales, as in decode) and the bf16
+     # weights are freed for the KV pool.
+     SGLANG_TPU_MUSE_SHARED_DENSE = EnvBool(False)
++    # Without the megakernel (PP stages): run these dense projections as fp8 W8A8 at every
++    # row count: per-row e4m3 activations against an e4m3 K-major weight copy with
++    # per-column scales, f32 accumulation (fp8_weight_linear.TpuW8A8LinearMethod).
++    # Comma-separated subset of qkv, gate, o, pre_expert, post_expert, or "all". Empty
++    # keeps bf16. Changes numerics: gate it on an accuracy run.
++    SGLANG_TPU_MUSE_DENSE_W8A8 = EnvTuple(())
++    # With SGLANG_TPU_MUSE_DENSE_W8A8: free the bf16 weight of each converted linear.
++    SGLANG_TPU_MUSE_DENSE_W8A8_DROP_BF16 = EnvBool(False)
+     # Muse Spark prefill sequence parallelism: extend forwards of at least MIN_TOKENS tokens
+     # keep the fp32 residual stream token-sharded over the TP group between layers.
+     SGLANG_TPU_MUSE_PREFILL_SP = EnvBool(False)
+diff --git a/sglang_tpu/fp8_weight_linear.py b/sglang_tpu/fp8_weight_linear.py
+index f171ddf..efe0e45 100644
+--- a/sglang_tpu/fp8_weight_linear.py
++++ b/sglang_tpu/fp8_weight_linear.py
+@@ -136,6 +136,46 @@ class TpuFp8LinearMethod:
+         return out.reshape(*x.shape[:-1], self.out_features)
+ 
+ 
++class TpuW8A8LinearMethod:
++    """fp8 W8A8 ``quant_method`` for one sglang linear layer, at every row count.
++
++    Each activation row is scaled to e4m3 by its abs-max and multiplied against the e4m3
++    K-major weight with f32 accumulation (``fp8_linear.apply_tpu_fp8_linear``), about 1.7x
++    to 1.8x the bf16 x bf16 dot at 4096 rows. Not bit-compatible with bf16: about 2.6% rms
++    per projection on random data.
++    """
++
++    def __init__(self, layer: torch.nn.Module, *, drop_bf16: bool = False) -> None:
++        self.out_features = int(layer.weight.shape[0])
++        w8k, scale = quantize_k_major(layer.weight)
++        # Buffers on the layer, so the direct tracer lifts them as graph inputs; the
++        # scale is a fresh base tensor (a view is re-materialized every step).
++        layer.register_buffer("fp8_w8k", w8k, persistent=False)
++        layer.register_buffer("fp8_scale", scale.reshape(-1).clone(), persistent=False)
++        self._padded = int(w8k.shape[1]) != self.out_features
++        if drop_bf16:
++            from sglang_tpu.fp8_moe import _free_replaced_storage
++
++            old = layer.weight.data
++            layer.weight.data = torch.empty(0, dtype=old.dtype, device=old.device)
++            _free_replaced_storage(old, layer.weight.data)
++
++    def apply(
++        self,
++        layer: torch.nn.Module,
++        x: torch.Tensor,
++        bias: Optional[torch.Tensor] = None,
++    ) -> torch.Tensor:
++        from sglang_tpu.fp8_linear import apply_tpu_fp8_linear
++
++        out = apply_tpu_fp8_linear(x, layer.fp8_w8k, layer.fp8_scale)
++        if self._padded:
++            out = out[..., : self.out_features]
++        if bias is not None:
++            out = out + bias
++        return out
++
++
+ class TpuSharedKMajorLinearMethod:
+     """``quant_method`` reading one layer's columns of a stacked K-major weight another module
+     owns (the Muse megakernel's dense copies), so the linear needs no weight of its own.
+diff --git a/sglang_tpu/models/muse_spark.py b/sglang_tpu/models/muse_spark.py
+index 863391e..80ee744 100644
+--- a/sglang_tpu/models/muse_spark.py
++++ b/sglang_tpu/models/muse_spark.py
+@@ -83,6 +83,8 @@ _QKV_SHARDS = ((".q_proj.", "q"), (".k_proj.", "k"), (".v_proj.", "v"))
+ _FUSED_RS_POST_EXPERT_NORM_EPS = 1e-8
+ # Sigmoid router scores are renormalized over the top-k with this epsilon.
+ _ROUTE_EPS = 1e-15
++# Dense projections SGLANG_TPU_MUSE_DENSE_W8A8 can name (the router stays fp32).
++_DENSE_W8A8_PARTS = ("qkv", "gate", "o", "pre_expert", "post_expert")
+ 
+ 
+ def _param_name(checkpoint_name: str) -> Optional[str]:
+@@ -1105,6 +1107,7 @@ class MuseSparkForConditionalGeneration(nn.Module):
+     def precompile_kernels_after_loading(self) -> None:
+         """Build the megakernel's weights once quant post-processing has laid out the
+         experts it reads, and before the KV pool is sized, so the budget counts them."""
++        self._install_dense_w8a8()
+         if not self._megakernel_enabled:
+             return
+         from sglang_tpu.fp8_lm_head import TpuFp8LmHeadMethod
+@@ -1122,6 +1125,55 @@ class MuseSparkForConditionalGeneration(nn.Module):
+         self.lm_head.quant_method = TpuFp8LmHeadMethod(self.lm_head)
+         torch.accelerator.synchronize()
+ 
++    def _install_dense_w8a8(self) -> None:
++        """SGLANG_TPU_MUSE_DENSE_W8A8: fp8 W8A8 dense projections on the native path
++        (this stage's layers only), before the KV pool is sized."""
++        parts = set(tpu_envs.SGLANG_TPU_MUSE_DENSE_W8A8.get())
++        if not parts:
++            return
++        if "all" in parts:
++            parts = set(_DENSE_W8A8_PARTS)
++        unknown = sorted(parts - set(_DENSE_W8A8_PARTS))
++        if unknown:
++            raise ValueError(
++                f"SGLANG_TPU_MUSE_DENSE_W8A8 names unknown parts {unknown}; "
++                f"valid: {', '.join(_DENSE_W8A8_PARTS)} or all"
++            )
++        if self._megakernel_enabled:
++            raise ValueError(
++                "SGLANG_TPU_MUSE_DENSE_W8A8 is for the native dense path; with the "
++                "megakernel use SGLANG_TPU_MUSE_SHARED_DENSE"
++            )
++        from sglang_tpu.fp8_weight_linear import TpuW8A8LinearMethod
++
++        drop_bf16 = tpu_envs.SGLANG_TPU_MUSE_DENSE_W8A8_DROP_BF16.get()
++        count = 0
++        for layer_idx in range(self.start_layer, self.end_layer):
++            layer = self.model.layers[layer_idx]
++            linears = {
++                "qkv": layer.self_attn.qkv_proj,
++                "gate": layer.self_attn.gate_proj,
++                "o": layer.self_attn.o_proj,
++                "pre_expert": layer.mlp.pre_expert_proj,
++                "post_expert": layer.mlp.post_expert_proj,
++            }
++            for part in _DENSE_W8A8_PARTS:
++                if part in parts:
++                    linear = linears[part]
++                    linear.quant_method = TpuW8A8LinearMethod(
++                        linear, drop_bf16=drop_bf16
++                    )
++                    count += 1
++        torch.accelerator.synchronize()
++        logger.info(
++            "Muse dense W8A8 (%s): %d linears on layers [%d, %d)%s",
++            ",".join(p for p in _DENSE_W8A8_PARTS if p in parts),
++            count,
++            self.start_layer,
++            self.end_layer,
++            ", bf16 weights freed" if drop_bf16 else "",
++        )
++
+     def get_input_embeddings(self) -> nn.Module:
+         return self.model.embed_tokens
+ 

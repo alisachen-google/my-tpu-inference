@@ -1,0 +1,88 @@
+diff --git a/sglang_tpu/moe/pallas/gmm_v2.py b/sglang_tpu/moe/pallas/gmm_v2.py
+index 872084a..23642b9 100644
+--- a/sglang_tpu/moe/pallas/gmm_v2.py
++++ b/sglang_tpu/moe/pallas/gmm_v2.py
+@@ -1471,6 +1471,7 @@ def make_gmm_configs(
+     rhs_quant_dtype: jnp.dtype | None = None,
+     dequantize_rhs: bool = False,
+     requantize_rhs: bool = False,
++    lhs_quant_block: int | None = None,
+ ):
+     """Fills the GMM config for the GMM kernel."""
+ 
+@@ -1522,7 +1523,7 @@ def make_gmm_configs(
+         scale_block_n = 1
+         rhs_packing = 1
+ 
+-    lhs_quant_block_size = 512
++    lhs_quant_block_size = lhs_quant_block or 512
+     if packed_fp4 and block_size not in _PACKED_FP4_BLOCK_SIZES:
+         raise NotImplementedError(
+             "Packed FP4 GMM requires quantization block size in "
+@@ -1530,7 +1531,8 @@ def make_gmm_configs(
+         )
+ 
+     # FP4 scale blocks up to 128 run W4A16 via VMEM dequantization; 256/512 run W4A8.
+-    fp4_w4a16 = packed_fp4 and block_size <= 128
++    # FP4-to-FP8 (requantize_rhs) keeps the activations quantized: not W4A16.
++    fp4_w4a16 = packed_fp4 and block_size <= 128 and not requantize_rhs
+     if fp4_w4a16 and scale_block_n == 1:
+         # Narrow FP4 blocks would split the matmul into short-K products;
+         # dequantize in VMEM and run one tile_k matmul instead.
+@@ -1556,15 +1558,26 @@ def make_gmm_configs(
+         scale_without_unit_dim=has_scale and rhs_scale.ndim == 3,
+         scale_bf16_pairs=scale_bf16_pairs,
+     )
+-    if scale_bf16_pairs and not dequantize_rhs:
++    if scale_bf16_pairs and not (dequantize_rhs or requantize_rhs):
+         raise ValueError("bf16-pair rhs scales require VMEM dequantization")
+ 
+     if requantize_rhs:
+-        if dequantize_rhs or packed_fp4:
+-            raise ValueError(
+-                "INT4-to-FP8 cannot be combined with BF16 dequantization or FP4"
+-            )
+-        if (
++        if dequantize_rhs:
++            raise ValueError("FP8 requantization cannot be combined with BF16 dequantization")
++        if packed_fp4:
++            # FP4-to-FP8: group scales (any block <= 128, bf16 pairs allowed) divided by the
++            # channel scale; code x scale is rounded to e4m3 in VMEM.
++            if (
++                not has_scale
++                or scale_block_n != 1
++                or lhs.dtype != jnp.bfloat16
++                or not maybe_quantize_lhs
++            ):
++                raise ValueError(
++                    "FP4-to-FP8 requires per-channel group scales, BF16 activations and "
++                    "activation quantization"
++                )
++        elif (
+             rhs_quant_dtype != jnp.int4.dtype
+             or rhs.dtype not in (jnp.int32, jnp.uint32)
+             or not has_scale
+@@ -1740,6 +1753,7 @@ def get_metadata(cfgs: GmmConfigs):
+         "packed_fp4",
+         "rhs_quant_dtype",
+         "dequantize_rhs",
++        "lhs_quant_block",
+     ]
+ )
+ def gmm_v2(
+@@ -1762,6 +1776,7 @@ def gmm_v2(
+     rhs_quant_dtype: jnp.dtype | None = None,  # set when rhs is pre-packed
+     dequantize_rhs: bool = False,
+     rhs_channel_scale: jax.Array | None = None,
++    lhs_quant_block: int | None = None,
+ ) -> jax.Array:
+     """GMM kernel implemented with emit_pipeline.
+ 
+@@ -1836,6 +1851,7 @@ def gmm_v2(
+         rhs_quant_dtype=rhs_quant_dtype,
+         dequantize_rhs=dequantize_rhs,
+         requantize_rhs=requantize_rhs,
++        lhs_quant_block=lhs_quant_block,
+     )
+     dims = cfgs.dims
+     tiles = cfgs.tiles
