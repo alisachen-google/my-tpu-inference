@@ -149,8 +149,8 @@ Throughput is from the model of PLAN.md section 7: a step 10% shorter is +4.5% a
 | steady host path | sections 2 and 5 | under 3% | closed |
 | cap 14 at 48 lanes | model: 26.8K at p90 126, above the 44-lane point | a curve point | one serving run |
 
-The prefill work of journal entries 64 and 65 brings requests to the decode sooner. The decode then sits at its
-cap more often, and the step at the cap is what limits it.
+Prefill-side gains bring requests to the decode sooner. The decode then sits at its cap more often, and the
+step at the cap is what limits it. The first such gain landed on 2026-12-06 (early close, below).
 
 ### What journal entry 66 adds for the decode (2026-12-06)
 
@@ -168,6 +168,38 @@ Per-request stage durations of `j-716c2628-d912-4270-b6c6` and the transfer coun
   weak candidate for the gap of section 6, behind routing and the mix of contexts. The step at a fixed request
   count is the same in a run where the prefill is three times slower (`j-f195922b-0fb6-441c-b1ab`: 16.6 ms at
   8 requests, 21.2 ms at 12), which speaks against it.
+
+### Early close of the pipeline transfer: +4.8%, and what it did to the decode (journal 68)
+
+`SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE=1` on the prefill (B2 of PLAN.md 8.2), 48 lanes, cap 16, 76 GB, one run:
+28,610 tok/s per chip at p90 interactivity 113.5 (`j-36374c3f-5861-4fb2-8fb8`) against the mean of four baseline
+runs 27,294 at 115.8. The decode logs of the runs (time-weighted, `stepfit.py`'s reader):
+
+| | baseline, four runs | early close | buffered hand-off | both |
+|---|---|---|---|---|
+| job | | `j-36374c3f-5861-4fb2-8fb8` | `j-a832f7c1-6894-4491-b229` | `j-c10f4625-692a-4bf8-9321` |
+| tok/s per chip | 27,031 to 27,487 | 28,610 | 26,978 | 27,591 |
+| first token, s | 10.0 to 10.9 | 8.43 | 11.42 | 10.19 |
+| running requests, mean | 11.1 to 11.9 | 12.64 | 10.68 | 11.32 |
+| time at the cap of 16 | 29% to 35% | 46% | 23% | 40% |
+| time with a decode queue | 28% to 33% | 39% | 22% | 38% |
+| requests in transfer | 10.4 to 12.0 | 8.1 | 12.4 | 10.7 |
+| decode output, tok/s | 1,474 to 1,568 | 1,620 | 1,453 | 1,505 |
+| step at 16 requests, ms | 25.8 to 26.4 | 26.1 | 25.5 | 26.3 |
+
+- **The decode's step did not change; its load did.** With the prefill 2.3 s faster the decode holds 12.6
+  requests instead of 11.6 and is at its cap 46% of the time instead of a third. Its output is 86% of what it
+  gives at the cap (1,876 tok/s).
+- **My forecast was low.** Written before the result: +2.2% to +2.6% if the first token came at about 8 s; the
+  running count at 12.5 to 13 and 40% to 50% of the time at the cap. The decode state held. The throughput is
+  +4.8%: the time before the decode queue fell 2.3 s (the first token includes a decode queue that grew by
+  0.4 s), the decode queue and decode time took back 34% of the saving where the model takes about 47%, and
+  tokens per request rose 0.6%. Measured: +1.75% requests per second for each second saved (model: 1.2%).
+- The ceiling PLAN.md gave this switch (+1.7%) was too low by 2.8 times; the one it gave the buffered hand-off
+  (about +3%) was not reached at all: that switch alone does nothing here, and with both the gain is gone.
+- **What it means for the decode:** each further second the prefill saves now meets a decode that is at its
+  cap nearly half the time. p90 interactivity (113.5) is the cap's step. The step at 16 requests is the lever
+  that is left on both axes.
 
 ### The offload runs: the decode is fuller, not slower (journal 67's open question)
 

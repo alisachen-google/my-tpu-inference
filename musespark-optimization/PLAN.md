@@ -31,6 +31,23 @@ of 2.2 stand.
   decode xprof at 16 running requests on the current trees (DECODE.md section 8).
 - C1's size and the other Anvil megakernel results are relative until Anvil's routing is matched to serving.
 
+## Result, 2026-12-06 09:30 PST: B2 landed at +4.8%, B1 did nothing
+
+Journal entry 68 ran both switches of section 8.2 at 48 lanes, cap 16, 76 GB (baseline: mean of four runs,
+27,294 at 115.8, spread 1.7%):
+
+| switch | job | tok/s per chip | p90 interactivity | first token | section 8.2 said |
+|---|---|---|---|---|---|
+| B2, `SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE=1` | `j-36374c3f-5861-4fb2-8fb8` | 28,610 (+4.8%) | 113.5 | 8.4 s | up to +1.7% |
+| B1, `SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF=1` | `j-a832f7c1-6894-4491-b229` | 26,978 (-1.2%) | 119.1 | 11.4 s | +0.8% to +1.9%, about +3% |
+| both | `j-c10f4625-692a-4bf8-9321` | 27,591 (+1.1%) | 113.8 | 10.2 s | |
+
+28,610 at 113.5 is the best point now (one run; repeats and the rest of the curve are in flight). My ceiling for
+B2 was 2.8 times too low: I had sized the transfer at 1.3 s where P1 measures 2.2 to 2.7 s, and the model of
+section 7 takes back too much through the decode queue (it gives +1.2% requests per second for a second saved
+before the decode queue; this run gives +1.75%). The rows of section 7 for time saved before the decode queue
+should be read about 1.4 times higher. [DECODE.md](DECODE.md) has the decode's state in these runs.
+
 ## Correction, 2026-12-06 07:40 PST: P1 was run, and section 5's split does not hold
 
 Journal entry 66 has the per-request stage durations of `j-716c2628-d912-4270-b6c6` (P1 of section 8.1), medians
