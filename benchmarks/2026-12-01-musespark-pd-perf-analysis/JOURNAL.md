@@ -2512,3 +2512,81 @@ request table; a start-up failure would show that.
 
 `j-0099080b-dcc0-484c-a623` and `j-bee6c34f-01ac-44a2-af12` were the same two runs with a quoting error in the
 argument; deleted before start.
+
+## 66. 2026-12-06 14:40 UTC: the batches are short because the queue is empty; latency is counted in ticks; every turn ships the whole context
+
+Corrections first. Entry 65's request-slot hypothesis is wrong, and so is my first reading of the diagnostic
+(I told the user 85% of the stops were "no device KV space"; `NO_TOKEN` here is the chunk budget, the prefill
+device pool is at 0.19 to 0.32 full-token usage when batches are built).
+
+**Slots.** Prefill `max_running_requests` 96 and 192 fail at compile: the RPA kernel
+`RPAd-p256-b4-q1-k256-sw2048` prefetches a 16,384-byte page table per request slot into 1 MiB of SMEM
+("allocation (size=1573888) would exceed memory (size=1048576) ... space=smem"), so the limit is 63 slots.
+`j-b614a18c-2ead-4b52-b885` and `j-ad18270e-72ad-419d-81ab` failed; they and five same-config runs were
+deleted and resubmitted with 56 slots (`j-f195922b-0fb6-441c-b1ab`, `j-42a38df3-47ef-4bbb-b80b`,
+`j-ebe833ed-e160-4e69-816f`, `j-6d979b9e-a397-426c-816a`, `j-2e87887a-2410-4de9-9986`,
+`j-079abe71-ad57-48f2-87ab`), still running.
+
+**Results in (76 GB pool, concurrency 48, cap 16).**
+
+| Job | Change | tok/s/chip | p90 interactivity | vs baseline mean |
+|---|---|---|---|---|
+| `j-39b8b5fc-9b80-4346-875c` | baseline | 27,219 | 115.2 | |
+| `j-8f160f96-a4e0-4de6-933a` | baseline | 27,031 | 117.1 | |
+| `j-d46d71ad-aba5-43a0-854a` | fill diagnostic only | 27,487 | 116.5 | |
+| `j-716c2628-d912-4270-b6c6` | time stats only | 27,440 | 114.4 | |
+| mean of the four | | 27,294 | 115.8 | spread 1.7% |
+| `j-99a80b70-f515-466f-be1a` | chunk share from 1,024 tokens | 27,374 | 113.8 | +0.3%, -1.7%: no gain |
+
+**Fill diagnostic, whole hour of `j-d46d71ad-aba5-43a0-854a`.** Of about 11,000 batches only 430 (4%) were
+1,024 or more tokens short with a request left waiting, and most of those had exactly one request left. The
+other short batches had nothing else to take. So the prefill is not short of batch capacity at concurrency 48;
+the closed loop is: throughput = concurrency / turn latency, and the pipeline runs whatever has arrived.
+Stop reasons among the 430: the one-chunked-request-per-batch rule about 330, chunk budget (`NO_TOKEN`) 45,
+end of queue 19. Chunk sharing and more slots cannot move the curve; entries 64 and 65 are closed on that.
+
+**Stage durations, `j-716c2628-d912-4270-b6c6`, 1,815 requests, medians.**
+
+| Uncached tokens | n | bootstrap s | queue s | forward s | transfer per stage MB | slowest stage transfer s |
+|---|---|---|---|---|---|---|
+| under 1,024 | 492 | 1.81 | 0.26 | 4.92 | 387 | 2.19 |
+| 1,024 to 4,096 | 853 | 1.90 | 0.34 | 5.52 | 456 | 2.71 |
+| 4,096 to 16,384 | 220 | 2.03 | 0.60 | 6.65 | 396 | 4.32 |
+| 16,384 to 65,536 | 63 | 2.04 | 0.54 | 7.23 | 188 | 2.52 |
+| over 65,536 | 42 | 2.67 | 32.19 | 13.21 | 679 | 7.28 |
+
+Decode: transfer_duration median 7.3 s (p90 28 s; it starts at pre-allocation, so it contains the prefill
+forward), alloc wait 20 ms, queue under 1 ms. The decode runs 16 and holds 21 to 25 more in transfer.
+
+Readings:
+1. A request with under 1,024 new tokens is one batch, yet its forward takes 4.9 s = 15 ticks of 326 ms, and its
+   bootstrap 1.8 s = 5 to 6 ticks (the bootstrap poll is an all-reduce over the pipeline ranks, once per
+   scheduler iteration). Latency is counted in ticks, and every tick runs the 4,096-row program even for a
+   217-token batch. Shorter ticks (smaller compiled shapes) attack bootstrap, queue and forward together:
+   `j-9bb64e84-77e2-4b12-a5bb` and `j-6d979b9e-a397-426c-816a` test [1024, 2048, 4096].
+2. Transfer bytes per stage are 4.14 MB per 1,000 input tokens with correlation 1.00 to input length and 0.17
+   to uncached length: every turn ships the whole context, a mean of 155K tokens, about 5 GB over the eight
+   stages, 8.2 TB in the hour (2.3 GB/s average), although 97% of it was shipped for the previous turn. The
+   prefill's own counter agrees: `PD prefix gap (cumulative): reqs=5838, decode_miss=5838, decode_prefix_tokens=0`.
+   The suffix-only protocol exists (`decode_prefix_len`, `tpu/base.py` `_handle_transfer`) and the decode has
+   `disaggregation_decode_enable_radix_cache` on, so why the decode reports no prefix is the next question
+   (code read in progress).
+
+**Offload (write-back tree on both pods, cap 16).**
+
+| Job | Concurrency | Pushes | tok/s/chip | p90 interactivity |
+|---|---|---|---|---|
+| `j-be801cbb-1d19-4f66-b69e` | 64 | off | 13,151 | 98.7 |
+| `j-1219b6b8-57f1-455a-845b` | 64 | unbounded | 13,796 (+4.9%) | 70.1 (-29%) |
+| `j-f1b7cb6f-e736-4688-b3c6` | 64 | unbounded, repeat | 13,341 (+1.4%) | 69.6 (-29%) |
+| `j-c00857e3-1954-4a2c-982d` | 48 | unbounded | 18,869 | 74.5 |
+| `j-6794d1f5-83dd-40b8-b5b9` | 56 | ahead 1,048,576 | 16,821 | 67.9 |
+
+Unbounded pushes at 64: +1.4% to +4.9% throughput for 29% less interactivity; not a gain. The bounded runs at
+64 (`j-20b1c9e6-b782-44ed-a9ba`, `j-925d410d-5492-4842-8918`) and the concurrency-48 baseline
+(`j-0a39f4be-c623-484b-91bc`) are still running. Counters so far: the bound cuts pushes as intended (461
+with 524,288 ahead against 1,443 unbounded at a comparable point).
+
+**Local incident.** The VM (15 GB RAM, `/dev/shm` RAM-backed) ran low on memory and the harness stopped one
+collector; moving logs to scratch then filled that disk. Old log directories are now a 71 MB archive under
+`/mnt/disks/scratch/alisachen/gsclog-archive/`; nothing was lost.
