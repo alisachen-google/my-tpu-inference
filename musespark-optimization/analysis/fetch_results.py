@@ -70,6 +70,9 @@ def main():
         if "error" in r:
             print(f"{r['job']}  {r['error']}")
             continue
+        if "token_throughput_per_chip" not in r:  # a level that failed publishes its exit code and no metrics
+            print(f"{r['job']}  exit={r.get('exit')}  lanes={r.get('conc')}  published without metrics")
+            continue
         print(f"{r['job']}  exit={r['exit']}  lanes={r['conc']}  tok/s/chip={r['token_throughput_per_chip']:.0f}  "
               f"p90 interactivity={r['p90_interactivity_tok_s']:.1f}  req/s={r['request_throughput']:.3f}  "
               f"e2e={r['mean_e2el_ms']/1e3:.2f}s  ttft={r['mean_ttft_ms']/1e3:.2f}s  input={r['mean_input_tokens']:.0f}  "

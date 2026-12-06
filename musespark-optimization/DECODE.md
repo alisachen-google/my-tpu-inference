@@ -161,9 +161,40 @@ Per-request stage durations of `j-716c2628-d912-4270-b6c6` and the transfer coun
 - Every turn ships the whole context to the decode (4.14 MB per 1,000 input tokens and stage, about 5 GB per
   request): the decode reports no prefix for any request. Why is being read in the code by that session.
 - Decode queue under 1 ms and allocation wait 20 ms in the median.
-- Not known: whether the arriving KV (gigabytes per second onto the decode's chips) lengthens the megakernel.
-  It is a third candidate for the gap of section 6, next to routing and the mix of contexts. The trace of
-  section 8 shows the megakernel's time step by step, with and without a landing in flight.
+- Journal 67 read the code since: the decode does match its cached prefix and allocates only the suffix; the
+  prefill still sends every page and the decode skips the prefix bytes. The transfer's latency does not depend
+  on its bytes (2.5 to 2.9 s for 128 MB as for 1,392 MB), so shipping less would not shorten it.
+- Not known: whether the arriving traffic lengthens the megakernel. With the prefix bytes skipped it is a
+  weak candidate for the gap of section 6, behind routing and the mix of contexts. The step at a fixed request
+  count is the same in a run where the prefill is three times slower (`j-f195922b-0fb6-441c-b1ab`: 16.6 ms at
+  8 requests, 21.2 ms at 12), which speaks against it.
+
+### The offload runs: the decode is fuller, not slower (journal 67's open question)
+
+Journal 67 asks why the decode slows when it receives offloaded pages: at 64 lanes p90 interactivity falls from
+98.7 to 64 to 72 while throughput rises 6%. The decode logs of those runs (write-back tree on both pods, cap 16)
+give the step by running requests:
+
+| run | lanes | pushes | mean running | at 16 | step at 8 | at 12 | at 16, ms |
+|---|---|---|---|---|---|---|---|
+| `j-be801cbb-1d19-4f66-b69e` | 64 | off | 5.95 | 3% | 21.5 | 31.0 | 37.1 |
+| `j-1219b6b8-57f1-455a-845b` | 64 | unbounded | 7.69 | 10% | 22.0 | 31.6 | 42.0 |
+| `j-f1b7cb6f-e736-4688-b3c6` | 64 | unbounded | 7.43 | 9% | 21.6 | 31.4 | 40.0 |
+| `j-20b1c9e6-b782-44ed-a9ba` | 64 | ahead 1,048,576 | 8.28 | 17% | 20.9 | 32.4 | 40.1 |
+| `j-925d410d-5492-4842-8918` | 64 | ahead 524,288 | 8.74 | 19% | 22.7 | 28.0 | 36.8 |
+| `j-0a39f4be-c623-484b-91bc` | 48 | off | 11.46 | 42% | | | 37.4 |
+| `j-c00857e3-1954-4a2c-982d` | 48 | unbounded | 11.55 | 37% | 22.7 | 33.2 | 38.5 |
+
+- **The step at a given request count is about the same with and without pushes** up to 12 requests. At 16
+  requests it is 8% to 13% longer in three of the five runs with pushes and equal in two.
+- **What changes is how full the decode is.** With pushes at 64 lanes it holds 7.4 to 8.7 requests instead of
+  6.0 and is at its cap 9% to 19% of the time instead of 3%. p90 interactivity is the rate of the slowest tenth,
+  and once the decode is at the cap over 10% of the time that is the rate at the cap: 3.06 tokens per 37 to 42
+  ms, 73 to 83 per second. So the point slides along the curve of this decode.
+- This decode (write-back tree) takes 37 ms at 16 requests where the megakernel-v2 decode of the best point
+  takes 26 ms. Its curve is lower at every load, so an offload gain measured here is not yet a gain on the
+  best curve.
+- The decode log is a sample of 250 to 790 lines per run; the cells are medians of at least 8 lines.
 
 ### Runs of 2026-12-06 with the decode unchanged
 
