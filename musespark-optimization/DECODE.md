@@ -186,7 +186,7 @@ give the step by running requests:
 | `j-c00857e3-1954-4a2c-982d` | 48 | unbounded | 11.55 | 37% | 22.7 | 33.2 | 38.5 |
 
 - **The step at a given request count is about the same with and without pushes** up to 12 requests. At 16
-  requests it is 8% to 13% longer in three of the five runs with pushes and equal in two.
+  requests it is 8% to 13% longer in three of the five runs with pushes and within 3% in two.
 - **What changes is how full the decode is.** With pushes at 64 lanes it holds 7.4 to 8.7 requests instead of
   6.0 and is at its cap 9% to 19% of the time instead of 3%. p90 interactivity is the rate of the slowest tenth,
   and once the decode is at the cap over 10% of the time that is the rate at the cap: 3.06 tokens per 37 to 42
