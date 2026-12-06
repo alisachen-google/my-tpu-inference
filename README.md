@@ -18,8 +18,11 @@ traces of 7 runs and the server logs it shows where the 10.4 s to the first toke
 lists what can be done, easiest first: two switches of the serving tree that were never run in this pairing (a
 buffered hand-off between pipeline stages, a KV transfer that overlaps the prefill), settings worth about +1%,
 and the items that need code.
-[DECODE.md](musespark-optimization/DECODE.md) (2026-12-06) is the decode side: the decode pod is limited by its
-chips, the megakernel is about 83% of a step at 16 running requests, and one 600 s profiling job is asked for.
+[DECODE.md](musespark-optimization/DECODE.md) (2026-12-06, second version) is the decode side, measured per
+program from the pods' own logs in Cloud Logging: at 16 running requests the programs of a step take 24.0 ms (the
+megakernel's program 20.7 ms), the mean step at the cap is 26.6 to 27.8 ms because the device idles or waits
+around batch changes, and p90 interactivity is the accept length over that mean. It asks for two one-variable
+runs and a host profile.
 [accuracy-gate.md](musespark-optimization/accuracy-gate.md) describes how to check a change that
 alters numerics (not run yet). The skill with the rules and everything already tried is
 [skills/musespark-perf/](skills/musespark-perf/SKILL.md).

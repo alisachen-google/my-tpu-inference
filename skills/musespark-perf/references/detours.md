@@ -357,12 +357,15 @@ the best tried [40].
 - The per-layer hoist of the global chunk loops (`SGLANG_TPU_MUSE_MK_ATTN_HOIST_MAX_ROWS=64`; v2 ships it
   off [6c]): no effect on Anvil at 48 and 64 rows, +0.4% and 0.0% against the same-round base (round 7,
   two runs each). Closed.
-- The megakernel is about 83% of a decode step at 16 requests (about 21.8 of 26.2 ms), and the decode pod is
-  limited by its chips: its TPU duty cycle reads the same as in runs whose traces show the device programs back
-  to back. The rest is the draft model's forward (about 2.2 ms), the head and KV writes (about 1.4 ms). Anvil
-  measured the megakernel at 16.8 ms (131K context): low by about 27%, on synthetic weights whose routing was
-  fitted at 48 rows. The hand-over of new requests does not lengthen a step. See
-  [DECODE.md](../../../musespark-optimization/DECODE.md); the first reading (M17) was wrong.
+- Measured per program from the pods' launch log (2026-12-06): at 16 requests the verify program with the
+  megakernel is 20.7 ms, the draft model's forward 2.9 ms, the programs of a step 24.0 ms. The mean step at the
+  cap is 26.6 to 26.8 ms at 48 lanes, 27.4 at 52, 27.8 at 56: the device is idle or the step's first program
+  waits, around batch changes. Anvil measured the megakernel at 16.8 ms (131K context), about 15% low, on
+  synthetic weights whose routing was fitted at 48 rows. See
+  [DECODE.md](../../../musespark-optimization/DECODE.md); two earlier readings were wrong (M17, M19).
+- Not the cause of slow decode steps: the KV free fence's device syncs (under 0.4 s per hour over all ranks),
+  retraction (0 in every run), arriving KV slowing the megakernel (its program's median is the same at 48, 52
+  and 56 lanes).
 - Acceptance is pinned to the golden length of the verify width in these runs (`SGLANG_SIMULATE_ACC_LEN`), so
   the acceptance rule and the draft's quality do not move the curve. The verify width does, and 4 is at the
   optimum at 16 requests.
@@ -390,6 +393,8 @@ the best tried [40].
 | M16 | "the finished runs are on the VM and cannot be read from here" | they were in the job bucket, readable | Said without trying the read path. |
 | M17 | "the megakernel is two thirds of a decode step; 6.6 to 9.6 ms at the cap are unmeasured, perhaps the hand-over of new requests" (plan addenda of 2026-12-04) | the megakernel is about 83%; the unmeasured part was the megakernel itself, slower in serving than on Anvil (DECODE.md) | Used a number measured on synthetic weights for size (step 3). This file already said such a benchmark misreads the experts, and the journal had two traces with the megakernel at 87% of the device step (step 14). |
 | M18 | "early close of the transfer: up to +1.7%" (plan 8.2), then "+2.2% to +2.6% if the first token comes at 8 s" (2026-12-06, before the run); "buffered hand-off: about +3%"; "both: +3.5% to +4.4%" | early close +4.8% (28,610 at 113.5, `j-36374c3f-5861-4fb2-8fb8`); buffered hand-off -1.2%; both +1.1% (journal 68) | The transfer was sized from an estimate (1.3 s) that P1 later measured at 2.2 to 2.7 s (step 2), and the decode-queue part of the model, fitted on one run, takes back too much (step 12). The decode state it forecast (12.5 to 13 running, 40% to 50% at the cap) did hold: 12.6 and 46%. |
+| M19 | "the decode pod is limited by its chips, idle 3% to 12%"; "taking in handed-over requests does not lengthen a step"; "a 600 s profiling job is needed to split the step" (DECODE.md, first version) | at the cap the device idles or waits 10% to 14% of the time; an admission costs 18 to 30 ms idle and, after 6% to 30% of them, a wait of 100 to 150 ms; the split was readable from the pods' logs in Cloud Logging without a run | Read a flat utilization metric as "busy" without knowing what it counts (step 8), compared medians where the cost sits in the mean and the tail, and asked for a run before trying every read path (step 14). |
+| M20 | early close at 52 lanes "28.0K to 29.5K at p90 110 to 113", at 56 lanes "25.3K to 27.7K at 103 to 106", at 40 lanes cap 12 "26.1K to 26.5K" (written before journal 69) | 27,278 at 104.9; 24,859 at 102.0; 25,558 at 138.2. The five other points of the same forecast held | Let the decode absorb the earlier arrivals at the step of 48 lanes. Where it is at the cap more than half the time its mean step is longer and its tail more (steps 5 and 6: where does a request wait, at peak). |
 
 The evidence against M1 and M2 was already in hand when they were made. The kernel's own comment says the tile
 streams in key chunks "so a chunk's scores and probabilities never leave vregs" (`transposed.py`). For M2: the
@@ -415,6 +420,13 @@ The journal keeps its own list under "Mistakes worth keeping" and in entries 18,
   batch computed (M14). `musespark-optimization/analysis/stagejoin.py` has the reading.
 - A deleted job's results are still in `gs://cloud-devkit/jobs/<job>/`
   (`musespark-optimization/analysis/fetch_results.py`).
+- The pods' whole output is in Cloud Logging while it is retained, including the runtime's line for every
+  program launch and completion (the recipe sets `TPU_VMODULE`). `musespark-optimization/analysis/podlog.py`
+  reads it. It lacks stretches of about 22 s, 60 to 290 per hour: two `Decode batch` lines around one show more
+  tokens than the cap allows in 40 forwards.
+- A `Decode batch` line is one per 40 forwards. Running x accept length / throughput is the mean step of the
+  interval; a median over such lines hides stalls. With the entry timestamps from Cloud Logging, wall time over
+  40 is the true mean (`stepmean.py`).
 - `autofin.sh` exits on the first failed job: run one per job [26].
 - A kill loop built on `pgrep -f <pattern>` matched its own shell. Kill collectors by pid [29].
 - The bench downloads its dataset on every run and can fail on a Hugging Face 429 [29 addendum].

@@ -1,37 +1,52 @@
 # Muse Spark P/D decode: where a step goes and what can move it
 
-Written 2026-12-06 04:50 PST. Sources: the saved decode logs of 19 serving runs
-([logs](../benchmarks/2026-12-01-musespark-pd-perf-analysis/logs)), two decode xprofs in the job bucket
-(`j-9324ce54-9c1c-48e8-8dc5` and `j-01fbc592-e567-4046-b51b`, write-back tree of 2026-12-01, megakernel v1,
-8-token verify), the TPU metrics Cloud Monitoring keeps for the server pods, Anvil round 6, and the code of the
-decode branch `musespark-pd-decode-mkv2` at `bae77fb4ff`. Nothing here was run for this document: no serving job
-and no Anvil sweep. Scripts and outputs are in [analysis/](analysis/).
+Second version, 2026-12-06 13:30 PST. The first version (04:50 PST the same day) derived the split of a step
+from medians, two old traces and a utilization metric. This one measures it. Cloud Logging keeps the serving
+pods' whole logs, and the recipe has the runtime log every program launch and completion, so each run already
+carries a per-program trace of its decode.
 
-**A request to whoever submits cdk jobs is in section 8.** It is one 600 s job.
+Sources: those logs for 12 runs of 2026-12-03 and 2026-12-06 (read-only; nothing was run for this document), the
+saved decode logs of 22 runs ([logs](../benchmarks/2026-12-01-musespark-pd-perf-analysis/logs)), two decode
+xprofs of 2026-12-01, Anvil rounds 6 and 7, and the decode branch `musespark-pd-decode-mkv2` at `bae77fb4ff`.
+Scripts and outputs are in [analysis/](analysis/); section 12 has the commands.
+
+**Requests to whoever submits cdk jobs are in section 10:** two runs that change one environment variable each,
+and one host profile.
 
 ## 1. Answer first
 
-1. **The decode pod is limited by its chips, not by the host.** Its TPU duty cycle reads the same as in runs
-   whose traces show the device programs back to back in most steps (section 5). Idle time is somewhere
-   between 3% and about 12% of a step: the traces have gaps of 15 ms and more where the batch changes.
-2. **At 16 running requests a step is 26.2 ms: megakernel 19.5 to 22 ms (74% to 83%), draft model forward about
-   2.2 ms (9%), the rest of the verify program 0.9 ms, the draft KV write 0.25 ms, small ops 0.2 ms, idle 1 to
-   3 ms.** The megakernel figure is by subtraction; the others are scaled from the two older traces.
-3. **This corrects the two addenda of [PLAN.md](PLAN.md).** They said the megakernel is two thirds of a step and
-   that 6.6 to 9.6 ms at the cap were unmeasured, with the hand-over of new requests as one candidate. The
-   megakernel is most of the unmeasured part: in serving it takes 13% to 27% longer at 64 rows than Anvil
-   measured.
-4. **Anvil's megakernel times are low at large batches** (ratio 1.13 to 1.27 at 16 requests, section 6). Its results
-   on megakernel switches are relative until its routing is matched to serving at 16 requests.
-5. **No untried switch with a large effect was found on the decode.** The decode already runs the tuning of the
-   aggregated AgentX submission. What is left is small switches and kernel work (section 7).
-6. **Acceptance is pinned in these runs** (the golden acceptance length of the verify width), so nothing that
-   changes draft quality or the acceptance rule moves the curve.
+1. **At 16 running requests the programs of a step take 24.0 ms:** the verify program with the megakernel 20.7
+   ms, the draft model forward 2.9 ms, the draft KV write 0.3 ms, everything else 0.1 ms. Measured per program on
+   one device (section 4).
+2. **The mean step at the cap is longer: 26.6 to 26.8 ms at 48 lanes, 27.4 at 52, 27.8 at 56.** The 2.7 to 3.9
+   ms on top (10% to 14%) are not program time. The device has nothing queued, or the first program of a step
+   waits (section 5).
+3. **Nearly all of it happens where the batch changes.** Taking in a request leaves the device idle for 18 to 30
+   ms. After 6% to 30% of the admissions (more at higher load) the next step's first program then takes 100 to
+   150 ms on average, up to 1 s, instead of 0.04 ms. A request that leaves costs 7 ms, about twice.
+4. **p90 interactivity is the accept length over the mean step at the cap.** 3.06 tokens per 26.6 to 26.8 ms is
+   114.0 to 114.9 per second; the six 48-lane runs published 113.5 to 117.1. At 52 and 56 lanes the published
+   value is 6% to 7% under it: the slow stretches there are bunched, so the slowest tenth of the requests gets
+   more than its share.
+5. **What the first version had wrong.** (a) "The decode pod is limited by its chips, idle 3% to 12%": at the
+   cap it waits 10% to 14% of the time, and the duty-cycle metric I leaned on does not show it. (b) "Taking in
+   handed-over requests does not lengthen a step": I read that off medians; the mean shows the cost. (c) Draft
+   forward 2.2 ms: it is 2.9 ms. The megakernel estimate held in its 12%-idle variant (19.5 ms; the verify
+   program measures 20.7 ms, of which the megakernel is about 19.6).
+6. **Ruled out by the logs:** waits of the KV free fence (under 0.4 s per hour over all ranks), retraction (none
+   in any run), and arriving KV slowing the megakernel (the verify program's median is 18.9 to 19.9 ms in all
+   four sampled runs).
+7. **Not known:** what the first program waits for after an admission, and what the host does in the 18 to 30 ms
+   before it. I know no environment switch for either.
+8. Unchanged from the first version: no untried decode switch with a large effect was found; acceptance is
+   pinned to the golden lengths, so draft quality and the acceptance rule do not move the curve; Anvil's
+   megakernel times are low at 16 requests (section 8).
 
 ## 2. Step time by running requests
 
-`stepfit.py` over 19,441 logged steps of the 19 runs with megakernel v2 and 4-token verify. A step is running
-requests x accept length / generation throughput of a `Decode batch` line.
+`stepfit.py` over 19,441 logged steps of 19 runs with megakernel v2 and 4-token verify. A step is running
+requests x accept length / generation throughput of a `Decode batch` line. One line covers 40 forwards, so these
+are medians of 40-forward means and contain the usual cost of batch changes.
 
 | running requests | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---|---|---|---|---|---|---|---|
@@ -43,114 +58,204 @@ requests x accept length / generation throughput of a `Decode batch` line.
 | megakernel rows | 48 | 48 | 48 | 48 | 64 | 64 | 64 | 64 |
 | step, median ms | 18.45 | 19.73 | 20.92 | 22.05 | 23.28 | 24.38 | 25.27 | 26.18 |
 
-- The megakernel is built for 8, 16, 24, 32, 48 and 64 rows (`Muse megakernel built` lines). 13 to 15 requests
-  run the 16-request program.
+- The megakernel is built for 8, 16, 24, 32, 48 and 64 rows (`Muse megakernel built` lines). The launch log
+  shows up to 13 verify programs in one run, one per padded batch size; the largest serves 13 to 16 requests.
+  How the others map to request counts is not checked.
 - The step grows by 1.0 to 1.3 ms per request also inside one row size. Rows are padded, requests are not.
-- **The same count costs the same at every load.** At 8 requests the median is 16.2 to 17.0 ms in the runs with
-  32, 40, 44, 48, 52, 56 and 64 lanes; at 16 requests 25.5 to 26.9 ms. Requests arrive 1.06 to 1.50 times a
-  second in those runs. So taking in handed-over requests does not lengthen a step.
-- At the best point (`j-39b8b5fc-9b80-4346-875c`) the decode spends 57% of its time in 64-row steps, 18% in
-  48-row steps and 25% in smaller ones. 8% of the rows it computes are padding.
+- The median at a given count is the same at every load: at 16 requests 25.5 to 26.9 ms in the runs with 32 to
+  64 lanes. The first version concluded from this that taking in requests costs nothing. The median hides the
+  cost; the mean at the cap rises with load (section 5).
 
 ## 3. What runs in a step
 
 Read in `sglang_tpu/experimental/speculative/base_spec_worker.py` (the worker the Muse configs select). One step
 is: pick the verify rows, run the draft model over one block per request, run the target over the block (the
-megakernel, then the head), accept, write the target's features into the draft's KV. Each is a compiled program
-or a few small ops. The scheduler launches the next step while the last result is still being processed.
+megakernel, then the head), accept, write the target's features into the draft's KV. The scheduler launches the
+next step while the last result is still being processed.
 
-## 4. Device time of each part, from two traces
+In the launch log a step is, in order: `spec_ops_L177_*` (one small program that picks the verify rows and
+builds the draft inputs), `unquant_L466_*` (draft forward), `dflash2_L155_*`, `unquant_L466_*` (the verify
+program: megakernel, head, KV write), `spec_ops_L702_*` (accept), `dflash_L856_*` (draft KV write). A name is
+module, source line and compile split. A batch change adds `tt_jit_*` tensor ops: `tt_jit_zeros` when rows are
+added, `tt_jit_index` and `tt_jit_index_copy` when rows are re-indexed.
 
-`xstep.py` on rank 0 of the two decode xprofs. Both are from the write-back tree of 2026-12-01 with megakernel
-v1 and 8-token verify, so the megakernel line is not today's. The other lines are the same code path.
+## 4. The step per program, measured in serving
+
+The recipe sets `TPU_VMODULE` so that the runtime logs a line when a program is queued on a device (with the
+number then in flight) and a line when it completes. Cloud Logging keeps them with nanosecond timestamps.
+Programs on one device complete in the order they were queued, so each completion pairs with its launch.
+`launchlog.py` takes, per program, completion minus the later of launch and previous completion as its time, and
+launch minus previous completion, when positive, as device idle.
+
+Limits: the timestamps are the log pipeline's (tens of microseconds of jitter); Cloud Logging lacks stretches
+of about 22 s of these pods' lines (12% to 40% of an hour), which the scripts detect and skip; a sample is one
+device and about a minute per run. A program that waits for an input counts as that program's time, so waits
+show up as single programs far over their own median.
+
+**One window of 10 s with 16 requests running** (`j-d2ea37df-10f2-485f-a9c4`, 48 lanes, early close, 377 steps):
+
+| part | median ms | mean ms |
+|---|---|---|
+| verify program (megakernel, head, KV write) | 20.68 | 20.73 |
+| draft model forward | 2.86 | 3.05 |
+| draft KV write | 0.28 | 0.26 |
+| pick rows and draft inputs (the step's first program) | 0.03 | 0.72 |
+| accept and small ops | 0.05 | 0.11 |
+| device idle | 0.00 | 1.58 |
+| step | 23.95 | 26.44 |
+
+**Ten windows of 6 s spread over the timed hour**, steps of the largest verify program (13 to 16 requests):
+
+| run | steps | step median | step mean | verify program | draft forward | device idle | waiting programs |
+|---|---|---|---|---|---|---|---|
+| `j-d46d71ad-aba5-43a0-854a`, 48 lanes | 635 | 22.27 | 25.59 | 18.91 | 2.81 | 2.60 | 0.28 |
+| `j-d2ea37df-10f2-485f-a9c4`, 48 lanes, early close | 1,257 | 23.40 | 27.44 | 19.86 | 2.85 | 2.86 | 0.93 |
+| `j-52e299fb-78fa-40d8-95fa`, 52 lanes, early close | 1,383 | 23.02 | 28.28 | 19.64 | 2.85 | 2.51 | 2.41 |
+| `j-e1a01523-b6ab-4a26-8824`, 56 lanes, early close | 1,296 | 23.08 | 27.16 | 19.52 | 2.87 | 1.89 | 1.90 |
+
+Verify program and draft forward are medians; idle and waiting programs are means per step in ms. "Waiting
+programs" is the time of programs over 5 times their own median plus 2 ms, beyond that median.
+
+- The verify program takes the same time at every load. Its median over all sizes runs from 4.6 ms (smallest
+  program) to 19.9 ms (largest).
+- The step's mean is 15% to 23% over its median in these samples. Rare long events move a one-minute sample;
+  the whole-hour figures are in section 5.
+
+## 5. Where the device waits: batch changes
+
+`launchlog.py` sorts steps by the small programs that ran before them. Same four samples, all batch sizes:
+
+| run | admissions per s | device idle before, ms | followed by a wait | mean wait, ms | time lost | re-indexings per s | idle each, ms | time lost |
+|---|---|---|---|---|---|---|---|---|
+| 48 lanes | 1.42 | 18.2 | 6% | 102 | 3.5% | 3.16 | 7.5 | 2.4% |
+| 48 lanes, early close | 1.44 | 22.7 | 12% | 109 | 5.1% | 3.11 | 7.5 | 2.3% |
+| 52 lanes, early close | 1.11 | 22.6 | 21% | 152 | 6.0% | 2.93 | 6.8 | 2.0% |
+| 56 lanes, early close | 1.05 | 30.0 | 30% | 140 | 7.6% | 2.47 | 7.0 | 1.7% |
+
+An admission is a step with new rows built before it. A re-indexing follows a request that left; there are
+about two per request. Steps with no change lose another 1.1% to 1.4% in gaps of 2 to 3 ms, mostly right after
+a change, while the host has not yet queued the next step ahead of the device.
+
+**The wait after an admission.** "Followed by a wait" means the step's first program took over 20 ms. Over the
+four samples that is 44 of 262 admissions (17%, mean 134 ms), none of 612 re-indexings, and 10 of 8,902 other
+steps. The device has nothing else queued in front of it at that moment, so the program is waiting for an
+input, not computing.
+
+- Two admissions into a full batch with at most 6 requests in transfer (`j-d2ea37df-10f2-485f-a9c4`, 18:29:47
+  UTC): all 8 devices wait 41 to 44 ms the first time and 138 to 155 ms the second.
+- The batch going from 9 to 16 with 27 to 32 requests in transfer (`j-52e299fb-78fa-40d8-95fa`, 19:11:19 UTC):
+  each device finishes the program at its own time, after 0.35, 0.49, 0.50, 0.51, 0.66, 0.75, 1.04 and 1.05 s.
+  The draft forward, which has a reduce across ranks, then completes on all devices at once.
+
+**The whole hour agrees** (`stepmean.py`: wall time between two `Decode batch` lines over 40 forwards is the
+true mean step of that interval; intervals with the batch at the cap):
+
+| run | lanes | early close | time at the cap | fast quartile, ms | mean, ms | p90, ms | 3.06 / mean, tok/s | published p90 |
+|---|---|---|---|---|---|---|---|---|
+| `j-39b8b5fc-9b80-4346-875c` | 48 | no | 35% | 24.75 | 26.84 | 29.89 | 114.0 | 115.2 |
+| `j-8f160f96-a4e0-4de6-933a` | 48 | no | 35% | 24.79 | 26.64 | 29.01 | 114.9 | 117.1 |
+| `j-d46d71ad-aba5-43a0-854a` | 48 | no | 35% | 24.78 | 26.75 | 29.71 | 114.4 | 116.5 |
+| `j-36374c3f-5861-4fb2-8fb8` | 48 | yes | 45% | 24.68 | 26.77 | 29.92 | 114.4 | 113.5 |
+| `j-a03edb7e-31df-481b-b5b5` | 48 | yes | 41% | 24.72 | 26.67 | 29.81 | 114.8 | 114.3 |
+| `j-d2ea37df-10f2-485f-a9c4` | 48 | yes | 44% | 24.72 | 26.79 | 30.13 | 114.3 | 113.5 |
+| `j-a98daa6e-4c25-4726-9f1e` | 44 | yes | 24% | 24.63 | 26.13 | 28.16 | 117.1 | 120.8 |
+| `j-52e299fb-78fa-40d8-95fa` | 52 | yes | 60% | 24.83 | 27.44 | 31.96 | 111.6 | 104.9 |
+| `j-e1a01523-b6ab-4a26-8824` | 56 | yes | 54% | 24.72 | 27.80 | 34.16 | 110.2 | 102.0 |
+
+- The fast quartile is the same everywhere; the mean and the tail grow with load. Early close did not change
+  the step at the cap. It raised the time spent there.
+- At the cap 12 runs the same holds at a shorter step: 48 lanes 22.42 ms mean (136.5 computed, 129.7
+  published), 40 lanes 21.67 ms (141.2 and 138.2).
+
+**Slow intervals go with KV arriving** (`poolstep.py`, 11,956 lines at 16 requests from 22 runs at 40 lanes and
+more):
+
+| state when the line was written | lines | step p50, ms | p90, ms | over 32 ms |
+|---|---|---|---|---|
+| under 15% of the pool pre-allocated for arriving requests | 5,632 | 25.83 | 28.88 | 4% |
+| 35% and over | 1,506 | 26.83 | 40.11 | 24% |
+| 0 to 6 requests in transfer | 5,700 | 25.73 | 29.24 | 5% |
+| 15 and over | 1,917 | 26.99 | 38.26 | 20% |
+| pool usage under 0.60 | 1,956 | 25.17 | 28.11 | 3% |
+| pool usage 0.90 and over | 2,870 | 27.18 | 39.14 | 22% |
+| decode queue empty | 1,276 | 26.91 | 32.76 | 12% |
+| decode queue of 6 and more | 5,468 | 25.82 | 31.95 | 10% |
+
+The three pool figures move together: space is pre-allocated for a request while its KV arrives. The decode
+queue makes no difference.
+
+**What it is not.** The KV free fence logs its device syncs: 122 to 528 per hour at 32 to 48 lanes, 1,472 at 52
+and 4,216 at 56, costing 10 to 369 ms per hour summed over the 8 ranks. `#retracted-req` is 0 in every line of
+every run.
+
+**What the first program waits for is not known.** Its fresh input is a small table uploaded from the host each
+step. My guess is that this upload sits behind the copies that bring arriving KV onto the same chip: the waits
+come only after admissions, grow with the number of requests in transfer, and in the heavy case end device by
+device. The transfer README of the serving tree describes a stall of this kind for transfer builds that take
+their host staging from libtpu's premapped buffer. The light case, where all devices wait the same time, fits
+that less well. Section 10 has a run that tests it.
+
+## 6. Inside the programs: two older traces
+
+`xstep.py` on rank 0 of two decode xprofs (`j-9324ce54-9c1c-48e8-8dc5`, `j-01fbc592-e567-4046-b51b`), both from
+the write-back tree of 2026-12-01 with megakernel v1 and 8-token verify. They are the only view inside the
+programs; the megakernel line is not today's kernel.
 
 | per step, ms | 6 requests, 48 rows | 20 requests, 160 rows |
 |---|---|---|
-| step period | 23.26 | 56.0 |
-| inside programs | 23.18 | 55.7 |
 | megakernel op | 20.14 | 49.2 |
 | rest of the verify program (head, one all-reduce, KV write) | 0.95 | 2.1 |
 | draft model forward | 1.94 | 3.95 |
 | draft KV write | 0.20 | 0.46 |
 | small ops | 0.15 | 0.3 |
 
-- In the median step the device ran back to back in both: 0.08 ms and 0.3 ms between programs.
-- **Where the batch changes, the device waits.** At 6 requests two of nine steps are followed by 15 ms of
-  gaps, between the small ops that rebuild the padded state (12% of that capture). In the other trace the
-  batch goes from 20 to 24 requests and the gaps are 25 to 112 ms. Tracing loads the host and both captures
-  are a quarter to one second long, so the share in normal serving is not known from them.
 - The draft forward is about 830 small ops per step at 6 requests: 5 attention ops (0.65 ms together), 30 fp8
   linears (0.29 ms), about 70 fusions, about 170 copies, and small all-reduces. The verify program is 51 ops.
-- Linear in block tokens between the two points: draft forward 1.1 ms + 0.018 per token, rest of the verify
-  program 0.5 + 0.010 per row, draft KV write 0.1 + 0.002 per token. At 16 requests of 4 rows: 2.2, 1.1 and
-  0.25 ms. Two points only, and request count and tokens move together in them.
+- These traces already showed gaps of 15 ms and 25 to 112 ms where the batch changed. The first version could
+  not size them from captures of a quarter to one second; section 5 does.
 
-## 5. Is the device busy?
+## 7. The duty cycle did not show the waiting
 
-Cloud Monitoring, `kubernetes.io/container/accelerator/duty_cycle` of the decode pod, mean of its 4 chips over
-the timed hour (`dutycycle.py`):
+Cloud Monitoring's `kubernetes.io/container/accelerator/duty_cycle` of the decode pod (`dutycycle.py`) reads
+43.3 to 44.7 on the megakernel-v2 runs at every load and 44.0 to 45.9 on the runs of 2026-12-01. The first
+version took the flat reading as proof that the device is the limit. The launch log shows the device idle or
+waiting 7% to 14% of the time, growing with load, where this metric stays flat. It does not resolve the
+question and should not be used for it.
 
-| job | decode | duty cycle |
-|---|---|---|
-| `j-be59f085-239e-4acf-98f2` | megakernel v1, 8-token, 2026-12-01 | 45.7 |
-| `j-34b0a5ca-fd81-474f-b7df` | same | 45.4 |
-| `j-82c7b424-645e-4c96-8a30` | same | 44.0 |
-| `j-d6a71b96-588d-4c8c-9cd1` | same | 45.9 |
-| `j-54fbc7c0-2b0c-4c92-905d` | megakernel v2, 4-token, 32 lanes | 43.3 |
-| `j-678ab24b-0c38-4654-a820` | megakernel v2, 32 lanes | 44.0 |
-| `j-ac1ad226-ea02-41ad-808a` | megakernel v2, 40 lanes | 44.3 |
-| `j-39b8b5fc-9b80-4346-875c` | megakernel v2, 48 lanes, the best point | 43.6 |
-| `j-ab30f38f-a8e9-4724-a40e` | megakernel v2, 48 lanes, cap 12 | 44.7 |
-| `j-285b8d6e-d404-47d8-8b7d` | megakernel v2, 56 lanes, overloaded | 41.5 |
+## 8. The megakernel in serving against Anvil
 
-- The traces of section 4 come from the tree and day of the first four rows. So about 45 is what a decode pod
-  reads when its device waits as little as in those runs, gaps at batch changes included. In the idle
-  minutes before a profile capture the same metric reads 0 to 6.
-- Today's runs read 43.3 to 44.7 at every load, 3% under that. A host share that grew with the batch would
-  show as a fall from 32 to 48 lanes. There is none. The median step at a fixed request count also does not
-  rise with the run's request rate (1.13 to 1.50 per second): the slope is negative at 4 to 14 requests and
-  positive at 2 and 16.
-- Not verified: what exactly the metric counts. The two kernels could differ in it. A trace of the current tree
-  settles it (section 8).
+| at 16 requests | ms |
+|---|---|
+| verify program in serving (megakernel, head, KV write), measured | 20.7 |
+| megakernel alone, about (verify program minus the 1.1 ms the older traces give the rest) | 19.6 |
+| Anvil, megakernel plus KV write, synthetic weights, 149K of context per request (round 6) | 17.2 |
 
-## 6. The megakernel in serving against Anvil
+- Serving is about 1.15 times Anvil at 16 requests. The first version's table gave 1.13 to 1.27 depending on
+  the idle share it assumed; the 12% variant (19.5 ms) is the one that held.
+- The journal found earlier that synthetic weights do not reproduce the experts' share [6d]. Anvil's routing
+  bias was fitted at 48 rows. Other candidates: the mix of contexts, and sustained load.
+- Anvil results on megakernel switches stay relative until its routing is matched at 16 requests (round 8).
 
-Megakernel in serving = 0.97 x step minus the other device work of section 4. Anvil = megakernel v2 plus KV
-write, device time, synthetic weights with a routing bias, 149K of context per request (round 6).
+## 9. What can move the step
 
-| running requests | 2 | 4 | 6 | 8 | 12 | 16 |
-|---|---|---|---|---|---|---|
-| serving, about, ms | 6.1 | 8.1 | 10.9 | 13.4 | 18.3 | 21.8 |
-| Anvil, ms | 5.6 | 7.6 | 10.3 | 11.6 | 15.2 | 17.2 |
-| ratio | 1.10 | 1.07 | 1.05 | 1.15 | 1.20 | 1.27 |
+Ceilings are for p90 interactivity at the same load, from section 5's rule. In the model of PLAN.md section 7 a
+step 10% shorter is also +4.5% throughput. None of the expected values is known before a measurement.
 
-- The journal already found that a microbenchmark with synthetic weights does not reproduce the experts' share
-  [6d]. Anvil's bias was fitted so that 48 rows touch about 100 experts per layer. The 6-request trace has 94
-  expert runs per layer at 48 rows, so the fit holds there. Whether it holds at 16 requests is not known.
-- Other candidates for the gap: the mix of contexts (Anvil gives every request the same), and sustained load.
-- I used Anvil's number for size at a batch it was not fitted for. That was the mistake behind the addenda.
-- The serving row takes 3% of the step as idle. With 12% it reads 5.3, 7.2, 9.6, 11.9, 16.3 and 19.5 ms, and the
-  ratio is 0.93 to 1.03 up to 8 requests, 1.07 at 12 and 1.13 at 16.
-
-## 7. What can move the step
-
-Throughput is from the model of PLAN.md section 7: a step 10% shorter is +4.5% and p90 interactivity 128.
-
-| lever | what is known | size | state |
+| lever | what is known | ceiling | state |
 |---|---|---|---|
-| megakernel at 48 and 64 rows | 83% of the step; its split is not measured on v2 | the bulk | needs the trace of section 8; kernel work is its author's |
-| tuned 4-token plan on 24 and 48 rows (C1) | megakernel 5% faster there on Anvil; outputs differ from the served plan (worst row 1.8 and 2.2 on 6 layers, round 7) | about +0.4% | waits for round 8's yardstick or the author's word |
-| per-layer hoist of the global chunk loops | v2 ships it off (journal 6c); Anvil round 7: +0.4% and 0.0% at 48 and 64 rows | none | closed |
-| draft model forward | 2.2 ms of 26.2 at 16 requests, about 65 small ops | ceiling about +3.8% if it cost nothing | needs code; not started |
+| megakernel | verify program 20.7 of 24.0 ms at 16 requests; its inside is not measured on v2 | the bulk | kernel work is its author's |
+| draft model forward | 2.9 ms at 16 requests, about 830 small ops | +12% if it cost nothing | needs code; not started |
+| device idle at batch changes | 7% to 10% of the time | +8% to +11% | scheduler code; profile first (section 10) |
+| waits after admissions | 1% to 3% of the time at 48 lanes, 7% to 8.5% at 52 and 56 | +1% to +4% at 48 lanes, +8% to +9% at 52 and 56 | cause unknown; run 1 of section 10 |
+| tuned 4-token plan on 24 and 48 rows (C1) | megakernel 5% faster there on Anvil; outputs differ from the served plan (round 7) | about +0.4% | waits for round 8 or the author's word |
+| per-layer hoist of the global chunk loops | Anvil round 7: +0.4% and 0.0% | none | closed |
 | own programs for 13 to 15 requests | they run the 16-request program | under +0.3% | not worth the compile time |
-| verify width | per token at 16 requests with the golden lengths: 3 rows 8.86 ms, 4 rows 8.59, 5 rows 8.72 | none expected | closed on paper: 4 and 5 are within 2%, and only 4 has the tuned plan |
+| verify width | 3, 4 and 5 rows within 2% per token on paper; only 4 has the tuned plan | none | closed on paper |
 | acceptance rule, draft quality | acceptance is pinned to the golden length | none | closed |
-| device waits where the batch changes | gaps of 15 to 112 ms in the two traces; share in serving unknown, between 0 and about 9% of a step | half of 5% would be about +1.2% | the trace of section 8 shows the gaps and what the host does in them |
-| steady host path | sections 2 and 5 | under 3% | closed |
-| cap 14 at 48 lanes | model: 26.8K at p90 126, above the 44-lane point | a curve point | one serving run |
+| cap 14 at 48 lanes | model: 26.8K at p90 126 | a curve point | one serving run |
 
-Prefill-side gains bring requests to the decode sooner. The decode then sits at its cap more often, and the
-step at the cap is what limits it. The first such gain landed on 2026-12-06 (early close, below).
+Prefill-side gains bring requests to the decode sooner. The decode is then at its cap more often, and the mean
+step at the cap is what its slowest requests see.
 
 ### What journal entry 66 adds for the decode (2026-12-06)
 
@@ -158,48 +263,49 @@ Per-request stage durations of `j-716c2628-d912-4270-b6c6` and the transfer coun
 
 - The decode runs 16 requests and holds 21 to 25 more whose KV is arriving. Its transfer time (median 7.3 s)
   starts at pre-allocation, so the pool space of a request is held while the prefill still computes it.
-- Every turn ships the whole context to the decode (4.14 MB per 1,000 input tokens and stage, about 5 GB per
-  request): the decode reports no prefix for any request. Why is being read in the code by that session.
+- Journal 67 read the code: the decode matches its cached prefix and allocates only the suffix; the prefill
+  still sends every page and the decode skips the prefix bytes. The transfer's latency does not depend on its
+  bytes (2.5 to 2.9 s for 128 MB as for 1,392 MB).
 - Decode queue under 1 ms and allocation wait 20 ms in the median.
-- Journal 67 read the code since: the decode does match its cached prefix and allocates only the suffix; the
-  prefill still sends every page and the decode skips the prefix bytes. The transfer's latency does not depend
-  on its bytes (2.5 to 2.9 s for 128 MB as for 1,392 MB), so shipping less would not shorten it.
-- Not known: whether the arriving traffic lengthens the megakernel. With the prefix bytes skipped it is a
-  weak candidate for the gap of section 6, behind routing and the mix of contexts. The step at a fixed request
-  count is the same in a run where the prefill is three times slower (`j-f195922b-0fb6-441c-b1ab`: 16.6 ms at
-  8 requests, 21.2 ms at 12), which speaks against it.
+- The first version left open whether arriving KV lengthens the megakernel. It does not (section 4). What it
+  goes with is the wait after an admission (section 5).
 
-### Early close of the pipeline transfer: +4.8%, and what it did to the decode (journal 68)
+### Early close of the pipeline transfer (journal 68 and 69)
 
-`SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE=1` on the prefill (B2 of PLAN.md 8.2), 48 lanes, cap 16, 76 GB, one run:
-28,610 tok/s per chip at p90 interactivity 113.5 (`j-36374c3f-5861-4fb2-8fb8`) against the mean of four baseline
-runs 27,294 at 115.8. The decode logs of the runs (time-weighted, `stepfit.py`'s reader):
+`SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE=1` on the prefill (B2 of PLAN.md 8.2), 76 GB. At 48 lanes and cap 16 three
+runs give 28,610, 28,283 and 28,321 tok/s per chip, mean 28,405 at p90 113.8, against the baseline mean 27,294
+at 115.8: +4.1%. It is the best point and now the recipe default. The decode in the first of them
+(`j-36374c3f-5861-4fb2-8fb8`) against four baseline runs:
 
-| | baseline, four runs | early close | buffered hand-off | both |
-|---|---|---|---|---|
-| job | | `j-36374c3f-5861-4fb2-8fb8` | `j-a832f7c1-6894-4491-b229` | `j-c10f4625-692a-4bf8-9321` |
-| tok/s per chip | 27,031 to 27,487 | 28,610 | 26,978 | 27,591 |
-| first token, s | 10.0 to 10.9 | 8.43 | 11.42 | 10.19 |
-| running requests, mean | 11.1 to 11.9 | 12.64 | 10.68 | 11.32 |
-| time at the cap of 16 | 29% to 35% | 46% | 23% | 40% |
-| time with a decode queue | 28% to 33% | 39% | 22% | 38% |
-| requests in transfer | 10.4 to 12.0 | 8.1 | 12.4 | 10.7 |
-| decode output, tok/s | 1,474 to 1,568 | 1,620 | 1,453 | 1,505 |
-| step at 16 requests, ms | 25.8 to 26.4 | 26.1 | 25.5 | 26.3 |
+| | baseline, four runs | early close |
+|---|---|---|
+| first token, s | 10.0 to 10.9 | 8.43 |
+| running requests, mean | 11.1 to 11.9 | 12.64 |
+| time at the cap of 16 | 29% to 35% | 46% |
+| requests in transfer | 10.4 to 12.0 | 8.1 |
+| decode output, tok/s | 1,474 to 1,568 | 1,620 |
 
-- **The decode's step did not change; its load did.** With the prefill 2.3 s faster the decode holds 12.6
-  requests instead of 11.6 and is at its cap 46% of the time instead of a third. Its output is 86% of what it
-  gives at the cap (1,876 tok/s).
-- **My forecast was low.** Written before the result: +2.2% to +2.6% if the first token came at about 8 s; the
-  running count at 12.5 to 13 and 40% to 50% of the time at the cap. The decode state held. The throughput is
-  +4.8%: the time before the decode queue fell 2.3 s (the first token includes a decode queue that grew by
-  0.4 s), the decode queue and decode time took back 34% of the saving where the model takes about 47%, and
-  tokens per request rose 0.6%. Measured: +1.75% requests per second for each second saved (model: 1.2%).
-- The ceiling PLAN.md gave this switch (+1.7%) was too low by 2.8 times; the one it gave the buffered hand-off
-  (about +3%) was not reached at all: that switch alone does nothing here, and with both the gain is gone.
-- **What it means for the decode:** each further second the prefill saves now meets a decode that is at its
-  cap nearly half the time. p90 interactivity (113.5) is the cap's step. The step at 16 requests is the lever
-  that is left on both axes.
+The buffered hand-off alone did nothing (`j-a832f7c1-6894-4491-b229`, 26,978) and with both switches the gain
+was gone (`j-c10f4625-692a-4bf8-9321`, 27,591); journal 68 has that part.
+
+Across the curve (journal 69), with my forecast written at 18:30 UTC before the results:
+
+| lanes, cap | job | tok/s per chip | p90 | forecast | held |
+|---|---|---|---|---|---|
+| 48, 16 | `j-d2ea37df-10f2-485f-a9c4` | 28,283 | 113.5 | 28.2K to 28.8K at 112 to 116 | yes |
+| 48, 16 | `j-a03edb7e-31df-481b-b5b5` | 28,321 | 114.3 | same | yes |
+| 32, 16 | `j-17d2502f-06f8-4bfd-8ca6` | 24,517 | 152.7 | 24.2K to 24.9K at 150 to 160 | yes |
+| 44, 16 | `j-a98daa6e-4c25-4726-9f1e` | 27,006 | 120.8 | 26.3K to 27.1K at 121 to 126 | yes; p90 0.2 under |
+| 48, 12 | `j-160bfc56-8c2a-4568-a954` | 27,362 | 129.7 | 26.8K to 27.3K at 129 to 132 | 0.2% over |
+| 52, 16 | `j-52e299fb-78fa-40d8-95fa` | 27,278 | 104.9 | 28.0K to 29.5K at 110 to 113 | no, too high |
+| 56, 16 | `j-e1a01523-b6ab-4a26-8824` | 24,859 | 102.0 | 25.3K to 27.7K at 103 to 106 | no, too high |
+| 40, 12 | `j-39941aea-7306-45ce-b477` | 25,558 | 138.2 | 26.1K to 26.5K at 136 to 142 | no, too high |
+
+- The first run's forecast was low (+2.2% to +2.6% forecast, +4.8% measured): the model's decode feedback was
+  too strong. Measured: +1.75% requests per second for each second saved before the decode queue.
+- The three misses are at the points where the decode is at its cap more than half the time. I let it absorb
+  the earlier arrivals at the step of 48 lanes. Section 5 shows why it cannot: the mean step at the cap rises
+  from 26.7 to 27.4 and 27.8 ms and its tail more, as more KV arrives per second.
 
 ### The offload runs: the decode is fuller, not slower (journal 67's open question)
 
@@ -217,21 +323,15 @@ give the step by running requests:
 | `j-0a39f4be-c623-484b-91bc` | 48 | off | 11.46 | 42% | | | 37.4 |
 | `j-c00857e3-1954-4a2c-982d` | 48 | unbounded | 11.55 | 37% | 22.7 | 33.2 | 38.5 |
 
-- **The step at a given request count is about the same with and without pushes** up to 12 requests. At 16
+- The median step at a given request count is about the same with and without pushes up to 12 requests. At 16
   requests it is 8% to 13% longer in three of the five runs with pushes and within 3% in two.
-- **What changes is how full the decode is.** With pushes at 64 lanes it holds 7.4 to 8.7 requests instead of
-  6.0 and is at its cap 9% to 19% of the time instead of 3%. p90 interactivity is the rate of the slowest tenth,
-  and once the decode is at the cap over 10% of the time that is the rate at the cap: 3.06 tokens per 37 to 42
-  ms, 73 to 83 per second. So the point slides along the curve of this decode.
-- This decode (write-back tree) takes 37 ms at 16 requests where the megakernel-v2 decode of the best point
-  takes 26 ms. Its curve is lower at every load, so an offload gain measured here is not yet a gain on the
-  best curve.
-- The decode log is a sample of 250 to 790 lines per run; the cells are medians of at least 8 lines.
+- What changes is how full the decode is. With pushes at 64 lanes it holds 7.4 to 8.7 requests instead of 6.0
+  and is at its cap 9% to 19% of the time instead of 3%, so the slowest tenth runs at the cap's rate.
+- This decode (write-back tree) takes 37 ms at 16 requests where the megakernel-v2 decode takes 26 ms. An
+  offload gain measured here is not yet a gain on the best curve.
+- These are medians of a sampled log (250 to 790 lines per run). Section 5's method would give the means.
 
 ### Runs of 2026-12-06 with the decode unchanged
-
-Three more runs of the best point's configuration finished (prefill-side diagnostics and one prefill switch, journal
-64 and 65; results read from the job bucket):
 
 | job | prefill change | tok/s per chip | p90 interactivity | first token, s |
 |---|---|---|---|---|
@@ -239,42 +339,77 @@ Three more runs of the best point's configuration finished (prefill-side diagnos
 | `j-99a80b70-f515-466f-be1a` | chunk sharing from 1,024 tokens | 27,374 | 113.8 | 10.13 |
 | `j-716c2628-d912-4270-b6c6` | per-request stage durations logged | 27,440 | 114.4 | 10.12 |
 
-- With the two earlier runs (27,219 and 27,031) the same configuration spans 27,031 to 27,487: 1.7%. p90
-  interactivity spans 113.8 to 117.1.
-- So a decode switch worth under about 1% cannot be read on one published point. Read it on the decode log's
-  step table at the request counts it changes (C1: 5 to 6 and 9 to 12 requests).
-- Chunk sharing did not move the time to the first token, and the throughput did not move either.
+With the two earlier runs (27,219 and 27,031) the same configuration spans 27,031 to 27,487, 1.7%, and p90
+113.8 to 117.1. A decode switch worth under about 1% cannot be read on one published point. Read it with
+`stepmean.py` on the run's own `Decode batch` lines.
 
-## 8. Next measurements
+## 10. Next measurements
 
-**Serving, one job (needs cdk):** a decode xprof at 16 running requests on the trees of the best point. The
-journal has the command under "Decode xprof at batch B": cap 16, `SGLANG_PROFILE_BY_STAGE_DECODE_MIN_BS` 16,
-`MUSE_PROFILE_SKIP_DECODE` 40, `SGLANG_TPU_PROFILE_AUTO_STEPS` 10, `SGLANG_TPU_MK_TRACE_REGIONS` 1, 600 s. Read
-rank 0 with `python3 musespark-optimization/analysis/xstep.py <trace.xplane.pb>` and with `xregion.py`.
+All three are read from Cloud Logging afterwards with the scripts of section 12. Nothing has to be added to the
+pods.
 
-| question | expected | if not |
-|---|---|---|
-| megakernel op at 64 rows | about 21.8 ms (Anvil: 17.2) | near 17: the step has device work this document missed |
-| idle between programs | under 1 ms in most steps; gaps of 15 ms or more where the batch changes | their share of the capture sizes the batch-change lever |
-| draft forward | about 2.2 ms | |
-| experts against attention inside the megakernel | not known | this decides where kernel work goes |
-| expert runs per layer at 64 rows | not known | Anvil's routing bias is refitted to it |
+**Run 1: a larger premapped buffer on the decode.** Set `TPU_PREMAPPED_BUFFER_SIZE` on the decode above its
+transfer staging per rank, for example 17179869184 (the recipe has 4 GiB in `agentic.py`; the staging budget is
+10 GB per rank with `SGLANG_RAIDEN_HOST_POOL_GB=80`). It goes through the decode environment (`DEX` in
+`repro/submix_fill.sh`). 52 lanes, cap 16, one hour.
 
-**Anvil round 7** ran on 2026-12-06 (results in the skill's
-[anvil.md](../skills/musespark-perf/references/anvil.md)): the hoist changes nothing; the megakernel repeats
-round 6 within 0.3%; the named regions were not recorded; the q4 plan's outputs differ from the served plan's
-by 1.8 to 2.2 in the worst row on 6 layers; the one-stage prefill bench failed a third time and is dropped.
+- Check first: the pod's start log must read `libtpu premapped host staging pool: 16.00 GiB`, and 8 ranks pin
+  16 GiB each, so look at the pod's memory.
+- Why: the transfer README says host staging beyond this buffer "is DMA-mapped as each copy lands, which stalls
+  the decode steps". It says so for transfer builds that take their staging from the buffer. This pod logs
+  `staging=leases mirror_peak_bytes=0`, so its build may not be one of them.
+- Read: the share of admissions followed by a wait (21% in `j-52e299fb-78fa-40d8-95fa`) and the mean over the
+  fast quartile at the cap (1.105).
+- My odds that it moves either: about 1 in 4. It is refuted if both stay.
+
+**Run 2: the launch logging off on the decode.** With `TPU_VMODULE` as the recipe sets it, the decode pod
+writes about 8,000 lines a second on its launch and completion paths. Whether that costs step time is not
+known. One run at 48 lanes with the variable unset on the decode; `stepmean.py` needs only the `Decode batch`
+lines. I expect under 1%. It removes the data source of this document, so it is a one-off unless it pays.
+
+**Profile: what the host does at a batch change.** A sampling profile of the decode's scheduler process for 60 s
+at 48 lanes (py-spy, or the scheduler's stage timers if they can be logged): which functions run between the
+last result with a finished request and the next launch, and around `get_new_prebuilt_batch` and `merge_batch`.
+It sizes the 18 to 30 ms per admission and the 7 ms per re-indexing. The fix is scheduler code and its owners'
+call.
+
+Not recommended: a higher `--disaggregation-decode-polling-interval` to admit requests in groups. The same poll
+starts the hand-off of new requests, so it would delay those too.
+
+**Still open from the first version:** a decode xprof with the megakernel's regions on, now only for the inside
+of the megakernel (experts against attention) and the expert runs per layer at 64 rows. The journal has the
+command under "Decode xprof at batch B".
 
 **Anvil round 8** (prepared, 3 sweeps, not run): the megakernel with uniform routing and with half the fitted
-bias at 12 and 16 requests, to see how far routing moves it (serving reads about 21.8 ms at 16 requests, Anvil
-16.85); and the q4 plan against no q4 plan at 16 and 32 rows, where the pod already serves it, as the yardstick
-for the 1.8 to 2.2.
+bias at 12 and 16 requests; and the q4 plan against no q4 plan at 16 and 32 rows as the yardstick for round 7's
+1.8 to 2.2. Round 7's results are in the skill's [anvil.md](../skills/musespark-perf/references/anvil.md).
 
-## 9. Verified and not verified
+## 11. Verified and not verified
 
-- Verified by reading data: sections 2, 4 and 5. By reading code: section 3, the pinned acceptance
-  (`agentic.py`, `agentx.py`: `SGLANG_SIMULATE_ACC_LEN`, `GOLDEN_AL`), the row sizes.
-- Derived, not measured: the megakernel in serving (section 6), the split at 16 requests (section 1), the
-  verify-width comparison (it uses that split and Anvil's dependence on rows).
-- Not verified: what the duty cycle counts; that the draft and verify programs of the decode branch match the
-  write-back tree of 2026-12-01; the tuned plan's outputs on 24 and 48 rows.
+- Measured from logs: sections 2, 4 and 5; the fence and retraction counts; the start-up lines quoted in
+  section 10.
+- Read in code: section 3; that acceptance is pinned (`agentic.py`, `agentx.py`: `SGLANG_SIMULATE_ACC_LEN`,
+  `GOLDEN_AL`); that the first program's input is uploaded once per step (`spec_types.py`).
+- Sampled, so approximate: every per-program share (about one minute of one device per run). The whole-hour
+  table of section 5 does not depend on the sample.
+- Not verified: the cause of the wait after an admission; what the host does before it; the megakernel alone
+  (the 1.1 ms for the rest of the verify program is from the old tree); how the 13 verify programs map to
+  request counts; whether the installed transfer build takes staging from the premapped buffer.
+- Left out of this public repository on purpose: device names, and the memory lines the runtime prints.
+
+## 12. Commands
+
+```
+cd musespark-optimization/analysis
+# the decode's own lines of whole runs (about two minutes per run of today)
+./podlog_decode_lines.sh 2026-12-06T16:00:00Z 2026-12-06T20:30:00Z j-52e299fb-78fa-40d8-95fa
+python3 stepmean.py . --runs runs-2026-12-06.json           # mean step per 40 forwards, time lost, the cap
+python3 poolstep.py . --runs runs-2026-12-06.json           # step against pool state; fence counts
+# the launch log of one device: 10 windows of 6 s over the timed hour, then the per-program table
+./podlog_sample.sh j-52e299fb-78fa-40d8-95fa <device> 2026-12-06T19:24:16Z
+python3 launchlog.py <device> v_52e299fb_*.txt.gz --programs 1
+```
+
+`podlog.py` documents the filters and how to list the device names. Outputs of 2026-12-06:
+[stepmean](analysis/stepmean-2026-12-06.txt), [poolstep](analysis/poolstep-2026-12-06.txt),
+[launchlog](analysis/launchlog-2026-12-06.txt).

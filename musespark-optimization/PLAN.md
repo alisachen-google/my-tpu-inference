@@ -10,11 +10,26 @@ and on the bench client `SemiAnalysisAI/aiperf` at `754356e9`. Numbers in bracke
 
 Version 2.3 replaces version 2.2 of two hours earlier (`4b28813`). An addendum of 03:00 PST has the first
 measurements of its items on Anvil; it comes before section 1. A second addendum of 03:30 PST says what the
-serving decode step contains and names the probe that splits it. A correction of 2026-12-06 comes before both:
+serving decode step contains and names the probe that splits it. Two corrections of 2026-12-06 come before both:
 the addenda misjudged the decode step, and [DECODE.md](DECODE.md) has the measured picture. Version 2.2 misread the prefill batch trace:
 its section on what the first pipeline stage does while requests wait, and the lever built on it, were wrong.
 Section 9 lists what changed and why. The runs, the forecast check, the client model and the prediction model
 of 2.2 stand.
+
+## Correction, 2026-12-06 13:30 PST: the decode step, measured per program
+
+The correction below was itself derived, not measured. Cloud Logging keeps the pods' whole logs, including the
+runtime's line for every program launch and completion, and [DECODE.md](DECODE.md) (second version) reads the
+decode step from them. What changes in the block below:
+
+- "The decode pod is limited by its chips" is too strong. At the cap the device is idle or the step's first
+  program waits for 10% to 14% of the time, and the duty cycle does not show it.
+- "The hand-over of new requests does not lengthen a step" was read off medians. An admission leaves the device
+  idle for 18 to 30 ms, and 6% to 30% of them are followed by a wait of 100 to 150 ms on average.
+- The numbers: at 16 requests the verify program with the megakernel is 20.7 ms, the draft forward 2.9 ms, and
+  the programs of a step 24.0 ms together. The mean step at the cap is 26.6 to 26.8 ms at 48 lanes and 27.8 at 56.
+- The decode xprof it asks for is no longer needed for the split. DECODE.md section 10 asks for two one-variable
+  runs and a host profile instead.
 
 ## Correction, 2026-12-06 04:50 PST: the decode step
 

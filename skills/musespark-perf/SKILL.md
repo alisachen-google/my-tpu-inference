@@ -98,10 +98,13 @@ decode queue has reacted. Tokens per request fall as lanes are added (166K input
 because more lanes start more trees in the hour. Requests per second are not the benchmark's metric. Tables and
 model: PLAN.md, sections 4 to 7.
 
-Decode: a step costs 8.5 ms + 1.18 ms per running request [24]. At the best point the decode gives 84% of its
-output at the cap and is at the cap 32% of the time. The decode pod is limited by its chips, and the megakernel
-is about 83% of a step at 16 requests (about 21.8 of 26.2 ms); the draft model's forward is about 2.2 ms. Anvil
-reads the megakernel about 27% low at 64 rows (synthetic weights), so use it for relative changes
+Decode: a step costs 8.5 ms + 1.18 ms per running request [24] (medians). Measured per program from the pods'
+launch log on 2026-12-06: at 16 requests the programs of a step take 24.0 ms (the megakernel's program 20.7 ms,
+the draft model's forward 2.9 ms), and the mean step at the cap is 26.6 to 26.8 ms at 48 lanes, 27.8 at 56. The
+difference is the device idle or waiting around batch changes: 18 to 30 ms idle per admission, and after 6% to
+30% of the admissions a wait of 100 to 150 ms. p90 interactivity is the accept length over that mean step. With
+early close the decode is at the cap 41% to 45% of the time at the best point. Anvil reads the megakernel about
+15% low at 16 requests (synthetic weights), so use it for relative changes
 ([DECODE.md](../../musespark-optimization/DECODE.md)).
 
 The saved server logs are samples: 39% to 91% of the timed hour. Scale hourly totals by the coverage; the
@@ -191,7 +194,7 @@ lanes are closed. This table keeps the evidence for each direction.
 | 5 | small ops | 8 to 10 ms per tick [40] | attribution only | a one-stage bench |
 | 6 | attention redesign: QK and PV interleaved in small key blocks, ALU exp per register | 24 ms per tick on paper; 5 to 14 expected if it works; about one chance in four | paper only | a compile-only probe |
 | 7 | experts as W4A8 with block-256 scales | unknown at serving routing; 1.3 ms per tick at skew 0.5 | 3% faster at skew 0.5, 9% slower at uniform (round 1) | one sweep at skew 1.0; numerics |
-| 8 | decode step | 5% off the step is +2.4% throughput (model) | decode at its cap 32% of the time at the best point | tuned 4-token plan for every row count [25]: +0.4% to +0.8%; the per-request slope is the megakernel author's area |
+| 8 | decode step | 5% off the step is +2.4% throughput (model); p90 interactivity moves one for one with the mean step at the cap | 10% to 14% of the time at the cap is idle or waiting around batch changes (DECODE.md, section 5) | profile the scheduler at a batch change; one run with a larger premapped buffer on the decode; tuned 4-token plan for every row count [25]: +0.4% to +0.8% |
 | 9 | the bootstrap wait before a request may enter the prefill queue (1.9 s at the best point) | up to +2.3% (model) | it follows the iteration time: 1.0 s at 32 lanes, 4.7 s with 8192-token chunks; the stages agree on the list with the pipeline's iterations | per-request stage timings (`enable_request_time_stats_logging`), then the fork owner's call |
 | 10 | more lanes | none | 52 lanes: 26,860 at 111.0, under the 48-lane point on both axes; 44 lanes: 25,842 at 125.4 | closed: detours S12 |
 | 11 | KV hand-off overlapped with the prefill | the 1.3 s between prefill completion and landing: up to +1.7% | by default the closing transfer moves after the prefill (the tree's Raiden README); `SGLANG_RAIDEN_PIPELINE_STAGE_PARTS`, `..._EARLY_CLOSE`, `..._EARLY_PARTS` overlap it | never started in this pairing: a 600 s run first |
@@ -213,6 +216,7 @@ partial-recall run `j-1219b6b8-57f1-455a-845b`, which published 13,796 at 70.1.
 | Anvil sweep | minutes | device time per case, xprof ops, schedule dumps, compile-only | [references/anvil.md](references/anvil.md), [anvil/](anvil/) |
 | per-batch prefill trace | rides on a serving run | every batch of every pipeline stage, complete | `MUSE_PREFILL_BATCH_TRACE=<dir>`, `repro/lockstep.py` |
 | published result of a run | seconds | the client's numbers of any run, from the job bucket | `musespark-optimization/analysis/fetch_results.py` |
+| pod logs in Cloud Logging | minutes, no cluster time | every `Decode batch` line of a run with true timestamps, the fence counts, and a per-program device timeline of the decode | `musespark-optimization/analysis/podlog.py`, `stepmean.py`, `poolstep.py`, `launchlog.py` |
 | client records joined to the batch trace | seconds | where a request waits before its first token | `musespark-optimization/analysis/stagejoin.py`, `reqstats.py` |
 | attention ablation switches | one microbench each | share of QK, exp, PV and the empty loop | `SGLANG_TPU_RPA_ABLATE` [37 addendum, 44] |
 | simulators | seconds | queueing and chunking ideas before a run | `repro/reqsim.py`, `repro/sweeptest.py`, `repro/eqchunk_sim.py` |
@@ -221,8 +225,10 @@ partial-recall run `j-1219b6b8-57f1-455a-845b`, which published 13,796 at 70.1.
 
 A job's outputs stay in `gs://cloud-devkit/jobs/<job>/` after the job is deleted: `logs/` has the bench log with
 the published result, `outputs/` has the client's per-request records and the prefill batch traces, and
-`recipe.yaml` is the configuration that ran. The archived server log there is only the last minutes; the
-collector's samples are the only copy of the rest.
+`recipe.yaml` is the configuration that ran. The archived server log there is only the last minutes, and the
+collector's samples keep about one `Decode batch` line in eight. Cloud Logging has the pods' whole output while
+it retains it (project `cloud-tpu-shared-capacity`, pod `<job>-sglang-server-0-1-*` for the decode), minus
+stretches of about 22 s that it drops. Look there before asking for a profiling run.
 
 ## 8. Verified and not verified
 
