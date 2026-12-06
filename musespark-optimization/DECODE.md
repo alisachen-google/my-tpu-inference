@@ -14,14 +14,14 @@ and no Anvil sweep. Scripts and outputs are in [analysis/](analysis/).
 1. **The decode pod is limited by its chips, not by the host.** Its TPU duty cycle reads the same as in runs
    whose traces show the device programs back to back in most steps (section 5). Idle time is somewhere
    between 3% and about 12% of a step: the traces have gaps of 15 ms and more where the batch changes.
-2. **At 16 running requests a step is 26.2 ms: megakernel 20 to 22 ms (76% to 83%), draft model forward about
+2. **At 16 running requests a step is 26.2 ms: megakernel 19.5 to 22 ms (74% to 83%), draft model forward about
    2.2 ms (9%), the rest of the verify program 0.9 ms, the draft KV write 0.25 ms, small ops 0.2 ms, idle 1 to
    3 ms.** The megakernel figure is by subtraction; the others are scaled from the two older traces.
 3. **This corrects the two addenda of [PLAN.md](PLAN.md).** They said the megakernel is two thirds of a step and
    that 6.6 to 9.6 ms at the cap were unmeasured, with the hand-over of new requests as one candidate. The
-   megakernel is most of the unmeasured part: in serving it takes 16% to 27% longer at 64 rows than Anvil
+   megakernel is most of the unmeasured part: in serving it takes 13% to 27% longer at 64 rows than Anvil
    measured.
-4. **Anvil's megakernel times are low at large batches** (ratio up to 1.16 to 1.27, section 6). Its results
+4. **Anvil's megakernel times are low at large batches** (ratio 1.13 to 1.27 at 16 requests, section 6). Its results
    on megakernel switches are relative until its routing is matched to serving at 16 requests.
 5. **No untried switch with a large effect was found on the decode.** The decode already runs the tuning of the
    aggregated AgentX submission. What is left is small switches and kernel work (section 7).
@@ -130,7 +130,7 @@ write, device time, synthetic weights with a routing bias, 149K of context per r
 - Other candidates for the gap: the mix of contexts (Anvil gives every request the same), and sustained load.
 - I used Anvil's number for size at a batch it was not fitted for. That was the mistake behind the addenda.
 - The serving row takes 3% of the step as idle. With 12% it reads 5.3, 7.2, 9.6, 11.9, 16.3 and 19.5 ms, and the
-  ratio is 0.95 to 1.02 up to 8 requests, 1.07 at 12 and 1.13 at 16.
+  ratio is 0.93 to 1.03 up to 8 requests, 1.07 at 12 and 1.13 at 16.
 
 ## 7. What can move the step
 
