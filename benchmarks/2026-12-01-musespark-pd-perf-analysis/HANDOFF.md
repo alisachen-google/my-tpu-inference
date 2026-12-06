@@ -8,7 +8,11 @@ Written 2026-12-02 22:50 UTC for the agent that continues this work. Read this f
 
 - Goal: raise the P/D curve (`metrics.token_throughput_per_chip` against `metrics.p90_interactivity_tok_s`) toward
   TPU aggregated (43,552 tok/s/chip at 115.5) and GPU VR200 (165,142 at 120.3).
-- Best P/D point: 25,435 tok/s/chip at 126.0 (`j-50a7f18f-c144-4bde-86be`, concurrency 40). Gap to aggregated 1.71x.
+- Best P/D point (2026-12-06): 28,405 tok/s/chip at 113.8, mean of `j-36374c3f-5861-4fb2-8fb8`,
+  `j-d2ea37df-10f2-485f-a9c4` and `j-a03edb7e-31df-481b-b5b5` (concurrency 48, cap 16). Gap to aggregated 1.53x.
+  Two configuration gains got there from 24,485 at 115.6: prefill host pool 76 GB (+11%) [entries 60, 62, 66] and
+  early close of the pipeline transfer, `SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE=1` (+4.1%) [entries 68, 69]. Both are
+  the defaults of `benchmark/tpu/recipe/configs/muse_spark/agentic.py` on `musespark-pd-prefill-wb`.
 - The prefill is the bottleneck. Its tick is 246 ms; 190 ms fills the decode, 140 ms is parity with aggregated.
 - Every configuration lever tried on the prefill is null. What is left is kernel work (global attention first,
   then the expert `gmm_v2`) and the chunk size.

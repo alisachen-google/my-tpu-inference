@@ -424,3 +424,33 @@ For tok/s per chip the aggregated layout is the better TPU architecture today.
 Levers 2-4 multiply to about 1.9-2.0x on the aggregated point: ~85K tok/s per chip, past GB300 (63K), about half of
 VR200. The remaining ~2.3x has no identified software source. The aggregated analysis is in
 [../2026-12-02-musespark-agg-headroom/README.md](../2026-12-02-musespark-agg-headroom/README.md).
+
+## 10. Update 2026-12-06: the P/D curve after the 76 GB host pool and early close
+
+Sections 1 to 9 predate these runs. Current curve (one hour each, prefill host pool 76 GB,
+`SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE=1`), against the same points without early close [entry 69]:
+
+| Concurrency / cap | Job | tok/s/chip | p90 interactivity | mean TTFT | throughput | interactivity |
+|---|---|---|---|---|---|---|
+| 32 / 16 | `j-17d2502f-06f8-4bfd-8ca6` | 24,517 | 152.7 | 4.8 s | +4.1% | -5.0% |
+| 40 / 12 | `j-39941aea-7306-45ce-b477` | 25,558 | 138.2 | 7.0 s | +0.9% | -2.5% |
+| 48 / 12 | `j-160bfc56-8c2a-4568-a954` | 27,362 | 129.7 | 10.7 s | +4.1% | -1.0% |
+| 44 / 16 | `j-a98daa6e-4c25-4726-9f1e` | 27,006 | 120.8 | 7.0 s | +4.5% | -3.7% |
+| 48 / 16 | mean of three | 28,405 | 113.8 | 8.7 s | +4.1% | -1.7% |
+| 52 / 16 | `j-52e299fb-78fa-40d8-95fa` | 27,278 | 104.9 | 12.5 s | +1.6% | -5.5% |
+| 56 / 16 | `j-e1a01523-b6ab-4a26-8824` | 24,859 | 102.0 | 20.7 s | +3.1% | -1.6% |
+
+Gaps at about 115 interactivity: aggregated 43,552 / 28,405 = 1.53x (was 1.78x at the start of the week);
+VR200 165,142 / 28,405 = 5.8x.
+
+What the week's experiments say about where the rest is [entries 66 to 69]:
+
+- The run is a closed loop: throughput = concurrency / turn latency. Prefill batches are short because the queue
+  is empty, not because of a batching limit, so batching levers are null (seven closed, listed in
+  `PREFILL_PD_OPTIMIZATION.md` 4.7 and the journal).
+- A small request spends about 10 s to first token, of which about 8 pipeline ticks are compute. The rest is
+  ticks waiting on cross-rank votes (bootstrap about 7 ticks, transfer release about 7). Early close removed part
+  of the second; the bootstrap vote is the next one.
+- KV transfer ships the whole context each turn (about 5 GB per request) but takes about 2.5 s whatever the
+  size: it is quantized by ticks, not limited by bytes.
+- Decode DRAM offload from the prefill is not a gain in any form tried: interactivity drops 6% to 36%.

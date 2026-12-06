@@ -122,6 +122,15 @@ against 24,485 at 115.6 with 60 GB: +10.8% at equal interactivity. That is 5.49 
 instead of 1.78x. The gain comes from item (2) of section 5: fewer computed tokens per request. The numbers in
 sections 2 to 4 are the 60 GB ones and were not recomputed.
 
+## 5b. Update 2026-12-06: early close of the pipeline transfer
+
+With `SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE=1` on the prefill (each stage registers its share of the closing
+transfer at the launch of the final chunk instead of after the release vote), concurrency 48 gives 28,405 tok/s
+per chip at 113.8 (three runs, spread 1.2%) against 27,294 at 115.8 (four runs, spread 1.7%): +4.1% [68, 69].
+Mean TTFT goes from 10.0 s to 8.7 s. The gain holds from concurrency 32 to 56 (+1% to +4.5%). Aggregated now
+wins by 1.53x. This is item (1) of section 5 in a small way: it removes ticks a request spends waiting, not
+device time.
+
 ## 6. Open
 
 - The Anvil prefill cases were read by name and bucket only. If they cover a slice of the model, the 229

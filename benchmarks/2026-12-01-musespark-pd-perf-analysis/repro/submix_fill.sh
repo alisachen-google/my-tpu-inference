@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# submix_fill.sh <conc> <running> <duration> <sheet-suffix> <prefill hicache GB>: submix_hc.sh plus extra prefill env from PEX, e.g. PEX='\"SGLANG_PREFILL_FILL_DIAG\":\"1\"'; PAX adds prefill server args the same way.
+# submix_fill.sh <conc> <running> <duration> <sheet-suffix> <prefill hicache GB>: submix_hc.sh plus extra prefill env from PEX, e.g. PEX='\"SGLANG_PREFILL_FILL_DIAG\":\"1\"'; PAX adds prefill server args the same way; DEX adds decode env.
 # submission tree (musesub2-pd: dcc5fd2f60 + local commits, v2 decode megakernel) on the decode pod. One image for both.
 export PATH="$HOME/bin:$PATH" CDK_ROOT_DIR=$HOME/cloud-devkit KUBECONFIG=$HOME/.config/cdk/kubeconfig-gsc CDK_CLUSTER=cloud-tpu-shared-capacity-gsc
 TMO=${TMO:-600}; conc=$1; run=$2; dur=$3; sfx=$4; qb=256; hc=$5; PPA="{\\\"speculative_num_draft_tokens\\\":4,\\\"hicache_size\\\":$hc${PAX:+,$PAX}}"
 PA='{\"speculative_num_draft_tokens\":4}'
 PE='{'${PEX:+$PEX,}'\"MUSE_PREFILL_BATCH_TRACE\":\"$CDK_OUTPUT_DIR/pftrace\"}'
-DE='{\"SGLANG_RAIDEN_HOST_POOL_GB\":\"80\",\"SGLANG_RAIDEN_MAX_BLOCKS\":\"256\",\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\",\"SGLANG_DISAGGREGATION_WAITING_TIMEOUT\":\"3600\"}'
+DE='{'${DEX:+$DEX,}'\"SGLANG_RAIDEN_HOST_POOL_GB\":\"80\",\"SGLANG_RAIDEN_MAX_BLOCKS\":\"256\",\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\",\"SGLANG_DISAGGREGATION_WAITING_TIMEOUT\":\"3600\"}'
 sheet=alisachen-muse-tpu7x-pd-pp8tp8-agentx-wbpf-mkv2dec-q4-run$run-$sfx
 id=$(cdkx job create musespark-pd-agentx-alisachen -t "agent-jobs,alisachen,ws3,muse-mix-mkv2,$sheet,conc-$conc" --pending-timeout-seconds 3600 --log-mode k8s-sync-log \
   --map-dir "/mnt/disks/scratch/alisachen/sglang-agentx-wb:sglang-server:/workspace/sglang" --map-dir "/mnt/disks/scratch/alisachen/sglang-musesub2:sglang-server:/workspace/sglang-dec" \
