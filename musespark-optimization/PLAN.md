@@ -31,6 +31,24 @@ of 2.2 stand.
   decode xprof at 16 running requests on the current trees (DECODE.md section 8).
 - C1's size and the other Anvil megakernel results are relative until Anvil's routing is matched to serving.
 
+## Correction, 2026-12-06 07:40 PST: P1 was run, and section 5's split does not hold
+
+Journal entry 66 has the per-request stage durations of `j-716c2628-d912-4270-b6c6` (P1 of section 8.1), medians
+over 1,815 requests. Against the estimates of section 5 at the best point:
+
+| | section 5 (estimate, mean) | measured (median, by uncached tokens) |
+|---|---|---|
+| bootstrap wait | 1.9 s | 1.8 to 2.0 s (2.7 s over 65K tokens) |
+| prefill queue | 1.8 s | 0.3 to 0.6 s (32 s over 65K tokens); about 1.2 s weighted |
+| prefill forward | 2.7 s | 4.9 to 7.2 s (13 s over 65K tokens); about 5.8 s weighted |
+| transfer | about 1.3 s after the prefill | 2.2 to 4.3 s for the slowest stage, overlapping the forward |
+
+The bootstrap wait holds. The forward is twice my estimate: a one-batch request takes about 15 ticks, not 8, so
+the rule "a batch's launch is the trace line 8 batches earlier" was wrong. The queue is shorter by about as much.
+The time that runs at the pipeline's pace is about 8.9 s, not 6.4 s. The model of section 7 takes the whole time
+before the decode queue as one input, so its rows are not affected; the sizes of B1 and S1, which used the 6.4 s
+and the 1.9 s, are.
+
 ## Addendum, 2026-12-04 03:00 PST: Anvil round 6
 
 Four of the plan's items can be measured on Anvil. Round 6 ran them (sweep ids in the skill's
