@@ -1,0 +1,80 @@
+################ j-9324ce54-9c1c-48e8-8dc5, profile-auto DECODE-TP-0 (write-back tree of 2026-12-01, megakernel v1, 8-token verify)
+j-9324ce54-9c1c-48e8-8dc5: 192 module calls, verify module = unquant_L466_split10_fwd, 10 calls
+steady steps: 8; period median 23.26 ms (min 22.92, max 42.92); inside modules 23.18 ms; between modules 0.08 ms
+modules, mean ms per step (calls per step):
+     21.093  (1.0)  unquant_L466_split10_fwd
+      1.942  (1.0)  unquant_L466_split33_fwd
+      0.200  (1.0)  dflash_L856_split47_fwd
+      0.044  (4.0)  tt_jit_index
+      0.027  (2.0)  tt_jit_index_copy
+      0.024  (1.0)  dflash2_L155_split137_fwd
+      0.024  (2.0)  spec_ops_L117_split72_fwd
+      0.019  (2.0)  tt_jit_add
+      0.013  (1.0)  spec_ops_L629_split73_fwd
+      0.012  (1.0)  spec_ops_L157_split95_fwd
+      0.008  (1.0)  tt_jit_execute_as_strided
+      0.005  (2.0)  tt_jit_to_copy
+ops by family, mean ms per step:
+     20.136  muse_megakernel_r48_q8
+      0.768  distributed_all_reduce
+      0.646  RPA* (draft attention)
+      0.330  _fp8_matmul_jax
+      0.164  fp8_head_jax
+      0.140  fusion
+      0.115  muse_kv_write_sal_r48
+      0.103  sal_kv_span_write
+      0.094  copy-done
+      0.081  custom-call
+      0.059  reshape
+      0.056  gather_fusion
+      0.047  multiply_bitcast_fusion
+      0.035  all-reduce
+      0.035  copy_add_fusion
+      0.030  as_strided
+     23.007  all ops
+idle intervals over 0.02 ms in the middle step (ms, after -> before):
+################ j-01fbc592-e567-4046-b51b, profile-auto DECODE-TP-0 (write-back tree of 2026-12-01, megakernel v1, 8-token verify)
+j-01fbc592-e567-4046-b51b: 162 module calls, verify module = unquant_L466_split22_fwd, 3 calls
+steady steps: 1; period median 67.97 ms (min 67.97, max 67.97); inside modules 24.99 ms; between modules 42.99 ms
+modules, mean ms per step (calls per step):
+     13.986  (1.0)  unquant_L466_split39_fwd
+     10.214  (1.0)  unquant_L466_split22_fwd
+      0.546  (1.0)  dflash_L856_split53_fwd
+      0.046  (1.0)  dflash2_L155_split200_fwd
+      0.045  (4.0)  tt_jit_index
+      0.033  (2.0)  tt_jit_index_copy
+      0.027  (2.0)  spec_ops_L117_split100_fwd
+      0.019  (2.0)  tt_jit_add
+      0.013  (3.0)  tt_jit_to_copy_as_strided
+      0.013  (1.0)  spec_ops_L629_split101_fwd
+      0.012  (1.0)  spec_ops_L157_split128_fwd
+      0.011  (1.0)  tt_jit_execute_as_strided
+      0.007  (1.0)  tt_jit_ne
+      0.005  (1.0)  spec_ops_L101_split76_fwd
+ops by family, mean ms per step:
+      2.144  RPA* (draft attention)
+      1.270  fusion
+      0.635  distributed_all_reduce
+      0.378  sal_kv_span_write
+      0.155  gather_fusion
+      0.145  copy_add_fusion
+      0.107  fp8_head_jax
+      0.095  custom-call
+      0.094  as_strided
+      0.083  multiply_reduce_fusion
+      0.054  all-reduce
+      0.030  multiply_convert_fusion
+      0.028  softmax
+      0.020  rpa_metadata_schedule
+      0.019  copy
+      0.014  index
+      5.396  all ops
+idle intervals over 0.02 ms in the middle step (ms, after -> before):
+   21.676  tt_jit_to_copy -> unquant_L466_split22_fwd
+    9.106  dflash2_L155_split200_fwd -> tt_jit_add
+    6.345  tt_jit_to_copy -> tt_jit_execute_as_strided
+    2.161  tt_jit_to_copy_as_strided -> tt_jit_index
+    1.315  tt_jit_index -> spec_ops_L101_split76_fwd
+    0.641  tt_jit_ne -> spec_ops_L117_split100_fwd
+    0.594  spec_ops_L157_split128_fwd -> tt_jit_add
+    0.463  tt_jit_execute_as_strided -> unquant_L466_split39_fwd

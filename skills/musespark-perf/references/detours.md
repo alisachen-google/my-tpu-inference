@@ -350,9 +350,15 @@ the best tried [40].
 - The 4-token plan on 24 and 48 rows: 1.03x and 1.075x in the microbench, not run end to end [25]. On Anvil
   (62 layers, device time, `sweeps/20261204-101425-4b35`): 5.0% to 6.7% faster at 24 rows, 3.9% to 5.4% at 48.
   About +0.4% on the curve. Outputs not yet compared in a sound way.
-- The megakernel is not the whole decode step. Device time of megakernel plus KV write at 16 requests of 4
-  rows: 16.8 ms at 131K context, 19.8 ms at 262K. The serving step there is 26.4 ms. At 2 requests: 5.5 ms
-  against 7.9 ms. What fills the rest (draft model, sampling, scheduler) has not been measured.
+- The megakernel is about 83% of a decode step at 16 requests (about 21.8 of 26.2 ms), and the decode pod is
+  limited by its chips: its TPU duty cycle reads the same as in runs whose traces show the device programs back
+  to back. The rest is the draft model's forward (about 2.2 ms), the head and KV writes (about 1.4 ms). Anvil
+  measured the megakernel at 16.8 ms (131K context): low by about 27%, on synthetic weights whose routing was
+  fitted at 48 rows. The hand-over of new requests does not lengthen a step. See
+  [DECODE.md](../../../musespark-optimization/DECODE.md); the first reading (M17) was wrong.
+- Acceptance is pinned to the golden length of the verify width in these runs (`SGLANG_SIMULATE_ACC_LEN`), so
+  the acceptance rule and the draft's quality do not move the curve. The verify width does, and 4 is at the
+  optimum at 16 requests.
 
 ## M. Wrong predictions, and the step each one missed
 
@@ -375,6 +381,7 @@ the best tried [40].
 | M14 | "the batch trace says 2,214 new tokens per request and the first stage launches new work 32% of the time; launching waiting requests in the rest is worth up to +3.5%" (plan version 2.2) | the trace holds no token counts, every line is a real batch, and the lever does not exist (version 2.3) | Read the trace by its header, not by the code that writes it: a line is written when a batch is done and shows the request's newest chunk. Its numbers contradicted the log and the client, which agreed, and those two were thrown out. |
 | M15 | "a buffered stage hand-off needs a transport torch_tpu does not have" (journal 27, repeated in this skill) | the tree has it behind a switch since before the first run, and the image meets its stated versions | Took a docstring's word (`pp_wave.py`) and did not search the tree. |
 | M16 | "the finished runs are on the VM and cannot be read from here" | they were in the job bucket, readable | Said without trying the read path. |
+| M17 | "the megakernel is two thirds of a decode step; 6.6 to 9.6 ms at the cap are unmeasured, perhaps the hand-over of new requests" (plan addenda of 2026-12-04) | the megakernel is about 83%; the unmeasured part was the megakernel itself, slower in serving than on Anvil (DECODE.md) | Used a number measured on synthetic weights for size (step 3). This file already said such a benchmark misreads the experts, and the journal had two traces with the megakernel at 87% of the device step (step 14). |
 
 The evidence against M1 and M2 was already in hand when they were made. The kernel's own comment says the tile
 streams in key chunks "so a chunk's scores and probabilities never leave vregs" (`transposed.py`). For M2: the

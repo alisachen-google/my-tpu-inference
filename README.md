@@ -18,6 +18,8 @@ traces of 7 runs and the server logs it shows where the 10.4 s to the first toke
 lists what can be done, easiest first: two switches of the serving tree that were never run in this pairing (a
 buffered hand-off between pipeline stages, a KV transfer that overlaps the prefill), settings worth about +1%,
 and the items that need code.
+[DECODE.md](musespark-optimization/DECODE.md) (2026-12-06) is the decode side: the decode pod is limited by its
+chips, the megakernel is about 83% of a step at 16 running requests, and one 600 s profiling job is asked for.
 [accuracy-gate.md](musespark-optimization/accuracy-gate.md) describes how to check a change that
 alters numerics (not run yet). The skill with the rules and everything already tried is
 [skills/musespark-perf/](skills/musespark-perf/SKILL.md).

@@ -10,10 +10,26 @@ and on the bench client `SemiAnalysisAI/aiperf` at `754356e9`. Numbers in bracke
 
 Version 2.3 replaces version 2.2 of two hours earlier (`4b28813`). An addendum of 03:00 PST has the first
 measurements of its items on Anvil; it comes before section 1. A second addendum of 03:30 PST says what the
-serving decode step contains and names the probe that splits it. Version 2.2 misread the prefill batch trace:
+serving decode step contains and names the probe that splits it. A correction of 2026-12-06 comes before both:
+the addenda misjudged the decode step, and [DECODE.md](DECODE.md) has the measured picture. Version 2.2 misread the prefill batch trace:
 its section on what the first pipeline stage does while requests wait, and the lever built on it, were wrong.
 Section 9 lists what changed and why. The runs, the forecast check, the client model and the prediction model
 of 2.2 stand.
+
+## Correction, 2026-12-06 04:50 PST: the decode step
+
+[DECODE.md](DECODE.md) replaces what the two addenda below say about the decode step. In short:
+
+- The decode pod is limited by its chips. Its TPU duty cycle reads the same as in runs whose traces show the
+  device programs back to back, at every load.
+- At 16 running requests the megakernel is about 21.8 ms of the 26.2 ms step (83%), not two thirds. Anvil's 17.2 ms
+  was measured on synthetic weights whose routing was fitted at 48 rows; I used it for size at 64 rows.
+- The other device work is small and known from two older traces: the draft model's forward about 2.2 ms, the
+  rest about 1.4 ms. The hand-over of new requests does not lengthen a step: the same count costs the same at
+  every load.
+- So the stage split of the scheduler (addendum 2) no longer decides anything. The measurement that does is a
+  decode xprof at 16 running requests on the current trees (DECODE.md section 8).
+- C1's size and the other Anvil megakernel results are relative until Anvil's routing is matched to serving.
 
 ## Addendum, 2026-12-04 03:00 PST: Anvil round 6
 
