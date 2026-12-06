@@ -83,7 +83,18 @@ under `python/` and `sglang_tpu` at its root), `--detach`, `--env K=V` (one swee
   itself.
 - **A ModelRunner case with one rank** needs `TORCH_TPU_TOPOLOGY=1,1,1` in its rank environment (the tree cannot
   look up a topology for one rank), and a model on the stock expert kernel needs JAX not pinned to cpu on the
-  compilers (the kernel asks JAX for the chip). Found in round 6; the fixes have not run yet.
+  compilers (the kernel asks JAX for the chip). Found in round 6. With both fixes the stage compiled further in
+  round 7 and then failed: one rank holding a whole stage needs more kernel scratch memory than a chip has.
+  A serving stage is compiled under settings this bench does not reproduce. Three rounds, three different
+  set-up failures: the one-stage bench is dropped.
+- **A sweep's traces are in the results bucket** (`sweeps/<id>/traces/<bucket>/.../*.xplane.pb`, one file
+  with all 8 devices). The megakernel's named regions are in it only if the device's region-trace flag is
+  set as well; `SGLANG_TPU_MK_TRACE_REGIONS=1` alone records nothing and costs nothing.
+- **The megakernel recipe times one fixed input.** All 8 devices and all 5 calls agree to 0.004 ms. Serving
+  averages over real inputs and routes; see DECODE.md for the gap.
+- **Anvil's output check is the worst row** (largest element difference of a row over that row's largest
+  element). One row whose expert choice flips is enough for a value near 2. Compare it with the same check
+  on a change that is already served.
 
 ## 4. Hazards on the shared fleet
 
@@ -97,6 +108,9 @@ under `python/` and `sglang_tpu` at its root), `--detach`, `--env K=V` (one swee
 - **Quote device time, not wall time.** Wall time includes dispatch: in round 5 it was 1.3x to 10x the device
   time of the same case.
 - `anvil sweep check` exists (it compiles and runs the smallest shape of a recipe). We did not use it.
+- **Look at the round's logs and the results bucket before saying a round has not run**, every time the
+  question comes up, not once. From round 8 on the round script keeps the sweep ids it submitted on the VM
+  and refuses a second run.
 
 ## 5. Reading a result
 
@@ -127,7 +141,7 @@ Reading a schedule dump, the way that worked:
 5. **Where values wait.** Compare spill stores and fills between variants. A jump means values that used to flow
    from unit to unit now rest in memory, and the variant will be slower whatever the unit counts say.
 
-## 6. The five rounds
+## 6. The rounds
 
 Times are UTC on 2026-12-03 unless noted. Results are in [detours.md](detours.md) under the item named.
 
@@ -146,8 +160,15 @@ Times are UTC on 2026-12-03 unless noted. Results are in [detours.md](detours.md
 | 6 | `sweeps/20261204-101425-4b35` | decode megakernel v2 step, 2 to 16 requests of 4 rows; q4 plan on 24 and 48 rows | 5.2 to 19.8 ms; q4 plan 4% to 7% faster (K) |
 | 6 | `sweeps/20261204-101435-7b04` | outputs of the q4 plan against the served plan, 62 layers | void: random layers amplify rounding (K) |
 | 6 | `sweeps/20261204-101437-1802`, `...101446-6757` | one PP8 stage on sglang's ModelRunner, with and without dense W8A8 | failed at compile and at set-up (section 3) |
+| 7 | `sweeps/20261206-103947-2bad`, `...103949-c7d3` (2026-12-06 10:39; again `...111221-7394`, `...111223-be7c`) | the one-stage bench with the two fixes | failed at compile: the one-rank program does not fit a chip's kernel scratch memory. Dropped (D) |
+| 7 | `sweeps/20261206-103955-51fd` (again `...111230-f7d8`) | megakernel v2 at 12 and 16 requests, 131K, repeat of round 6 | 14.95 / 14.96 ms and 16.87 / 16.83 ms: within 0.3% of round 6 |
+| 7 | `sweeps/20261206-103958-8387` (again `...111232-3b65`) | the same with `SGLANG_TPU_MUSE_MK_ATTN_HOIST_MAX_ROWS=64` | 14.98 / 15.05 ms and 16.78 / 16.90 ms: no effect (K) |
+| 7 | `sweeps/20261206-103951-c8b4` (again `...111225-88f1`) | the megakernel's named regions in the profile | not recorded: the sweep did not set the device's region-trace flag |
+| 7 | `sweeps/20261206-103953-ecc9` (again `...111228-4b5e`) | outputs of the q4 plan against the served plan on 6 layers; the served plan against itself | self check 0; q4 plan 1.83 at 24 rows and 2.15 at 48 rows on the hidden output (K) |
 
-The repeats of round 3 were an accident (section 4); they agree with the first run to 0.4%.
+The repeats of round 3 were an accident (section 4); they agree with the first run to 0.4%. Round 7 ran twice
+for another reason: the agent had looked for the round's log one second before it appeared, said the round had
+not run, and the owner submitted it again. Its repeats agree to 0.1% to 0.7%.
 
 ## 7. Bundled files
 

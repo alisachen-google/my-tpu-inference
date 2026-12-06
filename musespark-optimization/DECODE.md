@@ -129,8 +129,8 @@ Throughput is from the model of PLAN.md section 7: a step 10% shorter is +4.5% a
 | lever | what is known | size | state |
 |---|---|---|---|
 | megakernel at 48 and 64 rows | 83% of the step; its split is not measured on v2 | the bulk | needs the trace of section 8; kernel work is its author's |
-| tuned 4-token plan on 24 and 48 rows (C1) | megakernel 5% faster there on Anvil | about +0.4% | output check in Anvil round 7, then one serving run |
-| per-layer hoist of the global chunk loops | v2 ships it off (journal 6c) | unknown, likely none | Anvil A/B in round 7 |
+| tuned 4-token plan on 24 and 48 rows (C1) | megakernel 5% faster there on Anvil; outputs differ from the served plan (worst row 1.8 and 2.2 on 6 layers, round 7) | about +0.4% | waits for round 8's yardstick or the author's word |
+| per-layer hoist of the global chunk loops | v2 ships it off (journal 6c); Anvil round 7: +0.4% and 0.0% at 48 and 64 rows | none | closed |
 | draft model forward | 2.2 ms of 26.2 at 16 requests, about 65 small ops | ceiling about +3.8% if it cost nothing | needs code; not started |
 | own programs for 13 to 15 requests | they run the 16-request program | under +0.3% | not worth the compile time |
 | verify width | per token at 16 requests with the golden lengths: 3 rows 8.86 ms, 4 rows 8.59, 5 rows 8.72 | none expected | closed on paper: 4 and 5 are within 2%, and only 4 has the tuned plan |
@@ -156,9 +156,15 @@ rank 0 with `python3 musespark-optimization/analysis/xstep.py <trace.xplane.pb>`
 | experts against attention inside the megakernel | not known | this decides where kernel work goes |
 | expert runs per layer at 64 rows | not known | Anvil's routing bias is refitted to it |
 
-**Anvil round 7** (prepared, 8 sweeps, not run): the megakernel with named regions at 12 and 16 requests; the
-hoist A/B; C1's output check on 6 layers; the megakernel with uniform routing and with half the fitted bias, to
-see how far routing moves it; and the one-stage prefill bench.
+**Anvil round 7** ran on 2026-12-06 (results in the skill's
+[anvil.md](../skills/musespark-perf/references/anvil.md)): the hoist changes nothing; the megakernel repeats
+round 6 within 0.3%; the named regions were not recorded; the q4 plan's outputs differ from the served plan's
+by 1.8 to 2.2 in the worst row on 6 layers; the one-stage prefill bench failed a third time and is dropped.
+
+**Anvil round 8** (prepared, 3 sweeps, not run): the megakernel with uniform routing and with half the fitted
+bias at 12 and 16 requests, to see how far routing moves it (serving reads about 21.8 ms at 16 requests, Anvil
+16.85); and the q4 plan against no q4 plan at 16 and 32 rows, where the pod already serves it, as the yardstick
+for the 1.8 to 2.2.
 
 ## 9. Verified and not verified
 

@@ -349,7 +349,14 @@ the best tried [40].
   route uniformly. Use it for relative changes only [6d].
 - The 4-token plan on 24 and 48 rows: 1.03x and 1.075x in the microbench, not run end to end [25]. On Anvil
   (62 layers, device time, `sweeps/20261204-101425-4b35`): 5.0% to 6.7% faster at 24 rows, 3.9% to 5.4% at 48.
-  About +0.4% on the curve. Outputs not yet compared in a sound way.
+  About +0.4% on the curve. Outputs on 6 layers (round 7): the served plan against itself 0; the q4 plan
+  against the served plan 1.83 at 24 rows and 2.15 at 48 rows on the hidden output (worst row), 0.31 and 0.22
+  on the captured features. The plan is not bit-exact by design (fp8 queries and keys). Not to be served
+  before the megakernel's author has looked, or before the same check at 16 and 32 rows (round 8) shows the
+  same size where the plan is already served.
+- The per-layer hoist of the global chunk loops (`SGLANG_TPU_MUSE_MK_ATTN_HOIST_MAX_ROWS=64`; v2 ships it
+  off [6c]): no effect on Anvil at 48 and 64 rows, +0.4% and 0.0% against the same-round base (round 7,
+  two runs each). Closed.
 - The megakernel is about 83% of a decode step at 16 requests (about 21.8 of 26.2 ms), and the decode pod is
   limited by its chips: its TPU duty cycle reads the same as in runs whose traces show the device programs back
   to back. The rest is the draft model's forward (about 2.2 ms), the head and KV writes (about 1.4 ms). Anvil
