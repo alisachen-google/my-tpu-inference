@@ -2590,3 +2590,67 @@ with 524,288 ahead against 1,443 unbounded at a comparable point).
 **Local incident.** The VM (15 GB RAM, `/dev/shm` RAM-backed) ran low on memory and the harness stopped one
 collector; moving logs to scratch then filled that disk. Old log directories are now a 71 MB archive under
 `/mnt/disks/scratch/alisachen/gsclog-archive/`; nothing was lost.
+
+## 67. 2026-12-06 16:00 UTC: smaller shapes and suffix-only transfer are not the levers; where the ticks go; 56 slots moves the point right
+
+**Compile shapes [1024, 2048, 4096], concurrency 48, 76 GB:** `j-9bb64e84-77e2-4b12-a5bb` 27,439 at 114.4, TTFT
+9.9 s, against the baseline mean 27,294 at 115.8 (+0.5%, -1.2%; spread 1.7%). The argument was applied. The tick
+does not get shorter with fewer rows in the batch. Closed (second time, entry 17 was the first).
+`j-6d979b9e-a397-426c-816a` (the same with 56 slots) failed at start and was deleted.
+
+**Suffix-only transfer: not worth building.** Code read: the decode matches its cached prefix and allocates
+only the suffix pages, but in the PP8 path the prefill still sends every page and the decode skips the prefix
+bytes (`part_destination_blocks`, `dst_skip_bytes`); the prefill's `decode_miss` counter is 100% only because
+the decode tree does not send the prefix report. Measured: for requests with under 4,096 new tokens the
+slowest stage's transfer takes 2.5 to 2.9 s whether the stage ships 128 MB or 1,392 MB (1.4 s under 36 MB). The
+transfer is not byte-limited, so sending fewer bytes would not shorten the latency.
+
+**Where a one-batch request's ticks go (code read, tree `musespark-pd-prefill-wb`).**
+- TPU forces `pp_async_batch_depth=1`; cross-rank votes (bootstrap, transfer release) return from the last
+  rank through a FIFO applied 7 iterations later on every rank (`scheduler_pp_mixin.py`). Bootstrap: about
+  7 ticks. Release after transfer: another 7.
+- Forward: stage 7 finishes at about tick i+7 and every rank handles the result at i+8; that part is
+  structural. `forward_duration` runs to the release of the transfer, so the 4.9 s contains the transfer wait.
+- Transfer: the decode starts pulling when all eight stages have announced their share; each stage announces
+  at its own result point, and the last rank's host runs 5 to 6 ticks behind rank 0 (it blocks on the token
+  copy of the previous slot each iteration).
+- Switches never tried here, both default off and absent from the recipe:
+  `SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE` (stages 0 to 6 register their share at launch, the last at its token
+  copy: about 6 ticks of TTFT) and `SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF` (point-to-point isend/irecv hand-off
+  in place of the lockstep wave, port of vllm-torchtpu 2527; needs libtpu 0.0.50 and torch_tpu 0.2.0).
+
+Runs, concurrency 48, cap 16, 76 GB, with time stats: `j-36374c3f-5861-4fb2-8fb8` (early close),
+`j-a832f7c1-6894-4491-b229` (buffered hand-off), `j-c10f4625-692a-4bf8-9321` (both). All three started and
+serve. Prediction: early close takes TTFT from about 10 s to about 8 s and throughput up about 8%; buffered
+hand-off shortens the mean interval between batches below 326 ms. Wrong if TTFT and throughput stay inside
+the 1.7% spread.
+
+**Prefill `max_running_requests` 56 (was 32), 76 GB.**
+
+| Job | Concurrency, cap | tok/s/chip | p90 interactivity | 32-slot point | throughput | interactivity |
+|---|---|---|---|---|---|---|
+| `j-2e87887a-2410-4de9-9986` | 32, 16 | 19,055 | 200.4 | 23,549 at 160.8 | -19.1% | +24.6% |
+| `j-42a38df3-47ef-4bbb-b80b` | 40, 12 | 20,472 | 148.5 | 25,334 at 141.7 | -19.2% | +4.8% |
+| `j-f195922b-0fb6-441c-b1ab` | 48, 16 | 19,992 | 214.8 | 27,294 at 115.8 | -26.8% | +85.5% |
+| `j-ebe833ed-e160-4e69-816f` | 48, 16, share 1,024 | 20,226 | 180.4 | 27,294 at 115.8 | -25.9% | +55.8% |
+| `j-079abe71-ad57-48f2-87ab` | 56, 16 | 17,622 | 159.7 | 24,123 at 103.7 | -27.0% | +54.0% |
+
+Not what entry 65 predicted. With more slots the prefill gets slower (TTFT 29 s against 10 s at 48), fewer
+requests sit in the decode, and the decode's speed per request rises. The two points at 48 lie right of the
+shared curve's last point (23,635 at 158.1) and nothing dominates them, so `j-f195922b-0fb6-441c-b1ab` and
+`j-ebe833ed-e160-4e69-816f` are tagged onto sheet `alisachen-muse-tpu7x-pd-pp8tp8-agentx-wbpf-mkv2dec-q4-run16-b`.
+Why the prefill slows with 56 slots is not understood (micro-batch cap goes from 4 to 7 requests; cause unread).
+
+**Offload, write-back tree, cap 16.**
+
+| Job | Concurrency | Pushes | tok/s/chip | p90 interactivity | throughput | interactivity |
+|---|---|---|---|---|---|---|
+| `j-0a39f4be-c623-484b-91bc` | 48 | off | 20,525 | 78.9 | | |
+| `j-c00857e3-1954-4a2c-982d` | 48 | unbounded | 18,869 | 74.5 | -8.1% | -5.6% |
+| `j-be801cbb-1d19-4f66-b69e` | 64 | off | 13,151 | 98.7 | | |
+| `j-20b1c9e6-b782-44ed-a9ba` | 64 | ahead 1,048,576 | 13,943 | 63.6 | +6.0% | -36% |
+| `j-925d410d-5492-4842-8918` | 64 | ahead 524,288 | 13,904 | 72.0 | +5.7% | -27% |
+
+The bound does what it was written for (856 pushes against 1,443) and throughput at 64 is above the criterion
+of entry 63, but interactivity falls by a quarter to a third, so the point moves along the curve, not above it.
+Not counted as a gain. Open: why the decode slows when it receives offloaded pages.
