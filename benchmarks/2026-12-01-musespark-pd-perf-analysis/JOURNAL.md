@@ -2418,3 +2418,45 @@ Runs (write-back tree both pods, cap 16, partial recall + victim fix): `j-20b1c9
 1,048,576), `j-925d410d-5492-4842-8918` (64, ahead 524,288), `j-6794d1f5-83dd-40b8-b5b9` (56, ahead 1,048,576).
 Baselines running: `j-f1b7cb6f-e736-4688-b3c6` (64, unbounded), `j-c00857e3-1954-4a2c-982d` (48, unbounded),
 `j-0a39f4be-c623-484b-91bc` (48, offload off; restarted once by the cluster).
+
+## 64. 2026-12-06 13:10 UTC: prefill bubbles are under-filled batches; two runs on why
+
+Owner's request: cut the pipeline bubbles of the PP8 prefill, iterate without supervision.
+
+What "bubble" is here, from the numbers already in hand: a tick costs about the same whatever the batch holds
+(242 ms with one request, 272 with two, entry 35), so every token of chunk budget a batch leaves unused is lost
+prefill capacity. Served cost 402 chip-us per token against 315 with a full batch is this loss.
+
+Measured from the prefill log of `j-8f160f96-a4e0-4de6-933a` (concurrency 48, 76 GB, 27,031 tok/s per chip).
+The log is a sample (5,951 of about 12,000 batch lines survive the kubelet's rotation), so shares are estimates:
+
+| batches | share | mean new tokens of 4,096 |
+|---|---|---|
+| all | 100% | 2,529 (62%) |
+| waiting queue empty | 38% | 1,862 (45%) |
+| waiting queue not empty | 62% | 3,550 (87%) |
+| of those, under 3,072 tokens | 18% of them, 11% of all | |
+
+- Upper bound if every batch were full at the same tick cost: 1 / 0.62 = 1.62x prefill capacity. Not reachable:
+  38% of batches have nothing else to take.
+- The part that looks avoidable: batches of 249 to 1,280 tokens with 17 to 20 requests waiting. They occur at
+  every level of device KV usage (25 to 122 per usage decile), so device memory is not the only cause.
+- From the code (`schedule_policy.py`, `scheduler.py`): a batch holds one partially prefilled request; a waiting
+  request that does not fit whole beside it ends the scan (`AddReqResult.OTHER`), requests still loading their
+  prefix from host memory are skipped, and `SGLANG_PREFILL_CHUNK_SHARE_MIN_TOKENS` (off) lets short waiting
+  requests share a long request's chunks and skips long ones instead of ending the scan.
+
+Runs (concurrency 48, 76 GB, cap 16, baseline 27,125 at 116.2):
+
+- `j-d46d71ad-aba5-43a0-854a`: unchanged scheduling + `SGLANG_PREFILL_FILL_DIAG` (new debug line: for each batch
+  at least 1,024 tokens short with requests waiting, why the scan stopped). Answers which gate causes the 11%.
+- `j-99a80b70-f515-466f-be1a`: the same + `SGLANG_PREFILL_CHUNK_SHARE_MIN_TOKENS=1024`.
+
+Prediction: chunk sharing raises the fill of the queue-not-empty batches; if the 18% all became full the mean
+fill would go from 2,529 to about 2,750 (+9% prefill capacity). Expect at most that in throughput, likely less,
+since at 76 GB the decode is close to full. TTFT should fall for short requests.
+
+Not addressed by these runs: the 38% of batches with an empty queue. Their cost can only fall if a short batch
+costs less, which needs smaller compiled row counts and a hand-off that is not a lockstep over all 8 stages
+(a short batch's tick is set by the longest of the 8 in flight). A blocking pairwise hand-off does not help: a
+slow batch still delays the batches behind it once per stage; only a buffered hand-off does.
