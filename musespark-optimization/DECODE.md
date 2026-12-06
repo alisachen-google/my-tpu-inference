@@ -141,6 +141,23 @@ Throughput is from the model of PLAN.md section 7: a step 10% shorter is +4.5% a
 The prefill work of journal entries 64 and 65 brings requests to the decode sooner. The decode then sits at its
 cap more often, and the step at the cap is what limits it.
 
+### Runs of 2026-12-06 with the decode unchanged
+
+Three more runs of the best point's configuration finished (prefill-side diagnostics and one prefill switch, journal
+64 and 65; results read from the job bucket):
+
+| job | prefill change | tok/s per chip | p90 interactivity | first token, s |
+|---|---|---|---|---|
+| `j-d46d71ad-aba5-43a0-854a` | none (a debug line) | 27,487 | 116.5 | 10.04 |
+| `j-99a80b70-f515-466f-be1a` | chunk sharing from 1,024 tokens | 27,374 | 113.8 | 10.13 |
+| `j-716c2628-d912-4270-b6c6` | per-request stage durations logged | 27,440 | 114.4 | 10.12 |
+
+- With the two earlier runs (27,219 and 27,031) the same configuration spans 27,031 to 27,487: 1.7%. p90
+  interactivity spans 113.8 to 117.1.
+- So a decode switch worth under about 1% cannot be read on one published point. Read it on the decode log's
+  step table at the request counts it changes (C1: 5 to 6 and 9 to 12 requests).
+- Chunk sharing did not move the time to the first token, and the throughput did not move either.
+
 ## 8. Next measurements
 
 **Serving, one job (needs cdk):** a decode xprof at 16 running requests on the trees of the best point. The
