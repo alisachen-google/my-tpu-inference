@@ -363,6 +363,10 @@ the best tried [40].
   first program waits, around batch changes. Anvil measured the megakernel at 16.8 ms (131K context), about 15%
   low, on synthetic weights whose routing was fitted at 48 rows. See
   [DECODE.md](../../../musespark-optimization/DECODE.md); two earlier readings were wrong (M17, M19).
+- The decode runs a host KV cache of its own, inherited from the aggregated configuration: 56 GB per rank,
+  write-through, so the pages a request brings are copied to the host when it is taken in. It is one of two
+  candidates for the wait after an admission (the other: arriving KV and the premapped buffer); neither is
+  shown. DECODE.md section 10 has a run for each.
 - Not the cause of slow decode steps: the KV free fence's device syncs (under 0.4 s per hour over all ranks),
   retraction (0 in every run), arriving KV slowing the megakernel (its program's median is the same at 48, 52
   and 56 lanes).

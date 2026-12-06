@@ -10,8 +10,8 @@ saved decode logs of 22 runs ([logs](../benchmarks/2026-12-01-musespark-pd-perf-
 xprofs of 2026-12-01, Anvil rounds 6 and 7, and the decode branch `musespark-pd-decode-mkv2` at `bae77fb4ff`.
 Scripts and outputs are in [analysis/](analysis/); section 12 has the commands.
 
-**Requests to whoever submits cdk jobs are in section 10:** two runs that change one environment variable each,
-and one host profile.
+**Requests to whoever submits cdk jobs are in section 10:** three runs that change one setting each, and one
+host profile.
 
 ## 1. Answer first
 
@@ -37,7 +37,8 @@ and one host profile.
    in any run), and arriving KV slowing the megakernel (the verify program's median is 18.9 to 19.9 ms in all
    four sampled runs).
 7. **Not known:** what the first program waits for after an admission, and what the host does in the 18 to 30 ms
-   before it. I know no environment switch for either.
+   before it. Two candidates for the wait have a setting each: the premapped buffer, and the write-through host
+   KV cache that the decode inherits from the aggregated configuration (section 5).
 8. Unchanged from the first version: no untried decode switch with a large effect was found; acceptance is
    pinned to the golden lengths, so draft quality and the acceptance rule do not move the curve; Anvil's
    megakernel times are low at 16 requests (section 8).
@@ -132,9 +133,10 @@ programs" is the time of programs over 5 times their own median plus 2 ms, beyon
 | 52 lanes, early close | 1.11 | 22.6 | 21% | 152 | 6.0% | 2.93 | 6.8 | 2.0% |
 | 56 lanes, early close | 1.05 | 30.0 | 30% | 140 | 7.6% | 2.47 | 7.0 | 1.7% |
 
-An admission is a step with new rows built before it. A re-indexing follows a request that left; there are
-about two per request. Steps with no change lose another 1.1% to 1.4% in gaps of 2 to 3 ms, mostly right after
-a change, while the host has not yet queued the next step ahead of the device.
+An admission is a step with new rows built before it. A re-indexing follows a request that left: about 70% of
+these steps fall within 100 ms of the client-side end of a request (the pod's HTTP lines and the client's
+records agree on that), and there are about two per request. Steps with no change lose another 1.1% to 1.4% in gaps of
+2 to 3 ms, mostly right after a change, while the host has not yet queued the next step ahead of the device.
 
 **The wait after an admission.** "Followed by a wait" means the step's first program took over 20 ms. Over the
 four samples that is 44 of 262 admissions (17%, mean 134 ms), none of 612 re-indexings, and 10 of 8,902 other
@@ -197,12 +199,26 @@ queue makes no difference.
 at 52 and 3,700 to 4,200 at 56, costing 7 to 369 ms per hour summed over the 8 ranks. `#retracted-req` is 0 in
 every line of every run.
 
-**What the first program waits for is not known.** Its fresh input is a small table uploaded from the host each
-step. My guess is that this upload sits behind the copies that bring arriving KV onto the same chip: the waits
-come only after admissions, grow with the number of requests in transfer, and in the heavy case end device by
-device. The transfer README of the serving tree describes a stall of this kind for transfer builds that take
-their host staging from libtpu's premapped buffer. The light case, where all devices wait the same time, fits
-that less well. Section 10 has a run that tests it.
+**What the first program waits for is not known.** Its fresh inputs are small tables uploaded from the host. My
+guess is that these uploads sit behind bulk copies between host and device on the same rank. Two sources of
+such copies are active at an admission:
+
+- KV arriving for requests in transfer. The transfer README of the serving tree describes a stall of this kind
+  for transfer builds that take their host staging from libtpu's premapped buffer.
+- **The decode's own host KV cache.** The decode pod starts with `enable_hierarchical_cache=True`,
+  `hicache_size=56` (GB per rank by the config's comment), `hicache_write_policy='write_through'` and
+  `hicache_io_backend='raiden'` (its `server_args` line in the log). The configuration gives the decode role the
+  host cache of the aggregated engine and turns its radix tree on for it (`agentic.py`, `agentx.py`). The
+  config's comment on write-through: it "copies KV to the host once cached". A request is published to the tree
+  when the decode takes it in (`process_prebuilt` calls `checkpoint_kv_cache`), so by my reading of the tree
+  code the pages it brought start their copy to the host at that moment. A comment in the host pool code says host and device staging on TPU
+  goes through the premapped buffer (4 GiB per rank here); whether that holds for the installed transfer build
+  is the same open point as for arriving KV.
+
+Both fit the data: waits only after admissions, more of them when more KV is arriving, each device ending at
+its own time in the heavy case. Neither is shown to be the cause. I could not tie a wait to the size of the
+request that was admitted: the logs do not name requests, and the client's first-token times do not line up
+with the admission steps. Section 10 has two runs that separate the candidates.
 
 ## 6. Inside the programs: two older traces
 
@@ -255,7 +271,7 @@ step 10% shorter is also +4.5% throughput. None of the expected values is known 
 | megakernel | verify program 20.7 of 24.0 ms at 16 requests; its inside is not measured on v2 | the bulk | kernel work is its author's |
 | draft model forward | 2.9 ms at 16 requests, about 830 small ops | +12% if it cost nothing | needs code; not started |
 | device idle at batch changes | 7% to 10% of the time | +8% to +11% | scheduler code; profile first (section 10) |
-| waits after admissions | 1% to 3% of the time at 48 lanes, 7% to 8.5% at 52 and 56 | +1% to +4% at 48 lanes, +8% to +9% at 52 and 56 | cause unknown; run 1 of section 10 |
+| waits after admissions | 1% to 3% of the time at 48 lanes, 7% to 8.5% at 52 and 56 | +1% to +4% at 48 lanes, +8% to +9% at 52 and 56 | cause unknown; runs 1 and 2 of section 10 |
 | tuned 4-token plan on 24 and 48 rows (C1) | megakernel 5% faster there on Anvil; outputs differ from the served plan (round 7) | about +0.4% | waits for round 8 or the author's word |
 | per-layer hoist of the global chunk loops | Anvil round 7: +0.4% and 0.0% | none | closed |
 | own programs for 13 to 15 requests | they run the 16-request program | under +0.3% | not worth the compile time |
@@ -354,7 +370,7 @@ With the two earlier runs (27,219 and 27,031) the same configuration spans 27,03
 
 ## 10. Next measurements
 
-All three are read from Cloud Logging afterwards with the scripts of section 12. Nothing has to be added to the
+The runs are read from Cloud Logging afterwards with the scripts of section 12. Nothing has to be added to the
 pods.
 
 **Run 1: a larger premapped buffer on the decode.** Set `TPU_PREMAPPED_BUFFER_SIZE` on the decode above its
@@ -369,9 +385,21 @@ transfer staging per rank, for example 17179869184 (the recipe has 4 GiB in `age
   `staging=leases mirror_peak_bytes=0`, so its build may not be one of them.
 - Read: the share of admissions followed by a wait (21% in `j-52e299fb-78fa-40d8-95fa`) and the mean over the
   fast quartile at the cap (1.105).
-- My odds that it moves either: about 1 in 4. It is refuted if both stay.
+- My odds that it moves either: about 1 in 3, now that two kinds of copies are known to use this buffer. It
+  is refuted if both stay.
 
-**Run 2: the launch logging off on the decode.** With `TPU_VMODULE` as the recipe sets it, the decode pod
+**Run 2: the decode's host cache without write-through.** `hicache_write_policy=write_back` on the decode
+(a server argument of the decode role; the prefill keeps its own setting), if the decode's host cache accepts
+that policy. 52 lanes, cap 16, one hour. Pages are then copied to the host only when the device pool evicts
+them, not at every admission.
+
+- Read: the same two figures as run 1, and the first-token time (an eviction now waits for its copy).
+- If the waits after admissions go and nothing else moves, the write-through copy was the cause, and the choice
+  is between this policy and a decode without a host cache. The prefill keeps prefixes in its own 76 GB host
+  pool and sends what the decode lacks, so the second option is worth a run of its own then.
+- My odds that the waits fall by half or more: about 1 in 3. Refuted if they stay.
+
+**Run 3: the launch logging off on the decode.** With `TPU_VMODULE` as the recipe sets it, the decode pod
 writes about 8,000 lines a second on its launch and completion paths. Whether that costs step time is not
 known. One run at 48 lanes with the variable unset on the decode; `stepmean.py` needs only the `Decode batch`
 lines. I expect under 1%. It removes the data source of this document, so it is a one-off unless it pays.
@@ -401,6 +429,7 @@ bias at 12 and 16 requests; and the q4 plan against no q4 plan at 16 and 32 rows
   `GOLDEN_AL`); that the first program's input is uploaded once per step (`spec_types.py`).
 - Sampled, so approximate: every per-program share (about one minute of one device per run). The whole-hour
   table of section 5 does not depend on the sample.
+- Read in the pod's start log: the decode's host-cache arguments.
 - Not verified: the cause of the wait after an admission; what the host does before it; the megakernel alone
   (the 1.1 ms for the rest of the verify program is from the old tree); how the 13 verify programs map to
   request counts; whether the installed transfer build takes staging from the premapped buffer.
