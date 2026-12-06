@@ -2654,3 +2654,26 @@ Why the prefill slows with 56 slots is not understood (micro-batch cap goes from
 The bound does what it was written for (856 pushes against 1,443) and throughput at 64 is above the criterion
 of entry 63, but interactivity falls by a quarter to a third, so the point moves along the curve, not above it.
 Not counted as a gain. Open: why the decode slows when it receives offloaded pages.
+
+## 68. 2026-12-06 17:15 UTC: early close of the pipeline transfer: +4.8% at concurrency 48
+
+Concurrency 48, cap 16, 76 GB, one hour each. Baseline = mean of four runs (entry 66), spread 1.7%.
+
+| Job | Switch | tok/s/chip | p90 interactivity | mean TTFT | throughput | interactivity |
+|---|---|---|---|---|---|---|
+| mean of four | none | 27,294 | 115.8 | 10.0 s | | |
+| `j-36374c3f-5861-4fb2-8fb8` | `SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE=1` | 28,610 | 113.5 | 8.4 s | +4.8% | -2.0% |
+| `j-a832f7c1-6894-4491-b229` | `SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF=1` | 26,978 | 119.1 | 11.4 s | -1.2% | +2.8% |
+| `j-c10f4625-692a-4bf8-9321` | both | 27,591 | 113.8 | 10.2 s | +1.1% | -1.7% |
+
+Prefill stage medians for requests under 4,096 new tokens, mid-run: forward (which includes the transfer wait)
+3.22 s with early close and 3.35 s with both, against 4.9 to 5.5 s; bootstrap 1.6 to 1.7 s, unchanged.
+
+Early close alone is outside the spread and the TTFT moved as predicted (10.0 to 8.4 s; predicted about 8).
+Throughput rose less than predicted (+4.8% against about 8%). The buffered hand-off alone does nothing here and
+the combination is worse than early close alone, which I cannot explain yet (TTFT back at 10.2 s although the
+prefill-side forward was as short as with early close alone); one run each, so the combination needs the
+repeat before it is read. `j-36374c3f-5861-4fb2-8fb8` is on the shared sheet (28,610 at 113.5 against the
+sheet's 27,219 at 115.2).
+
+Next: early close repeated at 48 twice and across the curve (52, 56, 44, 32 at cap 16; 40 and 48 at cap 12).
