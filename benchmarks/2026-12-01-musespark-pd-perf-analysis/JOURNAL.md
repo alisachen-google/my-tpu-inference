@@ -2677,3 +2677,35 @@ repeat before it is read. `j-36374c3f-5861-4fb2-8fb8` is on the shared sheet (28
 sheet's 27,219 at 115.2).
 
 Next: early close repeated at 48 twice and across the curve (52, 56, 44, 32 at cap 16; 40 and 48 at cap 12).
+
+## 69. 2026-12-06 19:45 UTC: early close confirmed across the curve: +3% to +4.5% at most points
+
+`SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE=1` on the prefill, 76 GB, one hour each, against the 76 GB baselines
+without the switch.
+
+| Job | Concurrency / cap | tok/s/chip | p90 interactivity | mean TTFT | Baseline | throughput | interactivity |
+|---|---|---|---|---|---|---|---|
+| `j-36374c3f-5861-4fb2-8fb8` | 48 / 16 | 28,610 | 113.5 | 8.4 s | 27,294 at 115.8 | +4.8% | -2.0% |
+| `j-d2ea37df-10f2-485f-a9c4` | 48 / 16 | 28,283 | 113.5 | 8.6 s | 27,294 at 115.8 | +3.6% | -2.0% |
+| `j-a03edb7e-31df-481b-b5b5` | 48 / 16 | 28,321 | 114.3 | 9.0 s | 27,294 at 115.8 | +3.8% | -1.3% |
+| `j-a98daa6e-4c25-4726-9f1e` | 44 / 16 | 27,006 | 120.8 | 7.0 s | 25,842 at 125.4 | +4.5% | -3.7% |
+| `j-52e299fb-78fa-40d8-95fa` | 52 / 16 | 27,278 | 104.9 | 12.5 s | 26,860 at 111.0 | +1.6% | -5.5% |
+| `j-e1a01523-b6ab-4a26-8824` | 56 / 16 | 24,859 | 102.0 | 20.7 s | 24,123 at 103.7 | +3.1% | -1.6% |
+| `j-17d2502f-06f8-4bfd-8ca6` | 32 / 16 | 24,517 | 152.7 | 4.8 s | 23,549 at 160.8 | +4.1% | -5.0% |
+| `j-39941aea-7306-45ce-b477` | 40 / 12 | 25,558 | 138.2 | 7.0 s | 25,334 at 141.7 | +0.9% | -2.5% |
+| `j-160bfc56-8c2a-4568-a954` | 48 / 12 | 27,362 | 129.7 | 10.7 s | 26,276 at 131.0 | +4.1% | -1.0% |
+
+Concurrency 48 over three runs: mean 28,405 at 113.8 (spread 1.2%) against 27,294 at 115.8 (spread 1.7%):
++4.1% throughput, -1.7% interactivity. The two distributions do not overlap. Throughput rises at every point;
+interactivity drops 1% to 5.5% because more requests reach the decode per unit time. The single-run
+baselines at 44, 52, 56, 32 and the cap-12 points carry about 2% noise each, so the per-point gains at 52 and
+40/12 are within noise; the direction is uniform.
+
+Peak of the curve is now 28,405 at 113.8; the gap to aggregated (43,552 at 115.5) goes 1.60x to 1.53x.
+
+On the shared sheet (non-dominated): `j-a03edb7e-31df-481b-b5b5`, `j-a98daa6e-4c25-4726-9f1e`,
+`j-160bfc56-8c2a-4568-a954`, `j-39941aea-7306-45ce-b477`, `j-17d2502f-06f8-4bfd-8ca6`.
+
+Server logs were not tailed for this batch (local memory); bench logs only.
+
+Next: make early close the recipe default; shorten the bootstrap vote (7 ticks).
