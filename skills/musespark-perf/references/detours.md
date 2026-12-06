@@ -360,9 +360,8 @@ the best tried [40].
 - Measured per program from the pods' launch log (2026-12-06): at 16 requests the verify program with the
   megakernel is 20.7 ms, the draft model's forward 2.9 ms, the programs of a step 24.0 ms. The mean step at the
   cap is 26.6 to 26.8 ms at 48 lanes, 26.8 to 27.4 at 52, 27.7 to 27.8 at 56: the device is idle or the step's
-  first program
-  waits, around batch changes. Anvil measured the megakernel at 16.8 ms (131K context), about 15% low, on
-  synthetic weights whose routing was fitted at 48 rows. See
+  first program waits, around batch changes. Anvil measured the megakernel at 16.8 ms (131K context), about 15%
+  low, on synthetic weights whose routing was fitted at 48 rows. See
   [DECODE.md](../../../musespark-optimization/DECODE.md); two earlier readings were wrong (M17, M19).
 - Not the cause of slow decode steps: the KV free fence's device syncs (under 0.4 s per hour over all ranks),
   retraction (0 in every run), arriving KV slowing the megakernel (its program's median is the same at 48, 52
