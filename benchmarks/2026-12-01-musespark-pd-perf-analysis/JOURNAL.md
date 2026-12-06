@@ -2352,3 +2352,33 @@ Measured (one run each, 76 GB prefill pool unless noted):
 - Late push threshold: 12,615 at 67.1 against 12,922 at 70.1 with the 2,097,152 threshold
   (`j-7c28e375-61e9-4aa2-9cf8`). No gain; dropped. The job was restarted by the cluster mid-run, so its prefill
   log is partial and the recompute breakdown from it is not used.
+
+## 62. 2026-12-06: 76 GB gain confirmed by the repeat; partial recall +8.8% on one run
+
+Read from the archived bench logs (cdk was unreachable: the user credential on the VM had expired, so these five
+jobs were neither published to a dash nor deleted by me; their state on the cluster is unverified).
+
+Prefill pool 76 GB, decode cap 16 unless noted:
+
+| job | concurrency | tok/s per chip | p90 interactivity | cache read % |
+|---|---|---|---|---|
+| `j-9eb44374-88b3-46aa-b712` | 44 | 25,842 | 125.4 | 96 |
+| `j-39b8b5fc-9b80-4346-875c` (entry 60) | 48 | 27,219 | 115.2 | |
+| `j-8f160f96-a4e0-4de6-933a` (repeat) | 48 | 27,031 | 117.1 | 96 |
+| `j-66dbfd95-3be7-4203-89ce` | 52 | 26,860 | 111.0 | 96 |
+| `j-d8759f2f-6015-4ebb-b469` | 64 | 18,476 | 111.5 | 92 |
+| cap 12: `j-fd4de811-0a8e-480f-8592` | 40 | 25,334 | 141.7 | 97 |
+| cap 12: `j-4967494a-3222-4f62-be98` | 56 | 23,134 | 119.8 | 95 |
+| cap 12: `j-24e00b01-c1c0-4996-9523` | 64 | 18,268 | 125.0 | 92 |
+
+- **Landed gain.** Concurrency 48 at 76 GB: mean of two 27,125 at 116.2, against 60 GB mean of three 24,485 at
+  115.6: +10.8% throughput at equal interactivity. Aggregated (43,552 at 115.5) is 1.61x above, was 1.78x.
+- Concurrency 64 does not improve at 76 GB (18,476 against 19,839 at 80 GB, `j-c0c11280-f7ff-46e6-97bc`).
+
+Offload, partial recall + victim fix (`j-1219b6b8-57f1-455a-845b`, concurrency 64, write-back tree both pods):
+13,796 at 70.1 against 12,682 at 69.2 (`j-c5057fcb-a90d-432b-8e04`): +8.8% throughput, +1.3% interactivity. The
+three earlier offload runs of this setup span 12,615 to 12,922, so the step is outside their spread. One run; the
+job was restarted by the cluster once; the `kept_pages` and `held_lost` counters were not read (not in the tailed
+log). Prefill uncached tokens in the sampled diag lines of the last hour: 14.3M against 15.6M. It met the
+criterion set before the run (>4% throughput), so the commit went to the PR branch as `d077d6537b`. Offload on is
+still below offload off for this tree (13,151 at 98.7, `j-be801cbb-1d19-4f66-b69e`) on interactivity.
