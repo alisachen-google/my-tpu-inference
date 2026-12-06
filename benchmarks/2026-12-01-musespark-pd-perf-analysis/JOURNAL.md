@@ -2382,3 +2382,39 @@ job was restarted by the cluster once; the `kept_pages` and `held_lost` counters
 log). Prefill uncached tokens in the sampled diag lines of the last hour: 14.3M against 15.6M. It met the
 criterion set before the run (>4% throughput), so the commit went to the PR branch as `d077d6537b`. Offload on is
 still below offload off for this tree (13,151 at 98.7, `j-be801cbb-1d19-4f66-b69e`) on interactivity.
+
+## 63. 2026-12-06 12:30 UTC: why the store duplicates the prefill pool; bounded pushes
+
+Dash: `j-39b8b5fc-9b80-4346-875c`, `j-ab30f38f-a8e9-4724-a40e` and `j-fd4de811-0a8e-480f-8592` were tagged onto
+the sheet `...-run16-b` of the shared dash at the user's request.
+
+Read from the code (`stage_prefill_ops.StagePushOps.pick`) and from the live counters of
+`j-f1b7cb6f-e736-4688-b3c6`:
+
+- `pick` proposes the coldest branch not yet pushed at its length whenever the host pool has less free room than
+  the threshold. At concurrency 64 the pool is always full, so this is always. Once the cold branches are pushed,
+  the coldest unpushed one is the session served last: every session is pushed after every turn (about 25 pushes
+  per session, entry 53).
+- The store is a least-recently-used set of about 44 sessions. Fed every session in the order the prefill used
+  them, it keeps the sessions the prefill used last, which the prefill (47 sessions) still holds, and evicts the
+  ones used longest ago, which the prefill has also evicted. Both tiers hold the same sessions: 16.2M tokens of
+  room cover about 8M distinct instead of the 10.9M live. That is the 79% of offers for held prefixes and the 95%
+  of landed pages evicted unread.
+- Live, 2 minutes into the measured window: 72 pushes of 725 pages each, 2,410 reused pages out of 50,793 landed,
+  15 offers of which 13 held.
+
+This also explains why the push threshold did nothing (entry 61): the pool never has that much room free.
+
+Change (`musespark-pd-prefill-wb` `0c7470c8be`, unit test first): `SGLANG_PD_OFFLOAD_PUSH_AHEAD_TOKENS` bounds
+pushes to the coldest branches adding up to that many tokens. Stored branches are the next eviction victims and
+count against the bound, so the store receives what the prefill is about to lose and nothing else.
+
+Prediction, written before the runs: with the bound the store holds the 17 or so sessions the prefill lacks plus
+the few waiting, stays under capacity, reuse on re-push goes up, held offers go down, and prefill recompute falls.
+Throughput at concurrency 64 above 13,151 (offload off, `j-be801cbb-1d19-4f66-b69e`) is the test; if recompute
+does not fall the diagnosis is wrong.
+
+Runs (write-back tree both pods, cap 16, partial recall + victim fix): `j-20b1c9e6-b782-44ed-a9ba` (64, ahead
+1,048,576), `j-925d410d-5492-4842-8918` (64, ahead 524,288), `j-6794d1f5-83dd-40b8-b5b9` (56, ahead 1,048,576).
+Baselines running: `j-f1b7cb6f-e736-4688-b3c6` (64, unbounded), `j-c00857e3-1954-4a2c-982d` (48, unbounded),
+`j-0a39f4be-c623-484b-91bc` (48, offload off; restarted once by the cluster).

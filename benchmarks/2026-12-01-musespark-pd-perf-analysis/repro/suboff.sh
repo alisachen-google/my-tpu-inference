@@ -6,6 +6,8 @@ export PATH="$HOME/bin:$PATH" CDK_ROOT_DIR=$HOME/cloud-devkit KUBECONFIG=$HOME/.
 conc=$1; cap=$2; dur=$3; mode=$4; store=${5:-36}; dhc=${6:-32}; w=4
 # PUSHFREE: prefill host-pool free tokens under which pushes start; PPWP: store full pages per window page; SFX: sheet suffix.
 PUSHFREE=${PUSHFREE:-2097152}; PPWP=${PPWP:-32}; SFX=${SFX:-}
+# PUSHAHEAD: push only the coldest branches adding up to this many tokens (0 = every cold branch).
+PUSHAHEAD=${PUSHAHEAD:-0}
 rows=$(( (cap*w+7)/8*8 )); [ $rows -lt 64 ] && rows=64
 A='{\"speculative_num_draft_tokens\":4,\"torch_compile_max_bs\":16,\"tpu_compile_bs\":[1,2,3,4,5,6,7,8,9,10,11,12,16]}'
 E='{\"SGLANG_SIMULATE_ACC_LEN\":\"3.06\",\"SGLANG_TPU_MUSE_MK_MAX_ROWS\":\"'$rows'\"}'
@@ -13,7 +15,7 @@ P='{\"speculative_num_draft_tokens\":4}'
 T='"TPU_RAIDEN_PREFILL_HANDSHAKE_ACK_READ_TIMEOUT_S":"60","TPU_RAIDEN_PREFILL_FINAL_ACK_READ_TIMEOUT_S":"60","TPU_RAIDEN_PREFILL_PAYLOAD_READ_TIMEOUT_S":"60","TPU_RAIDEN_PREFILL_HANDSHAKE_WRITE_TIMEOUT_S":"60","TPU_RAIDEN_PREFILL_PAYLOAD_WRITE_TIMEOUT_S":"60","TPU_RAIDEN_DECODE_HANDSHAKE_READ_TIMEOUT_S":"60","TPU_RAIDEN_DECODE_PAYLOAD_READ_TIMEOUT_S":"60","TPU_RAIDEN_DECODE_ACK_WRITE_TIMEOUT_S":"60","TPU_RAIDEN_DECODE_PAYLOAD_WRITE_TIMEOUT_S":"60"'
 PO=""; DO=""
 if [ "$mode" = on ]; then
-  PO=',"SGLANG_ENABLE_PREFILL_KV_OFFLOAD_TO_DECODE_DRAM":"1","SGLANG_PD_OFFLOAD_ALLOW_DRAFT":"1","SGLANG_PD_OFFLOAD_PUSH_FREE_TOKENS":"'$PUSHFREE'",'$T
+  PO=',"SGLANG_ENABLE_PREFILL_KV_OFFLOAD_TO_DECODE_DRAM":"1","SGLANG_PD_OFFLOAD_ALLOW_DRAFT":"1","SGLANG_PD_OFFLOAD_PUSH_FREE_TOKENS":"'$PUSHFREE'","SGLANG_PD_OFFLOAD_PUSH_AHEAD_TOKENS":"'$PUSHAHEAD'",'$T
   DO=',"SGLANG_ENABLE_PREFILL_KV_OFFLOAD_TO_DECODE_DRAM":"1","SGLANG_PD_OFFLOAD_ALLOW_DRAFT":"1","SGLANG_PD_OFFLOAD_STAGE_STORE_GB":"'$store'","SGLANG_PD_OFFLOAD_STAGE_PAGES_PER_WINDOW_PAGE":"'$PPWP'","MUSE_DECODE_HICACHE_GB":"'$dhc'",'$T
 fi
 sheet=alisachen-muse-tpu7x-pd-pp8tp8-agentx-wb-q4-run$cap-dram-$mode$SFX
