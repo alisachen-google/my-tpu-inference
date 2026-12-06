@@ -195,6 +195,46 @@ idle gaps over 5 ms by what ran before and after (count, total ms, mean ms):
      21     183.2     8.7  tt_jit_to_copy_as_strided -> tt_jit_index_copy
      20     159.3     8.0  tt_jit_zeros -> tt_jit_zeros
 
+################ j-c6b829a4-6e92-4383-ba80 (48 lanes, cap 16, early close, 4 transfer-coordination threads on the decode): 10 windows of 6 s spread evenly over the timed hour
+one device: 10 windows, 34857 lines, 17405 programs over 49.96 s; device busy 92.6%, resyncs 9
+
+steps: 2337; period ms: p10 11.23, median 20.80, mean 21.29, p90 29.26, p99 56.99, max 264.16
+verify programs (steps, megakernel module median ms): split2 48 4.57, split4 3 5.72, split8 184 7.69, split10 85 9.67, split12 128 11.11, split14 242 12.73, split16 28 13.42, split18 35 14.91, split22 95 15.73, split20 152 16.65, split24 168 17.58, split26 1169 19.35
+
+verify program unquant_L466_split26_fwd: 1169 steps; period p10 20.61, median 22.62, mean 25.34, p90 30.82, p99 59.00, max 264.16
+  part                               median ms  mean ms share of mean   p90 ms   max ms
+  verify module (megakernel)            19.350   19.261         76.0%   20.566   29.379
+  draft forward                          2.815    3.177         12.5%    4.220   36.143
+  spec_ops_L177                          0.041    0.549          2.2%    0.367  186.169
+  dflash_L856                            0.301    0.266          1.0%    0.415    1.364
+  tt_jit_* (small tensor ops)            0.011    0.090          0.4%    0.210    1.955
+  dflash2_L155                           0.019    0.029          0.1%    0.057    2.116
+  spec_ops_L702                          0.015    0.025          0.1%    0.048    0.766
+  spec_ops_L102                          0.000    0.024          0.1%    0.000    1.255
+  spec_ops_L940                          0.000    0.013          0.1%    0.031    0.565
+  device idle (nothing queued)           0.000    1.903          7.5%    5.109   47.067
+  of which programs over 5x their median plus 2 ms: 13 programs, 0.508 ms per step (2.0%); by program: spec_ops_L177 x8, unquant_L466_split40_fwd x4, dflash2_L155 x1
+
+longest single programs (ms; the program's median; in flight after; window)
+     186.17  spec_ops_L177_split94_fwd      median   0.041  in flight 11  v_c6b829a4_08.txt.gz
+     143.46  spec_ops_L177_split94_fwd      median   0.041  in flight 17  v_c6b829a4_04.txt.gz
+     142.13  spec_ops_L177_split88_fwd      median   0.041  in flight 11  v_c6b829a4_03.txt.gz
+     110.41  spec_ops_L177_split92_fwd      median   0.037  in flight 11  v_c6b829a4_04.txt.gz
+
+steps by what happened to the batch before them (50 s sampled)
+                                steps  per s  device idle before, mean ms  first program over 20 ms  mean of those, ms  lost, % of time
+  admission (new rows built)       63   1.26                        12.08          8 (12.7%)                       102             3.2%
+  departure (rows re-indexed)     153   3.06                         8.90          0 ( 0.0%)                         0             2.7%
+  no change                      2140  42.83                         0.22          4 ( 0.2%)                        58             1.4%
+
+idle gaps over 0.05 ms: 1334, 3.72 s in total (7.4% of the time); over 5 ms: 149, 1.69 s
+idle gaps over 5 ms by what ran before and after (count, total ms, mean ms):
+     41     624.8    15.2  dflash_L856 -> tt_jit_index_copy
+     51     441.3     8.7  tt_jit_zeros -> spec_ops_L177
+     32     389.6    12.2  tt_jit_to_copy_as_strided -> tt_jit_index_copy
+      6      69.1    11.5  dflash_L856 -> tt_jit_zeros
+      6      63.8    10.6  tt_jit_zeros -> tt_jit_index_copy
+
 ################ j-52e299fb-78fa-40d8-95fa, 2026-12-06 19:11:19 UTC: the batch goes from 9 to 16 with 27 to 32 requests in transfer; all devices
 window: 8 devices (numbered in name order; two devices share a chip)
   device first program queued, s  completed, s  took ms  draft forward completed, s  verify module completed, s

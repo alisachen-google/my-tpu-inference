@@ -5,7 +5,7 @@ from medians, two old traces and a utilization metric. This one measures it. Clo
 pods' whole logs, and the recipe has the runtime log every program launch and completion, so each run already
 carries a per-program trace of its decode.
 
-Sources: those logs for 17 runs of 2026-12-03 and 2026-12-06 (read-only; nothing was run for this document), the
+Sources: those logs for 18 runs of 2026-12-03 and 2026-12-06 (read-only; nothing was run for this document), the
 saved decode logs of 22 runs ([logs](../benchmarks/2026-12-01-musespark-pd-perf-analysis/logs)), two decode
 xprofs of 2026-12-01, Anvil rounds 6 and 7, and the decode branch `musespark-pd-decode-mkv2` at `bae77fb4ff`.
 Scripts and outputs are in [analysis/](analysis/); section 12 has the commands.
@@ -163,6 +163,7 @@ true mean step of that interval; intervals with the batch at the cap):
 | `j-36374c3f-5861-4fb2-8fb8` | 48 | yes | 45% | 24.68 | 26.77 | 29.92 | 114.4 | 113.5 |
 | `j-a03edb7e-31df-481b-b5b5` | 48 | yes | 41% | 24.72 | 26.67 | 29.81 | 114.8 | 114.3 |
 | `j-d2ea37df-10f2-485f-a9c4` | 48 | yes | 44% | 24.72 | 26.79 | 30.13 | 114.3 | 113.5 |
+| `j-c6b829a4-6e92-4383-ba80` | 48 | yes, and 4 transfer threads | 42% | 24.85 | 27.10 | 30.85 | 113.0 | 112.2 |
 | `j-66dbfd95-3be7-4203-89ce` | 52 | no | 49% | 24.86 | 26.81 | 30.15 | 114.2 | 111.0 |
 | `j-52e299fb-78fa-40d8-95fa` | 52 | yes | 60% | 24.83 | 27.44 | 31.96 | 111.6 | 104.9 |
 | `j-285b8d6e-d404-47d8-8b7d` | 56 | no | 51% | 24.65 | 27.72 | 33.38 | 110.5 | 103.7 |
@@ -355,6 +356,20 @@ give the step by running requests:
 - This decode (write-back tree) takes 37 ms at 16 requests where the megakernel-v2 decode takes 26 ms. An
   offload gain measured here is not yet a gain on the best curve.
 - These are medians of a sampled log (250 to 790 lines per run). Section 5's method would give the means.
+
+### Early close with four transfer-coordination threads on the decode (2026-12-06, not yet in the journal)
+
+`j-c6b829a4-6e92-4383-ba80`: early close (now the prefill's default) and `SGLANG_RAIDEN_PIPELINE_COORD_WORKERS=4`
+on the decode, 48 lanes, cap 16, 76 GB. Read from the job bucket and Cloud Logging: 27,658 tok/s per chip at
+p90 112.2, first token 9.67 s. Against early close alone (mean of three: 28,405 at 113.8, first token 8.4 to
+9.0 s) that is -2.6% and about one second more to the first token.
+
+- On the decode the mean step at the cap is 27.10 ms against 26.67 to 26.79 ms, +1.4%, and p90 follows it
+  (113.0 computed, 112.2 published). Time at the cap 42%, the same.
+- The sample of its launch log shows the same admissions as the other 48-lane runs: 12 ms idle before, 13% of
+  them followed by a wait of 102 ms on average. So the extra second is not on the decode's step.
+- Two runs with `SGLANG_RAIDEN_PIPELINE_EARLY_PARTS=1` (`j-ab899fa3-d32c-489f-a49e`, and
+  `j-c5664a64-a11b-451c-ac81` with the four threads as well) failed at start.
 
 ### Runs of 2026-12-06 with the decode unchanged
 

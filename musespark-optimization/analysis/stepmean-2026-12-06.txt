@@ -1,4 +1,4 @@
-reference step by batch (median ms of intervals that stayed at the batch; intervals): 1: 7.16 (1551), 2: 7.61 (1631), 3: 9.00 (1619), 4: 10.08 (1539), 5: 12.37 (1219), 6: 13.69 (1151), 7: 14.91 (962), 8: 16.13 (825), 9: 18.56 (620), 10: 19.32 (566), 11: 20.37 (535), 12: 21.55 (3886), 13: 22.96 (325), 14: 23.90 (279), 15: 24.55 (268), 16: 25.78 (12426)
+reference step by batch (median ms of intervals that stayed at the batch; intervals): 1: 7.17 (1604), 2: 7.62 (1691), 3: 9.00 (1680), 4: 10.06 (1590), 5: 12.33 (1295), 6: 13.69 (1209), 7: 14.91 (1019), 8: 16.13 (871), 9: 18.59 (660), 10: 19.28 (620), 11: 20.40 (580), 12: 21.55 (3915), 13: 22.96 (349), 14: 23.90 (294), 15: 24.55 (280), 16: 25.79 (13457)
 
 A. per run: decode time in intervals over 1.5x their reference (mean batch 4 and over), and the time lost in them
 job                        lanes cap    tag intervals mean n  slow slow share of time  lost s lost % worst ms p90 step at 16
@@ -7,49 +7,50 @@ j-160bfc56-8c2a-4568-a954     48  12  early      3731  10.80    63              
 j-678ab24b-0c38-4654-a820     32  16   base      3850   6.73    42               4.6%    71.0   3.2%    237.8          27.17     2192 s read, 274 log gaps of 1410 s left out
 j-17d2502f-06f8-4bfd-8ca6     32  16  early      3813   6.95    31               2.7%    40.0   1.8%    231.7          26.88     2188 s read, 287 log gaps of 1417 s left out
 j-9eb44374-88b3-46aa-b712     44  16   base      3533  10.24    56               2.8%    33.4   1.3%    182.2          27.52     2572 s read, 163 log gaps of 1028 s left out
-j-a98daa6e-4c25-4726-9f1e     44  16  early      3483  11.24    45               2.5%    35.1   1.3%    266.1          28.03     2738 s read, 129 log gaps of 862 s left out
+j-a98daa6e-4c25-4726-9f1e     44  16  early      3483  11.24    46               2.6%    35.3   1.3%    266.1          28.03     2738 s read, 129 log gaps of 862 s left out
 j-39b8b5fc-9b80-4346-875c     48  16   base      3429  12.05   101               6.1%    90.8   3.1%    275.6          29.60     2885 s read, 114 log gaps of 717 s left out
 j-8f160f96-a4e0-4de6-933a     48  16   base      3529  11.76   100               5.5%    81.7   2.8%    215.2          28.89     2879 s read, 114 log gaps of 728 s left out
-j-9bb64e84-77e2-4b12-a5bb     48  16   base      3476  12.00    95               5.7%    90.9   3.1%    403.8          29.86     2931 s read, 107 log gaps of 673 s left out
+j-9bb64e84-77e2-4b12-a5bb     48  16   base      3476  12.00    94               5.7%    90.4   3.1%    403.8          29.86     2931 s read, 107 log gaps of 673 s left out
 j-d46d71ad-aba5-43a0-854a     48  16   base      3439  12.08    83               5.1%    79.2   2.7%    181.6          29.77     2885 s read, 104 log gaps of 690 s left out
-j-36374c3f-5861-4fb2-8fb8     48  16  early      3381  12.80    86               4.8%    66.9   2.3%    176.9          30.01     2954 s read, 77 log gaps of 616 s left out
+j-36374c3f-5861-4fb2-8fb8     48  16  early      3381  12.80    85               4.8%    66.4   2.2%    176.9          30.01     2954 s read, 77 log gaps of 616 s left out
 j-a03edb7e-31df-481b-b5b5     48  16  early      3437  12.58    85               4.9%    70.9   2.4%    189.3          29.57     2964 s read, 96 log gaps of 637 s left out
 j-d2ea37df-10f2-485f-a9c4     48  16  early      3371  12.78    90               6.1%   102.0   3.4%    205.4          30.12     2976 s read, 83 log gaps of 629 s left out
-j-66dbfd95-3be7-4203-89ce     52  16   base      3402  12.80    86               5.6%    94.1   3.2%    234.9          30.16     2975 s read, 85 log gaps of 594 s left out
-j-52e299fb-78fa-40d8-95fa     52  16  early      3385  13.59   155               8.2%   123.4   3.9%    156.0          31.96     3151 s read, 64 log gaps of 454 s left out
+j-c6b829a4-6e92-4383-ba80     48  16  ec+c4      3507  12.37    89               5.0%    70.7   2.4%    219.9          30.83     2990 s read, 96 log gaps of 610 s left out
+j-66dbfd95-3be7-4203-89ce     52  16   base      3402  12.80    85               5.5%    93.6   3.1%    234.9          30.16     2975 s read, 85 log gaps of 594 s left out
+j-52e299fb-78fa-40d8-95fa     52  16  early      3385  13.59   153               8.1%   122.4   3.9%    156.0          31.96     3151 s read, 64 log gaps of 454 s left out
 j-285b8d6e-d404-47d8-8b7d     56  16   base      3521  11.92   176               9.7%   161.0   5.2%    267.1          33.16     3091 s read, 81 log gaps of 510 s left out
-j-e1a01523-b6ab-4a26-8824     56  16  early      3434  12.37   213              10.7%   154.2   5.0%    507.8          33.95     3094 s read, 79 log gaps of 439 s left out
+j-e1a01523-b6ab-4a26-8824     56  16  early      3434  12.37   211              10.6%   153.0   4.9%    507.8          33.95     3094 s read, 79 log gaps of 439 s left out
 
 B1. all runs pooled, by requests in transfer at the start of the interval
           band intervals   time s   slow   lost s lost % of band
-        0 to 3     13623    10174    172    236.7           2.3%
-        4 to 7     15337    12217    211    198.9           1.6%
-       8 to 11     10683     9149    280    199.9           2.2%
-      12 to 15      7257     6116    215    166.2           2.7%
-      16 to 23      7372     6181    283    234.1           3.8%
-   24 and over      5715     4305    397    337.9           7.8%
+        0 to 3     14364    10800    192    256.8           2.4%
+        4 to 7     16230    13005    228    215.7           1.7%
+       8 to 11     11376     9785    302    214.2           2.2%
+      12 to 15      7750     6555    226    173.5           2.6%
+      16 to 23      7904     6583    291    238.3           3.6%
+   24 and over      5870     4404    402    342.4           7.8%
 
 B2. by decode KV pool usage at the start of the interval
           band intervals   time s   slow   lost s lost % of band
-    under 0.60     30250    20337    433    490.2           2.4%
-  0.60 to 0.75     13474    11994    288    236.2           2.0%
-  0.75 to 0.90      9962     9340    367    298.2           3.2%
- 0.90 and over      6301     6471    470    349.2           5.4%
+    under 0.60     31820    21452    460    514.6           2.4%
+  0.60 to 0.75     14503    12936    304    247.6           1.9%
+  0.75 to 0.90     10623     9995    393    316.9           3.2%
+ 0.90 and over      6548     6750    484    361.8           5.4%
 
 B3. by change of the batch inside the interval (end minus start)
           band intervals   time s   slow   lost s lost % of band
-  -3 and under      1599     1387     50     67.0           4.8%
-      -2 to -1     13198     9856    274    321.5           3.3%
-             0     32041    26140    628    497.7           1.9%
-      +1 to +2     11180     8741    344    252.2           2.9%
-   +3 and over      1969     2019    262    235.4          11.7%
+  -3 and under      1700     1479     52     75.3           5.1%
+      -2 to -1     13962    10446    284    327.3           3.1%
+             0     33909    27805    668    531.2           1.9%
+      +1 to +2     11808     9243    362    261.4           2.8%
+   +3 and over      2115     2160    275    245.7          11.4%
 
 B4. by mean batch of the interval
           band intervals   time s   slow   lost s lost % of band
-        4 to 8     13002     7595    413    320.8           4.2%
-       8 to 12     14826    12470    405    365.2           2.9%
-    12 to 15.5      8185     8252    284    311.1           3.8%
-    15.5 to 16     14659    15825    456    376.7           2.4%
+        4 to 8     13653     7972    427    336.3           4.2%
+       8 to 12     15615    13118    423    376.7           2.9%
+    12 to 15.5      8732     8799    299    321.5           3.7%
+    15.5 to 16     15830    17095    492    406.4           2.4%
 
 C. intervals with the batch at the cap (mean batch within 0.5 of it): step ms, and the token rate it gives one request
 job                        lanes cap    tag intervals share of time    p25    p50   mean    p90 over 32 ms mean / p25 accept len accept len / mean step, tok/s
@@ -66,6 +67,7 @@ j-d46d71ad-aba5-43a0-854a     48  16   base       948           35%  24.78  25.7
 j-36374c3f-5861-4fb2-8fb8     48  16  early      1246           45%  24.68  25.81  26.77  29.92       6.5%      1.085       3.06                         114.4
 j-a03edb7e-31df-481b-b5b5     48  16  early      1128           41%  24.72  25.79  26.67  29.81       7.1%      1.079       3.06                         114.8
 j-d2ea37df-10f2-485f-a9c4     48  16  early      1230           44%  24.72  25.64  26.79  30.13       6.9%      1.084       3.06                         114.3
+j-c6b829a4-6e92-4383-ba80     48  16  ec+c4      1171           42%  24.85  25.97  27.10  30.85       7.8%      1.091       3.06                         113.0
 j-66dbfd95-3be7-4203-89ce     52  16   base      1352           49%  24.86  26.00  26.81  30.15       6.9%      1.079       3.06                         114.2
 j-52e299fb-78fa-40d8-95fa     52  16  early      1729           60%  24.83  26.03  27.44  31.96       9.8%      1.105       3.06                         111.6
 j-285b8d6e-d404-47d8-8b7d     56  16   base      1416           51%  24.65  25.99  27.72  33.38      13.3%      1.124       3.06                         110.5

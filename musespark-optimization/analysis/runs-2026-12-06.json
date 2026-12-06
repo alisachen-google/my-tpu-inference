@@ -28,5 +28,6 @@
  {"job": "j-39941aea-7306-45ce-b477", "lanes": 40, "cap": 12, "pool_gb": 76, "tag": "early"},
  {"job": "j-160bfc56-8c2a-4568-a954", "lanes": 48, "cap": 12, "pool_gb": 76, "tag": "early"},
  {"job": "j-d46d71ad-aba5-43a0-854a", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "base"},
- {"job": "j-9bb64e84-77e2-4b12-a5bb", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "base"}
+ {"job": "j-9bb64e84-77e2-4b12-a5bb", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "base"},
+ {"job": "j-c6b829a4-6e92-4383-ba80", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "ec+c4"}
 ]
