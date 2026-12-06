@@ -5,7 +5,7 @@ from medians, two old traces and a utilization metric. This one measures it. Clo
 pods' whole logs, and the recipe has the runtime log every program launch and completion, so each run already
 carries a per-program trace of its decode.
 
-Sources: those logs for 12 runs of 2026-12-03 and 2026-12-06 (read-only; nothing was run for this document), the
+Sources: those logs for 17 runs of 2026-12-03 and 2026-12-06 (read-only; nothing was run for this document), the
 saved decode logs of 22 runs ([logs](../benchmarks/2026-12-01-musespark-pd-perf-analysis/logs)), two decode
 xprofs of 2026-12-01, Anvil rounds 6 and 7, and the decode branch `musespark-pd-decode-mkv2` at `bae77fb4ff`.
 Scripts and outputs are in [analysis/](analysis/); section 12 has the commands.
@@ -18,15 +18,15 @@ and one host profile.
 1. **At 16 running requests the programs of a step take 24.0 ms:** the verify program with the megakernel 20.7
    ms, the draft model forward 2.9 ms, the draft KV write 0.3 ms, everything else 0.1 ms. Measured per program on
    one device (section 4).
-2. **The mean step at the cap is longer: 26.6 to 26.8 ms at 48 lanes, 27.4 at 52, 27.8 at 56.** The 2.7 to 3.9
-   ms on top (10% to 14%) are not program time. The device has nothing queued, or the first program of a step
-   waits (section 5).
+2. **The mean step at the cap is longer: 26.6 to 26.8 ms at 48 lanes, 26.8 to 27.4 at 52, 27.7 to 27.8 at 56.**
+   The 2.7 to 3.9 ms on top (10% to 14%) are not program time. The device has nothing queued, or the first
+   program of a step waits (section 5).
 3. **Nearly all of it happens where the batch changes.** Taking in a request leaves the device idle for 18 to 30
    ms. After 6% to 30% of the admissions (more at higher load) the next step's first program then takes 100 to
    150 ms on average, up to 1 s, instead of 0.04 ms. A request that leaves costs 7 ms, about twice.
 4. **p90 interactivity is the accept length over the mean step at the cap.** 3.06 tokens per 26.6 to 26.8 ms is
-   114.0 to 114.9 per second; the six 48-lane runs published 113.5 to 117.1. At 52 and 56 lanes the published
-   value is 6% to 7% under it: the slow stretches there are bunched, so the slowest tenth of the requests gets
+   114.0 to 114.9 per second; the seven 48-lane runs published 113.5 to 117.1. At 52 and 56 lanes the published
+   value is 3% to 7% under it: the slow stretches there are bunched, so the slowest tenth of the requests gets
    more than its share.
 5. **What the first version had wrong.** (a) "The decode pod is limited by its chips, idle 3% to 12%": at the
    cap it waits 10% to 14% of the time, and the duty-cycle metric I leaned on does not show it. (b) "Taking in
@@ -152,41 +152,50 @@ true mean step of that interval; intervals with the batch at the cap):
 
 | run | lanes | early close | time at the cap | fast quartile, ms | mean, ms | p90, ms | 3.06 / mean, tok/s | published p90 |
 |---|---|---|---|---|---|---|---|---|
+| `j-9eb44374-88b3-46aa-b712` | 44 | no | 17% | 24.31 | 25.82 | 27.76 | 118.6 | 125.4 |
+| `j-a98daa6e-4c25-4726-9f1e` | 44 | yes | 24% | 24.63 | 26.13 | 28.16 | 117.1 | 120.8 |
 | `j-39b8b5fc-9b80-4346-875c` | 48 | no | 35% | 24.75 | 26.84 | 29.89 | 114.0 | 115.2 |
 | `j-8f160f96-a4e0-4de6-933a` | 48 | no | 35% | 24.79 | 26.64 | 29.01 | 114.9 | 117.1 |
+| `j-9bb64e84-77e2-4b12-a5bb` | 48 | no | 38% | 24.73 | 26.67 | 29.56 | 114.8 | 114.4 |
 | `j-d46d71ad-aba5-43a0-854a` | 48 | no | 35% | 24.78 | 26.75 | 29.71 | 114.4 | 116.5 |
 | `j-36374c3f-5861-4fb2-8fb8` | 48 | yes | 45% | 24.68 | 26.77 | 29.92 | 114.4 | 113.5 |
 | `j-a03edb7e-31df-481b-b5b5` | 48 | yes | 41% | 24.72 | 26.67 | 29.81 | 114.8 | 114.3 |
 | `j-d2ea37df-10f2-485f-a9c4` | 48 | yes | 44% | 24.72 | 26.79 | 30.13 | 114.3 | 113.5 |
-| `j-a98daa6e-4c25-4726-9f1e` | 44 | yes | 24% | 24.63 | 26.13 | 28.16 | 117.1 | 120.8 |
+| `j-66dbfd95-3be7-4203-89ce` | 52 | no | 49% | 24.86 | 26.81 | 30.15 | 114.2 | 111.0 |
 | `j-52e299fb-78fa-40d8-95fa` | 52 | yes | 60% | 24.83 | 27.44 | 31.96 | 111.6 | 104.9 |
+| `j-285b8d6e-d404-47d8-8b7d` | 56 | no | 51% | 24.65 | 27.72 | 33.38 | 110.5 | 103.7 |
 | `j-e1a01523-b6ab-4a26-8824` | 56 | yes | 54% | 24.72 | 27.80 | 34.16 | 110.2 | 102.0 |
 
-- The fast quartile is the same everywhere; the mean and the tail grow with load. Early close did not change
-  the step at the cap. It raised the time spent there.
+- The fast quartile is the same everywhere; the mean and the tail grow with load.
+- Early close did not change the step at the cap at 48 and 56 lanes. At 52 lanes the run with it has a mean
+  2.3% longer (27.44 against 26.81 ms, one run each; the seven 48-lane runs span 0.8%). At every load it raised
+  the time spent at the cap.
+- The published p90 against the computed rate follows the time at the cap: at or above it (one run 0.3% under)
+  when the decode is at the cap under 40% of the time, 0.4% to 0.8% under at 41% to 45%, and 3% to 7% under
+  from 49% up.
 - At the cap 12 runs the same holds at a shorter step: 48 lanes 22.42 ms mean (136.5 computed, 129.7
   published), 40 lanes 21.67 ms (141.2 and 138.2).
 
-**Slow intervals go with KV arriving** (`poolstep.py`, 11,956 lines at 16 requests from 22 runs at 40 lanes and
+**Slow intervals go with KV arriving** (`poolstep.py`, 15,713 lines at 16 requests from 22 runs at 40 lanes and
 more):
 
 | state when the line was written | lines | step p50, ms | p90, ms | over 32 ms |
 |---|---|---|---|---|
-| under 15% of the pool pre-allocated for arriving requests | 5,632 | 25.83 | 28.88 | 4% |
-| 35% and over | 1,506 | 26.83 | 40.11 | 24% |
-| 0 to 6 requests in transfer | 5,700 | 25.73 | 29.24 | 5% |
-| 15 and over | 1,917 | 26.99 | 38.26 | 20% |
-| pool usage under 0.60 | 1,956 | 25.17 | 28.11 | 3% |
-| pool usage 0.90 and over | 2,870 | 27.18 | 39.14 | 22% |
-| decode queue empty | 1,276 | 26.91 | 32.76 | 12% |
-| decode queue of 6 and more | 5,468 | 25.82 | 31.95 | 10% |
+| under 15% of the pool pre-allocated for arriving requests | 6,870 | 25.81 | 28.85 | 4% |
+| 35% and over | 2,215 | 26.73 | 38.72 | 22% |
+| 0 to 6 requests in transfer | 6,907 | 25.70 | 29.20 | 5% |
+| 15 and over | 2,849 | 26.88 | 37.16 | 18% |
+| pool usage under 0.60 | 2,446 | 25.14 | 28.07 | 3% |
+| pool usage 0.90 and over | 4,076 | 27.16 | 38.36 | 22% |
+| decode queue empty | 1,673 | 26.86 | 32.70 | 11% |
+| decode queue of 6 and more | 7,253 | 25.83 | 31.95 | 10% |
 
 The three pool figures move together: space is pre-allocated for a request while its KV arrives. The decode
 queue makes no difference.
 
-**What it is not.** The KV free fence logs its device syncs: 122 to 528 per hour at 32 to 48 lanes, 1,472 at 52
-and 4,216 at 56, costing 10 to 369 ms per hour summed over the 8 ranks. `#retracted-req` is 0 in every line of
-every run.
+**What it is not.** The KV free fence logs its device syncs: 88 to 528 per hour at 32 to 48 lanes, about 1,500
+at 52 and 3,700 to 4,200 at 56, costing 7 to 369 ms per hour summed over the 8 ranks. `#retracted-req` is 0 in
+every line of every run.
 
 **What the first program waits for is not known.** Its fresh input is a small table uploaded from the host each
 step. My guess is that this upload sits behind the copies that bring arriving KV onto the same chip: the waits
@@ -305,7 +314,7 @@ Across the curve (journal 69), with my forecast written at 18:30 UTC before the 
   too strong. Measured: +1.75% requests per second for each second saved before the decode queue.
 - The three misses are at the points where the decode is at its cap more than half the time. I let it absorb
   the earlier arrivals at the step of 48 lanes. Section 5 shows why it cannot: the mean step at the cap rises
-  from 26.7 to 27.4 and 27.8 ms and its tail more, as more KV arrives per second.
+  from 26.7 to 27.4 and 27.8 ms and its tail more, and at 52 lanes early close itself added 2.3% to it.
 
 ### The offload runs: the decode is fuller, not slower (journal 67's open question)
 

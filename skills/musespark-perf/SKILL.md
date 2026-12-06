@@ -100,7 +100,8 @@ model: PLAN.md, sections 4 to 7.
 
 Decode: a step costs 8.5 ms + 1.18 ms per running request [24] (medians). Measured per program from the pods'
 launch log on 2026-12-06: at 16 requests the programs of a step take 24.0 ms (the megakernel's program 20.7 ms,
-the draft model's forward 2.9 ms), and the mean step at the cap is 26.6 to 26.8 ms at 48 lanes, 27.8 at 56. The
+the draft model's forward 2.9 ms), and the mean step at the cap is 26.6 to 26.8 ms at 48 lanes, 27.7 to 27.8 at
+56. The
 difference is the device idle or waiting around batch changes: 18 to 30 ms idle per admission, and after 6% to
 30% of the admissions a wait of 100 to 150 ms. p90 interactivity is the accept length over that mean step. With
 early close the decode is at the cap 41% to 45% of the time at the best point. Anvil reads the megakernel about
