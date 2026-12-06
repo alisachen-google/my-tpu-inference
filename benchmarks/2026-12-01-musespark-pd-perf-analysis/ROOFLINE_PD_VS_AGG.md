@@ -113,6 +113,15 @@ stalls are bursty. The condition is HBM: n / (1 - d) requests must fit on a deco
 | What closes the gap for P/D? | (1) prefill cost per served token from 402 to at most 229 chip-us: remove the lockstep and bubble loss (1.67x of device time) and shorten the tick [44]; (2) computed tokens per request from 7.5K toward 3.7K; (3) a chip ratio that follows the work. |
 | Is multi-host aggregated worth pursuing for per-chip throughput? | No on today's numbers (0.35x to 0.62x per chip). It is a capacity tool. |
 
+## 5a. Update 2026-12-06: prefill host pool 76 GB
+
+Measured after this document was written [60, 62]. Concurrency 48 with a 76 GB prefill host pool: 27,125 tok/s
+per chip at p90 interactivity 116.2 (mean of `j-39b8b5fc-9b80-4346-875c` and `j-8f160f96-a4e0-4de6-933a`),
+against 24,485 at 115.6 with 60 GB: +10.8% at equal interactivity. That is 5.49 chip-seconds per request
+(derived the same way as section 2, from the 6.08 above), so aggregated now wins by 1.61x on throughput per chip
+instead of 1.78x. The gain comes from item (2) of section 5: fewer computed tokens per request. The numbers in
+sections 2 to 4 are the 60 GB ones and were not recomputed.
+
 ## 6. Open
 
 - The Anvil prefill cases were read by name and bucket only. If they cover a slice of the model, the 229
