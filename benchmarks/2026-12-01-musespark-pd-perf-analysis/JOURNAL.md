@@ -2460,3 +2460,55 @@ Not addressed by these runs: the 38% of batches with an empty queue. Their cost 
 costs less, which needs smaller compiled row counts and a hand-off that is not a lockstep over all 8 stages
 (a short batch's tick is set by the longest of the 8 in flight). A blocking pairwise hand-off does not help: a
 slow batch still delays the batches behind it once per stage; only a buffered hand-off does.
+
+## 65. 2026-12-06 14:00 UTC: the full batch trace: 36% fill, one request per batch; prefill request slots
+
+Owner's request: try every way to make the under-filled batches run full.
+
+The complete batch trace of `j-8f160f96-a4e0-4de6-933a` (`MUSE_PREFILL_BATCH_TRACE`, timed hour) replaces the
+sampled-log numbers of entry 64, which were biased to large batches:
+
+| quantity | value |
+|---|---|
+| batches | 11,028 in 3,599 s, mean interval 326 ms, back to back (622 s in gaps over 1.5 s) |
+| new tokens | 16.3M, mean 1,477 per batch (36% of 4,096) |
+| batches under 512 tokens | 4,554 (41%); with zero new tokens 1,901 |
+| requests per batch | 1: 75%, 2: 22%, 3: 3%, 4: 0.2%, never more |
+| batches that continue a multi-chunk request | 2,395 (1,754 of them full) |
+| other batches | 8,633, mean 898 tokens |
+| batches if neighbours within 0.3 / 0.6 / 1.2 s were merged | 7,437 / 6,184 / 5,469 (33% / 44% / 50% fewer) |
+
+Per request (aiperf export of the same run, 5,234 requests): mean TTFT 10.9 s, mean latency 17.3 s. Requests
+with under 1,024 uncached tokens, one batch of work: TTFT mean 9.0 s, median 8.4 s. Eight ticks through the
+pipeline are 2.6 s, so about 6 s of a small request's TTFT is waiting. TTFT is 63% of the time a request is in
+flight; in-flight time is 52% of the 48 users' time.
+
+Reading: the pipeline issues one batch per tick without pause, most of them tiny, while the sampled log shows
+17 to 20 requests in the waiting queue next to batches of 249 to 1,280 tokens. A queue that long with batches
+that small is a cap on requests, not on tokens.
+
+From the code: `get_num_allocatable_reqs` = min(`pp_max_micro_batch_size` - running, free slots of
+`req_to_token_pool`). The prefill runs with `max_running_requests` 32 (`_PD_RUNNING`), so the micro-batch cap is
+32 // 8 = 4 requests (matches "never more than 4") and the pool has 32 slots, held by requests in the 8 stages
+and by those whose KV is still being sent to the decode (up to 19 in flight in the log). Hypothesis: slots, not
+tokens, limit the batch. Also `tpu_compile_tokens` is [4096] alone from concurrency 16 up, so a 249-token batch
+runs the 4,096-row program.
+
+Runs (76 GB; `SGLANG_PREFILL_FILL_DIAG` on in all):
+
+| job | concurrency, cap | change | baseline |
+|---|---|---|---|
+| `j-d46d71ad-aba5-43a0-854a` | 48, 16 | none (diagnostic) | 27,125 at 116.2 |
+| `j-99a80b70-f515-466f-be1a` | 48, 16 | chunk sharing 1,024 | same |
+| `j-716c2628-d912-4270-b6c6` | 48, 16 | per-request stage durations on both pods | same |
+| `j-b614a18c-2ead-4b52-b885` | 48, 16 | prefill `max_running_requests` 96 (micro-batch cap 12) | same |
+| `j-ad18270e-72ad-419d-81ab` | 40, 12 | the same | 25,334 at 141.7 (`j-fd4de811-0a8e-480f-8592`) |
+
+Prediction for 96 slots: requests per batch above 4 appear, mean fill rises well above 1,477, the small-request
+TTFT falls from 9 s toward 3 to 4 s, throughput at 48 and 40 up by more than the 4% noise. If the diagnostic
+shows another stop reason than `batch_is_full`, or fill does not move, the hypothesis is wrong.
+Risk: more requests in a batch may need programs the prefill has not compiled, or more device memory for the
+request table; a start-up failure would show that.
+
+`j-0099080b-dcc0-484c-a623` and `j-bee6c34f-01ac-44a2-af12` were the same two runs with a quoting error in the
+argument; deleted before start.
