@@ -3077,3 +3077,47 @@ their numbers are performance only. Fixed in the recipe for later runs.
 
 **Rule taken.** A change to the shared recipe is rendered and the bench script syntax-checked (`bash -n` on the
 rendered script) before any other job is submitted from it; forks edit a copy of the recipe, not the shared one.
+
+## 77. 2026-12-07 15:25 UTC — PP stage program in serving: A/B and real-weight output check; bootstrap closed
+
+**Stage program wired into the PP8 serving prefill** (branch `musespark-pd-prefill-wb-ppstage`, switch
+`SGLANG_TPU_MUSE_PP_STAGE_PROGRAM=1`, v1 kernels; local). One hour, 48 lanes, cap 16, 76 GB, early close (measured):
+
+| Run | Switch | tput/chip | Gain | p90 interactivity | Gain | mean TTFT | Gain |
+|---|---|---|---|---|---|---|---|
+| `j-33145872-bf1e-4c29-94ee` | off | 28,363 | | 111.5 | | 8.8 s | |
+| `j-a42ef7e9-3dad-48c7-b567` | on | 28,669 | +1.1% | 105.1 | -5.7% | 7.8 s | -1.0 s |
+| `j-e1b54a6b-8e80-44fb-986b` | on | 28,730 | +1.3% | 106.5 | -4.5% | 7.7 s | -1.1 s |
+
+Prefill launch log, 30-minute steady window (off against the first on-run): new tokens/s 8,503 -> 8,964 (+5.4%),
+device time per new token 106 -> 99 µs (-6.7%). Expected from the tick slope: +0.5% to +0.8% throughput and 0.35 to
+0.6 s of TTFT; measured is above that, consistent with the serving per-layer path being slower than the microbench
+v0. The point moves along the curve (decode fills), it does not lift it. Not tagged onto the dashboard.
+
+**Real-weight output check** (10 minutes, 16 lanes, decode with `SGLANG_SIMULATE_ACC_LEN=-1`, three fixed prompts at
+temperature 0; `j-174f36e9-3d54-464a-bf79` off, `j-308d984a-067e-4cf6-875f` on). The earlier pair
+(`j-c13e63f4-67fc-49d1-b6b9`, `j-578fd6bd-e063-4e7a-971c`) could not discriminate: with simulated acceptance the decode
+emits placeholder tokens on both sides. With real acceptance both sides answer all three prompts correctly, including
+the 5,216-token retrieval prompt (Fact 5 = 135 crates, Fact 250 = 1,850 crates, city 28, item 8 on both). The texts
+differ in wording after the first sentences, as expected from block-256 experts and e4m3 dense. This shows the KV
+the program produces is usable over a 5K context; it is three prompts, not an accuracy evaluation. GSM8K before
+default remains the owner's decision; no fallback for non-extend batches yet; v2 kernels not vendored.
+
+**First-stage bootstrap, hardened failure path** (tree `sglang-wb-bubble` `b149d0f90c`; references 28,202 @112.2,
+27,278 @104.9, 24,859 @102.0):
+
+| Lanes | Run | tput/chip | Gain | p90 interactivity | Gain | mean TTFT |
+|---|---|---|---|---|---|---|
+| 48 | `j-a71a01b2-28de-41b8-a258` (baseline) | 28,435 | +0.8% | 113.8 | +1.4% | 8.8 s |
+| 48 | `j-7085fe12-d287-41aa-9daf` | 28,548 | +1.2% | 110.8 | -1.3% | 8.3 s |
+| 52 | `j-108acadd-291e-42c0-880e` | 27,516 | +0.9% | 101.1 | -3.6% | 11.7 s |
+| 56 | `j-eff802a1-c06e-4dd5-818a` | 25,018 | +0.6% | 101.6 | -0.4% | 20.4 s |
+
+Inside the 0.9% run-to-run spread on throughput, interactivity flat or lower. Closed.
+
+**Prefill device time, baseline `j-a71a01b2-28de-41b8-a258`** (all 8 devices, 14:00-14:24 UTC, 7,200 ticks,
+measured): forwards 62%, running stages waiting for the tick's longest forward 16%, empty stage slots 12%, hand-off
+and host 11%. The earlier "91-94% busy" counted the hand-off program, which contains the lockstep wait; it is
+withdrawn. All 8 stages run a forward in 68% of the time (44% of ticks). Nine ticks of 0.6-4.7 s in a 12-minute
+sample (3.3% of time) had every device idle while one rank's host sat in result processing; cause not yet named
+(`j-9ec62c0d-d6c6-4269-867f` captures the stack).
