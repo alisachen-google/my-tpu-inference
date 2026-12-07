@@ -78,7 +78,9 @@ timed hour's mean context of 172K the tick costs about 246 ms of device time [36
 | window attention | 5.5 ms | 2% | 0.6 to 1.2 ms | 5x to 9x | serving block shape is the best of those tried |
 | **tick** | **246 ms** | | **41 ms (fp8) to 74 ms (bf16)** | **3.3x to 6x** | |
 
-On top of the device time the PP lockstep hand-off costs 1.31x on the wall (about 300 ms per tick) [33].
+Correction (2026-12-07, journal 73): the 1.31x below is the output of a cost model [33], not a measurement. A first direct reading from the prefill pod's launch log (18 s, 59 ticks, 44 lanes) gives stage waits of 2% to 8% of device time and about 14% with the pipeline empty; a tick is about 308 ms on the wall, about 250 ms of it busy.
+
+On top of the device time the PP lockstep hand-off was modelled at 1.31x on the wall (about 300 ms per tick) [33].
 
 Hardware figures: MXU peak about 2.36 PFLOP/s per device at fp8 (derived from the megakernel README, not read
 from a spec), half at bf16; HBM 3.5 TB/s.
@@ -86,6 +88,8 @@ from a spec), half at bf16; HBM 3.5 TB/s.
 There is no kernel written for the PP prefill. It runs the general Pallas kernels (batched RPA attention,
 `gmm_v2`) with prefill block shapes. The megakernel prefills that exist are TP8 or SP+EP and are slower than PP8
 at every context (357 ms and 143 ms per chunk at zero context) [36].
+
+Correction (2026-12-07, journal 72): the "state" column above is wrong for two rows. Experts: half of the call is the weight stream at 2.9 to 3.1 TB/s of 3.5 (HBM-bound), dequant is 2% to 3%. Global attention: compute-bound; the 25% "grid-step overhead" of 4.2 is DMA wait hidden under the compute, so fewer grid steps save nothing.
 
 ## 4. Strategy
 
@@ -147,7 +151,7 @@ it.
 ### 4.6 Not kernel work
 
 - Host KV pool: use 80 GB per rank above concurrency 48 [43]; it does not move the curve.
-- The lockstep 1.31x stays until stages can hand off without a slice-wide collective; ordering does not fix it.
+- The lockstep loss (modelled 1.31x, measured stage waits 2% to 8% in one sample) stays until stages can hand off without a slice-wide collective; ordering does not fix it.
 
 ### 4.7 Dropped (not to be retried in another form)
 

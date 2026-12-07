@@ -76,14 +76,20 @@ mean context of 172K it costs about 246 ms of device time [36, 40]:
 
 | part | ms | share | state |
 |---|---|---|---|
-| global attention | 135 | 55% | at two chip limits at once; every variant short of a redesign measured slower |
-| experts (`gmm_v2`) | 48.5 | 20% | bound by unpacking and scaling fp4 weights on the vector unit; no variant faster |
+| global attention | 135 | 55% | compute-bound: removing every Q and K/V fetch with the compute in place changes nothing; QK 37%, bound by producing scores, not by multiplies; about 23 of 56 ms still unattributed [72]; every variant short of a redesign measured slower |
+| experts (`gmm_v2`) | 48.5 | 20% | half is the weight stream at 2.9 to 3.1 TB/s of 3.5 (HBM-bound); dequant is 2% to 3%; about 36% grows with the weight rows fed to the matmul unit [72]. The earlier "bound by dequant on the vector unit" came from a code comment and is refuted |
 | small ops (about 1,250) | 26 | 10% | 8 to 10 ms avoidable, in three separate changes |
 | dense matmuls | 19 | 8% | bf16 x bf16 today; fp8 x fp8 is 1.6x to 1.8x faster and changes numerics |
 | window attention | 5.5 | 2% | serving block shape is the best tried |
 
-On the wall a tick costs more. The PP hand-off is a lockstep wave, so every stage waits for the slowest batch in
-the pipeline: 1.31x by one fit, 1.10x by another [33, 39]. At the best point the interval between two batches
+On the wall a tick costs more. The PP hand-off is a lockstep wave, so a stage can wait for the slowest batch in
+the pipeline. How much was never measured until 2026-12-07: 1.31x [33] and 1.10x [39] are outputs of two cost
+models, not measurements. The first direct reading, from the prefill pod's launch log (one 18 s sample, 59 ticks,
+44 lanes, `repro/pfdev.py`): devices busy 78% to 86%; gaps of 5 to 200 ms between programs (a stage waiting for
+its turn) 2% on the first stage and 4% to 8% on the others; about 14% in three gaps over 200 ms that all 8
+devices share (the pipeline has no batch); host launch gaps under 5 ms 0.2% to 0.3% (3 to 4 programs queued ahead
+at every launch). Programs that run far past their own median are not yet counted. So the hand-off is the third
+item on the prefill, after the tick itself and the time the pipeline stands empty. At the best point the interval between two batches
 is 271 ms on average (median 212 ms), and a batch takes 8 intervals, 2.2 s, from its launch to its result. The
 pipeline works through about 3.2 batches per second at every load from 32 to 56 lanes.
 
@@ -163,6 +169,40 @@ microbench), and only then a serving A/B.
 | 30 | Read the code that writes a log or a trace before using its fields: when is the line written, and which state does it show. When a new source contradicts two that agree, doubt the new one first. | Plan version 2.2 took repeated entries of the batch trace for empty iterations and threw out the log's and the client's token counts, which agreed. The line is written when a batch is done and shows the request's newest chunk. |
 | 31 | Before calling a lever blocked, search the serving tree for a switch. | The journal lists a buffered stage hand-off as needing a transport that does not exist [27], and this skill repeated it. The tree has it behind `SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF`. |
 
+### 4.3 Attribution: what was reported wrong on 2026-12-07, and why
+
+Four statements given to the owner as findings were wrong or unsupported. Each was corrected the same day by a
+direct measurement that had been possible all along.
+
+| statement | what it rested on | what the measurement said |
+|---|---|---|
+| "The lockstep hand-off multiplies wall time by 1.31" (also described as "counted from the serving logs") | The ratio max-of-8 / own cost under a cost model of 143 ms + 0.60 ms per 1K context [33]. A second fit gave 1.10x and the journal said the truth was unknown [39]. | Stage waits 2% to 8% of device time; the larger gap (about 14%) is the pipeline standing empty. |
+| "246 ms x 1.31 is about 300 ms per tick on the wall" | Two derived numbers agreeing. The 300 ms interval already contained the empty periods, so the product counted them as hand-off cost. | Same sample: about 250 ms busy and 308 ms per tick; most of the difference is not hand-off. |
+| "Experts are bound by the fp4 dequant, not by HBM (1.4 TB/s)" | A comment in the tile table, and bytes divided by the whole call time. | Dequant 2% to 3%. The stream runs at 2.9 to 3.1 TB/s for half of the call [72]. |
+| "A quarter of the attention kernel is its empty loop" | An ablation that removed the compute and timed what was left [44]. | What was left is DMA wait that the compute hides; with the compute in place and the fetches removed, the time is unchanged [72]. Rule 21 already said this. |
+
+Why it happened, in the order that mattered:
+
+1. **A model output was repeated until it read as a measurement.** The journal entry says "1.31x by the model";
+   two documents later it was "the lockstep hand-off adds 1.31x", and to the owner it became a counted fact.
+2. **Answers were given from memory of a summary, not from this skill.** Section 3 already said "1.31x by one
+   fit, 1.10x by another" and rule 21 already covered the empty loop. Neither was re-read before answering.
+3. **The direct measurement was never made.** The pods have logged every program's launch and completion since
+   the first run, and the decode analysis used that log on 2026-12-06. Nobody pointed it at the prefill.
+4. **Agreement was taken for confirmation.** Numbers that share an input agree by construction.
+5. **A removal ablation was read as a share.** Waits and compute overlap inside a kernel, so parts do not add.
+
+| # | rule | the incident behind it |
+|---|---|---|
+| 32 | Say with every number whether it is measured, modelled or inferred, and from what. Say it again each time the number is repeated, and keep the word when it moves to another document. | "1.31x by the model" [33] became "counted from the serving logs". |
+| 33 | A ratio from a cost model is a hypothesis. Before it ranks work, measure the thing itself. For device idle and waits on either pod: the launch log (`repro/pfdev.py`, DECODE.md's `launchlog.py`). | Lockstep was ranked second on the prefill for four days on a modelled 1.31x; measured, it is 2% to 8%. |
+| 34 | Two numbers confirm each other only if they share no input. | 246 ms x 1.31 = 300 ms matched the tick interval, which already held the empty periods. |
+| 35 | An ablation that removes work shows what is left, not the share of what was removed. Run the inverse as well (keep the compute, remove the fetch), and check that the parts add up before printing a split. | Empty loop 25% [44]; with compute in place the same fetches cost nothing [72]. |
+| 36 | For a bandwidth, divide the bytes by the time of the phase that moves them, not by the call. | 1.4 TB/s "not HBM" [38]; 2.9 to 3.1 TB/s during the stream [72]. |
+| 37 | A code comment is a claim. Cite it as one until a measurement backs it. | "VPU-bound on the per-tile dequant" was reported for five days; dequant is 2% to 3%. |
+| 38 | Before answering a question about where time goes, re-read section 3 and the rules here. When a statement is corrected, correct it in this skill, the README and the plan in the same commit. | Two of the four statements above were already qualified in this skill when they were given to the owner unqualified. |
+| 39 | A sample states its size wherever it is quoted. One window on one run gives an order, not a percentage. | The 2% to 8% above is 18 s of one run; it replaces a model, and still needs a longer window. |
+
 ## 5. Closed directions
 
 The owner's rule: an idea that failed is dropped, not retried in another form. Each line below has its evidence
@@ -189,7 +229,7 @@ lanes are closed. This table keeps the evidence for each direction.
 | # | direction | ceiling | evidence so far | missing |
 |---|---|---|---|---|
 | 1 | SP + TP megakernel prefill as the P/D prefill engine | prefill 1.4x or more (journal prediction) | kernel timing only: 17,400 tok/s at 131K context in another user's Anvil sweep, against about 10,000 served by PP8 [47] | never served; needs the owner's word; `repro/submktp.sh` |
-| 2 | buffered PP hand-off, no lockstep | iterations 1.10x to 1.31x shorter [33, 39]: +0.8% to about +3% on the curve | batch traces and a simulation; the tree has it behind `SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF=1` (`sglang_tpu/pp_buffered.py`) and the image meets its stated versions | never started in this pairing: a 600 s run first |
+| 2 | buffered PP hand-off, no lockstep | iterations 1.10x to 1.31x shorter by two models [33, 39]; the measured stage waits are 2% to 8% (section 3), so take the low end: +0.8% to about +3% on the curve | batch traces and a simulation; the tree has it behind `SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF=1` (`sglang_tpu/pp_buffered.py`) and the image meets its stated versions | never started in this pairing: a 600 s run first |
 | 3 | fuller prefill batches | none shown | 3.4K tokens per batch at 60 GB, 2.4K at the best point; chunks shrink by design when little is pending | not a lever as stated; ordering and the in-flight limit did not help [22, 33] |
 | 4 | dense projections in fp8 (W8A8) | 8.7 to 9.9 ms per tick at 4,096 rows; +0.2% to +0.7% on the curve | 1.59x to 1.84x per projection on the torch path, rms error 3.8% (round 5) | accuracy run, then a serving A/B |
 | 5 | small ops | 8 to 10 ms per tick [40] | attribution only | a one-stage bench |

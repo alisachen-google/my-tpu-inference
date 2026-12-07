@@ -2890,3 +2890,43 @@ stopped; the last four results were read from the jobs' output files in the buck
 `j-865407f9-a2c3-49ad-b538`, `j-4aad003c-8b71-48a4-b9e1`, `j-3f3ebd7e-4f15-44d6-8387`,
 `j-38d6d829-764c-4a6d-8e48` are not deleted yet (their pods have finished). All other jobs of this entry are
 deleted.
+
+## 73. 2026-12-07 07:40 UTC: SP + TP prefill in P/D is 30% under PP8; premapped 8 GiB no gain; PP stage program v0; first direct reading of the prefill's device idle
+
+**Serving** (76 GB, early close, cap 16, 1 h):
+
+| Run | Change | Concurrency | tput/chip | p90 inter. | TTFT | Reference | Gain tput | Gain inter. |
+|---|---|---|---|---|---|---|---|---|
+| `j-b93926af-71fa-4b4c-95d4` | SP + TP megakernel prefill (submission tree), 1P:1D | 48 | 19,908 | 117.5 | 21.1 s | 28,405 @ 113.8, 8.7 s | -29.9% | +3.3% |
+| `j-b65524d4-bffc-4166-9221` | decode premapped pool 8 GiB | 52 | 27,073 | 102.0 | 12.4 s | 27,278 @ 104.9, 12.5 s | -0.8% | -2.8% |
+| `j-ed53b189-2e5a-4e83-928e` | first-stage bootstrap | 48 | 28,664 | 109.6 | 8.2 s | 28,405 @ 113.8, 8.7 s | +0.9% | -3.7% |
+
+- SP + TP prefill ran the hour without an error, so it is stable, but it is the tighter bottleneck: no case
+  for 1P:2D. Cause not analysed. This is the submission tree's program, not the one merged to main in #2575.
+- Premapped pool: 16 GiB was OOM-killed [71], 8 GiB gives nothing. All three decode runs of DECODE.md section 10
+  are closed without a gain.
+- First-stage bootstrap: second run at 48 agrees with the first. A move along the curve.
+
+**PP stage prefill program, v0** (branch `musespark-pp-prefill-mk` on upstream main, worktree
+`/mnt/disks/scratch/alisachen/sglang-pp-mk`, commits `95fb0541c1`, `be2136e1db`, local). One device, 8 layers
+(2 global), 4096 rows, random weights; bench `test/manual/tpu/bench_muse_pp_stage.py`, helper
+`repro/ppmkbench.sh`. Numerics not checked. `j-aa7b3faf-a14d-4f75-87ac`: 89.3 / 219.4 / 515.8 ms per step at
+context 0 / 172K / 580K (median of 8 ranks). xprof of one step at 172K (`j-844e3bd5-2627-4233-8112`, 218.1 ms,
+ops sum to the module time): global attention 127.2 ms (58.3%, 2 calls), expert gmm 26.5 + 13.7 ms (18.4%),
+window attention 11.4 ms (5.2%), about 1,900 XLA ops 39 ms (18%). Upstream main does not run in the
+`muse-disagg` image (JAX 0.10.2; `j-7e3954a0-49d5-4905-bf8e` failed on `tpu_info`); two shared files carry a
+0.10-only shim. `transposed_tri` is 2.5x slower at tp 1; sptp's 1024:1024 blocks need 118 of 64 MiB VMEM.
+Not comparable with the 246 ms serving tick (different harness and layer count).
+
+**Prefill device idle, measured** (`repro/pfdev.py` on 18 s of the prefill pod's launch log,
+`j-f94788f8-c036-492c-b6cb`, 44 lanes, 59 ticks, 3.24 ticks per s): devices busy 78% to 86%. Per tick each
+device runs one stage forward (117 to 138 ms median) and two `tt_jit_call_custom_kernel` programs (53 to 60 ms;
+taken to be the global attention by time and count, not by name; the last stage differs). Idle: gaps under 5 ms
+0.2% to 0.3% (3 to 4 programs queued ahead at launch); gaps of 5 to 200 ms 1.9% on the first stage, 3.9% to
+7.7% on the others; three gaps over 200 ms shared by all devices, about 14%. The 1.31x lockstep loss of entry
+33 was a model output; skill rules 32 to 39 record how it came to be reported as a measurement.
+
+**Decode host side** (`SGLANG_SCHED_STAGE_LOG`, musesub2 `2e14dd4b4b`; `j-0936ac9e-3cfe-4aae-a515`, a few
+10 s windows under load, the archive keeps only the last minute): scheduler thread 83% to 89% on CPU; run_batch
+33% to 40%, process_batch_result 25% to 34%, get_next_batch 6% to 19%, process_queue 8% to 12%. Per-iteration
+log (`SGLANG_SCHED_ITER_LOG`, `9ba3657190`) is running in `j-d978ff8d-1e3e-417d-9689`.
