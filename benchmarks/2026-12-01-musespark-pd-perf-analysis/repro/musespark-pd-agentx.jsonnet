@@ -461,30 +461,32 @@ local sglangScrape = |||
       p0=$(sglang_metric prompt_tokens_total)
       c0=$(sglang_metric cached_tokens_total 'cache_source="device"')
       if [ "@SANITY@" = "1" ]; then
-        python3 - <<'SANITY_PY' || true
-  import json, os, urllib.request
-  url = os.environ["VLLM_URL"].rstrip("/") + "/v1/chat/completions"
-  model = os.environ.get("SERVED_MODEL_NAME", "")
-  story = " ".join(
-      "Fact %d: the warehouse in city %d stores %d crates of item %d." % (i, i % 37, 100 + 7 * i, i % 11)
-      for i in range(1, 260)
-  )
-  prompts = [
-      "What is the capital of France? Answer in one short sentence.",
-      "Compute 17 * 23 and explain the steps briefly.",
-      story + " Question: how many crates does Fact 5 mention, and how many does Fact 250 mention?",
-  ]
-  for i, p in enumerate(prompts):
-      body = {"model": model, "messages": [{"role": "user", "content": p}], "max_tokens": 160, "temperature": 0}
-      try:
-          req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
-          r = json.load(urllib.request.urlopen(req, timeout=300))
-          m = r["choices"][0]["message"]
-          text = (m.get("reasoning_content") or "") + " || " + (m.get("content") or "")
-          print("SANITY_OUT %d prompt_tokens=%s %s" % (i, r.get("usage", {}).get("prompt_tokens"), json.dumps(text[:700])), flush=True)
-      except Exception as e:
-          print("SANITY_OUT %d ERROR %r" % (i, e), flush=True)
-  SANITY_PY
+        # No here-document: fill() re-indents these lines. Python lines carry a | marker that sed strips.
+        SANITY_CODE='
+          |import json, os, urllib.request
+          |url = os.environ["VLLM_URL"].rstrip("/") + "/v1/chat/completions"
+          |model = os.environ.get("SERVED_MODEL_NAME", "")
+          |story = " ".join(
+          |    "Fact %d: the warehouse in city %d stores %d crates of item %d." % (i, i % 37, 100 + 7 * i, i % 11)
+          |    for i in range(1, 260)
+          |)
+          |prompts = [
+          |    "What is the capital of France? Answer in one short sentence.",
+          |    "Compute 17 * 23 and explain the steps briefly.",
+          |    story + " Question: how many crates does Fact 5 mention, and how many does Fact 250 mention?",
+          |]
+          |for i, p in enumerate(prompts):
+          |    body = {"model": model, "messages": [{"role": "user", "content": p}], "max_tokens": 160, "temperature": 0}
+          |    try:
+          |        req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+          |        r = json.load(urllib.request.urlopen(req, timeout=300))
+          |        m = r["choices"][0]["message"]
+          |        text = (m.get("reasoning_content") or "") + " || " + (m.get("content") or "")
+          |        print("SANITY_OUT %d prompt_tokens=%s %s" % (i, r.get("usage", {}).get("prompt_tokens"), json.dumps(text[:700])), flush=True)
+          |    except Exception as e:
+          |        print("SANITY_OUT %d ERROR %r" % (i, e), flush=True)
+        '
+        python3 -c "$(printf "%s" "$SANITY_CODE" | sed "s/^ *|//")" || true
       fi
       _orig_run_agentic_replay "$@"
       rc=$?
