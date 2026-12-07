@@ -357,19 +357,20 @@ give the step by running requests:
   offload gain measured here is not yet a gain on the best curve.
 - These are medians of a sampled log (250 to 790 lines per run). Section 5's method would give the means.
 
-### Early close with four transfer-coordination threads on the decode (2026-12-06, not yet in the journal)
+### Early close with four transfer-coordination threads on the decode (journal 70)
 
 `j-c6b829a4-6e92-4383-ba80`: early close (now the prefill's default) and `SGLANG_RAIDEN_PIPELINE_COORD_WORKERS=4`
-on the decode, 48 lanes, cap 16, 76 GB. Read from the job bucket and Cloud Logging: 27,658 tok/s per chip at
-p90 112.2, first token 9.67 s. Against early close alone (mean of three: 28,405 at 113.8, first token 8.4 to
-9.0 s) that is -2.6% and about one second more to the first token.
+on the decode, 48 lanes, cap 16, 76 GB: 27,658 tok/s per chip at p90 112.2, first token 9.67 s. Against early
+close alone (mean of three: 28,405 at 113.8, first token 8.4 to 9.0 s) that is -2.6% and about one second more
+to the first token. Journal 70 closes the switch; what follows is the decode's side of the run, read from Cloud
+Logging.
 
 - On the decode the mean step at the cap is 27.10 ms against 26.67 to 26.79 ms, +1.4%, and p90 follows it
   (113.0 computed, 112.2 published). Time at the cap 42%, the same.
 - The sample of its launch log shows the same admissions as the other 48-lane runs: 12 ms idle before, 13% of
   them followed by a wait of 102 ms on average. So the extra second is not on the decode's step.
-- Two runs with `SGLANG_RAIDEN_PIPELINE_EARLY_PARTS=1` (`j-ab899fa3-d32c-489f-a49e`, and
-  `j-c5664a64-a11b-451c-ac81` with the four threads as well) failed at start.
+- Journal 70 also has: eight threads (`j-297f2286-9de4-42d8-a7b3`) gave no result, and two runs with
+  `SGLANG_RAIDEN_PIPELINE_EARLY_PARTS=1` crashed in the prefill a few minutes in.
 
 ### Runs of 2026-12-06 with the decode unchanged
 
