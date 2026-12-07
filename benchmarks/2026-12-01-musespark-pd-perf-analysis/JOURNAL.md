@@ -2774,7 +2774,7 @@ All runs 76 GB, early close on, 1 h, cap 16.
 Question from the owner: prove with a trace what bounds the experts (entry 38 only quoted a code comment,
 "VPU-bound on the per-gm-tile dequant"), and look inside the attention time. Worktree
 `/mnt/disks/scratch/alisachen/sglang-pf-trace` (branch `musespark-pf-trace` on the serving prefill tree
-`aa416fa8bf`, four local commits, saved as `repro/prefill-tree.trace-ablations.patch`). Benches as entries 38 and
+`aa416fa8bf`, five local commits, saved as `repro/prefill-tree.trace-ablations.patch`). Benches as entries 38 and
 44, 8 ranks of one gsc host, median over ranks, 4096-token chunk. Helpers: `repro/gmmbench.sh` with `GMM_TREE`,
 `repro/rpabench_t.sh` (tree from `PF_TREE`), xplane readers `repro/xplane_inspect.py` and `repro/xplane_ops.py`.
 
