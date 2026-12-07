@@ -2735,3 +2735,7 @@ Reference = early close alone, mean of three (entry 69).
 Next: measure where the 1.6 s bootstrap goes, per rank (`SGLANG_PP_BOOTSTRAP_DIAG`, commit `0648de63ae`):
 arrival to local readiness (the handshake with the decode), to the merged vote, to consensus.
 `j-221f244a-9f24-488b-8e93`, 20 minutes.
+
+Update to entry 47 (2026-12-07 03:40 UTC): the owner asked for the SP + TP megakernel prefill run again
+(1P:1D first, for stability). `repro/submktp.sh 48 16 3600 sptp` submitted as `j-b93926af-71fa-4b4c-95d4`.
+The restriction of 2026-12-03 is lifted for this run.
