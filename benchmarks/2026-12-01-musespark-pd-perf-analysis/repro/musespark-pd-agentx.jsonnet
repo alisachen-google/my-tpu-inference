@@ -218,8 +218,22 @@ local serverScript = agentx.fill(
         --host 0.0.0.0 --port @RPORT@ &
     fi
     echo "trace-start-event: name=sglang-$ROLE ts=$(date +'%s.%N') pid=sglang tid=sglang"
-    python3 -m benchmark.tpu.launch_server --config @/tmp/muse_config.json
-    SERVER_EXIT_CODE=$?
+    if grep -q '"MUSE_DIAG_LOG": "1"' /tmp/muse_config.json && [ -n "${CDK_OUTPUT_DIR:-}" ]; then
+      # Diagnostic runs: the device launch log and the scheduler's diagnostic lines, complete, kept on local
+      # disk and copied to the job outputs every 4 minutes (the archived server log keeps only its tail).
+      DIAG=/tmp/diag-$ROLE.txt
+      mkdir -p "$CDK_OUTPUT_DIR"
+      diag_copy() { gzip -c "$DIAG" > "/tmp/diag-$ROLE.txt.gz" 2>/dev/null && cp "/tmp/diag-$ROLE.txt.gz" "$CDK_OUTPUT_DIR/diag-$ROLE.txt.gz"; }
+      ( while :; do sleep 240; diag_copy; done ) &
+      trap diag_copy TERM EXIT
+      python3 -m benchmark.tpu.launch_server --config @/tmp/muse_config.json 2>&1 \
+        | tee >(grep --line-buffered -aE 'Executables|SCHEDITER|SCHEDSTAGE|PPTICK|PPBOOT|Decode batch|Prefill batch' > "$DIAG")
+      SERVER_EXIT_CODE=${PIPESTATUS[0]}
+      diag_copy
+    else
+      python3 -m benchmark.tpu.launch_server --config @/tmp/muse_config.json
+      SERVER_EXIT_CODE=$?
+    fi
     echo "trace-end-event: name=sglang-$ROLE ts=$(date +'%s.%N') pid=sglang tid=sglang"
     exit ${SERVER_EXIT_CODE}
   |||,
