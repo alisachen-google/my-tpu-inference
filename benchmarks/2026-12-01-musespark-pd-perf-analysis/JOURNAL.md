@@ -3190,3 +3190,52 @@ collecting it; waiters exit only when every job is terminal.
 **2P:4D.** Debug run `j-62afaf91-f0fc-4911-9b03` (96 lanes, router session hash on) serves on both prefill pods and
 all four decode pods with zero errors at 300 s of warmup, so the six-pod layout works; the earlier failures carry
 the oversized-pull signature above plus its downstream timeouts. Not yet a valid hour.
+
+## 79. 2026-12-07 21:15 UTC — SP+TP curve with the staging fix; decode and prefill occupancy at 44 lanes; 2P:4D is prefill-bound; PP4 x TP2 not servable; PR 2664
+
+**SP+TP megakernel prefill + decode transfer limit 12, 1P:1D, 1 h, 76 GB** (measured; gains against the PP8
+reference at the same lanes: 27,006 @120.8 at 44, 28,202 @112.2 at 48, 27,278 @104.9 at 52, 24,859 @102.0 at 56):
+
+| Lanes | Run | Staging slot | tput/chip | Gain | p90 interactivity | Gain | mean TTFT | Errors |
+|---|---|---|---|---|---|---|---|---|
+| 44 | `j-8e79af32-acee-4e57-83fc` | 3,072 pages | 28,840 | +6.8% | 115.9 | -4.1% | 4.0 s | 3 of 5,975 |
+| 48 | `j-36323c79-f9be-417e-b96f` | 256 | 28,394 | +0.7% | 114.7 | +2.2% | 4.3 s | 20 of 6,283 |
+| 48 | `j-d0e4a536-2e51-4419-b99e` | 256 | 29,608 | +5.0% | 110.1 | -1.9% | 5.7 s | 11 of 6,178 |
+| 52 | `j-a2c0adc2-5252-4a0b-908d` | 256 | 29,010 | +6.4% | 111.6 | +6.4% | 7.5 s | 28 of 6,343 |
+| 56 | `j-29b2dbfa-52ed-45cb-a963` | 256 | 25,435 | +2.3% | 108.9 | +6.8% | 13.1 s | 56 of 6,229 |
+
+- `j-8e79af32-acee-4e57-83fc` is above the previous dashboard best (28,405 @113.8) on both axes; it and
+  `j-a2c0adc2-5252-4a0b-908d` are tagged onto the sheet.
+- **Staging fix (`MB=3072 DHP=24`): expected zero oversized-pull errors and unchanged performance; measured 3
+  errors against 11 to 56, no warmup abort.** The 3 are not yet attributed. 48 lanes with the fix
+  (`j-c8c31062-eff3-4587-a49d`) is still running.
+
+**Occupancy over the timed hour at 44 lanes (`j-8e79af32-acee-4e57-83fc`, diag logs, measured).** Decode: 10.5
+running on average under the cap of 16; at the cap 26% of samples, at 8 or fewer 35%; queue non-empty 24%; 3.1 in
+transfer; 1,538 generated tok/s on average and 1,884 at the cap (+22%). Prefill: 1.58 batches/s, 7,904 new tok/s,
+4,993 tokens and 1.42 requests per batch, queue non-empty at 28% of batches, 1.5 requests in flight. About 17 of
+the 44 lanes are inside the system at a time; the rest are in the replay's gaps. Neither side is full on average:
+the load is bursty, p90 interactivity is set by the periods at the cap, and the throughput ceiling by the prefill
+queue above 52 lanes (TTFT 4.0 / 4.3-5.7 / 7.5 / 13.1 s at 44 / 48 / 52 / 56).
+
+**2P:4D (the 1P:2D ratio) with the staging fix: both runs failed in warmup, and the prefill is the limit.**
+`j-98e246a0-f319-4bc5-ab19` (120 lanes) and `j-36ee7c78-5dfb-4678-aa85` (144 lanes). At 144 the warmup ran 1,650 s
+with zero errors (1,002 of 1,598 returned), then 67 requests failed: decode pods answer `/health_generate` with 503
+("couldn't get a response from detokenizer for last 20 seconds") and decodes report "Prefill rank N had already
+failed room". The prefill pods carry 72 lanes each and their queue is 22.8 requests deep on average (8 or more at
+98% of batches). The oversized-pull signature is gone. Root cause of the failed rooms not determined (prefill log
+is filtered). This agrees with the expectation that one SP+TP prefill cannot feed two decodes; a valid 2P:4D hour
+would need about 48 lanes per prefill, 24 per decode, which is the low-throughput end of the curve. Both deleted.
+`j-00e05363-1706-4678-a65d` (168 lanes) still running. 4P:2D (the 2P:1D ratio): `j-1ab2fbd6-5095-4149-9c64` (104
+lanes), `j-214ca15f-d720-4353-8c52` (128 lanes) running.
+
+**PP4 x TP2: not servable (read from code, no job).** The engine takes a TP pair per stage
+(`tpu_platform.py:505-518`), but the Raiden pipeline transfer requires a producer with attention TP 1
+(`raiden/pipeline.py:563-567`, same check on the decode tree) and is the only transfer path when `pp_size > 1`.
+Lifting it is a protocol change on both trees (about 3,100 lines of transfer code). Not started.
+
+**PR.** The PP stage program went upstream as draft PR 2664 (`prefill/pp/`, one commit, 9 files): v0/v1/v2 and the
+stage bench. Left out: the JAX 0.10 shims, the change to `test_muse_mk_prefill_numerics.py`, the serving wiring.
+
+**In progress.** SP+TP time split at 172K (interim: global attention 43%, experts 32%); SPEP (upstream PR 2655)
+microbench and e2e.
