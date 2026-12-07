@@ -454,3 +454,47 @@ What the week's experiments say about where the rest is [entries 66 to 69]:
 - KV transfer ships the whole context each turn (about 5 GB per request) but takes about 2.5 s whatever the
   size: it is quantized by ticks, not limited by bytes.
 - Decode DRAM offload from the prefill is not a gain in any form tried: interactivity drops 6% to 36%.
+
+## 11. Update 2026-12-07: nothing new landed; the attribution was corrected; what the next runs measure
+
+**Curve.** Unchanged since section 10: best point 28,405 tok/s per chip at 113.8 p90 interactivity (concurrency
+48, cap 16, 76 GB pool, early close). Aggregated 43,552 at 115.5 is 1.53x away, VR200 165,142 at 120.3 is 5.8x.
+
+**Tried today, none a gain** (journal 71 and 73; 1 h each, gains against the same-point reference):
+
+| Change | Concurrency | tput/chip | p90 inter. | Gain tput | Gain inter. | Verdict |
+|---|---|---|---|---|---|---|
+| First-stage bootstrap (`j-9c730190-fd47-4f69-9539`, `j-ed53b189-2e5a-4e83-928e`) | 48 | 28,706 / 28,664 | 110.8 / 109.6 | +1.1% / +0.9% | -2.6% / -3.7% | a move along the curve; not default |
+| First-stage bootstrap (`j-383c9ec7-e713-4fdf-ae5b`) | 32 | 24,901 | 148.2 | +1.6% | -2.9% | same |
+| Decode host cache write-back (`j-9b61fff7-88e8-440f-bb9e`) | 52 | 24,895 | 82.0 | -8.7% | -21.8% | closed |
+| Decode premapped pool 8 GiB (`j-b65524d4-bffc-4166-9221`); 16 GiB was OOM-killed | 52 | 27,073 | 102.0 | -0.8% | -2.8% | closed |
+| SP + TP megakernel prefill, 1P:1D (`j-b93926af-71fa-4b4c-95d4`) | 48 | 19,908 | 117.5 | -29.9% | +3.3% | stable, slower; no case for 1P:2D |
+
+**What was wrong in sections 5 and 9, and what is measured now** (journal 72 and 73; skill rules 32 to 39):
+
+| Earlier statement | Status | Measured |
+|---|---|---|
+| The lockstep hand-off costs 1.31x on the wall | a model output, never measured | stage waits 2% to 8% of device time, and about 14% with the pipeline empty (18 s of one run) |
+| Experts are bound by the fp4 dequant, not by HBM | refuted | dequant 2% to 3%; half of the call is the weight stream at 2.9 to 3.1 of 3.5 TB/s |
+| A quarter of the global attention is its empty loop | refuted | DMA wait hidden under the compute; the kernel is compute-bound, QK 37% and bound by producing scores |
+| Host launches keep the prefill devices fed | confirmed | 3 to 4 programs queued at every launch; gaps under 5 ms are 0.2% to 0.3% |
+
+The prefill therefore ranks: the tick itself (global attention about half of it), then the time the pipeline
+stands empty, then the hand-off. If the empty time is lack of demand, a faster tick shortens latency and does not
+add throughput by itself; the next runs decide that.
+
+**PP stage prefill program** (v0, branch `musespark-pp-prefill-mk`): one stage as one program, with a 5 minute
+bench and a full op profile: 219.4 ms per 8-layer step at 172K context, 58% of it the same global attention
+kernel. It is a yardstick, not a gain: numerics unchecked, not wired into serving.
+
+**Next measurement** (`repro/submeasure.sh`, six 1 h runs at concurrency 48): two baselines with the complete
+device launch log and per-iteration scheduler logs of both pods (`MUSE_DIAG_LOG`, kept on local disk and copied
+out, because the archived server log keeps only its last minute); the prefill tick slowed by 25 and 50 ms
+(`SGLANG_PP_TICK_DELAY_MS`); the decode step slowed by a 4 and 8 ms host sleep (`SGLANG_DECODE_STEP_DELAY_MS`).
+The slopes give what one millisecond of tick or step is worth in throughput and interactivity, measured rather
+than taken from the cycle model. A headroom item then reads: measured time (source, coverage, sample size) x
+measured slope = expected gain, against the 3.8% run-to-run spread. Assumption to check with the two points per
+side: the response is linear and the same for faster as for slower.
+
+Blocked at the time of writing: the VM's user credentials expired twice within the hour; the runs go in when
+they are back.

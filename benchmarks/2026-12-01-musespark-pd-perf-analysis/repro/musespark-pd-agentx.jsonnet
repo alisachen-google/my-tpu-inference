@@ -218,7 +218,7 @@ local serverScript = agentx.fill(
         --host 0.0.0.0 --port @RPORT@ &
     fi
     echo "trace-start-event: name=sglang-$ROLE ts=$(date +'%s.%N') pid=sglang tid=sglang"
-    if grep -q '"MUSE_DIAG_LOG": "1"' /tmp/muse_config.json && [ -n "${CDK_OUTPUT_DIR:-}" ]; then
+    if grep -qE 'MUSE_DIAG_LOG[\\]*":[ ]*[\\]*"1' /tmp/muse_config.json && [ -n "${CDK_OUTPUT_DIR:-}" ]; then
       # Diagnostic runs: the device launch log and the scheduler's diagnostic lines, complete, kept on local
       # disk and copied to the job outputs every 4 minutes (the archived server log keeps only its tail).
       DIAG=/tmp/diag-$ROLE.txt
