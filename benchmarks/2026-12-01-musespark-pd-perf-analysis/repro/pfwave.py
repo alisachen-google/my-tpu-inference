@@ -1,4 +1,4 @@
-"""pfwave.py <diag-prefill.txt.gz> [skip_s | HH:MM:SS start] [extra file with PPSEC lines]: what sets each tick of the PP prefill wave, from the complete launch log of all
+"""pfwave.py <diag-prefill.txt.gz> [skip_s | HH:MM:SS start] [extra file with PPSEC lines]; PFWAVE_END=HH:MM:SS ends the window: what sets each tick of the PP prefill wave, from the complete launch log of all
 devices (TPU VLOG ExecutablesStart / ExecutablesComplete) plus the per-rank host section log (PPSEC, SGLANG_PP_TICK_SECTIONS=1).
 A tick on a device = its stage-forward program followed by the hand-off custom-kernel program, which ends on all devices
 together. The device whose hand-off BEGINS last is the one the others waited for (the "last joiner"); its tick is split into
@@ -44,6 +44,9 @@ for d in devs:
 common=[k for k in range(len(ends)) if all(k in H[d] for d in devs)]
 t_first=ends[common[0]]
 common=[k for k in common if (ends[k]>=t_from if t_from is not None else ends[k]-t_first>=skip)]
+import os
+if os.environ.get('PFWAVE_END'):
+    t_to=sum(float(x)*m for x,m in zip(os.environ['PFWAVE_END'].split(':'),(3600,60,1))); common=[k for k in common if ends[k]<=t_to]
 print('devices',len(devs),'PPSEC lines',len(sec),f'hand-offs on {ref}: {len(ends)}, common to all devices: {len(common)+0}', 'span %.0f s'%(ends[common[-1]]-ends[common[0]]))
 rows=[]; allrows=[]; OT={d:collections.Counter() for d in devs}
 pidx={d:0 for d in devs}
@@ -136,3 +139,18 @@ if sec:
         for a,v in sp: R[r][a]+=v
     print('host sections, mean ms per logged iteration:')
     for r in sorted(R): print(f'   {r} n={N[r]}: '+', '.join(f'{a} {v/N[r]/1e3:.1f}' for a,v in R[r].most_common(7)))
+ls_=[(tk(r),sum(1 for d in devs if not r[d]['empty']),r[max(devs,key=lambda d: r[d]['hb'])]) for r in rows if tk(r)>=0.6]
+idle=[t for t,k,x in ls_ if k==1]; fw=[t for t,k,x in ls_ if k>=2 and x['fwd']+x['pre']+x['mid']>=0.6*t]; host=[t for t,k,x in ls_ if k>=2 and x['fwd']+x['pre']+x['mid']<0.6*t]
+print(f'ticks of 0.6 s or more: one stage running (first batch after an empty pipeline) n={len(idle)} {100*sum(idle)/span:.1f}% of time; 2+ stages running and the last joiner computing n={len(fw)} {100*sum(fw)/span:.1f}%; 2+ stages running and the last joiner host-late (stall) n={len(host)} {100*sum(host)/span:.1f}% (sum {sum(host):.0f} s, median {1e3*st.median(host) if host else 0:.0f} ms)')
+# detail of the long ticks: last joiner, where its time went, and every host section over 150 ms that ended in the tick
+if sec and '--long' in sys.argv:
+    print('ticks of 0.6 s or more:')
+    for row in rows:
+        x0=row[devs[0]]; Tk=x0['he']-x0['t0']
+        if Tk<0.6: continue
+        X=max(devs,key=lambda d: row[d]['hb']); x=row[X]
+        i=bisect.bisect_left(st_t,x0['t0']-0.02); big=[]
+        while i<len(sec) and sec[i][0]<=x0['he']+0.25:
+            big+=[f'{sec[i][1]}.{a}={b//1000}' for a,b in sec[i][3] if b>=150000 and a not in ('result','recv_proxy_out','send')]
+            i+=1
+        t=x0['t0']; print(f'  {int(t//3600):02d}:{int(t%3600//60):02d}:{t%60:06.3f} tick {1e3*Tk:5.0f} ms, stages running {sum(1 for d in devs if not row[d]["empty"])}, last joiner {X} (fwd {1e3*x["fwd"]:.0f}, no program before {1e3*x["idle_pre"]:.0f}, after fwd {1e3*x["idle_mid"]:.0f}) | host sections >=150 ms: '+' '.join(big[:10]))
