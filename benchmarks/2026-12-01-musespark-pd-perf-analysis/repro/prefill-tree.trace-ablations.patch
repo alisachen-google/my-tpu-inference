@@ -1,0 +1,679 @@
+diff --git a/sglang_tpu/attention/pallas/batched_rpa/bref_override.py b/sglang_tpu/attention/pallas/batched_rpa/bref_override.py
+index 098852fb93..523b2642b8 100644
+--- a/sglang_tpu/attention/pallas/batched_rpa/bref_override.py
++++ b/sglang_tpu/attention/pallas/batched_rpa/bref_override.py
+@@ -22,6 +22,40 @@ from jax.experimental.pallas import tpu as pltpu
+ from sglang_tpu.attention.pallas.batched_rpa import configs, schedule
+ 
+ 
++# Dev aid, timing only unless noted: SGLANG_TPU_RPA_ABLATE (see transposed.py) entries read here.
++#   nokv  a step with no new tokens neither starts nor waits for its cached K/V page copies
++#         (results are wrong: the tile reads stale VMEM)
++#   noq   the q block is fetched only on the first k step of each (sequence, q block), which is
++#         the only step that reads it when Q^T is kept in scratch (transposed tiles)
++import os as _os
++
++_ABLATE = frozenset(
++    x for x in _os.environ.get("SGLANG_TPU_RPA_ABLATE", "").replace("+", ",").split(",") if x
++)
++
++
++def _kv_has_new(cfgs, schedule_ref, block_idx):
++    has_new = None
++    for b in range(cfgs.batch_size):
++        for i in range(cfgs.bkv_p_new):
++            h = schedule_ref.dma_kv_new[block_idx, b, i].fetch_val > 0
++            has_new = h if has_new is None else jnp.logical_or(has_new, h)
++    return has_new
++
++
++def _q_block_starts(cfgs, schedule_ref, block_idx):
++    prev = jnp.maximum(block_idx - 1, 0)
++    starts = block_idx <= 0
++    for b in range(cfgs.batch_size):
++        starts = jnp.logical_or(
++            starts, schedule_ref.q_idx[block_idx, b] != schedule_ref.q_idx[prev, b]
++        )
++        starts = jnp.logical_or(
++            starts, schedule_ref.s_idx[block_idx, b] != schedule_ref.s_idx[prev, b]
++        )
++    return starts
++
++
+ @jax.tree_util.register_dataclass
+ @dataclasses.dataclass(frozen=True)
+ class _BypassRef(pltpu.BufferedRef):
+@@ -90,13 +124,20 @@ class KVBufferedRefSeqAlongLane(_BypassRef):
+                 num_lanes = pltpu.get_tpu_info().num_lanes
+                 dst_off = pl.multiple_of(dst_off, num_lanes)
+                 sz = pl.multiple_of(sz, num_lanes)
++
+                 # kv_cache_hbm: (num_pages, num_kv_heads * 2, kv_head_dim // packing, packing, page_size)
+                 # vmem_dst_lane: (batch_size, num_kv_heads * 2, kv_head_dim // packing, packing, page_size)
+-                pltpu.make_async_copy(
+-                    kv_cache_hbm.at[hbm_p_idx, :, :, :, pl.ds(0, sz)],
+-                    vmem_dst_lane.at[b, :, :, :, pl.ds(dst_off, sz)],
+-                    sem,
+-                ).start()
++                def start_cache(hbm_p_idx=hbm_p_idx, dst_off=dst_off, sz=sz, b=b):
++                    pltpu.make_async_copy(
++                        kv_cache_hbm.at[hbm_p_idx, :, :, :, pl.ds(0, sz)],
++                        vmem_dst_lane.at[b, :, :, :, pl.ds(dst_off, sz)],
++                        sem,
++                    ).start()
++
++                if "nokv" in _ABLATE:
++                    pl.when(_kv_has_new(self.cfgs, schedule_ref, block_idx))(start_cache)
++                else:
++                    start_cache()
+ 
+             # Only a step holding new tokens fetches them. The waits count bytes, so
+             # skipping a step whose entries are all zero-size keeps the semaphores
+@@ -173,12 +214,19 @@ class KVBufferedRefSeqAlongLane(_BypassRef):
+         vmem_dst = self.window_ref.at[slot]
+         vmem_u32 = vmem_dst.bitcast(jnp.uint32)
+         flat_dst = vmem_u32.reshape((-1, 128))
++
+         # (batch_size, num_kv_heads * 2, kv_head_dim // packing, packing, page_size)
+-        pltpu.make_async_copy(
+-            flat_dst.at[pl.ds(0, wait_lanes), :],
+-            flat_dst.at[pl.ds(0, wait_lanes), :],
+-            sem,
+-        ).wait()
++        def wait():
++            pltpu.make_async_copy(
++                flat_dst.at[pl.ds(0, wait_lanes), :],
++                flat_dst.at[pl.ds(0, wait_lanes), :],
++                sem,
++            ).wait()
++
++        if "nokv" in _ABLATE:
++            pl.when(_kv_has_new(self.cfgs, schedule_ref, jnp.maximum(block_idx, 0)))(wait)
++        else:
++            wait()
+ 
+     def wait_out(
+         self,
+@@ -585,13 +633,21 @@ class BatchingQRef(pltpu.BufferedRef):
+             q_src, q_sz = schedule_ref.get_dma_q(block_idx, b)
+             dma_list.append((q_src, q_sz, b))
+ 
+-        for i in range(len(dma_list)):
+-            q_src, q_sz, b = dma_list[i]
+-            pltpu.make_async_copy(
+-                q_hbm.at[:, pl.ds(q_src, q_sz)],
+-                vmem_dst.at[b, :, pl.ds(0, q_sz)],
+-                sem,
+-            ).start()
++        def start_q():
++            for i in range(len(dma_list)):
++                q_src, q_sz, b = dma_list[i]
++                pltpu.make_async_copy(
++                    q_hbm.at[:, pl.ds(q_src, q_sz)],
++                    vmem_dst.at[b, :, pl.ds(0, q_sz)],
++                    sem,
++                ).start()
++
++        if "noq" in _ABLATE:
++            pl.when(_q_block_starts(self.cfgs, schedule_ref, jnp.maximum(block_idx, 0)))(
++                start_q
++            )
++        else:
++            start_q()
+ 
+     def wait_in(
+         self,
+@@ -607,8 +663,17 @@ class BatchingQRef(pltpu.BufferedRef):
+ 
+         vmem_u32 = vmem_dst.bitcast(jnp.uint32)
+         flat_vmem = vmem_u32.reshape((-1, 128))
+-        pltpu.make_async_copy(
+-            flat_vmem.at[pl.ds(0, wait_lanes), :],
+-            flat_vmem.at[pl.ds(0, wait_lanes), :],
+-            sem,
+-        ).wait()
++
++        def wait_q():
++            pltpu.make_async_copy(
++                flat_vmem.at[pl.ds(0, wait_lanes), :],
++                flat_vmem.at[pl.ds(0, wait_lanes), :],
++                sem,
++            ).wait()
++
++        if "noq" in _ABLATE:
++            pl.when(_q_block_starts(self.cfgs, schedule_ref, jnp.maximum(block_idx, 0)))(
++                wait_q
++            )
++        else:
++            wait_q()
+diff --git a/sglang_tpu/attention/pallas/batched_rpa/transposed.py b/sglang_tpu/attention/pallas/batched_rpa/transposed.py
+index fb9ff40658..57e5289625 100644
+--- a/sglang_tpu/attention/pallas/batched_rpa/transposed.py
++++ b/sglang_tpu/attention/pallas/batched_rpa/transposed.py
+@@ -238,6 +238,8 @@ def tile(
+                 # Several stages can be dropped at once ("qk,exp,pv"); "empty" skips the
+                 # whole compute block (kernel fixed cost: K/V pipeline, loop, store);
+                 # "acc" writes the block's result without reading the accumulator.
++                # "qk8" pops 8 score rows per key chunk instead of kc; "qkbf" runs QK on
++                # bf16 operands; "nokv" / "noq" are read in bref_override.py.
+                 ablate = set(
+                     os.environ.get("SGLANG_TPU_RPA_ABLATE", "").replace("+", ",").split(",")
+                 )
+@@ -248,6 +250,35 @@ def tile(
+                         s = jnp.broadcast_to(
+                             qt[:1, :].astype(jnp.bfloat16), (kc, qt.shape[1])
+                         )
++                    elif "qk8" in ablate:
++                        # QK for 8 of the chunk's kc keys (8 score rows popped), repeated:
++                        # Q^T is still loaded whole.
++                        s = jnp.tile(
++                            lax.dot_general(
++                                kh[:, c0 : c0 + 8],
++                                qt,
++                                (((0,), (0,)), ((), ())),
++                                preferred_element_type=jnp.float32,
++                            ).astype(jnp.bfloat16),
++                            (kc // 8, 1),
++                        )
++                    elif "qkhd16" in ablate:
++                        # QK contracting 16 of the 64 head dims: a quarter of the
++                        # multiplies, the same [kc, lanes] scores popped
++                        s = lax.dot_general(
++                            kh[:16, c0 : c0 + kc],
++                            qt[:16],
++                            (((0,), (0,)), ((), ())),
++                            preferred_element_type=jnp.float32,
++                        ).astype(jnp.bfloat16)
++                    elif "qkbf" in ablate:
++                        # the same QK on bf16 operands (the fp8 MXU mode against bf16)
++                        s = lax.dot_general(
++                            kh[:, c0 : c0 + kc].astype(jnp.bfloat16),
++                            qt.astype(jnp.bfloat16),
++                            (((0,), (0,)), ((), ())),
++                            preferred_element_type=jnp.float32,
++                        ).astype(jnp.bfloat16)
+                     else:
+                         s = lax.dot_general(
+                             kh[:, c0 : c0 + kc],
+diff --git a/sglang_tpu/moe/pallas/gmm_v2.py b/sglang_tpu/moe/pallas/gmm_v2.py
+index 872084a1fb..1f1cd7df93 100644
+--- a/sglang_tpu/moe/pallas/gmm_v2.py
++++ b/sglang_tpu/moe/pallas/gmm_v2.py
+@@ -23,6 +23,7 @@
+ 
+ import dataclasses
+ import functools
++import os
+ from typing import Any, Callable, Tuple
+ 
+ import jax
+@@ -34,6 +35,18 @@ from jax.experimental.pallas import tpu as pltpu
+ from sglang_tpu.envs import envs
+ 
+ _FP32_MOE_SCALES = envs.SGLANG_TPU_FP8_MOE_FP32_SCALES.get()
++# Dev aid, timing only (results are wrong): comma-separated stages of the W4A16 tile to drop,
++# to show which unit binds a gm tile.
++#   noscale  cast the fp4 tile to bf16 but skip the group-scale loads and the multiply
++#   const    no cast and no scale: the tile is row 0 (cast) broadcast over K (stream + matmul)
++#   mm8      the matmul takes 8 lhs rows instead of tile_m (the rhs tile is still consumed whole)
++#   nomm     no matmul: the dequantized tile is summed over K (does not compile: the tile
++#            spills, 107.7M of 63.9M VMEM)
++#   k<N>     dequant and matmul on the first N of the tile's K rows only (k256, k1024, k2048)
++#   stream   no dequant and no matmul: a max over K of the packed words
++_ABLATE = frozenset(
++    x for x in os.environ.get("SGLANG_TPU_GMM_ABLATE", "").replace("+", ",").split(",") if x
++)
+ 
+ 
+ def _scale_quantized_partial(partial, lhs_scale, rhs_scale, *, scales_dtype):
+@@ -529,8 +542,30 @@ def inner_kernel(
+         # back to the original dtype using pltpu.bitcast which operates on K
+         # axis. This expands the K dimension back to tile_k.
+         tiled_rhs = tiled_rhs_ref.get_weight(cfgs.rhs_cfgs.quant_dtype)
+-
+-        if cfgs.rhs_cfgs.dequantize_in_vmem or cfgs.rhs_cfgs.requantize_in_vmem:
++        ablate = _ABLATE if cfgs.rhs_cfgs.dequantize_in_vmem else frozenset()
++        stream_acc = None
++        if "stream" in ablate:
++            packed = tiled_rhs_ref.get_weight(None)
++            # the reduction stays in the packed dtype: one compare per stored word
++            stream_acc = jnp.broadcast_to(
++                jnp.max(
++                    lax.bitcast_convert_type(packed, jnp.int32)
++                    if packed.dtype == jnp.uint32
++                    else packed,
++                    axis=0,
++                    keepdims=True,
++                ).astype(acc_ref.dtype),
++                (cfgs.tiles.tile_m, packed.shape[-1]),
++            )
++        if "const" in ablate or "stream" in ablate:
++            tiled_rhs = jnp.broadcast_to(
++                tiled_rhs[:1].astype(tiled_lhs.dtype), tiled_rhs.shape
++            )
++            num_quant_blocks_per_tile_k = 1
++        elif "noscale" in ablate:
++            tiled_rhs = tiled_rhs.astype(tiled_lhs.dtype)
++            num_quant_blocks_per_tile_k = 1
++        elif cfgs.rhs_cfgs.dequantize_in_vmem or cfgs.rhs_cfgs.requantize_in_vmem:
+             # Zero-stride load broadcasts each group scale over its K rows.
+             group_k = cfgs.rhs_cfgs.quant_block_size
+ 
+@@ -613,9 +648,44 @@ def inner_kernel(
+                 col_size = end_n - start_n
+ 
+                 acc_n = jnp.zeros((cfgs.tiles.tile_m, col_size), dtype=acc_ref.dtype)
++                if stream_acc is not None:
++                    acc_list.append(stream_acc[:, start_n:end_n])
++                    continue
++                if "nomm" in ablate:
++                    acc_list.append(
++                        jnp.broadcast_to(
++                            jnp.sum(
++                                tiled_rhs[:, start_n:end_n].astype(jnp.float32),
++                                axis=0,
++                                keepdims=True,
++                            ).astype(acc_ref.dtype),
++                            (cfgs.tiles.tile_m, col_size),
++                        )
++                    )
++                    continue
+                 for b_id in range(num_quant_blocks_per_tile_k):
+                     k_start = b_id * rhs_qbs
+                     k_end = (b_id + 1) * rhs_qbs
++                    k_part = next((int(x[1:]) for x in ablate if x[1:].isdigit()), 0)
++                    if k_part:
++                        # only the first k_part K rows reach the MXU (and are dequantized)
++                        acc_n = acc_n + jnp.matmul(
++                            tiled_lhs[:, :k_part],
++                            tiled_rhs[:k_part, start_n:end_n],
++                            preferred_element_type=jnp.float32,
++                        )
++                        continue
++                    if "mm8" in ablate:
++                        partial_result = jnp.tile(
++                            jnp.matmul(
++                                tiled_lhs[:8, k_start:k_end],
++                                tiled_rhs[k_start:k_end, start_n:end_n],
++                                preferred_element_type=jnp.float32,
++                            ),
++                            (cfgs.tiles.tile_m // 8, 1),
++                        )
++                        acc_n = acc_n + partial_result
++                        continue
+                     partial_result = jnp.matmul(
+                         tiled_lhs[:, k_start:k_end],
+                         tiled_rhs[k_start:k_end, start_n:end_n],
+diff --git a/test/manual/tpu/bench_muse_prefill_gmm.py b/test/manual/tpu/bench_muse_prefill_gmm.py
+new file mode 100644
+index 0000000000..9c10e1985d
+--- /dev/null
++++ b/test/manual/tpu/bench_muse_prefill_gmm.py
+@@ -0,0 +1,274 @@
++# SPDX-License-Identifier: Apache-2.0
++"""Call time of the Muse Spark PP prefill's expert grouped matmuls (gmm_v2), without a server.
++
++One layer of the stock Pallas gmm_v2 path as a PP8 stage runs it (ep 1: all 256 NVFP4 experts on
++the device, group-16 block scales stored as int32 bf16 pairs, bf16 activations = W4A16 with the
++weights dequantized in VMEM): for a chunk of T tokens, top-8 routing gives 8 * T expert-sorted
++rows, and the layer runs
++
++    gmm1: [8T, 4096] x w13 [256, 4096, 8192] with the gated SiLU fused  -> [8T, 4096]
++    gmm2: [8T, 4096] x w2  [256, 4096, 4096]                            -> [8T, 4096]
++
++Serving names at T = 4096: `gmm_v2-g_256-m_32768-k_4096-act_silu-n_4096-tm_192-...` (4.7 ms) and
++`...-act_None-n_4096-tm_192-...` (2.5 ms). Random weights and activations at the real shapes; the
++row split over experts comes from --routing (uniform, or top-8 of a skewed expert popularity).
++Tiles come from the same lookup the serving bridge uses (fused_moe_op._lookup_tile_info) unless
++GMM_BENCH_TILES=tm,tk,tn is set; kernel variants are switched by env (see gmm_v2.py).
++
++    eval $(python3 -m torch.tpu.distributed)
++    export TORCH_TPU_TOPOLOGY TORCH_TPU_SLICEBUILDER_ADDRESSES WORLD_SIZE
++    torchrun --nproc_per_node="$WORLD_SIZE" test/manual/tpu/bench_muse_prefill_gmm.py \
++        --tokens 4096 --routing uniform skew0.5 skew1.0 --steps 12
++
++Every process runs the same calls on its own device at the same time (as the eight stages of the
++pipeline do) and prints one `GMM_BENCH {...}` line per (tokens, routing, call). A sample is
++--reps back-to-back calls ended by one scalar read; ms is that wall time / reps, so it carries
++the host dispatch of one op (reported as dispatch_ms from a trivial op for reference).
++One variant per job: a second run in the same container can reuse the compile cache.
++"""
++
++import argparse
++import json
++import os
++import statistics
++import sys
++import time
++from typing import Optional
++
++_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
++if _ROOT not in sys.path:
++    sys.path.insert(0, _ROOT)
++
++import torch  # noqa: E402
++import torch.distributed as dist  # noqa: E402
++
++EXPERTS, TOPK, HE, INTER, GROUP = 256, 8, 4096, 4096, 16
++_SEED_E = 16  # random weights for this many experts, repeated over the 256
++_NAMES: list = []
++
++
++def _build_op():
++    """A torch op around one gmm_v2 call, built the way fused_moe_op builds the serving op."""
++    import jax
++    from torch_tpu._internal.pallas import jax_op
++
++    def _gmm_bench(
++        lhs: jax.Array,  # [m, k] bf16, expert-sorted rows
++        rhs: jax.Array,  # [g, k / 2, n or 2n] uint8 packed fp4
++        rhs_scale: jax.Array,  # [g, k / 32, n or 2n] int32 bf16 pairs (or rank-4 f32)
++        group_sizes: jax.Array,  # int32[g]
++        fuse: int = 0,
++        tm: int = 0,
++        tk: int = 0,
++        tn: int = 0,
++        tag: str = "",  # only keys the trace cache
++    ) -> jax.Array:
++        from sglang_tpu.moe.pallas import fused_moe_op as bridge
++        from sglang_tpu.moe.pallas import gmm_v2 as G
++
++        g = rhs.shape[0]
++        if tm:
++            tile = G.TileSizes(tile_m=tm, tile_k=tk, tile_n=tn)
++        elif fuse:
++            tile = bridge._lookup_tile_info(
++                lhs, rhs, rhs_scale, g, packed_fp4=True, gmm_v2_only=True
++            )
++        else:
++            tile = bridge._gmm2_tile_source(lhs, rhs, rhs_scale, g, w2_packed=True)
++        tiling = bridge._dividing_tile_k(
++            bridge._vmem_safe_packed_tile_n(tile or G.calculate_tiling)
++        )
++        return G.gmm_v2(
++            lhs=lhs,
++            rhs=rhs,
++            group_sizes=group_sizes,
++            rhs_scale=rhs_scale,
++            zero_initialize=True,  # the serving call (no_combine gathers every row back)
++            preferred_element_type=lhs.dtype,
++            tile_info=tiling,
++            fuse_act="silu" if fuse else None,
++            packed_fp4=True,
++            maybe_quantize_lhs=True,
++        )
++
++    op = jax_op("sglang_tpu_bench::muse_prefill_gmm", _gmm_bench)
++
++    def _fake(
++        lhs: torch.Tensor,
++        rhs: torch.Tensor,
++        rhs_scale: torch.Tensor,
++        group_sizes: torch.Tensor,
++        fuse: int = 0,
++        tm: int = 0,
++        tk: int = 0,
++        tn: int = 0,
++        tag: str = "",
++    ):
++        n = rhs.shape[2] // 2 if fuse else rhs.shape[2]
++        return lhs.new_empty((lhs.shape[0], n))
++
++    op.register_fake(_fake)
++    return op
++
++
++def _pair_scales(e: int, blocks: int, n: int, g: torch.Generator) -> torch.Tensor:
++    """[e, blocks / 2, n] int32: word j = bf16 scales of K blocks 2j (low) and 2j + 1 (high)."""
++    s = (0.01 * (1.0 + torch.rand(e, blocks // 2, n, 2, generator=g))).to(torch.bfloat16)
++    return s.contiguous().view(torch.int32).reshape(e, blocks // 2, n).clone()
++
++
++def _f32_scales(e: int, blocks: int, n: int, g: torch.Generator) -> torch.Tensor:
++    """[e, blocks, 1, n] f32 (gmm_v2's rank-4 layout)."""
++    return (0.01 * (1.0 + torch.rand(e, blocks, 1, n, generator=g))).float()
++
++
++def _weights(n: int, g: torch.Generator, device, scale_kind: str):
++    w = torch.randint(0, 256, (_SEED_E, HE // 2, n), generator=g, dtype=torch.uint8).to(device)
++    w = w.repeat(EXPERTS // _SEED_E, 1, 1).contiguous()
++    blocks = HE // GROUP
++    if scale_kind == "f32":
++        s = _f32_scales(_SEED_E, blocks, n, g).to(device).repeat(EXPERTS // _SEED_E, 1, 1, 1)
++    else:
++        s = _pair_scales(_SEED_E, blocks, n, g).to(device).repeat(EXPERTS // _SEED_E, 1, 1)
++    return w, s.contiguous()
++
++
++def _group_sizes(tokens: int, routing: str, g: torch.Generator) -> torch.Tensor:
++    """Rows per expert for one chunk: uniform, or top-8 per token of a skewed popularity."""
++    if routing == "uniform":
++        return torch.full((EXPERTS,), tokens * TOPK // EXPERTS, dtype=torch.int32)
++    sigma = float(routing.replace("skew", "") or 0.5)
++    logits = sigma * torch.randn(EXPERTS, generator=g)
++    u = torch.rand(tokens, EXPERTS, generator=g).clamp_(1e-9, 1 - 1e-9)
++    ids = (logits[None, :] - torch.log(-torch.log(u))).topk(TOPK, dim=1).indices
++    return torch.bincount(ids.reshape(-1), minlength=EXPERTS).to(torch.int32)
++
++
++def _time(fn, reps: int, steps: int, warmup: int):
++    times = []
++    for _ in range(warmup + steps):
++        dist.barrier()
++        t0 = time.perf_counter()
++        out = None
++        for _ in range(reps):
++            out = fn()
++        float(out.reshape(-1)[0].float().item())  # one scalar back: the queue has drained
++        times.append((time.perf_counter() - t0) / reps)
++    t = sorted(times[warmup:])
++    return {
++        "ms_median": round(statistics.median(t) * 1e3, 3),
++        "ms_min": round(t[0] * 1e3, 3),
++        "ms_p90": round(t[max(0, int(len(t) * 0.9) - 1)] * 1e3, 3),
++    }
++
++
++def main() -> None:
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--tokens", nargs="+", type=int, default=[4096])
++    ap.add_argument("--routing", nargs="+", default=["uniform", "skew0.5", "skew1.0"])
++    ap.add_argument("--steps", type=int, default=12)
++    ap.add_argument("--warmup", type=int, default=2)
++    ap.add_argument("--reps", type=int, default=10)
++    ap.add_argument("--scales", default="pairs", choices=["pairs", "f32"])
++    ap.add_argument("--xprof-dir", default="")
++    args = ap.parse_args()
++
++    dist.init_process_group(backend="tpu_dist")
++    rank = dist.get_rank()
++    torch.set_num_threads(max(1, (os.cpu_count() or 8) // max(1, dist.get_world_size())))
++    device = torch.device("tpu")
++
++    from sglang_tpu.moe.pallas import gmm_v2 as G
++
++    orig_name = G.get_scope_name
++
++    def _name(cfgs):
++        n = orig_name(cfgs)
++        _NAMES.append(n)
++        return n
++
++    G.get_scope_name = _name
++    op = _build_op()
++    tiles = [int(x) for x in os.environ.get("GMM_BENCH_TILES", "0,0,0").split(",")]
++    tiles2 = [int(x) for x in os.environ.get("GMM_BENCH_TILES2", "").split(",") if x] or tiles
++    variant = {k: v for k, v in os.environ.items() if k.startswith("SGLANG_TPU_GMM_") or k.startswith("GMM_BENCH_")}
++    tag = json.dumps(variant, sort_keys=True)
++
++    g = torch.Generator().manual_seed(1234 + rank)
++    w13, w13_s = _weights(2 * INTER, g, device, args.scales)
++    w2, w2_s = _weights(HE, g, device, args.scales)
++    one = torch.ones(8, device=device)
++    for _ in range(3):
++        float((one + 1)[0].item())
++    t0 = time.perf_counter()
++    for _ in range(50):
++        float((one + 1)[0].item())
++    dispatch_ms = round((time.perf_counter() - t0) / 50 * 1e3, 3)
++    if rank == 0:
++        print(
++            f"GMM_BENCH_SETUP world={dist.get_world_size()} scales={args.scales} tiles={tiles} "
++            f"tiles2={tiles2} variant={tag} dispatch_ms={dispatch_ms}",
++            flush=True,
++        )
++
++    for tokens in args.tokens:
++        m = tokens * TOPK
++        x = (0.5 * torch.randn(m, HE, generator=g)).to(torch.bfloat16).to(device)
++        h = (0.5 * torch.randn(m, INTER, generator=g)).to(torch.bfloat16).to(device)
++        for routing in args.routing:
++            gs_cpu = _group_sizes(tokens, routing, g)
++            gs = gs_cpu.to(device)
++            calls = (
++                ("gmm1", lambda: op(x, w13, w13_s, gs, 1, *tiles, tag)),
++                ("gmm2", lambda: op(h, w2, w2_s, gs, 0, *tiles2, tag)),
++            )
++            for name, fn in calls:
++                dist.barrier()
++                _NAMES.clear()
++                try:
++                    t_first = time.perf_counter()
++                    float(fn().reshape(-1)[0].float().item())
++                    t_first = time.perf_counter() - t_first
++                    res = _time(fn, args.reps, args.steps, args.warmup)
++                except Exception as exc:
++                    print(
++                        "GMM_BENCH_FAIL "
++                        + json.dumps({"rank": rank, "tokens": tokens, "call": name, "error": repr(exc)[:600]}),
++                        flush=True,
++                    )
++                    raise
++                if args.xprof_dir and rank == 0:
++                    from pathlib import Path
++
++                    from sglang_tpu.profiler import start_tpu_profile, stop_tpu_profile
++
++                    trace = start_tpu_profile(
++                        output_dir=Path(args.xprof_dir) / f"t{tokens}-{routing}-{name}", with_cpu=False
++                    )
++                    for _ in range(3):
++                        float(fn().reshape(-1)[0].float().item())
++                    stop_tpu_profile(trace)
++                n_out = 2 * INTER if name == "gmm1" else HE
++                flops = 2 * m * HE * n_out
++                res.update(
++                    {
++                        "rank": rank,
++                        "tokens": tokens,
++                        "routing": routing,
++                        "call": name,
++                        "kernels": sorted(set(_NAMES)),
++                        "rows_max": int(gs_cpu.max()),
++                        "rows_p90": int(gs_cpu.float().quantile(0.9)),
++                        "experts_hit": int((gs_cpu > 0).sum()),
++                        "pflop_per_s": round(flops / (res["ms_median"] * 1e-3) / 1e15, 3),
++                        "first_call_s": round(t_first, 1),
++                        "dispatch_ms": dispatch_ms,
++                        "variant": variant,
++                    }
++                )
++                print("GMM_BENCH " + json.dumps(res), flush=True)
++    print(f"GMM_BENCH_DONE rank={rank}", flush=True)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/test/manual/tpu/bench_muse_prefill_rpa.py b/test/manual/tpu/bench_muse_prefill_rpa.py
+index 0d05a48d42..e8007da9d2 100644
+--- a/test/manual/tpu/bench_muse_prefill_rpa.py
++++ b/test/manual/tpu/bench_muse_prefill_rpa.py
+@@ -34,6 +34,14 @@ if _ROOT not in sys.path:
+     sys.path.insert(0, _ROOT)
+ 
+ 
++def _checksum(fn, args) -> list:
++    """[sum |out|, sum out, out at three fixed rows] of one more call, f64 on the host."""
++    out = fn(*args).float().cpu().double()
++    flat = out.reshape(out.shape[0], -1)
++    n = flat.shape[0]
++    return [round(float(x), 4) for x in (flat.abs().sum(), flat.sum(), flat[0].sum(), flat[n // 2].sum(), flat[n - 1].sum())]
++
++
+ def _export_prefill_env() -> dict:
+     """The prefill role's runtime env from the recipe; existing variables are kept."""
+     from benchmark.tpu.recipe.configs.muse_spark import agentic
+@@ -74,7 +82,7 @@ def _fp8(t: torch.Tensor, device) -> torch.Tensor:
+ 
+ 
+ def bench(op, names, ctx: int, rows: int, seqs: int, pages_per_seq: int, sm_scale: float,
+-          steps: int, warmup: int, device, rank: int, xprof_dir: str) -> dict:
++          steps: int, warmup: int, device, rank: int, xprof_dir: str, window: int = 0) -> dict:
+     g = torch.Generator().manual_seed(1234 + rank)
+     kv_len = ctx + rows
+     n_pages = -(-kv_len // PAGE)
+@@ -101,7 +109,7 @@ def bench(op, names, ctx: int, rows: int, seqs: int, pages_per_seq: int, sm_scal
+ 
+     def run(q, k, v, kv_cache, kv_lens, page_indices, cu_q, cu_kv, distribution):
+         return op(q, k, v, kv_cache, kv_lens, page_indices, cu_q, cu_kv, distribution,
+-                  None, sm_scale, None, None, 1.0, 1.0, 1, use_causal_mask=True, layer_idx=None)
++                  None, sm_scale, (window or None), None, 1.0, 1.0, 1, use_causal_mask=True, layer_idx=None)
+ 
+     args = (q, k, v, kv_cache, *meta)
+     fn, mode = run, "eager"
+@@ -201,6 +209,8 @@ def bench(op, names, ctx: int, rows: int, seqs: int, pages_per_seq: int, sm_scal
+     t = sorted(times[max(0, warmup - 1):])
+     med = statistics.median(t)
+     flops = rows * 2 * 2 * Q_HEADS * HEAD_DIM * (ctx + rows / 2)  # QK + PV, causal within the chunk
++    if window:  # sliding-window layer: each row sees at most `window` keys
++        flops = rows * 2 * 2 * Q_HEADS * HEAD_DIM * min(window, ctx + rows / 2)
+     return {
+         "rank": rank,
+         "ctx": ctx,
+@@ -215,6 +225,10 @@ def bench(op, names, ctx: int, rows: int, seqs: int, pages_per_seq: int, sm_scal
+         "overlap": overlap,
+         "ablate": os.environ.get("SGLANG_TPU_RPA_ABLATE", ""),
+         "blocks": os.environ.get("SGLANG_TPU_FORCE_RPA_PREFILL_BLOCKS", ""),
++        "window": window,
++        # for comparing a variant with the baseline on the same rank (same seeded inputs)
++        "checksum": _checksum(fn, args),
++        "swa_blocks": os.environ.get("SGLANG_TPU_RPA_SWA_PREFILL_BLOCKS", ""),
+         "env": _ENV,
+     }
+ 
+@@ -222,13 +236,15 @@ def bench(op, names, ctx: int, rows: int, seqs: int, pages_per_seq: int, sm_scal
+ def main() -> None:
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--ctx", nargs="+", type=int, required=True)
+-    ap.add_argument("--rows", type=int, default=4096)
++    ap.add_argument("--rows", nargs="+", type=int, default=[4096])
+     ap.add_argument("--seqs", type=int, default=1)
+     ap.add_argument("--max-context", type=int, default=1048576)
+     ap.add_argument("--sm-scale", type=float, default=0.125)
+     ap.add_argument("--steps", type=int, default=12)
+     ap.add_argument("--warmup", type=int, default=2)
+     ap.add_argument("--xprof-dir", default="")
++    ap.add_argument("--window", type=int, default=0,
++                    help="sliding-window size (2048 for Muse's window layers); 0 = global layer")
+     args = ap.parse_args()
+ 
+     dist.init_process_group(backend="tpu_dist")
+@@ -253,13 +269,14 @@ def main() -> None:
+     if rank == 0:
+         print(f"RPA_BENCH_SETUP world={dist.get_world_size()} kv_layout={kv_layout()} env={json.dumps(_ENV)}", flush=True)
+     pages_per_seq = -(-args.max_context // PAGE)
+-    for ctx in args.ctx:
++    for rows in args.rows:
++      for ctx in args.ctx:
+         dist.barrier()
+         try:
+-            res = bench(op, names, ctx, args.rows, args.seqs, pages_per_seq, args.sm_scale,
+-                        args.steps, args.warmup, device, rank, args.xprof_dir)
++            res = bench(op, names, ctx, rows, args.seqs, pages_per_seq, args.sm_scale,
++                        args.steps, args.warmup, device, rank, args.xprof_dir, args.window)
+         except Exception as exc:
+-            print("RPA_BENCH_FAIL " + json.dumps({"rank": rank, "ctx": ctx, "error": repr(exc)[:600]}), flush=True)
++            print("RPA_BENCH_FAIL " + json.dumps({"rank": rank, "ctx": ctx, "rows": rows, "error": repr(exc)[:600]}), flush=True)
+             raise
+         print("RPA_BENCH " + json.dumps(res, default=str), flush=True)
+     print(f"RPA_BENCH_DONE rank={rank}", flush=True)

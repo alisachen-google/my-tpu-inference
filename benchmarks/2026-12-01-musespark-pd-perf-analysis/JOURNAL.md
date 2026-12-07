@@ -2768,3 +2768,125 @@ All runs 76 GB, early close on, 1 h, cap 16.
   with no result; cause not separated from the node churn. Not retried again.
 - SP + TP megakernel prefill `j-b93926af-71fa-4b4c-95d4`: servers up after one preemption, bench started
   04:56 UTC.
+
+## 72. 2026-12-07 07:10 UTC: what bounds the expert `gmm_v2` and the global attention kernel, from xprof and timing-only ablations
+
+Question from the owner: prove with a trace what bounds the experts (entry 38 only quoted a code comment,
+"VPU-bound on the per-gm-tile dequant"), and look inside the attention time. Worktree
+`/mnt/disks/scratch/alisachen/sglang-pf-trace` (branch `musespark-pf-trace` on the serving prefill tree
+`aa416fa8bf`, four local commits, saved as `repro/prefill-tree.trace-ablations.patch`). Benches as entries 38 and
+44, 8 ranks of one gsc host, median over ranks, 4096-token chunk. Helpers: `repro/gmmbench.sh` with `GMM_TREE`,
+`repro/rpabench_t.sh` (tree from `PF_TREE`), xplane readers `repro/xplane_inspect.py` and `repro/xplane_ops.py`.
+
+### What xprof resolves
+
+Baselines captured with `--xprof-dir` (`j-3928d835-22b4-4108-ab83` experts, `j-58eff41c-685a-411d-a6ac` global
+attention, `j-33c10b58-8931-460f-a69c` window attention).
+
+| kernel | xprof device time per call | bench wall per call | rest of the wall |
+|---|---|---|---|
+| `gmm_v2` gmm1 (skew0.5) | 4.461 ms | 4.378 ms | none: the kernel is 100% of its module |
+| `gmm_v2` gmm2 (skew0.5) | 2.343 ms | 2.349 ms | none |
+| `RPAm-p256-b1-q256-k768-tr-spq-nm` (global, 172K) | 55.97 ms | 60.45 ms | 0.84 ms other ops of the module (schedule 0.50), the rest is the bench's scalar read-back and dispatch |
+| `RPAm-p256-b1-q128-k512-sw2048-tr-spq-nm` (window 2048) | 1.259 ms | 4.68 ms | same bench overhead; module 1.63 ms |
+
+- A Pallas kernel is one event on the `XLA Ops` line. The lines `Pallas Primitives`, `TC Overlay` and
+  `Scalar Unit` exist in the plane and hold 0 events; `counters_0` holds 94,039 hardware counters with one sample
+  each for the whole capture. So xprof gives the kernel's device time and the gaps between ops, and nothing inside
+  the kernel (no DMA, MXU or VPU split).
+- Everything inside a kernel below is therefore a timing-only ablation (results wrong by construction), gated
+  by `SGLANG_TPU_GMM_ABLATE` / `SGLANG_TPU_RPA_ABLATE`. The variants were timed by wall only (no xprof); for the
+  experts wall equals device time, for the attention wall is device time plus a constant 4.5 ms.
+
+### A. Experts: the dequant claim is refuted; half is the weight stream at HBM bandwidth
+
+ms per call, 256 experts, tiles (192, 4096, 2048); `uniform` is 128 rows per expert and exactly 256 gm tiles.
+
+| job | variant | gmm1 uniform | gmm2 uniform | gmm1 skew0.5 | gmm2 skew0.5 | gmm1 uniform vs base |
+|---|---|---|---|---|---|---|
+| `j-3928d835-22b4-4108-ab83` | base | 3.782 | 2.034 | 4.378 | 2.349 | |
+| `j-379c7e46-6e3d-4ab8-b9f3` | `noscale`: fp4 cast to bf16, no scale loads, no multiply | 3.694 | 1.982 | 4.284 | 2.300 | -2.3% |
+| `j-cd67e1a3-2284-4316-8948` | `const`: no cast, no scale (row 0 broadcast over K) | 3.679 | 1.990 | 4.264 | 2.300 | -2.7% |
+| `j-1b192970-faaa-4fa2-89fd` | `mm8`: 8 lhs rows into the matmul instead of 192 | 3.417 | 1.873 | 3.973 | 2.162 | -9.7% |
+| `j-a97dfdf1-f9e2-4e44-859f` | `k2048`: first 2048 of 4096 K rows dequantized and multiplied | 2.319 | 1.454 | 2.676 | 1.615 | -38.7% |
+| `j-e0c542a5-bb6b-403a-ad49` | `k1024` | 1.986 | 1.248 | 2.176 | 1.339 | -47.5% |
+| `j-3e59ad20-18cb-43c1-ba0a` | `k256` | 1.905 | 1.115 | 2.016 | 1.204 | -49.6% |
+| `j-fabc470c-4a2a-4b45-bd8e` | `stream`: tile fetched and read (max over the packed words), no dequant, no matmul | 1.896 | 1.105 | 1.998 | 1.187 | -49.9% |
+
+Not usable: `nomm` (dequant, sum instead of matmul, `j-d9f3f51d-5406-47e2-ad69`) does not compile (the
+dequantized tile is spilled: 107.7M of 63.9M VMEM); the first `stream` (`j-ef3891a3-e96d-49c5-916d`) failed on an
+unsigned reduction.
+
+us per gm tile (uniform, per call / 256):
+
+| component | gmm1 | share | gmm2 | share | how measured |
+|---|---|---|---|---|---|
+| weight stream, read and store (`stream`) | 7.41 | 50% | 4.32 | 54% | measured |
+| dequant: cast + scale (`base - const`) | 0.40 | 2.7% | 0.17 | 2.2% | measured; a lower bound if the broadcast is not free, `noscale` agrees |
+| part that depends on the lhs rows (`base - mm8`) | 1.43 | 9.7% | 0.63 | 7.9% | measured |
+| rest: depends on the K rows of weights fed to the matmul | 5.53 | 37% | 2.83 | 36% | by difference |
+| total | 14.77 | | 7.95 | | |
+
+- "VPU-bound on the dequant" is refuted: removing the cast and the scale saves 2% to 3%.
+- The stream is bound by HBM bandwidth. Bytes per gmm1 call: 4.29 GB of fp4 weights, 1.07 GB of group-16
+  scales, 0.27 GB lhs, 0.27 GB output = 5.9 GB in 1.896 ms = 3.1 TB/s; gmm2 3.22 GB in 1.105 ms = 2.9 TB/s,
+  against 3.5 TB/s. Entry 38's "1.4 TB/s, so not HBM" divided by the whole call. (Inferred from bytes / time:
+  the DMA wait and the VMEM reads of the `stream` variant are not separated.)
+- The other half grows with the K rows of weights that reach the MXU, not with the lhs rows and not with the
+  dequant: +0.009 / +0.090 / +0.423 / +1.886 ms over the stream floor at K = 256 / 1024 / 2048 / 4096 (gmm1).
+  Faster than linear in K, which fits a matmul that overlaps the stream until it outlasts it; the two readings
+  (overlap, or a tile too large for the registers) are not separated.
+- Floor if only the stream remained: 3.0 ms per layer (uniform) against 5.8 ms, 1.9x.
+
+### B. Global attention: compute-bound; the "empty loop" was DMA wait that the compute hides
+
+ms per call at 172K context (224 key tiles x 16 query blocks = 3,584 grid steps, 128 compute blocks per step).
+
+| job | variant | ms | vs base |
+|---|---|---|---|
+| `j-58eff41c-685a-411d-a6ac` | base | 60.45 | |
+| `j-f25e9b17-ec15-41cc-b607` | `empty` (entry 44) | 15.62 | -74.2% |
+| `j-ffb7e472-4695-4fb7-a6d4` | `empty,nokv`: cached K/V pages neither copied nor waited for | 13.71 | -77.3% |
+| `j-18559ba1-9836-4ba3-91ad` | `empty,noq`: q block copied once per query block, not on each of its 224 key steps | 6.91 | -88.6% |
+| `j-2ec1dbdf-ab71-4006-aa38` | `empty,nokv,noq` | 5.10 | -91.6% |
+| `j-563fe73b-3205-4092-98d2` | `noq`, full compute (30K / 172K / 580K: 12.93 / 60.56 / 197.43) | 60.56 | +0.2% |
+| `j-7ddf8101-ac21-450e-8d19` | `nokv,noq`, full compute | 60.61 | +0.3% |
+| `j-b7f7744b-3495-462f-bf34` | `nokv,noq,qk`: no QK matmul | 37.94 | -37.2% |
+| `j-865407f9-a2c3-49ad-b538` | `nokv,noq,qkhd16`: QK over 16 of 64 head dims (a quarter of the multiplies, same scores popped) | 60.57 | +0.2% |
+| `j-4aad003c-8b71-48a4-b9e1` | `nokv,noq,exp`: no exponential | 55.81 | -7.7% |
+| `j-38d6d829-764c-4a6d-8e48` | `nokv,noq,pv8`: PV with 8 output rows instead of 72 | 55.61 | -8.3% |
+
+Not usable as attribution: `qk8` (`j-a1672610-e4c9-4a90-b5c5`, 73.94 ms) and `pv` (`j-3f3ebd7e-4f15-44d6-8387`,
+129.69 ms) replace the matmul by vector copies or a sum that cost more than the matmul; `qkbf`
+(`j-9802e3e7-dd3c-426e-b8cc`, 255.14 ms, QK on bf16 operands) is 4.2x slower overall but includes the casts of K
+and Q^T in every block, so it does not isolate fp8 against bf16.
+
+- Entry 44's "25% of the kernel is its empty loop" is wrong as a cost. With the compute removed the kernel waits
+  for its DMAs: the q block (re-fetched on every key step although Q^T is rebuilt once per query block) 8.7 ms,
+  the K/V pages 1.9 ms; 5.1 ms remain, of which 4.5 ms are outside the kernel (wall minus device time), so loop
+  control is about 0.6 ms. With the compute in place, removing both DMAs changes nothing (60.61 against 60.45):
+  the copies run under the compute. The kernel is compute-bound, and fetching q once per block is not a gain.
+- QK is 22.7 ms (37%) and does not depend on the number of multiplies: a quarter of the contraction costs the
+  same. It is bound by producing the scores, 768 x 256 f32 per block, 9.0e10 per call, 4.0e12 per s. The known
+  limit applies: 16-bit pops are rejected (`'tpu.matmul' op Expected matmul acc to be 32-bit`).
+- exp is 4.8 ms (8%); the 64 of 72 PV output rows are 5.0 ms (8%).
+- About 23 ms of the 56 ms kernel is not attributed by these runs (60.6 - 22.7 QK - 4.8 exp - 5.6 PV rows - 4.5
+  outside the kernel). Candidates, not separated: the f32 to bf16 cast of every score tile, feeding the
+  probabilities to PV as an operand, the mask on boundary tiles, the accumulator. Next runs when cdk is back:
+  `nokv,noq,qk,exp,pv8` (the floor without DMA), and a variant per candidate.
+- Window attention: the kernel is 1.26 ms of device time; the 4.68 ms wall of the bench is mostly the bench's
+  own read-back. Nothing finer from xprof.
+
+### What it points to
+
+| change | bound | basis |
+|---|---|---|
+| experts: feed the MXU the stored codes and scale after the dot (upstream fused-RS `qblock_small_m`: "e4m3 codes, scale after each dot"), needs block-256 scales | up to the K-dependent 36% plus the 3% dequant, about 19 of 48.5 ms per tick; floor is the stream | A; not implemented, numerics change with the requant |
+| experts: block-256 scales instead of group-16 | scales are 18% of the streamed bytes: about -17% of the stream, 8% of the experts | A, bytes; inferred |
+| attention: scores popped narrower than f32, or the cast fused into the pop | up to 22.7 ms of 60.5 per call plus part of the unattributed 23 ms | B; needs compiler support |
+
+State: the application default credentials expired during the last batch (`invalid_rapt`), so cdk and kubectl
+stopped; the last four results were read from the jobs' output files in the bucket. The cdk records of
+`j-865407f9-a2c3-49ad-b538`, `j-4aad003c-8b71-48a4-b9e1`, `j-3f3ebd7e-4f15-44d6-8387`,
+`j-38d6d829-764c-4a6d-8e48` are not deleted yet (their pods have finished). All other jobs of this entry are
+deleted.
