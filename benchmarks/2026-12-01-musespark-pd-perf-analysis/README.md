@@ -582,3 +582,40 @@ PP8 references: 28,202 at 112.2 (48 lanes, TTFT 8.7 s), 27,278 at 104.9 (52), 24
 1. Decode: the megakernel step and the batch-change steps are where both throughput and interactivity are set.
 2. SP+TP prefill: take the per-device time split before choosing between kernel and scheduling work.
 3. PP8 prefill: bubbles are bounded at about +2%; not the place for further work unless SP+TP is rejected.
+
+### 12.6 Why PP8's bottleneck is pipeline latency and not kernel time
+
+**How a request moves.** The PP8 prefill is 8 devices in a ring, each holding 7 to 8 layers. A chunk of up to
+4,096 tokens runs one stage per tick, so its result exists 8 ticks after it enters. All 8 stages hand off
+together, so a tick lasts as long as the slowest forward in it. A request may enter only after the ranks have
+agreed on it (ring vote), and its KV moves to the decode after the last chunk. Kernel time appears in exactly
+one place: the length of a tick.
+
+**Where the 8.84 s to first token goes** (48 lanes, `j-a71a01b2-28de-41b8-a258`, measured):
+
+| Part of TTFT | Time | Depends on kernel time? |
+|---|---|---|
+| Arrival to batch formed: bootstrap, ring vote (0.95 s), queue | 3.73 s | only through the tick the vote rides on |
+| First to last chunk | 0.41 s | yes |
+| 8 ticks of pipeline depth for the last chunk | 2.33 s | partly: a tick is 181 ms, of which 31 ms is waiting for the slowest stage and 29 ms is a late host launch |
+| Last result to first token: KV transfer, decode admission | 2.22 s | no |
+
+About two thirds of a tick is the stage's own forward, and ticks are less than half of TTFT. So a kernel that is
+10% faster shortens a tick by about 12 ms, not TTFT by 10%.
+
+**What that is worth, measured.** The benchmark is a closed loop: throughput = lanes / time per turn, and a turn
+is TTFT plus decode plus the replay's own gaps. Slowing the tick by 25 and 50 ms (`j-765e4281-8adb-4142-81f6`,
+`j-fa3a2dae-22c8-49c0-887e`) cost 0.5% and 1.5% of throughput: about 0.03% per ms of tick and 22 ms of TTFT per
+ms of tick. The same slope read forwards: the 10% faster kernel is about +0.4% throughput (inferred from the
+slope). The direct test agrees: the fused stage program raised prefill tokens/s by 5.4% and end-to-end throughput
+by 1.1% to 1.3%, with TTFT 1.0 s shorter (journal 77).
+
+**It is not a capacity limit either.** Over the hour the devices run a forward 46.5% of the time and 20.7% is
+empty stage slots; 78% of batches hold one request. The prefill is not short of device time, so a faster kernel
+has no queue to drain at 48 lanes. A queue does form at 56 lanes (TTFT 20.4 s), but there the decode is already
+past its best point.
+
+**The check that would falsify this:** if kernel time were the limit, the SP+TP prefill, whose kernel needs 37%
+more device time per token at 172K context (475 against 347 us, journal 75), would serve fewer tokens. It serves
+as many or more (section 12.3) with TTFT 3 to 4.4 s shorter at 48 lanes, because it has no pipeline depth, no
+lockstep and no vote.
