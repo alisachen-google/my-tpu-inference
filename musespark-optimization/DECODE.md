@@ -164,8 +164,13 @@ true mean step of that interval; intervals with the batch at the cap):
 | `j-a03edb7e-31df-481b-b5b5` | 48 | yes | 41% | 24.72 | 26.67 | 29.81 | 114.8 | 114.3 |
 | `j-d2ea37df-10f2-485f-a9c4` | 48 | yes | 44% | 24.72 | 26.79 | 30.13 | 114.3 | 113.5 |
 | `j-c6b829a4-6e92-4383-ba80` | 48 | yes, and 4 transfer threads | 42% | 24.85 | 27.10 | 30.85 | 113.0 | 112.2 |
+| `j-9c730190-fd47-4f69-9539` | 48 | yes (`ec-fsb`) | 52% | 24.74 | 26.91 | 30.17 | 113.7 | 110.8 |
+| `j-ed53b189-2e5a-4e83-928e` | 48 | yes (`ec-fsb`) | 51% | 24.92 | 27.24 | 31.09 | 112.4 | 109.6 |
+| `j-0936ac9e-3cfe-4aae-a515` | 48 | yes (`dec-stagelog`, 20 min) | 35% | 24.83 | 26.22 | 27.55 | 116.8 | 119.5 |
+| `j-b93926af-71fa-4b4c-95d4` | 48 | no (`mksptp-pd` prefill) | 22% | 24.47 | 26.37 | 28.49 | 116.1 | 117.5 |
 | `j-66dbfd95-3be7-4203-89ce` | 52 | no | 49% | 24.86 | 26.81 | 30.15 | 114.2 | 111.0 |
 | `j-52e299fb-78fa-40d8-95fa` | 52 | yes | 60% | 24.83 | 27.44 | 31.96 | 111.6 | 104.9 |
+| `j-b65524d4-bffc-4166-9221` | 52 | yes (`dec-premap8`) | 62% | 24.77 | 27.71 | 33.92 | 110.5 | 102.0 |
 | `j-285b8d6e-d404-47d8-8b7d` | 56 | no | 51% | 24.65 | 27.72 | 33.38 | 110.5 | 103.7 |
 | `j-e1a01523-b6ab-4a26-8824` | 56 | yes | 54% | 24.72 | 27.80 | 34.16 | 110.2 | 102.0 |
 
@@ -422,49 +427,81 @@ With the two earlier runs (27,219 and 27,031) the same configuration spans 27,03
   across ranks). In the 10-window launch-log sample (`58.3 s`), post-admission `spec_ops_L177` waits remain
   at `8/69` (`11.6%`, mean `280 ms`), and mean device idle before admission jumps to `91.0 ms` (dominated by
   `~286 ms` gaps matching eviction waits). Forecast refuted.
-- **Run 1 (`j-01e7a316-5d1c-42b9-8d17`, 52 lanes, `TPU_PREMAPPED_BUFFER_SIZE=16 GiB` in decode env): pod died
-  after ~57 minutes (`exit=1`, `543` HTTP 500s, `10.01%` errors).** While alive (`2,871 s` read in `stepmean`),
-  mean step at cap was `27.12 ms` (`mean/p25 = 1.096`, slow lost `3.3%`, vs baseline `27.44 ms` / `1.105` /
-  `3.8%`), and a 10-window launch-log sample (`55.0 s`) still saw `14/73` (`19.2%`) post-admission waits
-  (mean `98 ms`). Note: the startup log line confirming whether libtpu actually pinned 16 GiB was outside the
-  checked startup window, though `gcsfuse` on the decode pod was killed at the end (`04:07 UTC`), consistent
-  with host memory pressure.
+- **Run 1 (`j-01e7a316-5d1c-42b9-8d17`, 16 GiB, and rerun `j-b65524d4-bffc-4166-9221`, 8 GiB, 52 lanes):** `16 GiB`
+  was OOMKilled at ~57 minutes (`exit=1`, `543` HTTP 500s, `10.01%` errors, `gcsfuse` killed around `04:07 UTC`).
+  While alive (`2,871 s` read in `stepmean`), mean step at cap was `27.12 ms` (`mean/p25 = 1.096`, slow lost
+  `3.3%`, vs baseline `27.44 ms` / `1.105` / `3.8%`), and a 10-window sample still saw `14/73` (`19.2%`)
+  post-admission waits (mean `98 ms`). The `8 GiB` rerun (`j-b65524d4-bffc-4166-9221`) completed cleanly
+  (`exit=0`): published `27,073` tok/s per chip at p90 `102.0`, `1.515` req/s, TTFT `12.35 s` (forecast
+  `26.8K-27.8K` held on throughput; `p90` 1 pt below `103-108`). `stepmean` at cap (`62%` occupancy): `mean =
+  27.71 ms` (`mean/p25 = 1.119`, `over 32 ms = 12.4%`, `lost 4.8%` vs baseline `j-52e299fb` `27.44 ms` /
+  `1.105` / `9.8%` / `3.9%`); `poolstep` at `>=0.90` usage `40.57 ms` vs `39.91 ms`. In its 10-window launch-log
+  sample (`54.94 s`, `1,065` steps at the cap, `27.73 ms` mean): `16.87 ms` mean idle before admissions,
+  `8/75` (`10.7%`) post-admission first-program waits (mean `117 ms`), plus `14` delayed draft-forward steps
+  (`mean 4.35 ms`, max `299 ms`), total waiting programs `2.25 ms` per step (`8.1%`). Changing premapped pool
+  size did not remove the cap waits.
 - **First-stage PP bootstrap (`ec-fsb`, `SGLANG_PP_PD_FIRST_STAGE_BOOTSTRAP=1`):** eliminates the 7-iteration
   consensus vote (`0.000 s` consensus in `94` logged warmup requests, total bootstrap `0.284 s` mean vs `1.774 s`
-  in `j-221f244a`). At 48 lanes (`j-9c730190-fd47-4f69-9539`): **`28,706` tok/s per chip at p90 `110.8`** (`1.519`
-  req/s, median TTFT `6.36 s` vs `7.48 s`, mean TTFT `8.27 s` vs `8.67 s` 3-run baseline). Decode cap occupancy
-  rises from `41%` to `52%` with the same mean step at cap (`26.91 ms`, computed `113.7` vs published `110.8`). At
-  32 lanes (`j-383c9ec7-e713-4fdf-ae5b`): `24,901` at `148.2`, mean TTFT `4.32 s` (vs `24,517` at `152.7`,
-  `4.82 s`). (`j-ed53b189` exited 1 without bench log.)
+  in `j-221f244a`). At 48 lanes, two full runs give `28,706` at `110.8` (`j-9c730190-fd47-4f69-9539`, `1.519`
+  req/s, median TTFT `6.36 s`, mean `8.27 s`, `52%` at cap, `26.91 ms`) and `28,664` at `109.6`
+  (`j-ed53b189-2e5a-4e83-928e`, `1.519` req/s, mean TTFT `8.19 s`, `51%` at cap, `27.24 ms`). At 32 lanes
+  (`j-383c9ec7-e713-4fdf-ae5b`): `24,901` at `148.2`, mean TTFT `4.32 s` (vs `24,517` at `152.7`, `4.82 s`).
 - **Decode `TPU_VMODULE` off (`dec-novmod`, 48 lanes):** `j-0f503a26-d1bd-4347-909a` and `j-dcb9b734-e0e1-49fe-859c`
   both failed (`exit=1`, no metrics; `j-0f503a26` failed all 30 initial requests).
 
+### Decode scheduler stage profile (`j-0936ac9e-3cfe-4aae-a515`, 2026-12-07)
+
+`j-0936ac9e-3cfe-4aae-a515` (`dec-stagelog-c48`, 48 lanes, 20-min run: `26,259` at `119.5`, `1.614` req/s,
+`35%` at cap, `mean = 26.22 ms`, `mean/p25 = 1.056`) logged `SCHEDSTAGE` cumulative stage timers over 10 s
+windows across all 8 TP ranks (`scheduler_stage_metrics` in `scheduler.py` / `decode.py`). Over `113` active
+timed 10 s windows on rank 0 (`idle_ms < 2000`, mean running `r = 10.2`, mean transfer `tr = 8.2`):
+
+| stage | mean ms / 10s (share) | cap `r>=14, tr<10` (`n=34`) | cap `r>=14, tr>=10` (`n=6`) | notes |
+|---|---|---|---|---|
+| `run_batch` | 3,962 (39.6%) | 3,362 | 3,414 | host enqueue + launch |
+| `process_batch_result` | 3,207 (32.1%) | 3,856 | 3,240 | waits on async TPU result |
+| `get_next_batch_to_run` (excl. queue) | 1,404 (14.0%) | 1,878 | 1,980 | `~5 ms/step` at `r=15-16` |
+| `process_queue` (`process_decode_queue`) | 1,351 (13.5%) | 931 | 1,388 | `+49%` when `tr >= 10` (`1,579` when `r<14, tr>=10`) |
+| `recv_requests` + `other` | 167 (1.7%) | 119 | 141 | |
+
+Under heavy transfer load (`tr >= 10`), `process_decode_queue` (`check_hicache_events`, `pop_preallocated`,
+`pop_transferred`) takes ~50% longer per 10 s window (`~1.4-1.6 s`), shrinking the `process_batch_result`
+TPU-overlap slack and exposing host CPU time whenever admissions or transfer polls spike.
+
+### SP + TP megakernel prefill (`j-b93926af-71fa-4b4c-95d4`, 2026-12-07)
+
+`j-b93926af-71fa-4b4c-95d4` (`submktp.sh 48 16 3600 sptp`, plain Raiden chunked transfer, no `EARLY_CLOSE`,
+`60 GB` default hicache): published `19,908` tok/s per chip at p90 `117.5`, `1.115` req/s, TTFT mean `21.11 s`
+(`p50 4.02 s`, `p90 50.05 s`, `p99 387.78 s`, `3` client errors / `0.07%`). Pre-run forecast (`32K-36.5K` at
+`108-114`) refuted (`<= 29.5K` falsifier).
+
+- Prefill itself ran fast: `3,301` pure uncached ~8K chunks averaged `p50 = 436.2 ms` (`p25 = 352.3 ms`),
+  giving `p50 TTFT = 0.9-1.0 s` in the first 5 min.
+- With `60 GB` hicache + SP+TP weight replication (`43.67M` uncached tokens computed) and plain Raiden
+  transfers without `EARLY_CLOSE` or decode backpressure, decode `#transfer-req` saturated at `32`
+  (`#prealloc-req` `7-23`, pre-allocated pool `66%-94%`, full usage `0.99`) during `05:35-05:49 UTC`,
+  collapsing `#running-req` to `1.1-1.6` (`319-533 tok/s`) for ~15 min and triggering `600 s` `await_pull`
+  Raiden send timeouts (`0` retractions). Once transfers drained (`05:55-06:03`), decode ran cleanly at
+  `r = 15.2-15.7` (`1,848-1,953 tok/s`).
+
 ## 10. Next measurements
 
-The runs are read from Cloud Logging afterwards with the scripts of section 12. Nothing has to be added to the
-pods.
+The runs are read from Cloud Logging afterwards with the scripts of section 12. Nothing has to be added to the pods.
 
-**Run 1 (done, `j-01e7a316-5d1c-42b9-8d17`, crashed at 57 min) and Run 2 (done, `j-9b61fff7-88e8-440f-bb9e`,
-regressed):** see section 9 above. Neither cleared the post-admission `spec_ops_L177` waits (`19.2%` and `11.6%`
-in samples). Switching decode host cache to `write_back` adds `114.5 s` of `KV free fence` eviction syncs.
-
-**Next decode host-cache test: disable host cache on decode (`--disable-hierarchical-cache` / `enable_hierarchical_cache=False`) at 52 lanes.**
-Since `write_back` still kept post-admission waits and caused severe eviction fence stalls, the clean test for
-whether decode's host cache causes `spec_ops_L177` waits (and whether decode needs a host cache at all when
-prefill holds 76 GB) is disabling decode host cache directly.
-
-**Run 3 (`dec-novmod` launch logging off):** `j-0f503a26` and `j-dcb9b734` both failed with `exit=1` (needs a
-start-log check before retrying).
-
-**SP + TP megakernel prefill (`j-b93926af-71fa-4b4c-95d4`, 48 lanes, submitted 03:40 UTC):** running now.
-Once prefill speeds up, decode cap occupancy will exceed `>75%` and any step/admission fix translates directly
-to throughput.
-
-**Profile: what the host does at a batch change.** A sampling profile of the decode's scheduler process for 60 s
-at 48 lanes (py-spy, or the scheduler's stage timers if they can be logged): which functions run between the
-last result with a finished request and the next launch, and around `get_new_prebuilt_batch` and `merge_batch`.
-It sizes the 18 to 30 ms per admission and the 7 ms per re-indexing. The fix is scheduler code and its owners'
-call.
+- **Run 1 (`j-01e7a316` 16 GiB, `j-b65524d4` 8 GiB) and Run 2 (`j-9b61fff7` decode `write_back`) - DONE:** neither
+  premapped buffer sizing nor decode `write_back` cleared the post-admission waits, and `write_back` added
+  `114.5 s` of eviction fence syncs.
+- **Next decode host-cache test:** disable host cache on decode (`--disable-hierarchical-cache` /
+  `enable_hierarchical_cache=False`) at 52 lanes to test cleanly whether decode's write-through host cache
+  (plus `check_hicache_events()` inside `process_decode_queue`) causes the remaining `spec_ops_L177` waits
+  and `process_queue` overhead.
+- **Scheduler stage profile (`j-0936ac9e`, `SCHEDSTAGE`) - DONE:** showed `get_next_batch_to_run` (`~5 ms/step`
+  at cap) and `process_decode_queue` (`+49%` under `tr >= 10`) together consume ~28% to 34% of the 10 s loop.
+  Splitting `process_decode_queue` (`check_hicache_events` vs `pop_preallocated` vs `pop_transferred`) and
+  trimming `update_running_batch` admission host work is the next host diagnostic.
+- **SP + TP megakernel prefill follow-up (`j-b93926af` - DONE, refuted by transfer/HBM saturation):** next
+  SP+TP P/D test needs `EARLY_CLOSE=1` / larger prefill host pool (`76 GB`) / decode-side transfer/prealloc
+  admission backpressure so `#transfer-req` cannot pin `66%-94%` of decode HBM.
 
 Not recommended: a higher `--disaggregation-decode-polling-interval` to admit requests in groups. The same poll
 starts the hand-off of new requests, so it would delay those too.
