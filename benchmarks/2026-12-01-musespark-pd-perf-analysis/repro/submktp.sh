@@ -5,7 +5,7 @@
 export PATH="$HOME/bin:$PATH" CDK_ROOT_DIR=$HOME/cloud-devkit KUBECONFIG=$HOME/.config/cdk/kubeconfig-gsc CDK_CLUSTER=cloud-tpu-shared-capacity-gsc
 TMO=${TMO:-600}; conc=$1; run=$2; dur=$3; sfx=$4; qb=${5:-256}
 # Hooks (2026-12-07): HC=<GB> sets the prefill hicache_size; SC=<n> the servers' max running requests (default 32);
-# DIAG=1 keeps the prefill's launch log complete (MUSE_DIAG_LOG); DEX adds decode runtime env, quoted as in submix_fill.sh, e.g. DEX='\"SGLANG_DECODE_MAX_TRANSFER_REQS\":\"12\"'.
+# NP=<n> prefill and ND=<n> decode pods behind the router (default 1 each; gsc slices are 2 hosts, so the pod count must be even: the 1P:2D ratio is NP=2 ND=4, 24 chips); DIAG=1 keeps the prefill's launch log complete (MUSE_DIAG_LOG); DEX adds decode runtime env, quoted as in submix_fill.sh, e.g. DEX='\"SGLANG_DECODE_MAX_TRANSFER_REQS\":\"12\"'.
 HCX=""; if [ -n "$HC" ]; then HCX='\"hicache_size\":'"$HC,"; fi
 PA='{'"$HCX"'\"hicache_write_policy\":\"write_back\"}'
 DE='{'${DEX:+$DEX,}'\"SGLANG_RAIDEN_MAX_BLOCKS\":\"256\",\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\",\"SGLANG_DISAGGREGATION_WAITING_TIMEOUT\":\"3600\"}'
@@ -13,7 +13,7 @@ sheet=alisachen-muse-tpu7x-pd-tp8mksptp-tp8-agentx-mkv2dec-q4-run$run-$sfx
 T=/mnt/disks/scratch/alisachen/sglang-musesub2
 id=$(cdkx job create musespark-pd-agentx-alisachen -t "agent-jobs,alisachen,ws3,muse-mksptp-pd,$sheet,conc-$conc" --pending-timeout-seconds 3600 --log-mode k8s-sync-log \
   --map-dir "$T:sglang-server:/workspace/sglang" \
-  MODEL_STORAGE_CLASS=dynamic-rwo EPHEMERAL_STORAGE=none TPU_TOPOLOGY=2x2x2 \
+  MODEL_STORAGE_CLASS=dynamic-rwo EPHEMERAL_STORAGE=none TPU_TOPOLOGY=2x2x2 NUM_PREFILL=${NP:-1} NUM_DECODE=${ND:-1} \
   OWNER_LAUNCHER=true SERVER_CONCURRENCY=${SC:-32} DURATION=$dur MAX_RESTARTS=0 SERVER_IMAGE=us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:muse-disagg \
   CLIENT_CONCURRENCIES=$conc BENCH_NAME=muse-pd-mksptp-run$run-$sfx-c$conc \
   "PREFILL_ENV={\"MUSE_DIAG_LOG\":\"${DIAG:-0}\",\"SGLANG_RAIDEN_CHUNK_TRANSFER_TIMEOUT_S\":\"$TMO\",\"MUSE_PD_PREFILL_TP8\":\"1\",\"MUSE_PD_MK_PREFILL\":\"1\",\"MUSE_PD_PROFILE\":\"$run:4:64\",\"MUSE_PD_QBLOCK\":\"$qb\",\"SGLANG_RAIDEN_MAX_MODEL_LEN\":\"1048576\",\"SGLANG_RAIDEN_HOST_POOL_GB\":\"96\",\"MUSE_PD_ARGS_JSON\":\"$PA\"}" \

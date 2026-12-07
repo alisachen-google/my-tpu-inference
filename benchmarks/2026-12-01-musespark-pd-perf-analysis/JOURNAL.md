@@ -2978,7 +2978,7 @@ Next (running): expert Phase 2 timing probes (first batch: 3-D scales gmm1 -4.2%
 tile_n 1024 and tile_k 2048 slower). Not started: the compile-only probe of the three-part attention rewrite
 needs Anvil.
 
-## 75. 2026-12-07 12:10 UTC: measured slopes (prefill tick, decode step); decode host cache off is worse; PP stage program v2 at 183.4 ms and ahead of sptp per device-time; expert Phase 2 is already in the program
+## 75. 2026-12-07 11:30 UTC: measured slopes (prefill tick, decode step); decode host cache off is worse; PP stage program v2 at 183.4 ms and ahead of sptp per device-time; expert Phase 2 is already in the program
 
 **Serving, 48 lanes unless noted, cap 16, 76 GB pool, early close, 1 h.** Gains against the mean of the two
 baselines (28,202 at 112.2, TTFT 8.7 s); 52 lanes against 27,278 at 104.9.

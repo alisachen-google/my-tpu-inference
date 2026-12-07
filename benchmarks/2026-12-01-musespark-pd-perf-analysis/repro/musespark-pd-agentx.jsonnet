@@ -80,6 +80,11 @@ local routerPort = 8000;
 local numPrefill = cdk.numVar('NUM_PREFILL', 1);
 local numDecode = cdk.numVar('NUM_DECODE', 1);
 local numServerPods = numPrefill + numDecode;
+// gsc dynamic sub-slicing takes child Jobs of exactly one 2-host slice, so more than two server pods become
+// several 2-pod child Jobs (owner-launcher path only; the pod count must then be even).
+local podsPerServerJob = if numServerPods > 2 then 2 else numServerPods;
+local serverJobReplicas = if numServerPods > 2 then numServerPods / 2 else 1;
+assert numServerPods <= 2 || numServerPods % 2 == 0 : 'more than two server pods need an even count (and OWNER_LAUNCHER=true)';
 local routerPolicy = cdk.var('ROUTER_POLICY', 'random');
 local routerSessionHeader = cdk.var('ROUTER_SESSION_HEADER', '');
 local enginePort = 30000;
@@ -252,8 +257,13 @@ local sanityPrompts = cdk.boolVar('SANITY_PROMPTS', false);
 local ownerServerScript = agentx.fill(
   |||
     set -x
+    # More than two server pods run as several 2-pod child Jobs (gsc slices are two hosts): the pod's index over
+    # the whole JobSet is its child Job's index (from the hostname <jobset>-<job>-<jobidx>-<podidx>) times 2 plus
+    # its completion index. With one child Job this is the completion index.
+    _h=$(hostname); _j=${_h%-*}; _j=${_j##*-}; case "$_j" in ''|*[!0-9]*) _j=0;; esac
+    GIDX=$(( _j * @SLICE@ + ${JOB_COMPLETION_INDEX:?} ))
     # DECODE_CODE=<path>: the decode pods serve another tree, staged with a second --map-dir at that path.
-    if [ -n "${DECODE_CODE:-}" ] && [ "${JOB_COMPLETION_INDEX:?}" -ge "${NUM_PREFILL:?}" ]; then
+    if [ -n "${DECODE_CODE:-}" ] && [ "${GIDX:?}" -ge "${NUM_PREFILL:?}" ]; then
       test -d "$DECODE_CODE/sglang_tpu" || { echo "no decode tree at $DECODE_CODE"; exit 1; }
       find "@CODE@" -mindepth 1 -delete && cp -a "$DECODE_CODE"/. "@CODE@"/ || { echo "FAIL: copy of the decode tree"; exit 1; }
     fi
@@ -274,24 +284,24 @@ local ownerServerScript = agentx.fill(
     export PYTHONPATH="@CODE@/sgl-model-gateway/bindings/python/src:@CODE@/python${PYTHONPATH:+:$PYTHONPATH}"
     rm -f /tmp/libtpu* /dev/shm/libtpu* 2>/dev/null || true
     # PREFILL_ENV / DECODE_ENV (JSON objects) are exported for this pod's role; the launcher's children inherit them.
-    ROLE_ENV_JSON="${DECODE_ENV:-}"; if [ "${JOB_COMPLETION_INDEX:?}" -lt "${NUM_PREFILL:?}" ]; then ROLE_ENV_JSON="${PREFILL_ENV:-}"; fi
+    ROLE_ENV_JSON="${DECODE_ENV:-}"; if [ "${GIDX:?}" -lt "${NUM_PREFILL:?}" ]; then ROLE_ENV_JSON="${PREFILL_ENV:-}"; fi
     eval "$(ROLE_ENV_JSON="$ROLE_ENV_JSON" python3 -c 'import json,os,shlex; [print("export %s=%s" % (k, shlex.quote(str(v)))) for k,v in json.loads(os.environ.get("ROLE_ENV_JSON") or "{}").items()]')"
     env | grep -E "^(SGLANG_(ENABLE_PREFILL_KV|PD_OFFLOAD)|TPU_RAIDEN_.*TIMEOUT)" | sort || true
     LAUNCHER="@CODE@/benchmark/tpu/recipe/muse_spark_agentx_launcher.sh"
-    if [ "${JOB_COMPLETION_INDEX:?}" = 0 ]; then
+    if [ "${GIDX:?}" = 0 ]; then
       ROUTER_ARGS=()
       for i in $(seq 0 $((NUM_PREFILL - 1))); do
-        ROUTER_ARGS+=(--prefill "http://${JS_NAME}-@JOB@-0-${i}.${JS_NAME}:@EPORT@" @BPORT@)
+        ROUTER_ARGS+=(--prefill "http://${JS_NAME}-@JOB@-$((i / @SLICE@))-$((i % @SLICE@)).${JS_NAME}:@EPORT@" @BPORT@)
       done
       for i in $(seq "$NUM_PREFILL" $((NUM_PREFILL + NUM_DECODE - 1))); do
-        ROUTER_ARGS+=(--decode "http://${JS_NAME}-@JOB@-0-${i}.${JS_NAME}:@EPORT@")
+        ROUTER_ARGS+=(--decode "http://${JS_NAME}-@JOB@-$((i / @SLICE@))-$((i % @SLICE@)).${JS_NAME}:@EPORT@")
       done
       if [ -n "${ROUTER_SESSION_HEADER:-}" ]; then ROUTER_ARGS+=(--mini-lb-session-header "$ROUTER_SESSION_HEADER"); fi
       python3 -m sglang_router.launch_router --pd-disaggregation --mini-lb \
         --mini-lb-policy "${ROUTER_POLICY:?}" "${ROUTER_ARGS[@]}" \
         --host 0.0.0.0 --port @RPORT@ &
     fi
-    ROLE=decode; if [ "${JOB_COMPLETION_INDEX:?}" -lt "${NUM_PREFILL:?}" ]; then ROLE=prefill; fi
+    ROLE=decode; if [ "${GIDX:?}" -lt "${NUM_PREFILL:?}" ]; then ROLE=prefill; fi
     if printf '%s' "$ROLE_ENV_JSON" | grep -qE 'MUSE_DIAG_LOG[\\]*":[ ]*[\\]*"1' && [ -n "${CDK_OUTPUT_DIR:-}" ]; then
       # Diagnostic runs: the device launch log and the scheduler's diagnostic lines, complete, kept on local
       # disk and copied to the job outputs every 4 minutes (the archived server log keeps only its tail).
@@ -309,7 +319,7 @@ local ownerServerScript = agentx.fill(
     fi
     exec bash "$LAUNCHER" "$ROLE" @CONC@
   |||,
-  { CODE: codeMountPath, JOB: serverJobName, EPORT: enginePort, BPORT: bootstrapPort, RPORT: routerPort, CONC: serverConcurrency }
+  { CODE: codeMountPath, JOB: serverJobName, EPORT: enginePort, BPORT: bootstrapPort, RPORT: routerPort, CONC: serverConcurrency, SLICE: podsPerServerJob }
 );
 
 local serverEnv =
@@ -357,9 +367,9 @@ local serverEnv =
 
 local serverJob = cdk.job(
   name=serverJobName,
-  replicas=1,
-  parallelism=numServerPods,
-  completions=numServerPods,
+  replicas=serverJobReplicas,
+  parallelism=podsPerServerJob,
+  completions=podsPerServerJob,
   ttlSeconds=900,
   podSpec=cdk.tpuNodeSelector(accelerator, nodeTopology)
           + { nodeSelector+: { 'cloud.google.com/gke-accelerator-count': std.toString(chips) } }
