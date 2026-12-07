@@ -498,3 +498,87 @@ side: the response is linear and the same for faster as for slower.
 
 Blocked at the time of writing: the VM's user credentials expired twice within the hour; the runs go in when
 they are back.
+
+## 12. Update 2026-12-07 (evening): where the P/D bottleneck is, PP8 and SP+TP prefill
+
+Setup for every number here: 1P:1D, 4 chips per pod, TP8 megakernel v2 decode with a cap of 16 running requests,
+76 GB prefill host pool, early close, AgentX replay, 1 h timed, cluster gsc. "Measured" means read from a run's
+logs or its published result; "inferred" means derived from measured numbers.
+
+**Summary.** The decode sets throughput and interactivity in both configurations: its step is bound by the
+megakernel on the device. The prefill's problem is the latency of one request. On PP8 that latency is structural
+(pipeline depth, lockstep, vote); the SP+TP megakernel prefill removes about half of it and then runs into a
+capacity limit near 52 lanes. A second prefill pod (xP1D) does not shorten a request and does not pay for its
+chips.
+
+### 12.1 Decode (the same engine in both configurations)
+
+- **The step is device-bound (measured, journal 75).** At 16 running requests a step is 26.6 to 26.8 ms at 48
+  lanes; the device programs take 24.0 ms of it (megakernel 20.7 ms, draft forward 2.9 ms). An 8 ms host sleep per
+  step is absorbed: the iteration stays at 25.3 ms.
+- **p90 interactivity is that step.** It is the accept length over the mean step at the cap, so it moves only with
+  the megakernel or with the batch-change steps.
+- **Batch changes cost 10% to 14% of the time at the cap (measured).** 18 to 30 ms of device idle per admission,
+  and a wait of 100 to 150 ms after 6% to 30% of the admissions.
+- **Occupancy.** PP8, 48 lanes: 12.2 running on average, 47% of samples at the cap, about 17 requests waiting on
+  the prefill or in transfer (section 5.4). SP+TP, 44 lanes: only a one-minute live sample of
+  `j-8e79af32-acee-4e57-83fc` (three log lines, all at 16 running with 2 queued); consistent with a decode at the
+  cap, not an hour's measurement.
+
+### 12.2 Prefill, PP8: latency, not device capacity
+
+- **The devices are not full (measured, `j-a71a01b2-28de-41b8-a258`, full hour, 8 devices, 20,947 ticks).**
+  Forwards 46.5% of device time, empty stage slots 20.7%, running stages waiting for the tick's longest forward
+  15.5%, hand-off and host 17.3%.
+- **A request's 8.84 s to first token (measured, 5,465 requests):**
+
+| Component | Time |
+|---|---|
+| Arrival to batch formed (bootstrap, ring vote, queue) | 3.73 s |
+| First to last chunk | 0.41 s |
+| 8-tick depth of the last chunk | 2.33 s |
+| Last result to first token (KV transfer, decode admission) | 2.22 s |
+
+- **Why.** Every chunk passes 8 stages; all stages advance at the pace of the slowest; a request waits for a
+  cross-rank vote before it may enter. None of this depends on kernel speed.
+- **Leverage on throughput is small (measured slope, journal 75):** about -0.03% throughput and +22 ms TTFT per ms
+  of tick. Removing every bubble in section 12.2 is worth about +2% at 48 lanes (inferred). The fused stage
+  program raised prefill tokens/s by 5.4% and end-to-end throughput by 1.1% to 1.3% (journal 77).
+
+### 12.3 Prefill, SP+TP megakernel (+ decode transfer limit 12): capacity near 52 lanes
+
+No pipeline, so no 8-tick depth, no lockstep and no vote.
+
+| Lanes | Run | tput/chip | Gain vs PP8 | p90 interactivity | Gain vs PP8 | mean TTFT | Errors |
+|---|---|---|---|---|---|---|---|
+| 48 | `j-36323c79-f9be-417e-b96f` | 28,394 | +0.7% | 114.7 | +2.2% | 4.3 s | 20 of 6,283 |
+| 48 | `j-d0e4a536-2e51-4419-b99e` | 29,608 | +5.0% | 110.1 | -1.9% | 5.7 s | 11 of 6,178 |
+| 52 | `j-a2c0adc2-5252-4a0b-908d` | 29,010 | +6.4% | 111.6 | +6.4% | 7.5 s | 28 of 6,343 |
+| 56 | `j-29b2dbfa-52ed-45cb-a963` | 25,435 | +2.3% | 108.9 | +6.8% | 13.1 s | 56 of 6,229 |
+
+PP8 references: 28,202 at 112.2 (48 lanes, TTFT 8.7 s), 27,278 at 104.9 (52), 24,859 at 102.0 (56). The two
+48-lane runs differ 4% in throughput, so the margin at 48 is not determined; at 52 both axes are outside noise.
+
+- **The limit is now capacity.** TTFT rises from 7.5 s at 52 lanes to 13.1 s at 56: the prefill queues.
+- **Open defect.** The decode rejects a closing pull above 256 pages (journal 78); it costs the errored requests
+  above and aborts a run when it hits in warmup. Fix under test: decode `SGLANG_RAIDEN_MAX_BLOCKS=3072`
+  (`j-8e79af32-acee-4e57-83fc`, `j-c8c31062-eff3-4587-a49d`).
+- **Not yet measured.** There is no per-device time split of the SP+TP prefill, so whether the 52-lane limit comes
+  from the attention kernel or from scheduling is not known.
+
+### 12.4 P:D ratio
+
+- **xP1D: closed by arithmetic, never run (journal 35).** 12 chips need +50% total tokens to break even. On the
+  2026-12-02 configuration (`j-c649ee1a-8f33-4fcc-b91a`, PP8, 48 lanes) the decode had room for about +36% more
+  requests, which gives 22.9K tok/s per chip against 24.9K for 1P:1D. That headroom has not been recomputed on the
+  current configuration, where the decode is at the cap more often.
+- **1PxD: not measured yet.** Ceiling +33% per chip if one prefill feeds two decodes; one SP+TP prefill saturates
+  near 52 lanes and two decodes want about 96, so the expectation is lower per-chip throughput at higher
+  interactivity (inferred). 2P:4D runs with the staging fix: `j-98e246a0-f319-4bc5-ab19` (120 lanes),
+  `j-36ee7c78-5dfb-4678-aa85` (144), `j-00e05363-1706-4678-a65d` (168).
+
+### 12.5 What follows
+
+1. Decode: the megakernel step and the batch-change steps are where both throughput and interactivity are set.
+2. SP+TP prefill: take the per-device time split before choosing between kernel and scheduling work.
+3. PP8 prefill: bubbles are bounded at about +2%; not the place for further work unless SP+TP is rejected.
