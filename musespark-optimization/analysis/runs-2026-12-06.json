@@ -36,5 +36,7 @@
  {"job": "j-ed53b189-2e5a-4e83-928e", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "ec-fsb"},
  {"job": "j-0936ac9e-3cfe-4aae-a515", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "dec-stagelog"},
  {"job": "j-b65524d4-bffc-4166-9221", "lanes": 52, "cap": 16, "pool_gb": 76, "tag": "dec-premap8"},
- {"job": "j-b93926af-71fa-4b4c-95d4", "lanes": 48, "cap": 16, "pool_gb": 60, "tag": "mksptp-pd"}
+ {"job": "j-b93926af-71fa-4b4c-95d4", "lanes": 48, "cap": 16, "pool_gb": 60, "tag": "mksptp-pd"},
+ {"job": "j-d978ff8d-1e3e-417d-9689", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "dec-iterlog"},
+ {"job": "j-f94788f8-c036-492c-b6cb", "lanes": 44, "cap": 16, "pool_gb": 76, "tag": "ec-fsb"}
 ]

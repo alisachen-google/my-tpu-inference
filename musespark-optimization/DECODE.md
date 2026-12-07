@@ -156,6 +156,7 @@ true mean step of that interval; intervals with the batch at the cap):
 |---|---|---|---|---|---|---|---|---|
 | `j-9eb44374-88b3-46aa-b712` | 44 | no | 17% | 24.31 | 25.82 | 27.76 | 118.6 | 125.4 |
 | `j-a98daa6e-4c25-4726-9f1e` | 44 | yes | 24% | 24.63 | 26.13 | 28.16 | 117.1 | 120.8 |
+| `j-f94788f8-c036-492c-b6cb` | 44 | yes (`ec-fsb`) | 24% | 24.43 | 25.86 | 27.56 | 118.4 | 121.7 |
 | `j-39b8b5fc-9b80-4346-875c` | 48 | no | 35% | 24.75 | 26.84 | 29.89 | 114.0 | 115.2 |
 | `j-8f160f96-a4e0-4de6-933a` | 48 | no | 35% | 24.79 | 26.64 | 29.01 | 114.9 | 117.1 |
 | `j-9bb64e84-77e2-4b12-a5bb` | 48 | no | 38% | 24.73 | 26.67 | 29.56 | 114.8 | 114.4 |
@@ -167,6 +168,7 @@ true mean step of that interval; intervals with the batch at the cap):
 | `j-9c730190-fd47-4f69-9539` | 48 | yes (`ec-fsb`) | 52% | 24.74 | 26.91 | 30.17 | 113.7 | 110.8 |
 | `j-ed53b189-2e5a-4e83-928e` | 48 | yes (`ec-fsb`) | 51% | 24.92 | 27.24 | 31.09 | 112.4 | 109.6 |
 | `j-0936ac9e-3cfe-4aae-a515` | 48 | yes (`dec-stagelog`, 20 min) | 35% | 24.83 | 26.22 | 27.55 | 116.8 | 119.5 |
+| `j-d978ff8d-1e3e-417d-9689` | 48 | yes (`dec-iterlog`, 20 min) | 33% | 24.91 | 25.84 | 27.68 | 118.6 | 118.6 |
 | `j-b93926af-71fa-4b4c-95d4` | 48 | no (`mksptp-pd` prefill) | 22% | 24.47 | 26.37 | 28.49 | 116.1 | 117.5 |
 | `j-66dbfd95-3be7-4203-89ce` | 52 | no | 49% | 24.86 | 26.81 | 30.15 | 114.2 | 111.0 |
 | `j-52e299fb-78fa-40d8-95fa` | 52 | yes | 60% | 24.83 | 27.44 | 31.96 | 111.6 | 104.9 |
@@ -444,7 +446,9 @@ With the two earlier runs (27,219 and 27,031) the same configuration spans 27,03
   consensus vote (`0.000 s` consensus in `94` logged warmup requests, total bootstrap `0.284 s` mean vs `1.774 s`
   in `j-221f244a`). At 48 lanes, two full runs give `28,706` at `110.8` (`j-9c730190-fd47-4f69-9539`, `1.519`
   req/s, median TTFT `6.36 s`, mean `8.27 s`, `52%` at cap, `26.91 ms`) and `28,664` at `109.6`
-  (`j-ed53b189-2e5a-4e83-928e`, `1.519` req/s, mean TTFT `8.19 s`, `51%` at cap, `27.24 ms`). At 32 lanes
+  (`j-ed53b189-2e5a-4e83-928e`, `1.519` req/s, mean TTFT `8.19 s`, `51%` at cap, `27.24 ms`). At 44 lanes
+  (`j-f94788f8-c036-492c-b6cb`): `27,719` at `121.7` (`1.447` req/s, mean TTFT `5.98 s`, `p50 4.65 s`,
+  against `j-a98daa6e-4c25-4726-9f1e` at `27,006` at `120.8`, mean TTFT `7.0 s`). At 32 lanes
   (`j-383c9ec7-e713-4fdf-ae5b`): `24,901` at `148.2`, mean TTFT `4.32 s` (vs `24,517` at `152.7`, `4.82 s`).
 - **Decode `TPU_VMODULE` off (`dec-novmod`, 48 lanes):** `j-0f503a26-d1bd-4347-909a` and `j-dcb9b734-e0e1-49fe-859c`
   both failed (`exit=1`, no metrics; `j-0f503a26` failed all 30 initial requests).
@@ -467,6 +471,22 @@ timed 10 s windows on rank 0 (`idle_ms < 2000`, mean running `r = 10.2`, mean tr
 Under heavy transfer load (`tr >= 10`), `process_decode_queue` (`check_hicache_events`, `pop_preallocated`,
 `pop_transferred`) takes ~50% longer per 10 s window (`~1.4-1.6 s`), shrinking the `process_batch_result`
 TPU-overlap slack and exposing host CPU time whenever admissions or transfer polls spike.
+
+**Per-iteration scheduler trace (`j-d978ff8d-1e3e-417d-9689`, `SGLANG_SCHED_ITER_LOG`, 20-min run: `26,382` at
+`118.6`, `1.618` req/s, `33%` at cap, `25.84 ms` mean):** one 30 s sample on rank 0 (`1,211` iterations)
+splits the `get_next_batch_to_run` and `process_decode_queue` averages into two distinct iteration mechanisms:
+
+- **Steady-state steps (`next < 1 ms`, `n = 972`, `80.3%`):** `next = 0.38 ms`, `queue = 1.60 ms`, `run = 8.09 ms`,
+  `result = 12.08 ms` (host enqueue overlaps with the prior TPU forward).
+- **`get_next_batch_to_run` overlap breaks (`next >= 15 ms`, `n = 218`, `18.0%`):** `next` jumps to
+  `20.74 ms` mean (`n = 184`, `[15, 25) ms`) or `30.92 ms` mean (`n = 34`, `[25, 50) ms`), while `result` on
+  the exact same iteration collapses to `0.77-0.85 ms` (`update_running_batch` / `get_new_prebuilt_batch`
+  synchronizes the previous forward before `run_batch`, breaking CPU-TPU overlap; the `>= 25 ms` group adds
+  ~10 ms of admission/re-indexing host work on top).
+- **Admission `process_decode_queue` spikes and post-admission waits (`queue > 5 ms`, `n = 41`, `20.9 ms` mean):**
+  every `result > 35 ms` stall observed in the sample (`41.0 ms`, `100.1 ms`, `111.4 ms`) happens on the
+  very next iteration immediately after a `27.8-40.7 ms` `process_decode_queue` admission burst (`result = 0.65-0.75 ms`
+  during the `queue` burst, exposing device idle before admission, then the admitted step's wait lands in `result`).
 
 ### SP + TP megakernel prefill (`j-b93926af-71fa-4b4c-95d4`, 2026-12-07)
 
