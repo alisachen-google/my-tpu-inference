@@ -288,10 +288,23 @@ local ownerServerScript = agentx.fill(
         --mini-lb-policy "${ROUTER_POLICY:?}" "${ROUTER_ARGS[@]}" \
         --host 0.0.0.0 --port @RPORT@ &
     fi
-    if [ "${JOB_COMPLETION_INDEX:?}" -lt "${NUM_PREFILL:?}" ]; then
-      exec bash "$LAUNCHER" prefill @CONC@
+    ROLE=decode; if [ "${JOB_COMPLETION_INDEX:?}" -lt "${NUM_PREFILL:?}" ]; then ROLE=prefill; fi
+    if printf '%s' "$ROLE_ENV_JSON" | grep -qE 'MUSE_DIAG_LOG[\\]*":[ ]*[\\]*"1' && [ -n "${CDK_OUTPUT_DIR:-}" ]; then
+      # Diagnostic runs: the device launch log and the scheduler's diagnostic lines, complete, kept on local
+      # disk and copied to the job outputs every 4 minutes (the archived server log keeps only its tail).
+      set +x
+      DIAG=/tmp/diag-$ROLE.txt
+      mkdir -p "$CDK_OUTPUT_DIR"
+      diag_copy() { gzip -c "$DIAG" > "/tmp/diag-$ROLE.txt.gz" 2>/dev/null && cp "/tmp/diag-$ROLE.txt.gz" "$CDK_OUTPUT_DIR/diag-$ROLE.txt.gz"; }
+      ( while :; do sleep 240; diag_copy; done ) &
+      trap diag_copy TERM EXIT
+      bash "$LAUNCHER" "$ROLE" @CONC@ 2>&1 \
+        | tee >(grep --line-buffered -aE 'Executables|SCHEDITER|SCHEDSTAGE|PPTICK|PPBOOT|Decode batch|Prefill batch' > "$DIAG")
+      RC=${PIPESTATUS[0]}
+      diag_copy
+      exit $RC
     fi
-    exec bash "$LAUNCHER" decode @CONC@
+    exec bash "$LAUNCHER" "$ROLE" @CONC@
   |||,
   { CODE: codeMountPath, JOB: serverJobName, EPORT: enginePort, BPORT: bootstrapPort, RPORT: routerPort, CONC: serverConcurrency }
 );
