@@ -511,6 +511,25 @@ megakernel on the device. The prefill's problem is the latency of one request. O
 capacity limit near 52 lanes. A second prefill pod (xP1D) does not shorten a request and does not pay for its
 chips.
 
+### 12.0 Short answers
+
+1. **Current points and why they differ.** Best PP8 point: 28,405 tok/s per chip at 113.8 p90 interactivity (48
+   lanes, TTFT 8.8 s). Best SP+TP point: 29,010 at 111.6 (52 lanes, TTFT 7.5 s); at equal load SP+TP is +0.7% to
+   +5.0% throughput at 48 lanes and +6.4% on both axes at 52 (measured). The gap is not kernel speed: the PP
+   kernel needs 27% less device time per token than SP+TP's (347 against 475 us at 172K context). PP8 loses it in
+   the pipeline: a chunk needs 8 ticks to cross the stages (2.33 s), every stage waits for the slowest one in the
+   tick, and a request waits for a cross-rank vote before it enters (3.73 s from arrival to batch formed), so a
+   request waits 8.8 s for its first token while the devices run a forward only 46.5% of the time. SP+TP has no
+   pipeline, and its first token comes 3 to 4.4 s earlier at 48 lanes.
+2. **Bottleneck with SP+TP.** The decode: at the cap of 16 its step is 26.7 ms, of which 24.0 ms is device
+   programs, and batch changes cost another 10% to 14% of the time there; p90 interactivity is the accept length
+   over that step. The prefill is second: it queues from about 52 lanes (TTFT 7.5 s at 52, 13.1 s at 56). Its
+   per-device time split has not been measured yet.
+3. **SP+TP with xP1D.** Expected not to pay (inferred, not measured): 12 chips need +50% total tokens to match
+   1P:1D per chip, and the decode has room for roughly +23% (a one-minute sample shows it at the cap at 44 lanes),
+   which gives about 23.8K per chip against 29.0K. Being measured: 4P:2D, the same ratio on 24 chips,
+   `j-1ab2fbd6-5095-4149-9c64` (104 lanes) and `j-214ca15f-d720-4353-8c52` (128 lanes).
+
 ### 12.1 Decode (the same engine in both configurations)
 
 - **The step is device-bound (measured, journal 75).** At 16 running requests a step is 26.6 to 26.8 ms at 48
