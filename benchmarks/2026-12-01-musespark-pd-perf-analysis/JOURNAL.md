@@ -3121,3 +3121,72 @@ and host 11%. The earlier "91-94% busy" counted the hand-off program, which cont
 withdrawn. All 8 stages run a forward in 68% of the time (44% of ticks). Nine ticks of 0.6-4.7 s in a 12-minute
 sample (3.3% of time) had every device idle while one rank's host sat in result processing; cause not yet named
 (`j-9ec62c0d-d6c6-4269-867f` captures the stack).
+
+## 78. 2026-12-07 17:50 UTC — prefill bubbles over the full hour; SP+TP + transfer limit 12; oversized closing pull found; a deletion mistake
+
+**Prefill waits and idle (fork report, baseline `j-a71a01b2-28de-41b8-a258`, timed hour, 8 devices, 20,947 ticks,
+measured).** Device time: forwards 46.5%, empty stage slots 20.7%, running stages waiting for the tick's longest
+forward 15.5%, hand-off and host 17.3%. Entry 77's 62/16/12/11 split was a 24-minute sample at the busiest part of
+the hour; the full hour replaces it. All 8 stages run a forward in 40.6% of the time (26% of ticks); mean tick with a
+forward 181 ms. Gaps over 0.6 s between batch results are 6.2% of time: first batch after an empty pipeline 2.8%,
+host stalls with every device idle 3.2% (68 ticks, 109 s), a long forward 0.5%.
+
+Request time, 5,465 requests (46% one chunk, 41% 2-4 chunks, 13% 5 or more), measured:
+
+| Component | All | One chunk (n=2,534) | 5+ chunks (n=717) |
+|---|---|---|---|
+| Arrival to batch formed (bootstrap, vote, queue) | 3.73 s | 3.73 s | 2.83 s |
+| First to last chunk | 0.41 s | 0 | 2.25 s |
+| 8-tick depth of the last chunk | 2.33 s | 2.46 s | 2.03 s |
+| Last result to first token | 2.22 s | 2.18 s | 2.24 s |
+| TTFT | 8.84 s | 8.36 s | 9.86 s |
+
+Bubbles and bounds (sizes measured; bounds inferred from the measured slope of 1-1.4% throughput per second of TTFT):
+lockstep, tick = longest of 8 forwards, 17.1% of tick (31 ms), bound 0.5 s and +0.6%; host launches late, 16.3% of
+tick (29 ms), 0.45 s and +0.5%; other stalls of 1 s or more, about 45 per hour (last-rank token copy 25,
+host-to-device prefix load 6-9, write-back wait 1-4), 0.1 s; short requests split into 2-4 chunks by
+`pending_step_limit` = pending/8, 1.7 extra ticks for 41% of requests, 0.15 s; empty slots 20.7% of device time have
+no bound because nothing is waiting to run. Removing every bubble is worth about +2% at 48 lanes (inferred).
+
+**Stall cause: our own diagnostic.** Stack capture `j-9ec62c0d-d6c6-4269-867f` (28,242 @112.5, TTFT 8.7 s): the
+batch trace's 60-second copy to the gcsfuse output mount runs on the scheduler thread. With the copy on its own
+thread (`bf728eb107`, tree `sglang-wb-bubble`), `j-5bb88275-f620-4399-a77e`: 28,322 @109.3, TTFT 8.3 s; host-late
+stall time 109 s -> 21 s per hour; throughput unchanged (+0.4%, inside the 0.9% spread), as expected. Every
+`submix*.sh` run so far carried this stall, references included.
+
+**SP+TP megakernel prefill + decode transfer limit 12, 1P:1D, 48 lanes, 1 h, 76 GB** (PP8 reference 28,202 @112.2,
+TTFT 8.7 s):
+
+| Run | tput/chip | Gain | p90 interactivity | Gain | mean TTFT | Errors |
+|---|---|---|---|---|---|---|
+| `j-36323c79-f9be-417e-b96f` | 28,394 | +0.7% | 114.7 | +2.2% | 4.3 s | 20 of 6,283 |
+| `j-d0e4a536-2e51-4419-b99e` | 29,608 | +5.0% | 110.1 | -1.9% | 5.7 s | 11 of 6,178 |
+
+Not below PP8 on either axis in either run and TTFT 3-4.4 s shorter; the two runs differ 4% in throughput, so the
+margin is not determined. `j-d0e4a536-2e51-4419-b99e` is tagged onto the dashboard sheet.
+
+**Oversized closing pull (new defect in the SP+TP path).** `j-2ddcae71-4559-40d7-b5a1` (44 lanes) aborted in
+warmup: the decode rejected three requests with "request needs 1412 / 1443 / 2343 pages but a host staging slot
+holds 256", the client saw a disconnect, and AIPerf aborts when a root warmup request fails. Same signature as the
+2P:4D failures (`j-e12e8c80-544b-4673-896a`, `j-8274fa45-c8a4-468b-b53f`) and the source of the 11-20 errored
+requests in the two successful runs above; in the timed phase it only costs the request, in warmup it costs the run.
+Reading `receiver.py`: chunk announcements are checked against `SGLANG_RAIDEN_MAX_BLOCKS` (256 pages of 128 tokens
+in our scripts) and the closing pull carries every page no chunk covered, so a request whose prefill ran as one
+last chunk on top of a prefill-side cached prefix arrives as one pull of the whole context (inferred from the code;
+the prefill log of that run is filtered and has no per-room lines). PP8 runs with the same 256 do not show it.
+Staging admission is by pages (`StagingAdmission.admit`), so raising the slot size does not change how many pages
+can be in flight if the pool is resized with it. Fix under test: `MB=3072 DHP=24` hooks in `repro/submktp.sh`
+(decode `SGLANG_RAIDEN_MAX_BLOCKS=3072`, host pool 24 GB: about 15 slots of 3,072 pages per rank):
+`j-8e79af32-acee-4e57-83fc` (44 lanes), `j-c8c31062-eff3-4587-a49d` (48 lanes). Expected: zero oversized-pull
+errors; throughput and interactivity inside the spread of the two runs above.
+
+**Mistake: four running jobs deleted.** A waiter exited once three of seven jobs were terminal and I ran the
+collection script (which deletes) on all seven without reading each status. `j-df90ad91-af42-4c14-87af` (52 lanes)
+and `j-b9704e7e-92c0-48ba-9e11` (56 lanes) were about 50 minutes into the timed hour; `j-c61db9c6-8c21-4a67-aeec`
+and `j-b04fb396-f580-46be-8781` (2P:4D, no limit) were stuck in warmup past 8,000 s. Resubmitted as
+`j-a2c0adc2-5252-4a0b-908d` (52) and `j-29b2dbfa-52ed-45cb-a963` (56). Rule: read each job's `job_status` before
+collecting it; waiters exit only when every job is terminal.
+
+**2P:4D.** Debug run `j-62afaf91-f0fc-4911-9b03` (96 lanes, router session hash on) serves on both prefill pods and
+all four decode pods with zero errors at 300 s of warmup, so the six-pod layout works; the earlier failures carry
+the oversized-pull signature above plus its downstream timeouts. Not yet a valid hour.
