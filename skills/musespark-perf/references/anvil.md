@@ -64,6 +64,10 @@ under `python/` and `sglang_tpu` at its root), `--detach`, `--env K=V` (one swee
   pools; a random generator over a pool of several GB makes the input program slow to compile.
 - **Environment switches.** Set serving defaults with `os.environ.setdefault` so `--env` of the sweep wins. A
   switch that the kernel builder reads once cannot be flipped inside one sweep: use one sweep per setting.
+  Note that `--env` reaches `forward()` compilation, NOT runner-side `setup()` / `load_weights()` (round 8:
+  setting `MUSE_ROUTE_AMP=0` via `--env` kept the exact same 7-digit runner checksum as `0.032`); to vary
+  weight or input construction, pass a `bucket_param` / `run_param` inside `init_inputs()` / `forward()` or
+  bake the value into the script.
 - **`Unsupported` is not a failure.** Raise it in `bucket()` for grid combinations that make no sense; they are
   counted separately.
 - **Custom error metrics.** Anvil compares `forward` with `reference_forward` and reports the worst row (max
@@ -165,6 +169,8 @@ Times are UTC on 2026-12-03 unless noted. Results are in [detours.md](detours.md
 | 7 | `sweeps/20261206-103958-8387` (again `...111232-3b65`) | the same with `SGLANG_TPU_MUSE_MK_ATTN_HOIST_MAX_ROWS=64` | 14.98 / 15.05 ms and 16.78 / 16.90 ms: no effect (K) |
 | 7 | `sweeps/20261206-103951-c8b4` (again `...111225-88f1`) | the megakernel's named regions in the profile | not recorded: the sweep did not set the device's region-trace flag |
 | 7 | `sweeps/20261206-103953-ecc9` (again `...111228-4b5e`) | outputs of the q4 plan against the served plan on 6 layers; the served plan against itself | self check 0; q4 plan 1.83 at 24 rows and 2.15 at 48 rows on the hidden output (K) |
+| 8 | `sweeps/20261207-021015-757f`, `...021027-c5e5` (2026-12-07 02:10 UTC) | `--env MUSE_ROUTE_AMP=0` and `0.016` on the decode megakernel | invalidated: identical 7-digit runner checksum (`1.341028e+02` / `8.053647e+01`) as `0.032`; `--env` did not change runner weights |
+| 8 | `sweeps/20261207-021029-6640` (2026-12-07 02:10 UTC) | 6 layers, q4 plan off at 16 and 32 rows against served plan 0 | `out0` 2.10 (16 rows) and 1.76 (32 rows), same order as 24/48 rows in round 7 (K) |
 
 The repeats of round 3 were an accident (section 4); they agree with the first run to 0.4%. Round 7 ran twice
 for another reason: the agent had looked for the round's log one second before it appeared, said the round had

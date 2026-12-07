@@ -260,7 +260,15 @@ question and should not be used for it.
   the idle share it assumed; the 12% variant (19.5 ms) is the one that held.
 - The journal found earlier that synthetic weights do not reproduce the experts' share [6d]. Anvil's routing
   bias was fitted at 48 rows. Other candidates: the mix of contexts, and sustained load.
-- Anvil results on megakernel switches stay relative until its routing is matched at 16 requests (round 8).
+- Round 8 (`sweeps/20261207-021015-757f`, `...021027-c5e5`) tried changing routing amplitude via
+  `--env MUSE_ROUTE_AMP=0` and `0.016`, but both produced the exact same 7-digit runner checksum (`1.341028e+02`
+  at 16 requests) as round 7 (`0.032`), proving `--env` did not affect runner `load_weights()`. Routing
+  amplitude vs uniform routing in Anvil remains unmeasured until baked into the recipe or `init_inputs()`.
+- On C1 accuracy: round 8 (`mk_accsrv`, `sweeps/20261207-021029-6640`) compared turning the q4 plan off at 16
+  and 32 rows (where the pod already serves it) against the served plan on 6 layers and measured worst-row
+  hidden diffs of `2.10` (16 rows) and `1.76` (32 rows), matching round 7's `1.83` (24 rows) and `2.15` (48 rows)
+  on plan 1. So 24/48 rows match the baseline non-bit-exact q4 behavior already served at 16/32 rows; C1 itself
+  is still only ~+0.4% and remains gated on owner/real-model review.
 
 ## 9. What can move the step
 
@@ -273,7 +281,7 @@ step 10% shorter is also +4.5% throughput. None of the expected values is known 
 | draft model forward | 2.9 ms at 16 requests, about 830 small ops | +12% if it cost nothing | needs code; not started |
 | device idle at batch changes | 7% to 10% of the time | +8% to +11% | scheduler code; profile first (section 10) |
 | waits after admissions | 1% to 3% of the time at 48 lanes, 7% to 8.5% at 52 and 56 | +1% to +4% at 48 lanes, +8% to +9% at 52 and 56 | cause unknown; runs 1 and 2 of section 10 |
-| tuned 4-token plan on 24 and 48 rows (C1) | megakernel 5% faster there on Anvil; outputs differ from the served plan (round 7) | about +0.4% | waits for round 8 or the author's word |
+| tuned 4-token plan on 24 and 48 rows (C1) | megakernel 5% faster there on Anvil; 6-layer diff matches 16/32-row q4 baseline (round 8) | about +0.4% | low priority; awaits owner/real-model accuracy check |
 | per-layer hoist of the global chunk loops | Anvil round 7: +0.4% and 0.0% | none | closed |
 | own programs for 13 to 15 requests | they run the 16-request program | under +0.3% | not worth the compile time |
 | verify width | 3, 4 and 5 rows within 2% per token on paper; only 4 has the tuned plan | none | closed on paper |
