@@ -3239,3 +3239,57 @@ stage bench. Left out: the JAX 0.10 shims, the change to `test_muse_mk_prefill_n
 
 **In progress.** SP+TP time split at 172K (interim: global attention 43%, experts 32%); SPEP (upstream PR 2655)
 microbench and e2e.
+
+## 80. 2026-12-07 23:20 UTC — xP1D measured and closed; the SP+TP prefill is bound by batch formation, not the kernel; PP kernel work does not port to SP+TP; SPEP PR does not compile here
+
+**SP+TP, 48 lanes with the staging fix:** `j-c8c31062-eff3-4587-a49d` 29,839 @109.4, TTFT 6.0 s, 2 errors of 6,245
+(+5.8% throughput, -2.5% interactivity against PP8's 28,202 @112.2). Preempted once before the bench started; the
+timed hour is whole. Tagged onto the sheet. With `j-8e79af32-acee-4e57-83fc` (3 errors) the fix holds on two runs.
+
+**4P:2D (the 2P:1D ratio), SP+TP + transfer limit 12 + staging fix, 24 chips, 1 h (measured).** Expected before the
+run: 19K to 24K per chip, not above 29,010.
+
+| Lanes (per decode) | Run | tput/chip | Gain vs 1P:1D 52 lanes (29,010) | p90 interactivity | Gain (111.6) | mean TTFT | Errors |
+|---|---|---|---|---|---|---|---|
+| 104 (52) | `j-1ab2fbd6-5095-4149-9c64` | 17,669 | -39.1% | 102.7 | -8.0% | 12.6 s | 6 of 13,511 |
+| 128 (64) | `j-214ca15f-d720-4353-8c52` | 16,689 | -42.5% | 98.1 | -12.1% | 21.7 s | 14 of 13,646 |
+
+Below the expectation. Per decode pod the total is 212K tok/s at 52 lanes against 232K for 1P:1D at the same
+lanes: two prefill pods per decode did not even raise what one decode delivers, and TTFT is longer than with one
+prefill. Why the decode delivers less was not analysed. xP1D is closed. 2P:4D at 168 lanes
+(`j-00e05363-1706-4678-a65d`) failed like 120 and 144; 1PxD stays without a valid hour and is prefill-bound.
+
+**Where the SP+TP prefill's time goes (`j-e34e0ecc-706b-4cd3-bb75`, 56 lanes, prefill rank 0 SCHEDSTAGE, timed
+phase 22:33-23:03 UTC, 2,580 batches, measured).** 1.43 batches/s (698 ms apart), 9,105 new tok/s, 58% of cached
+tokens loaded from host memory, 76% of batches in the 8,192-row graph.
+
+| Scheduler stage | Share | ms per batch |
+|---|---|---|
+| get_next_batch_to_run | 60.6% | 423 |
+| process_batch_result | 20.4% | 142 |
+| process_queue | 10.1% | 70 |
+| idle | 2.8% | 20 |
+| recv, run_batch, sanity, other | 5.9% | 41 |
+
+The forward is dispatched asynchronously and takes about 365 ms (8,192 rows) or 202 ms (4,096 rows) at 80K
+context (inferred from the microbench): about 47% of the window. Batch formation takes longer than the forward,
+so the prefill's rate is set by the scheduler thread. Across 44 / 52 / 56 lanes the prefill serves a flat 8,038 /
+8,242 / 8,053 new tok/s while the host-loaded share of cached tokens rises 24% / 46% / 62% and the decode stays at
+10.5 / 11.2 / 11.1 running (at the cap 26% / 36% / 39%). Hypothesis: the synchronous host-to-HBM load-back inside
+batch formation. A fork is adding sub-spans to the prefill path to name it.
+
+**SP+TP kernel split (fork, serving tree, 4,096 rows at 172K, 8 layers, per device, xprof).** 33.17 ms: global
+attention 14.35 (43.2%), experts 10.81 (32.6%), qkvg + all-gather 2.43, other XLA 1.62, window attention 1.22,
+collectives 0.90, o proj / combine / pool / gate 1.73. Step wall 18.86 / 34.41 / 67.61 ms at 0 / 172K / 580K
+(8,192 rows at 172K: 62.88). Attention costs the same per KV head as in PP (3.59 against 3.50 ms); experts take
+2.3x PP's device time (expert-TP: every rank processes every row). The PP v1/v2 segments are already in sptp (PP
+v1 was a port of them); window blocks 256:512 and 1024:1024 move the step by under 2%; SP+EP in the old tree is
+0.7% to 8.2% slower. Nothing to port. Bench for the serving tree: branch `musesub2-sptp-bench` `787927db53`, local.
+
+**SPEP, upstream PR 2655: blocked at the microbench.** The PR's spep program fails to compile on every image we
+have (`spmd_partitioner.cc:7595 ... Side-effect HLO must have sharding`, on the new `sp_moe_wait` Pallas call),
+including the two newest jax 0.11.2 images. sptp at the PR head reproduces 507 / 475 device-us per token at 172K.
+Needs the author's runtime. Worktree `sglang-spep`, branch `musespark-spep-pr2655`, local.
+
+**Also:** upstream main has `#2573` (Raiden pool transfer for TP pipeline stages, PP4xTP2 and PP2xTP4), which
+lifts the block recorded in entry 79 on main, not on our serving trees. Scratch disk is at about 220 MB free.

@@ -525,10 +525,13 @@ chips.
    programs, and batch changes cost another 10% to 14% of the time there; p90 interactivity is the accept length
    over that step. The prefill is second: it queues from about 52 lanes (TTFT 7.5 s at 52, 13.1 s at 56). Its
    per-device time split has not been measured yet.
-3. **SP+TP with xP1D.** Expected not to pay (inferred, not measured): 12 chips need +50% total tokens to match
-   1P:1D per chip, and the decode has room for roughly +23% (a one-minute sample shows it at the cap at 44 lanes),
-   which gives about 23.8K per chip against 29.0K. Being measured: 4P:2D, the same ratio on 24 chips,
-   `j-1ab2fbd6-5095-4149-9c64` (104 lanes) and `j-214ca15f-d720-4353-8c52` (128 lanes).
+3. **SP+TP with xP1D.** Measured and closed: 4P:2D (the same ratio on 24 chips) gives 17,669 tok/s per chip at
+   102.7 (`j-1ab2fbd6-5095-4149-9c64`, 104 lanes) and 16,689 at 98.1 (`j-214ca15f-d720-4353-8c52`, 128 lanes),
+   39% and 42% below 1P:1D at 52 lanes, with a longer TTFT (12.6 and 21.7 s). Journal 80.
+4. **What limits the SP+TP prefill.** Not the kernel: its scheduler spends 60.6% of the time forming batches (423
+   ms per batch against a forward of about 365 ms), and it serves a flat 8,000 new tok/s from 44 to 56 lanes
+   while the decode stays at about 11 of 16 running. Journal 80; the cause inside batch formation is being
+   measured.
 
 ### 12.1 Decode (the same engine in both configurations)
 
