@@ -246,6 +246,9 @@ local serverScript = agentx.fill(
 // first, so nothing is written to the owner's directory. Use that job's image and tpu-sync wheel
 // (SERVER_IMAGE, TPU_SYNC_WHEEL empty, TPU_SYNC_VERSION=none).
 local ownerLauncher = cdk.boolVar('OWNER_LAUNCHER', false);
+// SANITY_PROMPTS=true: before each replay the bench sends three fixed prompts at temperature 0 and prints the
+// answers as SANITY_OUT lines, so two server builds can be compared on real weights from the bench log.
+local sanityPrompts = cdk.boolVar('SANITY_PROMPTS', false);
 local ownerServerScript = agentx.fill(
   |||
     set -x
@@ -447,6 +450,32 @@ local sglangScrape = |||
       g0=$(sglang_metric generation_tokens_total)
       p0=$(sglang_metric prompt_tokens_total)
       c0=$(sglang_metric cached_tokens_total 'cache_source="device"')
+      if [ "@SANITY@" = "1" ]; then
+        python3 - <<'SANITY_PY' || true
+  import json, os, urllib.request
+  url = os.environ["VLLM_URL"].rstrip("/") + "/v1/chat/completions"
+  model = os.environ.get("SERVED_MODEL_NAME", "")
+  story = " ".join(
+      "Fact %d: the warehouse in city %d stores %d crates of item %d." % (i, i % 37, 100 + 7 * i, i % 11)
+      for i in range(1, 260)
+  )
+  prompts = [
+      "What is the capital of France? Answer in one short sentence.",
+      "Compute 17 * 23 and explain the steps briefly.",
+      story + " Question: how many crates does Fact 5 mention, and how many does Fact 250 mention?",
+  ]
+  for i, p in enumerate(prompts):
+      body = {"model": model, "messages": [{"role": "user", "content": p}], "max_tokens": 160, "temperature": 0}
+      try:
+          req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+          r = json.load(urllib.request.urlopen(req, timeout=300))
+          m = r["choices"][0]["message"]
+          text = (m.get("reasoning_content") or "") + " || " + (m.get("content") or "")
+          print("SANITY_OUT %d prompt_tokens=%s %s" % (i, r.get("usage", {}).get("prompt_tokens"), json.dumps(text[:700])), flush=True)
+      except Exception as e:
+          print("SANITY_OUT %d ERROR %r" % (i, e), flush=True)
+  SANITY_PY
+      fi
       _orig_run_agentic_replay "$@"
       rc=$?
       local dv=$(( $(sglang_metric spec_verify_calls_total) - v0 ))
@@ -514,7 +543,7 @@ local benchJob = agentx.benchJob(
     PP_SIZE: '8',
     PCP_SIZE: '1',
   },
-  replayRewrites=[agentx.fill(sglangScrape, { SPEC_STEPS: specDraftTokens })] + durationRewrites + thresholdRewrites,
+  replayRewrites=[agentx.fill(sglangScrape, { SPEC_STEPS: specDraftTokens, SANITY: if sanityPrompts then '1' else '0' })] + durationRewrites + thresholdRewrites,
   // 533 GB rsync plus the cold compile of target, draft and megakernel.
   waitTimeoutSeconds=10800,
   env={
