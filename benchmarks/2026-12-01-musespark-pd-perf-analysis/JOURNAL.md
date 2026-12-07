@@ -3050,3 +3050,30 @@ ms, no-dot floor 20.6, today 37.1.
 bf16 dense; the stage program runs block-256 experts (38 ms) and e4m3 dense, the layouts the aggregated prefill
 and the P/D decode already serve. Wiring the program into serving therefore changes the prefill's numerics; it
 is in progress on branch `musespark-pd-prefill-wb-ppstage` behind a switch.
+
+## 76. 2026-12-07 13:10 UTC — eleven runs lost to a bench-script syntax error; resubmitted
+
+**What happened (measured, bench logs of all eleven jobs).** Between about 11:20 and 11:59 UTC the shared recipe
+`musespark-pd-agentx.jsonnet` carried a fixed-prompt sanity step written as a here-document. The recipe's `fill()`
+re-indents script lines, so the terminator never matched and the bench container died with
+`syntax error: unexpected end of file` before sending any request. Every job rendered in that window failed at bench
+start, after the servers had loaded: the seven SP+TP runs (`j-b219a890-2fd6-453e-9916`, `j-f08c1e56-c0c3-4d5b-ae07`,
+`j-baa63c9e-76d7-4068-a151`, `j-fa5cc683-c4ed-4aa1-bcfd`, `j-04606ed2-a06d-4c86-8771`, `j-260911d3-22dc-45bc-b38f`,
+`j-d38ec5aa-d5fd-44f7-804b`) and the four prefill-idle runs (`j-68bbf8dc-8207-49e0-8c9b`,
+`j-85805f29-35b0-4a60-819e`, `j-a5d5a2c6-9558-485a-bbf2`, `j-4c590a74-e135-4c4f-a963`). No data came out of them.
+The one useful observation: the 2P:4D layout (three 2-pod child jobs) was admitted and the router listed the six
+backends with the intended roles, so the layout itself is not what failed.
+
+**Resubmitted with identical commands (13:02–13:06 UTC).** SP+TP with transfer limit 12: `j-d0e4a536-2e51-4419-b99e`
+(48 lanes), `j-df90ad91-af42-4c14-87af` (52), `j-b9704e7e-92c0-48ba-9e11` (56); 2P:4D with the limit:
+`j-e12e8c80-544b-4673-896a` (144), `j-8274fa45-c8a4-468b-b53f` (192); 2P:4D without: `j-c61db9c6-8c21-4a67-aeec`
+(144), `j-b04fb396-f580-46be-8781` (192). Prefill-idle: baseline `j-a71a01b2-28de-41b8-a258`, hardened first-stage
+bootstrap `j-7085fe12-d287-41aa-9daf` (48), `j-108acadd-291e-42c0-880e` (52), `j-eff802a1-c06e-4dd5-818a` (56).
+
+**Second defect in the same step.** In the stage-program A/B (`j-33145872-bf1e-4c29-94ee` off,
+`j-a42ef7e9-3dad-48c7-b567` and `j-e1b54a6b-8e80-44fb-986b` on) the sanity step ran but raised
+`KeyError: 'VLLM_URL'` (shell variable, not exported), so these three runs carry **no** real-weight output check;
+their numbers are performance only. Fixed in the recipe for later runs.
+
+**Rule taken.** A change to the shared recipe is rendered and the bench script syntax-checked (`bash -n` on the
+rendered script) before any other job is submitted from it; forks edit a copy of the recipe, not the shared one.

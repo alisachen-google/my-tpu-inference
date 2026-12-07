@@ -486,7 +486,7 @@ local sglangScrape = |||
           |    except Exception as e:
           |        print("SANITY_OUT %d ERROR %r" % (i, e), flush=True)
         '
-        python3 -c "$(printf "%s" "$SANITY_CODE" | sed "s/^ *|//")" || true
+        VLLM_URL="${VLLM_URL:-}" SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-${MODEL_NAME:-}}" python3 -c "$(printf "%s" "$SANITY_CODE" | sed "s/^ *|//")" || true
       fi
       _orig_run_agentic_replay "$@"
       rc=$?
