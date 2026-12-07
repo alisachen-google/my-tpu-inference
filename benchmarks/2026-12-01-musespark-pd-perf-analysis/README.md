@@ -638,3 +638,77 @@ past its best point.
 more device time per token at 172K context (475 against 347 us, journal 75), would serve fewer tokens. It serves
 as many or more (section 12.3) with TTFT 3 to 4.4 s shorter at 48 lanes, because it has no pipeline depth, no
 lockstep and no vote.
+
+## 13. Aggregated against P/D: where the gap is, and whether P/D can beat aggregated (2026-12-07)
+
+Runs compared. Aggregated: `j-efba50e6-8112-4bd1-8628` (4 chips, TP8, megakernel v2 for prefill and decode, cap
+20, 32 lanes, 2026-12-02; accounting from `../2026-12-02-musespark-agg-headroom/README.md`). P/D:
+`j-8e79af32-acee-4e57-83fc` (4 + 4 chips, SP+TP megakernel prefill, megakernel v2 decode, cap 16, 44 lanes,
+journal 79). Different images and dates; requests carry 165K tokens in the aggregated run and about 152K in the
+P/D run, so requests per second is the fairer unit.
+
+### 13.1 The gap
+
+| | Aggregated | P/D | Gap |
+|---|---|---|---|
+| tok/s per chip | 43,552 | 28,840 | 1.51x |
+| p90 interactivity | 115.5 | 115.9 | equal |
+| requests/s per chip | 0.263 | about 0.19 (5,484 completed in 3,600 s on 8 chips) | 1.38x |
+| chip-seconds per request | 3.8 | 5.25 | 1.38x |
+| mean TTFT | 6.05 s (median 1.7 s) | 4.0 s | |
+
+### 13.2 Where P/D's extra 1.45 chip-seconds per request go
+
+| Per request | Aggregated | P/D | Basis |
+|---|---|---|---|
+| Decode work | 2.3 to 2.8 chip-s | about 2.2 of the 2.63 its pod has | P/D: 1,538 tok/s generated of 1,884 at the cap (82%), measured |
+| Prefill work | 1.0 to 1.5 chip-s (by difference) | about 1.3 of the 2.63 its pod has | P/D: 7,904 new tok/s served against about 16.5K tok/s while running (microbench, 172K context), inferred |
+| Decode pod not used | none | about 0.5 chip-s | decode below the cap 74% of samples |
+| Prefill pod not used | none | about 1.3 chip-s | inferred from the row above |
+
+The work per request is about the same in both layouts (3.5 against 3.3 to 4.3 chip-seconds): the engines are the
+same kernels. The gap is chips that wait. In the aggregated engine a chip that has no prefill to do decodes, and
+the reverse; in P/D each pod keeps its own slack for bursts, and the load is bursty (decode at the cap 26% of
+samples and at half or less 35%; prefill queue non-empty at 28% of batches). Neither pod can be driven closer to
+full: above 52 lanes the prefill queues (TTFT 13.1 s at 56) and more time at the decode cap lowers p90
+interactivity.
+
+What P/D pays on top, and what it gets back: the KV of the whole context moves to the decode every turn (3.1
+requests in transfer on average); in return decode steps are never interrupted by a prefill batch, which in the
+aggregated run costs interactivity (median 146 against an estimated 228 without prefill on the same chips).
+
+### 13.3 Roofline: can P/D beat aggregated?
+
+Let p and d be the prefill and decode chip-seconds one request needs, and u the fraction of a pod's time that can
+be used at the target latency. Aggregated: `req/s per chip = 1 / (p + d)`, one pool, u near 1. P/D with Np
+prefill and Nd decode chips: `min(Np * u_p / p, Nd * u_d / d) / (Np + Nd)`.
+
+1. **With the same kernels the best case is a tie.** At the balanced ratio Np : Nd = p : d and u = 1 the P/D
+   formula reduces to 1 / (p + d). P/D has no term that beats it.
+2. **The balanced ratio is about 1 : 2, not 1 : 1.** p is about 1.3 and d about 2.2 chip-seconds. At 1P:1D the
+   prefill pod is half idle by construction.
+3. **P/D's two real advantages are worth about +10% at u = 1 (inferred).** A decode that is never interrupted can
+   stay at the cap, where a step costs 1.71 ms per request against 1.99 at the mean of 10.5: d falls to about 2.2.
+   With p = 1.26 (5,200 new tokens at 16.5K tok/s on 4 chips): 3.5 chip-seconds, 0.286 requests/s per chip against
+   0.263.
+4. **u is not 1 for separate pools.** At u = 0.80 to 0.85, which is what the decode reaches today, the same
+   arithmetic gives 0.23 to 0.24: 8% to 13% below aggregated.
+5. **Measured at the 1 : 2 ratio:** 2P:4D with 72 lanes per prefill fails with a prefill queue of 22.8 requests
+   (journal 79). One SP+TP prefill at its present speed cannot feed two decodes.
+
+So P/D on 8 to 12 chips with today's kernels does not beat aggregated; its ceiling is about +10% and its
+realistic outcome is below. Three things can change that, each of which raises a term the aggregated layout
+cannot raise:
+
+- **A prefill engine faster than the one aggregated can run.** P/D may give the prefill its own parallelism. The
+  PP stage kernel needs 27% less device time per token than SP+TP (347 against 475 us at 172K), but the PP8
+  pipeline loses it (section 12.6); SPEP claims 13% at 128K (upstream PR 2655, being measured). Each 10% off p is
+  about 3.5% on the balanced point.
+- **Larger pools.** With several prefill and decode pods behind a router the bursts average out and u rises. This
+  is how the VR200 curve is built (4P + 4D, 264 lanes). It needs the multi-pod layouts to be stable first
+  (journal 79).
+- **A decode kernel whose cost per request falls with the batch**, so that a full, uninterrupted decode is worth
+  more than the +10% above.
+
+Until one of these lands, aggregated is the better layout per chip on TPU7x, and the P/D work pays off mainly as
+shared kernels (megakernel v2 decode, staging and transfer fixes) and as the basis for scale-out.
