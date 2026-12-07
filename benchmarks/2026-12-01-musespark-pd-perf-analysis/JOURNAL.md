@@ -2739,3 +2739,32 @@ arrival to local readiness (the handshake with the decode), to the merged vote, 
 Update to entry 47 (2026-12-07 03:40 UTC): the owner asked for the SP + TP megakernel prefill run again
 (1P:1D first, for stability). `repro/submktp.sh 48 16 3600 sptp` submitted as `j-b93926af-71fa-4b4c-95d4`.
 The restriction of 2026-12-03 is lifted for this run.
+
+## 71. 2026-12-07 05:00 UTC: first-stage bootstrap moves along the curve; decode write-back is worse; 16 GiB premapped pool is OOM-killed
+
+Bootstrap diagnostic (`j-221f244a-9f24-488b-8e93`): on every PP rank the request is locally ready at arrival
+and then waits exactly 7 iterations (median 1.4 to 1.6 s) for the ring consensus. First-stage admission
+(`SGLANG_PP_PD_FIRST_STAGE_BOOTSTRAP`, commit `aa416fa8bf`, local) admits in the vote iteration on every rank.
+
+All runs 76 GB, early close on, 1 h, cap 16.
+
+| Run | Change | Concurrency | tput/chip | p90 inter. | Reference | Gain tput | Gain inter. |
+|---|---|---|---|---|---|---|---|
+| `j-9c730190-fd47-4f69-9539` | first-stage bootstrap | 48 | 28,706 | 110.8 | 28,405 @ 113.8 | +1.1% | -2.6% |
+| `j-383c9ec7-e713-4fdf-ae5b` | first-stage bootstrap | 32 | 24,901 | 148.2 | 24,517 @ 152.7 | +1.6% | -2.9% |
+| `j-9b61fff7-88e8-440f-bb9e` | decode `hicache_write_policy=write_back` | 52 | 24,895 | 82.0 | 27,278 @ 104.9 | -8.7% | -21.8% |
+
+- First-stage bootstrap: TTFT 8.7 s to 8.3 s at concurrency 48, 1 to 2% more throughput, 3% less interactivity.
+  The decode is the limit, so requests that arrive earlier only fill it more. A move along the curve, not a
+  lift. Not made default; the two other runs (`j-ed53b189-2e5a-4e83-928e`, `j-f94788f8-c036-492c-b6cb`) were
+  preempted again at about 04:15 UTC and are rerunning.
+- Decode write-back (DECODE.md run 2): clearly worse on both axes. Closed.
+- Decode premapped pool 16 GiB (DECODE.md run 1), `j-01e7a316-5d1c-42b9-8d17`: the decode `sglang-server`
+  container was OOMKilled (exit 137) 57 minutes into the 60 minute run; 10% of requests failed. Partial
+  numbers before the kill: p90 inter-token 9.14 ms, mean TTFT 13.0 s (reference 12.5 s), no visible gain.
+  Rerun with 8 GiB as `j-b65524d4-bffc-4166-9221`.
+- `TPU_VMODULE=""` (DECODE.md run 3): `j-0f503a26-d1bd-4347-909a` and its retry `j-dcb9b734-e0e1-49fe-859c`
+  both went through a node scale-down and retry, after which the bench could not reach the servers. Two of two
+  with no result; cause not separated from the node churn. Not retried again.
+- SP + TP megakernel prefill `j-b93926af-71fa-4b4c-95d4`: servers up after one preemption, bench started
+  04:56 UTC.
