@@ -2709,3 +2709,29 @@ On the shared sheet (non-dominated): `j-a03edb7e-31df-481b-b5b5`, `j-a98daa6e-4c
 Server logs were not tailed for this batch (local memory); bench logs only.
 
 Next: make early close the recipe default; shorten the bootstrap vote (7 ticks).
+
+## 70. 2026-12-07 00:30 UTC: decode coordinator threads and early parts on top of early close: no gain
+
+Concurrency 48, cap 16, 76 GB, early close on (now the recipe default), one hour each.
+Reference = early close alone, mean of three (entry 69).
+
+| Job | Extra switch | tok/s/chip | p90 interactivity | mean TTFT | throughput | interactivity |
+|---|---|---|---|---|---|---|
+| mean of three | none | 28,405 | 113.8 | 8.7 s | | |
+| `j-c6b829a4-6e92-4383-ba80` | decode `SGLANG_RAIDEN_PIPELINE_COORD_WORKERS=4` | 27,658 | 112.2 | 9.7 s | -2.6% | -1.4% |
+| `j-297f2286-9de4-42d8-a7b3` | decode `SGLANG_RAIDEN_PIPELINE_COORD_WORKERS=8` | no result | | | | |
+| `j-ab899fa3-d32c-489f-a49e` | `SGLANG_RAIDEN_PIPELINE_EARLY_PARTS=1` on both pods | crashed | | | | |
+| `j-c5664a64-a11b-451c-ac81` | early parts + 4 coordinator threads | crashed | | | | |
+
+- Four coordinator threads on the decode: slightly worse, outside the 1.2% spread. The transfer is not waiting
+  on the decode's single coordinating thread. Closed.
+- Eight threads: the servers became unreachable at 23:59 UTC, hours after the run should have ended, and the
+  archived server logs hold the start-up only. Read as an infrastructure loss; not repeated, since four
+  threads already answer the question.
+- Early parts: the prefill dies a few minutes into the run with `Remote Controller Server execution failed:
+  Only an empty producer registration may complete before the request block snapshot is claimed`. Early parts
+  and early close do not combine in this tree (or not with the submission-tree decode). Closed.
+
+Next: measure where the 1.6 s bootstrap goes, per rank (`SGLANG_PP_BOOTSTRAP_DIAG`, commit `0648de63ae`):
+arrival to local readiness (the handshake with the decode), to the merged vote, to consensus.
+`j-221f244a-9f24-488b-8e93`, 20 minutes.
