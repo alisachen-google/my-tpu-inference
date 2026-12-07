@@ -372,6 +372,25 @@ Logging.
 - Journal 70 also has: eight threads (`j-297f2286-9de4-42d8-a7b3`) gave no result, and two runs with
   `SGLANG_RAIDEN_PIPELINE_EARLY_PARTS=1` crashed in the prefill a few minutes in.
 
+### The decode's share of the bootstrap (diagnostic run of 2026-12-07, journal entry not out yet)
+
+`j-221f244a-9f24-488b-8e93` (48 lanes, early close, 20 minutes) logs, per request on the prefill, the time from
+arrival to local readiness, which is the hand-shake with the decode, and from there to consensus. Read from the
+prefill pod's log in Cloud Logging, rank 0, 1,819 requests of the timed 20 minutes:
+
+| | mean | median | p90 | p99 |
+|---|---|---|---|---|
+| arrival to local readiness (hand-shake with the decode), s | 0.14 | 0.08 | 0.34 | 0.67 |
+| readiness to consensus (always 7 iterations), s | 1.63 | 1.50 | 2.93 | 4.71 |
+| bootstrap, s | 1.77 | 1.64 | 3.11 | 5.52 |
+
+- The decode answers at once for 44% of the requests and takes over 0.5 s for 2.5%. The hand-shake is 8% of the
+  bootstrap. The decode's waits at admissions are not what the bootstrap waits for.
+- My forecast, written before the result: hand-shake median under 150 ms, the bulk (1.3 s or more) between
+  readiness and consensus. Held.
+- The decode in this run: at the cap 35% of the time, mean step there 26.16 ms; 3.06 over it is 117.0, published
+  p90 117.8. The rule of section 5 held on a second run it was not fitted on.
+
 ### Runs of 2026-12-06 with the decode unchanged
 
 | job | prefill change | tok/s per chip | p90 interactivity | first token, s |
