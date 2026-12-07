@@ -2977,3 +2977,76 @@ prepared Q path does take 16 KV heads; `transposed_tri` and sptp's 1024:1024 blo
 Next (running): expert Phase 2 timing probes (first batch: 3-D scales gmm1 -4.2%, gmm2 -2.2%, same arithmetic;
 tile_n 1024 and tile_k 2048 slower). Not started: the compile-only probe of the three-part attention rewrite
 needs Anvil.
+
+## 75. 2026-12-07 12:10 UTC: measured slopes (prefill tick, decode step); decode host cache off is worse; PP stage program v2 at 183.4 ms and ahead of sptp per device-time; expert Phase 2 is already in the program
+
+**Serving, 48 lanes unless noted, cap 16, 76 GB pool, early close, 1 h.** Gains against the mean of the two
+baselines (28,202 at 112.2, TTFT 8.7 s); 52 lanes against 27,278 at 104.9.
+
+| Run | Change | tput/chip | p90 inter. | TTFT | Gain tput | Gain inter. |
+|---|---|---|---|---|---|---|
+| `j-5b295e92-75a4-4850-9a70` | baseline A | 28,323 | 112.3 | 8.6 s | | |
+| `j-de61394e-90d3-4ae1-bcfe` | baseline B | 28,080 | 112.0 | 8.8 s | | |
+| `j-765e4281-8adb-4142-81f6` | prefill tick +25 ms (`SGLANG_PP_TICK_DELAY_MS`) | 28,051 | 112.8 | 9.2 s | -0.5% | +0.6% |
+| `j-fa3a2dae-22c8-49c0-887e` | prefill tick +50 ms | 27,775 | 113.3 | 9.8 s | -1.5% | +1.0% |
+| `j-65b7aa42-6c8a-47f2-bed1` | decode host sleep 4 ms per step (`SGLANG_DECODE_STEP_DELAY_MS`) | 27,928 | 108.8 | 8.8 s | -1.0% | -3.0% |
+| `j-8e0b1a94-43c2-47b5-a9a3` | decode host sleep 8 ms per step | 27,897 | 113.8 | 8.7 s | -1.1% | +1.5% |
+| `j-216993ed-b8ba-496f-9600` | decode `enable_hierarchical_cache=false` | 27,047 | 95.2 | 9.4 s | -4.1% | -15.1% |
+| `j-abb84b65-a038-40b2-a798` | the same, 52 lanes | 24,748 | 82.7 | 14.4 s | -9.3% | -21.2% |
+| `j-f94788f8-c036-492c-b6cb` | first-stage bootstrap, 44 lanes (ref 27,006 at 120.8, 7.0 s) | 27,719 | 121.7 | 6.0 s | +2.6% | +0.7% |
+
+- **Prefill tick slope (measured):** about -0.03% throughput and +22 ms TTFT per ms of tick; two points, roughly
+  linear. Identical baselines differ by 0.9% in throughput; p90 interactivity of single runs moves about 3%
+  (the 4 ms and 8 ms sleeps disagree in sign).
+- **The decode's steady step is device-bound (measured).** From the sampled per-iteration log at the cap: the
+  8.3 ms sleep is absorbed, the wait for the result falls from 9.8 to 2.2 ms and the iteration stays at 25.3 ms
+  mean (baselines 25.7 and 26.3; medians 21.5 to 23.1). The scheduler thread's 83% to 89% CPU reported in entry
+  73 is polling while it waits, not work; the "host is close to the device step" reading was wrong. What is
+  left on the decode is the batch-change steps (mean minus median, about 3 ms) and the megakernel.
+- **Decode host cache off: closed.** Queue processing and batch forming rise to about 6.5 ms per iteration each.
+  With write-back, premapped pool and `TPU_VMODULE` that makes four zero-code decode experiments without a gain.
+- `j-57f08228-1da7-4e65-b14e` (SP + TP at 24 running) failed at start: the branch has configs for 32 only.
+- The recipe-side log capture (`MUSE_DIAG_LOG`) was first added to the wrong start script (the runs use the
+  owner-launcher path); fixed, and these runs were sampled instead (40 s every 4 minutes).
+
+**PP stage program v2** (branch `musespark-pp-prefill-mk`, `ec97c0ec2e`, `f47b3532a0`, local): v1 + `guardkv` +
+`winblk` + `scale3d`. Per 8-layer step, 4,096 rows, median of 8 ranks:
+
+| Context | v0 as built | v0 + serving attention (`j-31390dda-0318-40c3-a2a9`) | v1 | v2 (`j-68b8b6f2-5ecb-4c3d-bc87`) |
+|---|---|---|---|---|
+| 0 | 89.63 | 88.46 | 73.51 | 71.92 |
+| 172K | 219.53 | 199.78 | 203.24 | 183.39 |
+| 580K | 516.20 | 460.92 | 499.44 | 444.21 |
+
+- `guardkv` is a correction, not an optimization: the serving tree's attention kernel skips the new-KV fetch
+  unconditionally, upstream made it opt-in, so v0 and v1 were 16.7 ms slow against the serving PP8 path. Against
+  the fair baseline the fusion is worth 16.4 ms (8.2% at 172K).
+- `winblk` 128:512 for window layers: -4.5 ms (1.89 to 1.22 ms per call). `scale3d`: about 0 at stage level.
+- v2 xprof at 172K (`j-aab258a3-6402-4f14-b286`, 182.3 ms, 515 ops): global attention 112.1, gmm 37.8 (bound
+  about 14.7), window attention 7.3, qkvg 7.9 (4.6), o proj + gate 5.1 (2.7), row gathers 5.2, pool + combine
+  3.0, other XLA 3.8. Stop rule reached: every remaining numerics-preserving item is under about 1.5 ms;
+  ceiling roughly 170 ms. `--check` passes (`j-c7830bed-e45d-4105-b418`).
+
+**Against the aggregated engine's prefill (sptp), same tree and image**, device-us per token for 62 layers:
+
+| Context | sptp 8,192 rows (`j-dae7c264-ca70-4f56-8594`) | sptp 4,096 rows (`j-d69c407a-c245-4cdd-aeb2`) | PP v0 | PP v1 | PP v2 |
+|---|---|---|---|---|---|
+| 0 | 253 | 285 | 170 | 139 | 136 |
+| 172K | 475 | 507 | 415 | 385 | 347 |
+| 580K | 984 | 1,021 | 977 | 945 | 841 |
+
+PP was ahead of sptp at v0 already; v2 needs 27% less device time at 172K. These are full-batch kernel numbers:
+PP leaves out hand-off waits, empty pipeline time and partial batches (45% mean fill in the baseline's batch
+trace). The serving gap to aggregated is pipeline utilisation and the chip split, not kernel time.
+
+**Expert Phase 2 (Track 4): nothing to take.** The stage program already runs block-256 fp4 experts with the
+codes straight into the dot and the block scale after it. Per layer (xprof): without the block dots 1.61 / 0.96
+ms (gmm1 / gmm2), dots for the first half of K +0.38 / +0.25, second half +1.05 / +0.43, of which the scale
+multiply 0.60 / 0.17. Probes: 3-D scales -4.2% / -2.2% (bit-identical); codes cast to e4m3 0%; tile_n 1024 and
+tile_k 2048 slower; f32 scales +58%; folded scales (numerics change) -6% / -3%. Per 8 layers: stream bound 14.8
+ms, no-dot floor 20.6, today 37.1.
+
+**Serving is not the microbench on experts.** The PP8 serving path runs group-16 experts (48.5 ms per tick) and
+bf16 dense; the stage program runs block-256 experts (38 ms) and e4m3 dense, the layouts the aggregated prefill
+and the P/D decode already serve. Wiring the program into serving therefore changes the prefill's numerics; it
+is in progress on branch `musespark-pd-prefill-wb-ppstage` behind a switch.
