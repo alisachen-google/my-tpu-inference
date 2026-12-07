@@ -411,41 +411,54 @@ With the two earlier runs (27,219 and 27,031) the same configuration spans 27,03
 113.8 to 117.1. A decode switch worth under about 1% cannot be read on one published point. Read it with
 `stepmean.py` on the run's own `Decode batch` lines.
 
+### Decode host cache write-back and premapped buffer runs (section 10 runs 1 and 2, 2026-12-07)
+
+- **Run 2 (`j-9b61fff7-88e8-440f-bb9e`, 52 lanes, `hicache_write_policy=write_back` on decode): worse, and does
+  not clear post-admission waits.** Published `24,895` tok/s per chip at p90 `82.0`, first token `14.46 s`
+  (against `j-52e299fb-78fa-40d8-95fa` at `27,278`, p90 `104.9`, first token `12.5 s`: `-8.7%` throughput,
+  `-21.8%` interactivity). On the decode pod: while pool usage is under 0.75, step p90 at 16 requests matches
+  baseline (`29.16` vs `29.07 ms`); once evictions start at usage 0.90 and over, p90 jumps to `53.84 ms` (vs
+  `39.91 ms`) and `KV free fence` device syncs jump from `0.13 s` (`1,472` syncs) to `114.5 s` (`9,848` syncs
+  across ranks). In the 10-window launch-log sample (`58.3 s`), post-admission `spec_ops_L177` waits remain
+  at `8/69` (`11.6%`, mean `280 ms`), and mean device idle before admission jumps to `91.0 ms` (dominated by
+  `~286 ms` gaps matching eviction waits). Forecast refuted.
+- **Run 1 (`j-01e7a316-5d1c-42b9-8d17`, 52 lanes, `TPU_PREMAPPED_BUFFER_SIZE=16 GiB` in decode env): pod died
+  after ~57 minutes (`exit=1`, `543` HTTP 500s, `10.01%` errors).** While alive (`2,871 s` read in `stepmean`),
+  mean step at cap was `27.12 ms` (`mean/p25 = 1.096`, slow lost `3.3%`, vs baseline `27.44 ms` / `1.105` /
+  `3.8%`), and a 10-window launch-log sample (`55.0 s`) still saw `14/73` (`19.2%`) post-admission waits
+  (mean `98 ms`). Note: the startup log line confirming whether libtpu actually pinned 16 GiB was outside the
+  checked startup window, though `gcsfuse` on the decode pod was killed at the end (`04:07 UTC`), consistent
+  with host memory pressure.
+- **First-stage PP bootstrap (`ec-fsb`, `SGLANG_PP_PD_FIRST_STAGE_BOOTSTRAP=1`):** eliminates the 7-iteration
+  consensus vote (`0.000 s` consensus in `94` logged warmup requests, total bootstrap `0.284 s` mean vs `1.774 s`
+  in `j-221f244a`). At 48 lanes (`j-9c730190-fd47-4f69-9539`): **`28,706` tok/s per chip at p90 `110.8`** (`1.519`
+  req/s, median TTFT `6.36 s` vs `7.48 s`, mean TTFT `8.27 s` vs `8.67 s` 3-run baseline). Decode cap occupancy
+  rises from `41%` to `52%` with the same mean step at cap (`26.91 ms`, computed `113.7` vs published `110.8`). At
+  32 lanes (`j-383c9ec7-e713-4fdf-ae5b`): `24,901` at `148.2`, mean TTFT `4.32 s` (vs `24,517` at `152.7`,
+  `4.82 s`). (`j-ed53b189` exited 1 without bench log.)
+- **Decode `TPU_VMODULE` off (`dec-novmod`, 48 lanes):** `j-0f503a26-d1bd-4347-909a` and `j-dcb9b734-e0e1-49fe-859c`
+  both failed (`exit=1`, no metrics; `j-0f503a26` failed all 30 initial requests).
+
 ## 10. Next measurements
 
 The runs are read from Cloud Logging afterwards with the scripts of section 12. Nothing has to be added to the
 pods.
 
-**Run 1: a larger premapped buffer on the decode.** Set `TPU_PREMAPPED_BUFFER_SIZE` on the decode above its
-transfer staging per rank, for example 17179869184 (the recipe has 4 GiB in `agentic.py`; the staging budget is
-10 GB per rank with `SGLANG_RAIDEN_HOST_POOL_GB=80`). It goes through the decode environment (`DEX` in
-`repro/submix_fill.sh`). 52 lanes, cap 16, one hour.
+**Run 1 (done, `j-01e7a316-5d1c-42b9-8d17`, crashed at 57 min) and Run 2 (done, `j-9b61fff7-88e8-440f-bb9e`,
+regressed):** see section 9 above. Neither cleared the post-admission `spec_ops_L177` waits (`19.2%` and `11.6%`
+in samples). Switching decode host cache to `write_back` adds `114.5 s` of `KV free fence` eviction syncs.
 
-- Check first: the pod's start log must read `libtpu premapped host staging pool: 16.00 GiB`, and 8 ranks pin
-  16 GiB each, so look at the pod's memory.
-- Why: the transfer README says host staging beyond this buffer "is DMA-mapped as each copy lands, which stalls
-  the decode steps". It says so for transfer builds that take their staging from the buffer. This pod logs
-  `staging=leases mirror_peak_bytes=0`, so its build may not be one of them.
-- Read: the share of admissions followed by a wait (21% in `j-52e299fb-78fa-40d8-95fa`) and the mean over the
-  fast quartile at the cap (1.105).
-- My odds that it moves either: about 1 in 3, now that two kinds of copies are known to use this buffer. It
-  is refuted if both stay.
+**Next decode host-cache test: disable host cache on decode (`--disable-hierarchical-cache` / `enable_hierarchical_cache=False`) at 52 lanes.**
+Since `write_back` still kept post-admission waits and caused severe eviction fence stalls, the clean test for
+whether decode's host cache causes `spec_ops_L177` waits (and whether decode needs a host cache at all when
+prefill holds 76 GB) is disabling decode host cache directly.
 
-**Run 2: the decode's host cache without write-through.** `hicache_write_policy=write_back` on the decode
-(a server argument of the decode role; the prefill keeps its own setting), if the decode's host cache accepts
-that policy. 52 lanes, cap 16, one hour. Pages are then copied to the host only when the device pool evicts
-them, not at every admission.
+**Run 3 (`dec-novmod` launch logging off):** `j-0f503a26` and `j-dcb9b734` both failed with `exit=1` (needs a
+start-log check before retrying).
 
-- Read: the same two figures as run 1, and the first-token time (an eviction now waits for its copy).
-- If the waits after admissions go and nothing else moves, the write-through copy was the cause, and the choice
-  is between this policy and a decode without a host cache. The prefill keeps prefixes in its own 76 GB host
-  pool and sends what the decode lacks, so the second option is worth a run of its own then.
-- My odds that the waits fall by half or more: about 1 in 3. Refuted if they stay.
-
-**Run 3: the launch logging off on the decode.** With `TPU_VMODULE` as the recipe sets it, the decode pod
-writes about 8,000 lines a second on its launch and completion paths. Whether that costs step time is not
-known. One run at 48 lanes with the variable unset on the decode; `stepmean.py` needs only the `Decode batch`
-lines. I expect under 1%. It removes the data source of this document, so it is a one-off unless it pays.
+**SP + TP megakernel prefill (`j-b93926af-71fa-4b4c-95d4`, 48 lanes, submitted 03:40 UTC):** running now.
+Once prefill speeds up, decode cap occupancy will exceed `>75%` and any step/admission fix translates directly
+to throughput.
 
 **Profile: what the host does at a batch change.** A sampling profile of the decode's scheduler process for 60 s
 at 48 lanes (py-spy, or the scheduler's stage timers if they can be logged): which functions run between the

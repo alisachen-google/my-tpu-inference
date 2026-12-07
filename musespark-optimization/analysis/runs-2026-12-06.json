@@ -29,5 +29,8 @@
  {"job": "j-160bfc56-8c2a-4568-a954", "lanes": 48, "cap": 12, "pool_gb": 76, "tag": "early"},
  {"job": "j-d46d71ad-aba5-43a0-854a", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "base"},
  {"job": "j-9bb64e84-77e2-4b12-a5bb", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "base"},
- {"job": "j-c6b829a4-6e92-4383-ba80", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "ec+c4"}
+ {"job": "j-c6b829a4-6e92-4383-ba80", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "ec+c4"},
+ {"job": "j-9b61fff7-88e8-440f-bb9e", "lanes": 52, "cap": 16, "pool_gb": 76, "tag": "dec-hcwb"},
+ {"job": "j-9c730190-fd47-4f69-9539", "lanes": 48, "cap": 16, "pool_gb": 76, "tag": "ec-fsb"},
+ {"job": "j-383c9ec7-e713-4fdf-ae5b", "lanes": 32, "cap": 16, "pool_gb": 76, "tag": "ec-fsb"}
 ]
