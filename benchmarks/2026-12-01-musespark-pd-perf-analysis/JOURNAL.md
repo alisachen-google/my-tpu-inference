@@ -2930,3 +2930,50 @@ taken to be the global attention by time and count, not by name; the last stage 
 10 s windows under load, the archive keeps only the last minute): scheduler thread 83% to 89% on CPU; run_batch
 33% to 40%, process_batch_result 25% to 34%, get_next_batch 6% to 19%, process_queue 8% to 12%. Per-iteration
 log (`SGLANG_SCHED_ITER_LOG`, `9ba3657190`) is running in `j-d978ff8d-1e3e-417d-9689`.
+
+## 74. 2026-12-07 10:45 UTC: PP stage program v1 (Phase 1 fusion): 219.5 to 203.2 ms at 172K, half of the plan's estimate; attention's unattributed 23 ms is the PV input
+
+Round A of the owner's kernel plan ran as four parallel tracks on the v0 stage program (8 layers, 2 global, 4,096
+rows, one device, random weights; `test/manual/tpu/bench_muse_pp_stage.py`), each with its expectation written
+before the run and an xprof after it. Round B merged them. All numbers are medians over 8 ranks, wall ms per step.
+
+| Track | Change | Plan expected | Measured at 172K | Why short |
+|---|---|---|---|---|
+| 1 | attention front end as Pallas (`pp_norm_quant`, `pp_qkvg_dot`), prepared Q layout | 10 to 14 ms | 6.6 ms (`j-03ebffcf-03f9-4790-9f6f` to `j-05a5a176-ffc3-4e73-9a48`) | v0's front end was 15 ms in all; the wqkvg dot has a 4.2 ms MXU floor |
+| 2 | post-attention as Pallas (`pp_ogate`, `pp_oproj`, `pp_pool`) | 8 to 12 ms | 4.9 ms (`j-9cc84c6b-bf2c-42ad-bf32` to `j-f88d2f2e-1588-4584-9acf`) | the segment was 11.5 ms; the new kernels take 6.6 |
+| 3 | MoE combine as Pallas (`pp_post_combine`), expert tile_m 192 | 12 to 16 ms | 4.0 ms (`j-74bbe077-ae23-4af1-9905` to `j-46ac57b7-86ad-4233-9a7c`) | the removable glue was 9.7 ms; the 268 MB gathers cost 0.35 ms per layer each |
+
+v1 = all three (`build_forward(fused=("qkvg","postattn","pool","combine","tiles"))`, v0 still the default;
+commit `e6977f7495` on `musespark-pp-prefill-mk`, local):
+
+| Context | v0 `j-428ef6b2-1041-4581-969e` | v1 `j-96739268-f070-4e41-87e5` | Saved | Gain |
+|---|---|---|---|---|
+| 0 | 89.63 | 73.51 | 16.1 | 1.22x |
+| 172K | 219.53 | 203.24 | 16.3 | 1.08x |
+| 580K | 516.20 | 499.44 | 16.8 | 1.03x |
+
+The savings add (expected 203.5 +- 1.5 if additive). The plan's Phase 1 target of 179 to 184 ms rested on op
+counts and bytes moved; in the xprof those ops were cheap. v1 at 172K (module 201.96 ms, 525 ops, was 1,922):
+global attention 127.04 (62.9%), gmm1 + gmm2 38.31 (19.0%, weight-stream bound about 14.7), window attention
+11.36, qkvg kernels 7.93 (bound about 4.6), o proj + o gate 5.12, pool + combine 3.05, row gathers 5.09, other
+XLA about 4.0. Remaining numerics-preserving headroom: ceiling about 13 ms, realistically 4 to 6.
+
+Numerics: `--check` (new, against an f32 reference, upstream tolerances) passes on 8 of 8 ranks for v0
+(`j-6aadd1c2-953b-4915-971c`) and v1 (`j-be52271e-627e-4a24-a185`, 4.62 / 3.77 / 3.38% per layer against v0's
+4.60 / 3.75 / 3.38%). With random weights the gate sees layout and indexing errors, not rounding: the reference
+itself moves 4.4% for a 1e-3 input change. A recompile of the same torch op reuses the first executable even
+after the cache is cleared; the A/B now uses separate ops and raises if an arm was not traced.
+
+**Global attention, the 23 ms left open in entry 72** (Track 0, 172K, 60.45 ms wall, 56.10 device): feeding the
+probabilities into the PV matmul 24.2 ms (linear in keys: 9.32 / 18.27 / 30.48 at 96 / 384 / 768 keys); QK score
+pops 22.5 to 24.6; exp 4.8; PV output rows 5.0 to 7.6; V cast + accumulator read + store 1.0 together; score cast
+0.3 or less; boundary mask under 0.1. Parts sum to about 65, so about 7% overlap. Avoidable without the pop and
+exp limits: 1.0 ms per call. With pops free the P feed still leaves about 26 of 56 ms, so the three-part rewrite
+is bounded at about -23% (inferred).
+
+Corrections to the plan's assumptions: a layer's wqkvg at tp 1 is 151 MB, not 18.9 MB, so it is streamed; the
+prepared Q path does take 16 KV heads; `transposed_tri` and sptp's 1024:1024 blocks stay off (entry 73).
+
+Next (running): expert Phase 2 timing probes (first batch: 3-D scales gmm1 -4.2%, gmm2 -2.2%, same arithmetic;
+tile_n 1024 and tile_k 2048 slower). Not started: the compile-only probe of the three-part attention rewrite
+needs Anvil.
