@@ -40,6 +40,21 @@ delete a wrong lesson, mark it corrected and say what replaced it.
      reclaimed as a duplicate and has to be written again at its next eviction under either policy. The host
      tier cannot grow: `hicache_size` is per rank.
 
+   **A.0b. The decode is the device-bound side: 90.7% busy at the best point** (measured the same way,
+   `alisa-sptp-c48`, 48 lanes, 2,700 s, decode device 0). Half of its iterations (64,749 of about 129,000) run the
+   16-request program: 19.84 ms verify step + 3.30 ms draft step; the 12-request program is 17.18 + 2.80 ms, the
+   8-request one 12.70 + 2.13 ms, the 1-request one 4.49 + 1.30 ms. Host gaps between executables are 8.2% of the
+   time (mean 3.9 ms per iteration). So at 1P:1D the four decode chips are full while the four prefill chips do
+   useful work half of the time: 1.29 chip-seconds of forward per request on a pod that spends 2.6 to 2.8.
+   - *What follows (modelled from these measurements):* a prefill pod whose device stays busy serves about 3.1
+     req/s (4 chips / 1.29 chip-seconds); a decode pod serves 1.5 to 1.8. The matching ratio is about 1P:2D, not
+     1:1 and not 3:5. At 1P:2D with the load-back unblocked the ceiling is about 3.1 req/s on 12 chips = 0.26
+     req/s per chip against 0.206 today (+25%, about 37K tok/s per chip at an interactivity near today's);
+     SP+EP's 7% to 13% faster forward adds to that. Order of work: (1) unblock the load-back, (2) 2P:4D with the
+     balanced router, (3) SP+EP with placement.
+   - *Why the earlier ratio runs lost (section 14.3):* every multi-pod layout so far used prefills that were idle
+     half of the time, so adding prefill pods (2:2, 4:2, 4:6) added idle chips.
+
 1. **(superseded by A.0)** The prefill is device-bound, not scheduler-bound. About two thirds of the SP+TP prefill cycle is the wait
    for the forward: `prepare_for_extend` 201.6 ms + result sync 165.1 ms of 567 ms per batch
    (`j-e807b47f-01b0-47b5-81c2`, measured). The two spans trade against each other (a long one comes with a short
