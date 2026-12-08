@@ -16,7 +16,7 @@ import sys
 pf, df = sys.argv[1], sys.argv[2]
 dur = int(sys.argv[3]) if len(sys.argv) > 3 else 3600
 rank = sys.argv[4] if len(sys.argv) > 4 else "TP0"
-T = re.compile(r"\[\d+-\d+-(\d+) (\d+):(\d+):(\d+) %s\]" % rank)
+T = re.compile(r"\[\d+-\d+-(\d+) (\d+):(\d+):(\d+) %s(?: [A-Z]+\d+)*\]" % rank)
 PB = re.compile(
     r"Prefill batch, #new-seq: (\d+), #new-token: (\d+), #cached-token: (\d+), #hbm-hit-token: (\d+), "
     r"#host-hit-token: (\d+).*?#queue-req: (\d+)"

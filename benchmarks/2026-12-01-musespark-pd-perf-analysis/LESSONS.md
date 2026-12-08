@@ -409,6 +409,32 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     Device busy at 48 lanes: 57.4% (SP+TP), 51.4% (SP+EP): a faster forward on a device that is idle half the
     time changes nothing end to end, which is what E.9 measured.
 
+11. **SP+EP at 56 lanes: the forward gain arrives at the prefill and stops at the decode** (measured to minute
+    55.5 of the timed hour; `j-e24f79b0-b944-403e-86a5` lost its prefill pod one minute before the end, so the
+    client's final percentiles do not exist; controls `j-e807b47f-01b0-47b5-81c2`, `j-e34e0ecc-706b-4cd3-bb75`):
+
+    | | SP+TP (two runs) | SP+EP | Gain |
+    |---|---|---|---|
+    | Wall per prefill forward | 804 / 783 ms | 704 ms | -12.4% / -10.1% |
+    | 8,192-row forward, p50 | 391 / 395 ms | 358 ms | -8.4% / -9.4% |
+    | Prefill device busy | 51.1% / 55.3% | 54.6% | - |
+    | New tokens per second at the prefill | 8,383 / - | 8,802 | +5.0% |
+    | Decode at the cap | 55% / - | 59% | +4 points |
+    | Decode generated tok/s | 1,611 / - | 1,605 | -0.4% |
+    | Throughput per chip (client) | 26,269 / 26,333 | about 26,900 (running average at 55.5 min) | about +2.3% |
+    | TTFT | mean 17.1 / 16.8 s | p50 13.3 s (mean not printed) | not comparable |
+
+    The prefill delivers 5% more and the decode generates the same: at 1P:1D and 56 lanes the decode is the
+    limit, as the device accounting says (A.0b). A prefill-side gain needs a ratio with more decode to show.
+12. **The output check of SP+EP in serving has not happened yet.** `SANITY_PROMPTS=true` on
+    `j-5f456624-da4e-4a3c-934b` and `j-11cec81e-190e-489e-8d5a` printed the same text with and without the
+    placement table, but the text is `" toxxxx..."`: the benchmark's decode runs simulated acceptance and emits
+    placeholder tokens for any prefill (F.20). The SP+TP path gives the same placeholder text in that mode and
+    correct answers with real acceptance (`j-6802f9f4-132e-4399-a269`, `j-174f36e9-3d54-464a-bf79`). So every
+    SP+EP serving number so far is a speed measurement on unverified outputs. Real check running:
+    `j-84bba2d5-7c66-4a58-9ce3` (SP+EP) and `j-e2e1c0f9-178c-402c-bdd2` (SP+EP + placement table), decode with
+    `SGLANG_SIMULATE_ACC_LEN=-1`.
+
 9. **PR 2655's SP+EP at 48 lanes: serves, no end-to-end change** (measured, journal 85): 29,588 tok/s/chip at 110.6
    against 29,894 at 113.2; forward wait per prefill batch -4.9% (467 to 444 ms) against -14% to -16% in the
    microbench; no KV pool cut needed (*corrects E.7 for this program*). The gap between microbench and serving
@@ -511,6 +537,17 @@ delete a wrong lesson, mark it corrected and say what replaced it.
 19. **Normalising a span over a window that includes the warmup.** The "load-back 16%" in A.2 divided by all
     batches of the log; the warmup fills an empty cache and never loads back. Every per-batch number must come
     from the timed window, and the script must print the window it used (`repro/pd_trace.py` does).
+
+20. **Repeating a mistake that was already in my own journal.** Entry 79 records that the fixed-prompt check
+    cannot discriminate under simulated acceptance ("the decode emits placeholder tokens on both sides"). Two weeks
+    of context later I ran it that way again for the placement table and nearly read "identical outputs" as a
+    pass. Guard instead of memory: `SANITY=1` in `repro/submkep.sh` / `repro/submktp.sh` now sets both
+    `SANITY_PROMPTS=true` and the decode's `SGLANG_SIMULATE_ACC_LEN=-1`; a check whose output is the same string
+    for three different prompts has not checked anything.
+21. **A run lost at minute 59 of 60 still has most of its information.** `j-e24f79b0-b944-403e-86a5`: the server
+    diag logs are uploaded continuously and the client prints running statistics every 45 s; throughput, TTFT and
+    interactivity medians and the whole server-side breakdown were recoverable (E.11). Read them before
+    resubmitting; only the final percentiles need the rerun.
 
 ## G. How to work on this (what paid off)
 

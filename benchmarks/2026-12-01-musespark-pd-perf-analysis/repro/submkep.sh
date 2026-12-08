@@ -12,6 +12,10 @@ TMO=${TMO:-600}; conc=$1; run=$2; dur=$3; sfx=$4; qb=${5:-256}
 # MB=<pages> sets the decode SGLANG_RAIDEN_MAX_BLOCKS (default 256; a closing pull larger than this fails the request) and DHP=<GB> the decode SGLANG_RAIDEN_HOST_POOL_GB (default 96);
 # WP=<policy> sets the prefill hicache_write_policy (default write_back);
 # NP=<n> prefill and ND=<n> decode pods behind the router (default 1 each; gsc slices are 2 hosts, so the pod count must be even: the 1P:2D ratio is NP=2 ND=4, 24 chips); DIAG=1 keeps the prefill's launch log complete (MUSE_DIAG_LOG); DEX adds decode runtime env, quoted as in submix_fill.sh, e.g. DEX='\"SGLANG_DECODE_MAX_TRANSFER_REQS\":\"12\"'.
+# SANITY=1: fixed-prompt output check that can discriminate: the recipe prints three temperature-0 answers as SANITY_OUT
+# (SANITY_PROMPTS=true) AND the decode runs real acceptance (SGLANG_SIMULATE_ACC_LEN=-1). With the benchmark's simulated
+# acceptance the decode emits placeholder tokens (" toxxxx...") for any prefill, so the check passes vacuously.
+if [ "${SANITY:-0}" = 1 ]; then RX="${RX:+$RX }SANITY_PROMPTS=true"; DEX="${DEX:+$DEX,}"'\"SGLANG_SIMULATE_ACC_LEN\":\"-1\"'; fi
 HCX=""; if [ -n "$HC" ]; then HCX='\"hicache_size\":'"$HC,"; fi
 PA='{'"$HCX"${PAX:+$PAX,}'\"ep_size\":8,\"hicache_write_policy\":\"'"${WP:-write_back}"'\"}'
 # EP experts on the TP8 megakernel prefill engine: extend runs prefill/spep on the EP weight layout. PEX adds members.
