@@ -522,6 +522,13 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     SP+EP serving number so far is a speed measurement on unverified outputs. Real check running:
     `j-84bba2d5-7c66-4a58-9ce3` (SP+EP) and `j-e2e1c0f9-178c-402c-bdd2` (SP+EP + placement table), decode with
     `SGLANG_SIMULATE_ACC_LEN=-1`.
+    *Result for SP+EP with the placement table* (`j-e2e1c0f9-178c-402c-bdd2`, measured, 16 lanes, 0 errors): all
+    three answers are correct (Paris; 17 x 23 = 391 with the steps; Fact 5 = 135 crates and Fact 250 = 1,850
+    crates, city 28, item 8, from the 5,216-token prompt). The retrieval answer is word for word the SP+TP
+    reference's (`j-6802f9f4-132e-4399-a269`) over the 500 characters logged; the two short answers match in
+    their first sentences and then differ in wording, as SP+TP against PP did (journal 77). So the PR program in
+    the serving tree and the table-driven placement produce usable KV over a 5K context. Three prompts, not an
+    accuracy evaluation; the run without the table is still in flight.
 
 13. **The SP+EP prefill is OOM-killed on long runs: the pod runs 25 GiB closer to its limit** (measured).
     `j-98aff632-15ab-4bb9-b02c` (52 lanes): container `sglang-server` exit code 137, reason `OOMKilled`, after

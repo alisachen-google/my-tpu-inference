@@ -1170,10 +1170,11 @@ the load-back. End to end nothing moved at 48 lanes because the prefill device i
 - *Its prefill is OOM-killed on long runs:* exit code 137 `OOMKilled` in `j-98aff632-15ab-4bb9-b02c` after about
   62 minutes of load and the same abrupt end in `j-e24f79b0-b944-403e-86a5` after about 94. The SP+EP prefill pod
   holds 847 GiB against 819 to 823 GiB for SP+TP, under a 900 GiB limit.
-- *Its outputs have not been checked:* the fixed-prompt comparison I ran used the benchmark's simulated
-  acceptance, under which the decode emits placeholder text for any prefill. The check with real acceptance is
-  running (`j-84bba2d5-7c66-4a58-9ce3`, `j-e2e1c0f9-178c-402c-bdd2`). Until it passes, every SP+EP serving number
-  in this report is a speed measurement only.
+- *Outputs:* the first fixed-prompt comparison used the benchmark's simulated acceptance, under which the decode
+  emits placeholder text for any prefill, and showed nothing. With real acceptance, SP+EP with the placement
+  table answers the three fixed prompts correctly, the 5,216-token retrieval prompt word for word like SP+TP
+  (`j-e2e1c0f9-178c-402c-bdd2` against `j-6802f9f4-132e-4399-a269`; measured). That is a three-prompt check, not
+  an accuracy evaluation; the run without the table (`j-84bba2d5-7c66-4a58-9ce3`) is in flight.
 
 ### 15.5 Revised order of work
 
@@ -1181,7 +1182,7 @@ the load-back. End to end nothing moved at 48 lanes because the prefill device i
 |---|---|---|---|
 | 1 | Unblock the prefill load-back (keep host copies of device-resident sessions so that an eviction writes only what is new; the copy-ahead window does not do it) | up to +48% prefill capacity (modelled upper bound) | copy-ahead closed; skip-reclaim run in flight |
 | 2 | Ratio near 1P:2D with the balanced router (2P:4D on gsc; 1P:3D for the high-interactivity end) | ceiling about 0.26 req/s per chip against 0.206 today, +25% (modelled) | after 1 |
-| 3 | SP+EP prefill with the placement table | forward -7% to -13%, placement another -3% to -4% | not servable yet: OOM on long runs, outputs unchecked |
+| 3 | SP+EP prefill with the placement table | forward -7% to -13%, placement another -3% to -4% | not servable yet: OOM-killed on long runs (25 GiB too much host memory); three-prompt output check passed |
 | 4 | Prefill global attention rewrite | half of the SP+EP step at long context | handed over (`ANVIL_SPEP_PREFILL_KERNEL.md`) |
 | 5 | Decode step | at its bound at 16 requests; host gaps are 8.2% of decode time | open |
 
