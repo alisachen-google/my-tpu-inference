@@ -210,6 +210,14 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    short runs. Hedge used: the same A/B also submitted to cdk (`j-4e0b66eb-aaac-40d6-a01b`,
    `j-9f91e777-6263-44e9-b65e`).
 
+9. **A second way `priority-dev` loses a run: the pod is killed under it.** `alisa-q4x-c48` (exact decode rows)
+   was preempted once before start ("Fair Sharing within cohort", 14:05), restarted, ran 23 minutes of its timed
+   phase with both engines healthy, and at about 15:30 UTC its prefill pod was killed (no traceback in the server
+   logs, the client then lost DNS for the pod); with `MAX_RESTARTS=0` the JobSet failed
+   (`ReachedMaxRestarts`). The nodes are standard, reserved capacity, not spot. Cause not established; the
+   calendar daemon's state mentions cordoning and draining nodes it lends to bookings (inferred). Three of four
+   long runs submitted there on 2026-12-08 afternoon were lost; one finished in the morning.
+
 ## E. Bringing a new program into serving (SP+EP, PR 2655)
 
 1. **It did not compile on our image because of one attribute.** `Side-effect HLO must have sharding`: the SPMD
@@ -289,6 +297,16 @@ delete a wrong lesson, mark it corrected and say what replaced it.
 12. **A resource cut made to get a run started becomes a confound.** The 18% KV pool cut that let the older SP+EP
     load was not sized; it probably cost more than the kernel difference under test (C.17). When a run needs a
     resource change to start, find the minimal change first, or run the control with the same change.
+
+13. **The per-bucket decode speed table is not a low-noise metric across runs.** I planned to judge the exact
+    decode change by gen tok/s at each running count. In the 19.5 minutes `alisa-q4x-c48` ran, the table against
+    the morning control (`alisa-sptp-c48`) is +0.4% to +6.1% at the six changed buckets (5, 6, 9-12) and +5.7% /
+    +6.1% at the unchanged buckets 7 and 8: a run-level offset as large as the effect, with 29 to 90 samples per
+    bucket. A 3% effect at some buckets needs a same-time A/B and a differential (changed minus unchanged
+    buckets), and even then the microbench is the evidence for the gain; the e2e run can only show no regression.
+14. **A waiter that reads a truncated listing.** `cdkx job list` returned 32 rows by default; once agents had
+    submitted enough microbench jobs my two e2e ids dropped out and the waiter printed `None` for 20 minutes.
+    List with a row limit above the number of jobs in flight (`-n 300`), or query the ids directly.
 
 ## G. How to work on this (what paid off)
 
