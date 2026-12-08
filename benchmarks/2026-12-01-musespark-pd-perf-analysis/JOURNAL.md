@@ -3333,3 +3333,10 @@ path, not the ratio. Not yet attributed (candidates: cached contexts split acros
 **State.** `j-56180eb8-fe15-4e57-9f12` (prefill `write_through`, 56 lanes) was preempted and is queued again; its
 expected gain is now small. `j-7a2bcefb-c558-4bf1-becd` (4P:6D, 208 lanes) is running. `repro/submktp.sh` has a
 `WP` hook (`87596e0`).
+
+**Addendum 02:00 UTC — 4P:6D (the 2:3 ratio), measured, `j-7a2bcefb-c558-4bf1-becd`, 208 lanes, 40 chips.**
+19,684 tok/s/chip at p90 interactivity 157.8, mean TTFT 20.5 s, 17 errors, 5,989 output tok/s. Throughput per
+chip is 32% below 1P:1D at 52 lanes per prefill (29,010 at 111.6) but interactivity is 41% higher: the six
+decodes are lightly loaded and the four prefills are the limit (TTFT 20 s). It is the only point above 120
+tok/s interactivity, so it extends the curve to the right and was tagged onto the sheet. Pushing lanes higher
+cannot convert the spare decode capacity into throughput while the prefills are saturated.
