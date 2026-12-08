@@ -3488,3 +3488,46 @@ SEQ_ALONG_LANE draft pool our P/D uses (serving-tree `ebf9a0224f`), ported into 
 engine came up in `alisa-spep-j10c` at 16:43 UTC, 77 minutes after admission, and answers health probes; whether
 its Raiden transfer matches our decode's layout fingerprint is not yet known, and the 120-minute limit leaves no
 room for a timed phase in this attempt.
+
+## 85. 2026-12-08 19:40 UTC — PR 2655's SP+EP program serves end to end inside the serving tree; at 48 lanes it changes nothing measurable
+
+**How it serves.** The PR base's P/D protocol does not match our decode (`alisa-spep-j10c`: the decode rejected the
+bootstrap reply, `PrefillServerInfo.__init__() got an unexpected keyword argument 'state_wire'`; the disaggregation
+and Raiden code differ by thousands of lines between the trees). So the PR's megakernel went into a copy of the
+serving tree as a side package, `sglang_tpu/muse_megakernel_pr/` (69 files, +31,359 lines), selected by
+`SGLANG_TPU_MUSE_MK_SPEP_PR=1` through a 20-line switch in `muse_megakernel_v2/ops.py`; bootstrap, Raiden transfer
+and draft KV stay the serving tree's. Local branch `musesub2-spep-pr`, `80fc5e9b21` (parent `4551693fc0`; saved from
+`/dev/shm/musesub2-spep-pr` after the integration agent stopped on a usage limit before reporting).
+
+**End to end (measured, `priority-dev`, 1P:1D, 48 lanes, 2,700 s, default prefill KV pool).**
+
+| | SP+TP `alisa-sptp-c48` | SP+EP (PR) `alisa-spep-pr-a` | Gain | SP+EP (PR) + split cap `alisa-spep-pr-b` | Gain |
+|---|---|---|---|---|---|
+| tok/s/chip | 29,894 | 29,588 | -1.0% | 29,586 | -1.0% |
+| p90 interactivity | 113.2 | 110.6 | -2.3% | 109.9 | -2.9% |
+| mean TTFT | 5.03 s | 5.32 s | +5.8% | 5.20 s | +3.4% |
+| p90 TTFT | 11.36 s | 12.25 s | +7.8% | 13.58 s | +19.5% |
+| errors | 2 | 3 | +1 | 1 | -1 |
+
+Timed-window trace, control against `alisa-spep-pr-a`: prefill 1.64 / 1.62 batches/s, 8,407 / 8,034 new tok/s,
+5,129 / 4,948 new tokens per batch, cycle 610 / 616 ms; `get_next_batch_to_run` + `process_batch_result` (mostly
+the wait for the forward) 467 / 444 ms per batch (-4.9%; 91.0 / 89.7 ms per 1,000 new tokens, -1.4%);
+`process_queue` 45 / 61 ms (+35%); queue 1.3 / 1.1; host-loaded share of cached tokens 29% / 29%. Decode 10.8 /
+11.0 running, at the cap 35% / 37%, 1,553 / 1,547 gen tok/s.
+
+Reading. (1) It works: both runs pass startup, complete with 1 to 3 errors, and need no KV pool cut (the older
+SP+EP's 18% cut was not needed for this program; host load-back is unchanged). (2) All three headline numbers are
+inside the run-to-run spread of the SP+TP point (29.8K to 29.9K at 109 to 113): no end-to-end gain at 48 lanes, as
+section 14.2 predicted for a point where the prefill is not the limit. (3) The forward wait per batch drops about
+5%, not the 14% to 16% of the microbench at 172K. Not explained yet; candidates: real routing skew (the microbench
+routes near-uniformly and the gain falls to 5% to 10% under skew), the mix of contexts and batch sizes in serving,
+or the share of that span that is not the forward. The routing histogram that would decide the first is still not
+available. (4) The split cap changes nothing here, because the default pool already fits.
+
+**Routing histogram, still not working in serving.** After the trace fix (`4551693fc0`) `j-ac434a6e-c865-4946-ad1d`
+logged two probe batches and died on the first real request: the forward now returns `aux` as a slice, and the
+separately compiled draft-KV writer recompiles under the fail-on-recompile stance. Fix requested (carry the counts
+in a separate output); the kernel agent stopped on the usage limit before delivering it.
+
+**Agents.** Both background agents (SP+EP kernel, SP+EP serving) ended at 19:10 UTC on a model usage limit that
+resets on 2026-12-14; their work is saved in the branches named in entries 83 to 85.

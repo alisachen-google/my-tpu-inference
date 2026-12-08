@@ -849,7 +849,7 @@ global, ms per step (measured; SP+TP `j-1f1a7875-546e-450e-8db4`, `j-08fbc833-d8
 | # | Lever | What it moves | Evidence | State |
 |---|---|---|---|---|
 | 1 | Decode step at 9 to 16 running requests | interactivity and throughput at the best point | sections 14.2, 14.8. One exact gain found (-3.0% to -3.5% at 5-6 and 9-12 requests, bit-identical); the step at 16 requests is at its traffic bound and no knob moves it | landed: exact switch on by default (journal 84); nothing left to tune at 16 requests |
-| 2 | SP+EP prefill in serving | TTFT; throughput above 52 lanes and in multi-pod layouts | sections 14.4, 14.7 | blocked: needs the PR author's serving image and launch config, or a port |
+| 2 | SP+EP prefill in serving | TTFT; throughput above 52 lanes and in multi-pod layouts | sections 14.4, 14.7 | serves (side package in the serving tree); no gain at 48 lanes, to be measured where the prefill is the limit |
 | 3 | Global attention of the prefill | half of the SP+EP step at 172K | section 14.4 | handed to a rewrite |
 | 4 | Load-balanced routing for multi-pod layouts | prerequisite for any ratio other than 1:1 | section 14.3 | written, not measured |
 | 5 | Host-to-HBM load-back on the prefill | up to about +15% prefill rate | section 14.1 | not started |
@@ -892,8 +892,13 @@ global, ms per step (measured; SP+TP `j-1f1a7875-546e-450e-8db4`, `j-08fbc833-d8
   a three-way merge of the seven PR files gives 37 conflict hunks in six of them.
 - Needed: the image and launch configuration in which the PR author serves Muse Spark P/D from that base (in
   particular how the draft KV write compiles on JAX 0.11.2), or a rebase of the spep change onto a base that serves.
-- *Update, section 14.9:* break 7 has a local fix (two JAX 0.10 shims) and break 6 is specific to JAX 0.11.2, so
-  serving the PR program on the serving image's JAX 0.10.2 is being tried before asking for anything.
+- *Update, journal 85:* the PR base's P/D protocol also does not match our decode, so the PR's megakernel was put
+  into the serving tree as a side package instead (`SGLANG_TPU_MUSE_MK_SPEP_PR=1`, local branch `musesub2-spep-pr`,
+  `80fc5e9b21`). It serves end to end with the default KV pool: `alisa-spep-pr-a` 29,588 tok/s per chip at 110.6,
+  TTFT 5.32 s, 3 errors, against SP+TP 29,894 at 113.2, TTFT 5.03 s (-1.0% / -2.3% / +5.8%, inside the spread).
+  The forward wait per prefill batch drops about 5% (467 to 444 ms), not the microbench's 14% to 16%; at 48 lanes
+  the prefill is not the limit, so nothing moves end to end. Its place is above 52 lanes and in multi-pod layouts,
+  which are not measured yet.
 
 **The serving tree's older SP+EP prefill serves end to end** (`alisa-spep-old48d`, `priority-dev`, 48 lanes, 2,700 s,
 EP experts on the prefill, TP8 megakernel-v2 decode; control `alisa-sptp-c48`; both columns from one extraction):

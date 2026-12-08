@@ -279,6 +279,18 @@ delete a wrong lesson, mark it corrected and say what replaced it.
 7. **An EP prefill costs KV pool** (inferred from E.6): any SP+EP program in this tree has to give its kernel gain
    back in part as load-back. Measure the minimum pool cut before predicting an e2e gain from a kernel number.
 
+8. **Moving the program was easier than moving the protocol.** After ten startup breaks on the PR base, the last
+   one a P/D wire mismatch with our decode (thousands of lines apart), the PR's megakernel was dropped into the
+   serving tree as a side package behind one switch (`musesub2-spep-pr`, `80fc5e9b21`): its config is
+   field-compatible, weight and table layouts are identical, every external name exists. It served on the first
+   try. *Corrects E.4:* the morning's "37 conflict hunks" came from merging file by file; a parallel package needs
+   no merge. When a new kernel lives on a diverged base, port the kernel into the tree that serves, not the
+   serving stack onto the new base.
+9. **PR 2655's SP+EP at 48 lanes: serves, no end-to-end change** (measured, journal 85): 29,588 tok/s/chip at 110.6
+   against 29,894 at 113.2; forward wait per prefill batch -4.9% (467 to 444 ms) against -14% to -16% in the
+   microbench; no KV pool cut needed (*corrects E.7 for this program*). The gap between microbench and serving
+   gain is unexplained; real routing skew is the first suspect and still unmeasured.
+
 ## F. Process mistakes to not repeat
 
 1. **Stating an arithmetic result as a measurement.** "2P:1D was measured below 1P:1D" was arithmetic; it was
