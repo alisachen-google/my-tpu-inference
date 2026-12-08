@@ -1,0 +1,179 @@
+# Instruction: optimize the SP+EP megakernel prefill for Muse Spark on TPU7x
+
+Written 2026-12-08 for an agent working on Anvil. Self-contained: everything needed is in the public repo
+`sgl-project/sglang-torchtpu` at PR 2655.
+
+## 1. Goal
+
+Reduce the step time of the **SP+EP megakernel prefill program** (sequence-parallel attention, expert-parallel
+MoE, 8 devices = one 4-chip tpu7x host) without changing its outputs. The metric is `ms_per_step` of the prefill
+microbench at the shapes in section 3. Priority order:
+
+1. **172K context, 4,096 and 8,192 rows**: the served shape (AgentX requests carry about 136K tokens of context and
+   prefill chunks are 4,096 to 8,192 new tokens).
+2. **Context 0**: about 30% of the prefill work in AgentX is the first turn of a session, with no cached context.
+3. 580K context: do not regress it.
+
+Why it matters: in P/D serving the prefill pod spends about two thirds of its cycle waiting for this forward
+(measured), and the decode pod is underfed. Every percent here is prefill capacity.
+
+## 2. Code pointers
+
+Repository: https://github.com/sgl-project/sglang-torchtpu, PR https://github.com/sgl-project/sglang-torchtpu/pull/2655,
+head commit `e93584098eeeedca7eec80e824c4b4378bdc2f35`. Browse a file at that commit with
+`https://github.com/sgl-project/sglang-torchtpu/blob/e93584098eeeedca7eec80e824c4b4378bdc2f35/<path>`.
+
+| What | Path |
+|---|---|
+| SP+EP prefill program (the thing to optimize): `build_forward`, `expert_ffn`, `moe`, `_wsum_tiles` | `sglang_tpu/megakernels/muse_megakernel/prefill/spep/program.py` |
+| Dense path it reuses (qkvg + all-gather, attention, o gate, o proj, router, pool): `build_attention` | `sglang_tpu/megakernels/muse_megakernel/prefill/sptp/program.py` |
+| Attention call setup for the megakernel (`rpa_configs`, `rpa_prepared`, `new_kv`) | `sglang_tpu/megakernels/muse_megakernel/prefill/sptp/rpa.py` |
+| **Attention Pallas kernel** (ragged paged attention, all `SGLANG_TPU_RPA_*` switches) | `sglang_tpu/attention/pallas/batched_rpa/kernel.py` |
+| Fused qkvg + all-gather, o gate, post-attention | `sglang_tpu/megakernels/muse_megakernel/prefill/sptp/{xag_qkvg,xe_ag,ogate,postattn}.py` |
+| EP all-to-all over remote DMA: `plan`, `sort_rows`, `dispatch`, `recv_scales`, `wait_rows`, `combine`, `unpack_rows`, `repack_rows`, `pack_y`, `unpack_y` | `sglang_tpu/megakernels/muse_megakernel/common/a2a.py` |
+| Expert FFN kernel (`gmm_v2`, `TileSizes`) | `sglang_tpu/moe/pallas/gmm_v2.py` |
+| EP weight layout shared with decode | `sglang_tpu/megakernels/muse_megakernel/common/{ep_layout,ep_weights}.py` |
+| Config and constants (`PFConfig`, collective ids) | `sglang_tpu/megakernels/muse_megakernel/common/{config,consts}.py` |
+| Microbench and numerics driver | `test/manual/tpu/test_muse_mk_prefill_numerics.py` |
+| Program overview | `sglang_tpu/megakernels/muse_megakernel/README.md` |
+
+The SP+TP program (experts tensor-parallel) is the comparison point and lives in
+`sglang_tpu/megakernels/muse_megakernel/prefill/sptp/program.py`.
+
+### Compile fix you may need
+
+On our image (`sglang-torchtpu:anvil-jax0112-97afaea9`, jax 0.11.2) the PR head fails to compile with
+`spmd_partitioner.cc:7595 hlo->has_sharding() Side-effect HLO must have sharding` on the `sp_moe_wait` Pallas call
+inside `shard_map`. Workaround used for every number below: in `common/a2a.py`, do not mark `sp_moe_wait`
+(`wait_rows`) and `sp_moe_combine` (`combine`) as side-effecting:
+
+```python
+_SIDE_EFFECTS = os.environ.get("SGLANG_TPU_MUSE_SP_SIDE_EFFECTS", "1") != "0"
+# wait_rows:   compiler_params=pltpu.CompilerParams(has_side_effects=_SIDE_EFFECTS)
+# combine:     ..., allow_collective_id_without_custom_barrier=True, has_side_effects=_SIDE_EFFECTS
+```
+
+and run with `SGLANG_TPU_MUSE_SP_SIDE_EFFECTS=0`. Both calls return a buffer the program consumes and their keep
+operands stay live as call operands. If your runtime compiles the PR head unchanged, use it unchanged and say so.
+**This workaround has no layer-level numerics proof yet** (section 5).
+
+## 3. Current performance (measured 2026-12-08)
+
+Same tree (PR head + the fix), same image, one tpu7x 2x2x1 host, 8 layers of which 2 global
+(`--layers 8 --global-layers 1,5`), `SGLANG_TPU_MUSE_MK_QBLOCK=256`. `ms_per_step`, 6 timed iterations.
+
+| Rows | Context | SP+TP8 | SP+EP8 | SP+EP vs SP+TP |
+|---|---|---|---|---|
+| 4,096 | 0 | 18.87 | 14.33 | -24.1% |
+| 4,096 | 128K | 29.56 | 25.20 | -14.8% |
+| 4,096 | 172K | 33.59 | **29.02** | -13.6% |
+| 4,096 | 580K | 67.53 | 62.88 | -6.9% |
+| 8,192 | 0 | 33.29 | 23.83 | -28.4% |
+| 8,192 | 128K | 55.26 | 45.26 | -18.1% |
+| 8,192 | 172K | 62.85 | **52.96** | -15.7% |
+| 8,192 | 580K | 130.09 | 120.15 | -7.6% |
+
+Baselines to beat are the SP+EP8 column. As tokens per second at 172K: 141,100 (4,096 rows) and 154,700 (8,192).
+
+What is known about where the time goes:
+
+- **Context-dependent part = global attention.** For SP+EP at 4,096 rows: 29.02 - 14.33 = 14.7 ms at 172K, 48.6 ms
+  at 580K, on 2 global layers. An xprof of the SP+TP serving program at the same shape gave global attention 14.1
+  to 14.3 ms of 33.2 (43%); the attention code is shared, so it is about half of the SP+EP step at 172K and about
+  77% at 580K (inferred from the context slope, not from an SP+EP xprof).
+- **The attention kernel is compute-bound**, not memory-bound: QK about 37% of the call and bound by producing
+  scores; the KV DMA wait is hidden under compute; attention costs about 3.5 ms per KV head at this shape.
+- **MoE in an older SP+EP program** (not the PR's): expert kernels 5.41 ms per step against 10.80 for expert-TP
+  (4,096 rows), plus 3.02 ms of all-to-all glue (wait 1.17, combine 0.89, unpack 0.81, dispatch 0.15). The PR
+  restructured this path; its own split has not been profiled here. Ideal expert time without any TP/EP overhead
+  is about 4.7 ms per rank.
+- Context 0 step (14.33 ms at 4,096 rows) is everything except global attention: qkvg + all-gather, window
+  attention, o proj, router, MoE with its all-to-all, pooling.
+
+Serving kernel switches in use (set them so that numbers match serving): `SGLANG_TPU_RPA_TRANSPOSED=1`,
+`SGLANG_TPU_RPA_ONES_V=1`, `SGLANG_TPU_RPA_EXP2_SOFTMAX=1`, `SGLANG_TPU_RPA_SKIP_FULL_TILE_MASK=1`,
+`SGLANG_TPU_MUSE_MK_QBLOCK=256`, `SGLANG_TPU_MUSE_MK_EP_ARM=mixed`.
+
+## 4. How to run
+
+```bash
+cd <repo> && pip install -q --no-deps --no-build-isolation -e . \
+  && SGLANG_BUILD_RUST_EXTS=none pip install -q --no-deps --no-build-isolation -e python
+export PYTHONPATH=$PWD:$PWD/python:$PYTHONPATH SGLANG_TPU_MUSE_MK_QBLOCK=256 SGLANG_TPU_MUSE_SP_SIDE_EFFECTS=0
+eval $(python3 -m torch.tpu.distributed) && export TORCH_TPU_TOPOLOGY TORCH_TPU_SLICEBUILDER_ADDRESSES WORLD_SIZE
+
+# SP+EP timing (weights setup takes about 10 minutes; one job per row count)
+torchrun --nproc_per_node=$WORLD_SIZE test/manual/tpu/test_muse_mk_prefill_numerics.py \
+  --sp --sp-ep-layout --bench-iters 6 --layers 8 --global-layers 1,5 --capture 7 \
+  --cases pf_c1q4096_ctx0 pf_c1q4096_ctx128k pf_c1q4096_ctx172k pf_c1q4096_ctx580k
+#   8,192 rows: pf_c1q8192_ctx0 pf_c1q8192_ctx128k pf_c1q8192_ctx172k pf_c1q8192_ctx580k
+#   SP+TP control: drop "--sp --sp-ep-layout"
+#   xprof: add --profile-dir <dir>  (3 extra captured steps per case, rank 0)
+```
+
+Output line per case: `MK_PREFILL_BENCH {"case": ..., "rows": ..., "ms_per_step": ..., "ms_per_layer": ...}`.
+
+Constraints of the driver:
+- `--sp-ep-layout` (the layout that is served, shared with decode EP) is **timing only**: it requires
+  `--bench-iters`, because the reference implementation reads TP-sliced weights.
+- `--sp` without `--sp-ep-layout` in numerics mode does not compile at 2,048 or 4,096 rows (vmem 109 MB of 64 MB),
+  and the built-in small cases (384, 160, 192 rows) are rejected by the all-to-all, which needs 256 rows per rank.
+
+## 5. Correctness requirement
+
+Because of the two constraints above there is currently **no numerics check for the SP+EP layout**. Before
+optimizing, add one and keep it for every change:
+
+- A mode of the bench that dumps the step's hidden output for fixed seeded inputs and weights, and a comparison of
+  the candidate kernel against the unmodified one (max abs and max rel difference per case). Bit-exact is the
+  default expectation; any nonzero difference needs a reason (for example a reordered floating-point sum) and a
+  bound.
+- If you can, a real reference for the EP layout (the reference reading the EP weight layout, or the SP+TP program
+  on the same logical weights) so that the PR head itself, and the side-effect workaround, are verified once.
+
+A change without this evidence does not count as a result.
+
+## 6. Where to look, in order of expected gain
+
+1. **Global attention** (about half the step at 172K, more beyond). It is compute-bound, so the levers are the
+   work per score and the efficiency of the inner loop, not memory traffic: score production (QK), the
+   softmax/accumulate pass, PV, per-block fixed overhead, and how the sequence-parallel split shares the context
+   KV across the 8 devices. Start from an xprof at 172K and 580K, split the call into phases, and compare each
+   phase with its bound (FLOPs over MXU peak, bytes over HBM bandwidth).
+2. **EP all-to-all glue** (`common/a2a.py`: sort, dispatch, wait, combine, unpack/pack). Profile the PR's path
+   first; the target is the expert kernel time with as little as possible around it, and overlap of the waits
+   with useful work.
+3. **Context-0 path** (14.33 ms at 4,096 rows): qkvg + all-gather, window attention, o proj and its all-to-all,
+   router, pooling. Look for calls that can be fused or overlapped, and for idle gaps between Pallas calls.
+4. **Expert kernels** (`gmm_v2` tiles in `spep/program.py`): the tile sizes were swept on tpu7x for 4,096 and 8,192
+   rows; re-check only if the profile shows them away from the bound (the weight stream ran at 2.9 to 3.1 of
+   3.5 TB/s in earlier measurements, dequant 2% to 3%).
+
+### Already tried and closed: do not repeat, also not in another form
+
+Larger attention query block; rewriting the accumulator; `transposed_tri`; 1024:1024 attention blocks; other window
+block sizes (256:512, 1024:1024 moved the step by under 2%); a later push threshold; "a quarter of the global
+attention is its empty loop" (refuted: the DMA wait is hidden under compute); "experts are bound by the fp4 dequant"
+(refuted: 2% to 3%).
+
+Another agent is running attention probes on our side in parallel (per-layer `SGLANG_TPU_RPA_KC`,
+`SGLANG_TPU_RPA_ONES_ROWS`, `SGLANG_TPU_RPA_BQC`); report what you change precisely so the two lines can be merged.
+
+## 7. Method
+
+- Profile first; write for each change the hypothesis, the expected gain, at which shapes, and what result would
+  falsify it, before running it.
+- One change per run against a same-session baseline rerun; run independent ideas in parallel; combine winners and
+  check that the gains add up; re-profile the best variant and repeat. Do not stop at the first win.
+- Label every number measured, modelled or inferred. Keep the image, shapes and switches of section 3 fixed.
+- Do not change the serving interface of the program (inputs, outputs, weight layout), since the EP weight layout
+  is shared with decode.
+
+## 8. What to deliver
+
+- A table like section 3: baseline, best, gain, at every row count and context, plus SP+TP for reference.
+- The phase split of the step before and after (xprof), with each phase against its bound.
+- Per change: hypothesis, result, verdict, including the ones that failed.
+- Numerics evidence per kept change (section 5).
+- The code as commits on top of PR 2655's head, or a patch, with the exact environment switches needed to
+  reproduce, and what remains unverified.
