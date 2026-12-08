@@ -153,6 +153,27 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     48% full-size (6.2K to 6.7K of 8,192 new tokens), so a wider window is a candidate once the prefill is
     unblocked (it was set to protect the decode pool; widen it only with the pool numbers in view).
 
+- **Copy-ahead window 262,144: the prediction fails at the system level; the knob is closed** (2026-12-08 23:50
+  UTC, measured, `j-32fda4cf-804a-4bc7-a074` against `j-b150325d-06e8-4934-b70b`, 56 lanes, same trace):
+  - what the prediction got right: the synchronous wait goes (fence syncs 95 s -> 1 s per 120 s) and the device
+    is busier (51.7% -> 69.2% in the same quarter hour);
+  - what it missed: at minute 30 of the timed hour the client has completed 2,145 requests against 2,810 (-24%),
+    159K against 209K input tok/s. The prefill's device pool is non-evictable most of the time (usage at batch
+    time 0.80 against 0.34; at or above 0.98 in 58% of batches against 0%), so the admission cuts chunks to what
+    it can get: 51% of batches carry 2,560 new tokens or fewer (control 17%), 22% are full-size (control 46%),
+    4,088 new tokens per batch against 6,479. A busy device running quarter-size batches delivers less than an
+    idle-half-the-time device running full ones. The decode then starves (1.6 to 6 running for ten minutes with
+    the transfer window at 12 and 33 to 45 requests waiting for a window slot).
+  - why (inferred from `hicache_write_back_copy_ahead.py`, not measured): nodes whose copy is in flight are locked
+    until the ack, so a 262K window keeps a large share of the coldest pages unevictable; an eviction that comes
+    up short waits once and walks again, and the adder trims the chunk.
+  - the falsifier I had written was "the device-busy share does not rise". It rose and the run still lost: a
+    prediction about a stage needs a system-level number among its falsifiers (here: requests completed at a
+    fixed minute, and batch size). `j-ebed4329-0e29-491e-b0b3` (window 524,288) was cancelled unfinished.
+  - what stays true: a third of the control's hour is `init_load_back` with the device idle (A.0). The fix is
+    not this knob; it has to keep the pool evictable (evict ahead of need, not only copy ahead) or shrink the
+    load-back volume at its source.
+
 ## B. Parallelism
 
 1. **Expert-TP wastes device time; expert-EP does not.** Under TP every rank processes every row of the MoE:
