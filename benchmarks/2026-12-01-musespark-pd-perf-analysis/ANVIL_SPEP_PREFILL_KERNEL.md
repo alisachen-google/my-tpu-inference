@@ -156,8 +156,27 @@ block sizes (256:512, 1024:1024 moved the step by under 2%); a later push thresh
 attention is its empty loop" (refuted: the DMA wait is hidden under compute); "experts are bound by the fp4 dequant"
 (refuted: 2% to 3%).
 
-Another agent is running attention probes on our side in parallel (per-layer `SGLANG_TPU_RPA_KC`,
-`SGLANG_TPU_RPA_ONES_ROWS`, `SGLANG_TPU_RPA_BQC`); report what you change precisely so the two lines can be merged.
+Parameter probes on the global attention, finished on our side 2026-12-08 (4,096 rows, same-round baseline 29.05
+ms at 172K and 62.99 at 580K, spread about 0.1 ms; all measured). None wins, so do not repeat them:
+
+| Variant | 172K | 580K | Output vs baseline |
+|---|---|---|---|
+| Key chunk 1,024 instead of 512 | 29.22 (+0.6%) | 63.00 (0.0%) | identical |
+| Key chunk 256 | 29.28 (+0.8%) | 63.61 (+1.0%) | not checked |
+| 8 ones rows in V^T instead of 16 | 29.02 (-0.1%) | 63.02 (0.0%) | identical |
+| Compute block 64 tokens (512 lanes) | 69.98 (+141%) | 199.61 (+217%) | identical |
+| Compute block 16 tokens (128 lanes) | 78.28 (+169%) | 227.58 (+261%) | differs |
+| P as the first operand of the PV matmul | 42.03 (+45%) | 106.74 (+69%) | identical |
+| fp8 P and V into PV (timing only) | 34.69 (+19%) | 91.60 (+45%) | n/a |
+| Standard (non-transposed) tile (timing only) | 66.71 (+130%) | 189.01 (+200%) | n/a |
+
+Consequences for a rewrite: keep P as the second PV operand, keep the transposed tile, keep the 256-lane compute
+block and the 512-key chunk. xprof of the SP+EP step at 4,096 rows: global attention 0.26 / 14.35 / 47.53 ms of
+13.70 / 28.55 / 62.46 at context 0 / 172K / 580K (1.9% / 50.3% / 76.1%); outside it at 172K: qkvg + x all-gather
+2.69 ms, window attention 1.24, o proj 0.79. The attention produces about 1.6e12 scores per second per device.
+Phase split inside the attention (carried over from the PP kernel, not re-measured on SP+EP): P feed into the PV
+matmul about 43%, QK score pops about 40%, exp about 8%, PV output rows 9% to 13%. What is left inside the kernel
+needs compiler support: score pops narrower than f32, or a cast fused into the pop.
 
 ## 7. Method
 
