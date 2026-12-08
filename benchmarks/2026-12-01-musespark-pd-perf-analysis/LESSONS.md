@@ -182,6 +182,16 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    running requests (A.11), half the slots already give 79% of the output. Measure utilisation as output over
    output at the cap (or arriving requests over requests the decode can finish at the cap), never as slots used.
 
+10. **Setting a knob without reading its unit and its default.** For the e2e A/B of the decode's tuned plan I set
+    `SGLANG_TPU_MUSE_MK_DEV_Q4_ROWS=1,2,4,5,6,8,9,10,11,12,16`, reading "rows" as request counts and the list as
+    an addition. The knob takes padded ROW counts (requests x 4 verify tokens: 1-2 requests -> 8 rows, 3-4 -> 16,
+    5-6 -> 24, 7-8 -> 32, 9-12 -> 48, 13-16 -> 64) and REPLACES the default `(16, 32, 64)`
+    (`sglang_tpu/muse_megakernel_v2/ops.py:1399`). My value switched the tuned plan off at 32 and 64 rows, where it
+    is on today: the run (`alisa-q4r-c48`) would have read as a regression at the cap. The decode agent caught it
+    11 minutes in; deleted and resubmitted as `alisa-q4b-c48` with `16,24,32,48,64`. Before using a knob in a run:
+    read its definition (unit, default, replace or extend), and have the agent that measured the change give the
+    exact value.
+
 ## G. How to work on this (what paid off)
 
 - Write the expectation and the falsifier before the run; the `write_through` test was cheap to close because the
