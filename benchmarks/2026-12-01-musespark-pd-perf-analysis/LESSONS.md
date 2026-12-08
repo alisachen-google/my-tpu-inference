@@ -328,6 +328,19 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     submitted enough microbench jobs my two e2e ids dropped out and the waiter printed `None` for 20 minutes.
     List with a row limit above the number of jobs in flight (`-n 300`), or query the ids directly.
 
+15. **Running an e2e on a code path the report itself called untested.** The routing-histogram dump was verified by
+    calling the op directly; its host-side strip-and-log code was "compile-checked only". In serving that code
+    runs inside the torch.compile trace, and its data-dependent Python (`int(rank_tensor[0])`, a batch counter, a
+    read-back) raised a dynamo guard error at the first real batch on every rank (`j-cc1377d0-66b7-457b-b23d`;
+    the first attempt `j-905ca274-0cfa-43fc-85d3` had died earlier on an unrelated `START_SESSION failed`). Two
+    45-minute startups spent on a bug a traced unit test would have shown. A switch that adds host-side code to
+    a traced forward must be tested under torch.compile before it gets an e2e run; "not exercised" in an agent's
+    report is a task, not a footnote.
+16. **cdk control at 48 lanes, again** (`j-9f91e777-6263-44e9-b65e`, measured, 3,600 s): 29,912 tok/s/chip at 111.7,
+    TTFT 5.96 s, 2 errors. With `j-c8c31062-eff3-4587-a49d` (29,839 at 109.4) and `alisa-sptp-c48` (29,894 at 113.2)
+    the baseline at this point is 29.8K to 29.9K at 109 to 113: throughput repeats within 0.3%, p90 interactivity
+    within about 3.5%.
+
 ## G. How to work on this (what paid off)
 
 - Write the expectation and the falsifier before the run; the `write_through` test was cheap to close because the
