@@ -113,6 +113,37 @@ delete a wrong lesson, mark it corrected and say what replaced it.
 8. **The SP+EP gain is measured under near-uniform routing only** (seeded random weights). Real routing skew will
    move the EP numbers (inferred); a skew sweep and the e2e run are the checks. Open.
 
+9. **Decode: six batch buckets were running an untuned plan.** The serving decode compiles 1 to 12 and 16
+   requests, but the tuned 4-token plan applies by padded ROWS, at 16 / 32 / 64 only (1-2 requests -> 8 rows, 3-4
+   -> 16, 5-6 -> 24, 7-8 -> 32, 9-12 -> 48, 13-16 -> 64). So 5, 6, 9, 10, 11, 12 requests ran the untuned plan:
+   25% of the decode samples in `alisa-sptp-c48`. A tuning that is "measured at 4, 8 and 16" leaves the buckets in
+   between behind; check which plan every compiled bucket gets.
+10. **Decomposing the tuned bundle** (measured, mean gain over 5, 6, 9-12 requests at 150K, spread about 3%): full
+    bundle -3.8%; fp8 QK alone -1.0% (noise) and it changes the numerics wholesale; bundle without fp8 QK -4.0%
+    with 58% to 79% of rows bit-identical; without fp8 QK and without the pipelined attention tail -3.0% to -3.5%
+    and bit-identical on all 8 ranks. Paired expert arms are about 2 points (1.00 -> 0.92 us per fp4 expert), the
+    depth-5 ring is their prerequisite (pairs at depth 3 are 11% slower than untuned), group-end y sends about
+    0.7 points. The two numerics-changing parts carry almost none of the gain at these buckets.
+11. **The exact change:** `SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS=24,48` (serving tree `0c587edb2b`, default off): step
+    -3.0% / -1.6% / -2.1% / -3.0% / -3.5% / -4.7% at 5 / 6 / 9 / 10 / 11 / 12 requests, 0.0% at 8 and 16
+    (controls `j-5549e844-212a-4cfd-98be`, `j-b786f27d-e576-4add-ada2`; switch `j-bff38a86-0c08-497f-ab05`,
+    `j-1198e1e0-39e8-4547-a192`). Expected in serving: mean step about -0.8%, p90 interactivity unchanged
+    (modelled). e2e check: `alisa-q4x-c48`.
+12. **The decode step's slope is weight and KV traffic, not tunable overhead** (measured, 8 layers, 150K, outer
+    region trace `j-6988eb28-0089-4971-9bee`): megakernel 2.230 ms at 8 running and 3.352 at 16; of the +1.122 ms,
+    MoE is 58% (more distinct experts, each streamed whole; fp4 pairs move about 3.4 TB/s of weight bytes), the
+    context part of the attention 22%, the rest of the attention 17%. Scaled to 62 layers that is 26.0 ms at 16
+    (serving: 26.6 to 26.8) and 1.09 ms per request. The README's 0.4 ms per request is not reachable by tuning
+    this kernel. The fp8 expert arm moves about 5.1 TB/s, so the 3.5 TB/s bandwidth figure may be low (unverified).
+13. **Decode knobs at 12 and 16 running, none wins** (measured, 16 / 12 at 150K): expert depth 6 +2.6% / +3.9%
+    (`j-bf53bd44-082f-49a9-8e6b`), row tile 32 +1.9% / does not compile (`j-da820174-6396-46b9-a5d6`), expert
+    chunk 64 +0.7% / +2.1% (`j-edb6574c-26f8-431d-b929`), untiled program up to 48 rows +1.0% at 12
+    (`j-5f1aa173-739a-4dde-878a`), VMEM budget 58 MiB -0.4% / -0.7% (`j-d544dbbb-7855-4f34-8477`), 16 attention
+    streams +7.8% / +8.5% (`j-f41c8fc6-fb91-438b-8a50`), KV group 16 -0.2% / +1.4% (`j-e6a16d1d-3e1a-4f98-990c`).
+14. **A random-weight multi-layer bench cannot compare plans that differ numerically** (their outputs are
+    uncorrelated even at buckets served today), but it is a strong test for an exact change: bit-identity on all
+    ranks. Size a non-exact difference with 1 to 3 layers.
+
 ## D. Infrastructure and running jobs
 
 1. **The cdk shared queue on gsc preempts during the 25-minute weight copy.** Multi-pod runs never got past init

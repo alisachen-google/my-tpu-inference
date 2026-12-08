@@ -848,7 +848,7 @@ global, ms per step (measured; SP+TP `j-1f1a7875-546e-450e-8db4`, `j-08fbc833-d8
 
 | # | Lever | What it moves | Evidence | State |
 |---|---|---|---|---|
-| 1 | Decode step at 9 to 16 running requests | interactivity and throughput at the best point | section 14.2. Microbench: the tuned 4-token plan is applied only at 4, 8 and 16 requests; enabling it at the other compiled buckets cuts the step 4% to 7% (measured; outputs not yet verified) | in progress |
+| 1 | Decode step at 9 to 16 running requests | interactivity and throughput at the best point | sections 14.2, 14.8. One exact gain found (-3.0% to -3.5% at 5-6 and 9-12 requests, bit-identical); the step at 16 requests is at its traffic bound and no knob moves it | exact switch in the serving tree, e2e check running |
 | 2 | SP+EP prefill in serving | TTFT; throughput above 52 lanes and in multi-pod layouts | sections 14.4, 14.7 | blocked: needs the PR author's serving image and launch config, or a port |
 | 3 | Global attention of the prefill | half of the SP+EP step at 172K | section 14.4 | handed to a rewrite |
 | 4 | Load-balanced routing for multi-pod layouts | prerequisite for any ratio other than 1:1 | section 14.3 | written, not measured |
@@ -922,4 +922,53 @@ EP experts on the prefill, TP8 megakernel-v2 decode; control `alisa-sptp-c48`; b
   and the minimum shrink was not determined.
 - Carry-over for the PR program: an SP+EP prefill in this tree pays that memory first, so its kernel gain has to
   be netted against more load-back.
+
+### 14.8 Decode step per running request (microbench, 2026-12-08)
+
+8 layers (2 global), 4 verify tokens, wall ms per step (measured; job-to-job spread about 3%):
+
+| Running | 2K | 80K | 150K |
+|---|---|---|---|
+| 4 | 2.10 | 2.12 | 2.26 |
+| 8 | 2.77 | 2.94 | 3.02 |
+| 12 | 3.40 | 3.69 | 3.84 |
+| 16 | 3.64 | 3.94 | 4.12 |
+
+Where the step grows from 8 to 16 running (megakernel device time at 150K, `j-6988eb28-0089-4971-9bee`):
+
+| Part | 8 running | 16 running | Difference | Share |
+|---|---|---|---|---|
+| Megakernel | 2.230 | 3.352 | +1.122 | |
+| MoE | 1.711 | 2.361 | +0.650 | 58% |
+| Attention, context part (150K minus 2K) | 0.235 | 0.477 | +0.242 | 22% |
+| Attention, the rest (window layers, folds) | 0.268 | 0.460 | +0.192 | 17% |
+
+- Scaled to 62 layers the megakernel is 26.0 ms at 16 running (serving: 26.6 to 26.8) and the slope is 1.09 ms per
+  request. The slope is traffic: more requests touch more distinct experts and each is streamed whole (fp4 expert
+  pairs at about 3.4 TB/s of weight bytes), and more KV. Seven knobs at 12 and 16 running lose or tie
+  (`LESSONS.md` C.13). The 0.4 ms per request assumed in section 6 is not reachable by tuning this kernel.
+- **One exact gain.** The tuned 4-token plan applied at 16 / 32 / 64 padded rows only, so 5, 6 and 9 to 12
+  requests (24 and 48 rows; 25% of the decode samples at the best point) ran an untuned plan.
+  `SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS=24,48` (serving tree `0c587edb2b`, default off) turns on the scheduling parts
+  there (paired expert arms, depth-5 expert ring, group-end sends) without the two parts that change outputs
+  (fp8 QK, pipelined attention tail):
+
+| Requests | Untuned | Exact rows | Gain |
+|---|---|---|---|
+| 5 | 2.564 | 2.488 | -3.0% |
+| 6 | 2.734 | 2.691 | -1.6% |
+| 9 | 3.405 | 3.333 | -2.1% |
+| 10 | 3.580 | 3.471 | -3.0% |
+| 11 | 3.689 | 3.561 | -3.5% |
+| 12 | 3.896 | 3.711 | -4.7% |
+| 8 | 2.992 | 2.991 | 0.0% |
+| 16 | 4.136 | 4.135 | 0.0% |
+
+  Outputs are bit-identical to the untuned plan on all 8 ranks at all six buckets (seeded random weights). Expected
+  in serving: mean step about -0.8%, p90 interactivity unchanged because the 16-request step is unchanged
+  (modelled). End-to-end check running (`alisa-q4x-c48` against `alisa-ctl-c48`).
+- **What this means for the curve (inferred).** At the cap the decode moves weight bytes at about the rate the
+  hardware allows, so p90 interactivity at the best point is set by bytes per accepted token: more accepted tokens
+  per step, fewer distinct experts per step, or less time spent at the cap. Kernel tuning of this megakernel is
+  exhausted for the 16-request step.
 
