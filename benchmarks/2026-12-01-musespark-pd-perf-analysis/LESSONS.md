@@ -90,6 +90,29 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    slower and nothing else. Every result must come with the trace-based reason and what it implies for the next
    idea.
 
+4. **Attention phase split on SP+EP, by ablation** (measured; ms per 408K extra keys, baseline slope 33.8): QK
+   score pops 13.4 (40%, `j-0336b02a-5826-4e82-87e0`), exp 3.2 to 3.8 (`j-db79b2af-c027-49a7-83e0`), PV output rows
+   0.3 to 2.6, P feed into PV + accumulator + step overhead 11.0 to 16.3 (33% to 48%, remainder), empty kernel
+   (KV fetch waits, q refetch, loop) 5.2 (15%, `j-7f5de2eb-94a3-47ca-bf2c`). The kernel is about 2.5x above the
+   MXU FLOP bound; the binding resource is elements through the vector unit, not FLOPs and not HBM.
+5. **Why the attention variants lost** (measured): QK has one fast shape, a 256-lane right operand; off it QK
+   costs 8x to 10x while PV is indifferent (`j-e7320b2d-d2d2-47b4-b62e`, `j-d9a7c8c9-1490-459d-aea3`). P is cheap
+   only as the second PV operand (+60% on the PV bucket otherwise, `j-29aecd12-40cd-4f57-923f`). An fp8 PV alone is
+   about 3x cheaper (3.9 against 11.4 ms, `j-cb1484ea-930b-4fdd-87c8`), but converting P to fp8 on the vector unit
+   costs about 30 ms: the idea needs the MXU to emit narrow results (compiler), not kernel code.
+6. **The SP+EP step outside the global attention** (context 0, 13.70 ms, measured, region trace
+   `j-8299199b-40da-4260-8b16`): expert kernels 5.37 ms (ideal 4.73; 0.85 of it is waiting for the first input
+   tiles of 80 calls), qkvg + x all-gather 2.71 (1.15 without the gather, `j-f4a123ea-f364-4145-bfdf`: ICI-bound),
+   EP glue about 1.9 in pieces of 0.1 to 0.4 ms, o proj all-to-all 0.80, window attention 0.70. Idle between ops
+   0.04 ms: all waits are inside kernels. Sized next steps (modelled): EP glue fusion up to 1.9 ms, expert cold
+   starts up to 0.85 ms, a qkvg that exchanges per-head slices 0.7 to 1.1 ms at about 8 GB more weights per device.
+7. **Ablations change the data, and data changes EP expert time.** With garbage inputs the expert kernels dropped
+   from 5.37 to 0.95 ms. So read a phase from the slope between two contexts, not from absolute step times; and a
+   QK-ablated run cannot isolate a cast, because the scores become one broadcast row and the compiler hoists exp
+   and casts (`j-70c0c029-9389-4d0d-8df7`).
+8. **The SP+EP gain is measured under near-uniform routing only** (seeded random weights). Real routing skew will
+   move the EP numbers (inferred); a skew sweep and the e2e run are the checks. Open.
+
 ## D. Infrastructure and running jobs
 
 1. **The cdk shared queue on gsc preempts during the 25-minute weight copy.** Multi-pod runs never got past init

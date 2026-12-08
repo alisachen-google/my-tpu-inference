@@ -174,9 +174,41 @@ Consequences for a rewrite: keep P as the second PV operand, keep the transposed
 block and the 512-key chunk. xprof of the SP+EP step at 4,096 rows: global attention 0.26 / 14.35 / 47.53 ms of
 13.70 / 28.55 / 62.46 at context 0 / 172K / 580K (1.9% / 50.3% / 76.1%); outside it at 172K: qkvg + x all-gather
 2.69 ms, window attention 1.24, o proj 0.79. The attention produces about 1.6e12 scores per second per device.
-Phase split inside the attention (carried over from the PP kernel, not re-measured on SP+EP): P feed into the PV
-matmul about 43%, QK score pops about 40%, exp about 8%, PV output rows 9% to 13%. What is left inside the kernel
-needs compiler support: score pops narrower than f32, or a cast fused into the pop.
+Phase split of the global attention, re-measured on SP+EP by ablation (ms per 408K extra keys, i.e. the slope
+between 172K and 580K; baseline slope 33.8 ms, three same-day baselines 33.83 / 33.85 / 33.94):
+
+| Phase | ms | Share | Bound (modelled) |
+|---|---|---|---|
+| QK score production (pops) | 13.4 | 40% | fp8 FLOPs at MXU peak: about 2.9 |
+| exp | 3.2 to 3.8 | 9% to 11% | none known |
+| PV output rows | 0.3 to 2.6 | 1% to 8% | - |
+| P feed into PV, accumulator, step overhead | 11.0 to 16.3 | 33% to 48% | bf16 FLOPs at MXU peak: about 3.6 |
+| Empty kernel: KV fetch waits, q refetch, loop | 5.2 | 15% | KV bytes at 3.5 TB/s: about 0.1 |
+
+The kernel is about 2.5x above the MXU FLOP bound (7.18 ms per call at 172K against about 2.9). The binding
+resource is elements through the vector unit: each score is popped, exponentiated and fed back. Why the variants
+above lost (ablation evidence): QK has one fast shape, a 256-lane right operand (off it QK costs 8x to 10x; PV
+does not care about the block size); P is cheap only as the second PV operand (+60% on the PV bucket otherwise);
+an fp8 PV is about 3x cheaper by itself (3.9 against 11.4 ms) but converting P to fp8 on the vector unit costs
+about 30 ms (three conversions tried), so it needs the MXU to emit narrow results. Method notes: timing-only
+ablations change the data, and the EP experts' time depends on the data (garbage inputs: 5.37 -> 0.95 ms), so
+read attention phases from the context slope, not from absolute step times; with QK ablated the scores are one
+broadcast row and exp and casts get hoisted, so that configuration cannot isolate a cast.
+
+The step outside the global attention (context 0, 13.70 ms device, rank 0, measured): expert kernels 5.37 ms
+(ideal 4.73; region trace: kernel 4.27 + 0.85 waiting for the first input tiles over 80 calls); qkvg + x
+all-gather 2.71 (1.15 without the gather: ICI-bound, 29.4 MB inbound per rank per layer; FLOP bound about 0.5);
+EP glue about 1.9 (combine 0.37, wait 0.35, wsum 0.29, dispatch 0.28, recv scales 0.20, sort 0.12, plus XLA
+pieces); o proj all-to-all 0.80; window attention 0.70; XLA all-gathers 0.62; XLA copies 0.33; pool, o gate and
+rest about 1.3. Idle between ops is 0.04 ms: all waits are inside kernels. At 172K the same parts are unchanged
+and the global attention adds 14.35 ms.
+
+Sized but not built (modelled): (a) EP glue fusion, up to 1.9 ms per step; (b) fewer expert cold starts, up to
+0.85 ms; (c) a qkvg where each rank computes all heads for its own rows and exchanges per-head slices: inbound
+bytes 29.4 -> 9 to 16.5 MB per layer, 0.7 to 1.1 ms per step, but it needs the full qkvg weights on every rank
+(about 8 GB more per device, inferred); (d) attention: narrower MXU result pops, or a cast fused into the pop
+(compiler). All EP numbers here are with near-uniform routing (seeded random weights); real routing skew will move
+them and has not been measured.
 
 ## 7. Method
 
