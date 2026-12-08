@@ -3531,3 +3531,48 @@ in a separate output); the kernel agent stopped on the usage limit before delive
 
 **Agents.** Both background agents (SP+EP kernel, SP+EP serving) ended at 19:10 UTC on a model usage limit that
 resets on 2026-12-14; their work is saved in the branches named in entries 83 to 85.
+
+## 86. 2026-12-08 22:00 UTC — the routing histogram lands; the prefill device turns out to be idle half of the time; "device-bound" was wrong
+
+**Routing histogram (fourth attempt, `j-f007be7c-4a6b-45d1-a74c`).** After the stride-recompile fix (`a78afdc166`,
+mechanism reproduced first in `j-240daed6-5043-44fb-b542`) the run logged 172 batches of 8,192 live rows and
+finished. Real AgentX routing: 61 effective experts of 256, hottest expert 14.3x the mean, busiest rank 1.53x the
+mean under SP+EP's contiguous blocks, 1.17 with snake placement, 1.07 with a greedy table that also holds on
+batches it was not built from. On the bench's scale that is skew 0.1 to 0.15. Microbench at that skew (8,192 rows):
+contiguous SP+EP 26.13 / 55.46 and 27.27 / 56.74 ms at context 0 / 172K, snake 24.35 / 53.61 and 25.02 / 54.24
+(-6.8% / -3.3% and -8.2% / -4.4%). My SP+TP control for it failed: `--sp` without `--sp-ep-layout` is not SP+TP
+(`j-738198e7-ceda-4ea9-8501`, vmem). Placement went into the serving tree as a table
+(`SGLANG_TPU_MUSE_EP_PLACE_FILE`, `musesub2-spep-pr` `db726f8183`), with a byte-exact selection test on the image
+(`j-4054143e-a48a-459a-b988`); first e2e `j-11cec81e-190e-489e-8d5a`, output reference `j-5f456624-da4e-4a3c-934b`.
+
+**Why I looked at the device.** The microbench at the real skew still says SP+EP's forward should be 10% to 12%
+faster, serving stage timers said 4.9%. Instead of another timer I paired the device's own
+`ExecutablesStart/Complete` lines (they were in every diag log) and summed the time each program ran.
+
+**What it shows.**
+- SP+EP's forward in serving is 7.5% (8,192 rows, p50) to 13.2% (4,096 rows, p50) faster: the kernel result
+  holds; the stage timers contained something else.
+- The something else: at 56 lanes the prefill device is busy 51% to 55% of the hour. 74% of its idle time is
+  inside `get_next_batch_to_run`, and there `init_load_back` alone is 32.5% of the hour (mean 547 ms per event,
+  growing through the run), with no forward on the device.
+- The decode device is busy 90.7% at 48 lanes.
+
+**What was wrong before.** Entry 81 and README 14.1 called the prefill device-bound because two spans that wait for
+the forward made up 65% of a cycle; the load-back was put at 16% by dividing over a window that included the
+warmup. Both are corrected in LESSONS A.0 and README 15. A day of prefill kernel work (SP+EP, placement) addressed
+half of the cycle; the other half was a blocked scheduler.
+
+**Mechanism and experiment.** Code reading (an Explore agent, then the files): the load-back copy itself is issued
+asynchronously and waited for at the launch gate; the blocking part is the write-back of eviction victims, done
+synchronously unless they sit in the copy-ahead window, whose default is 32,768 tokens against load-backs of about
+51K. Running: copy-ahead 262,144 on the prefill at 56 lanes, `j-32fda4cf-804a-4bc7-a074` (cdk), `alisa-ca262k-c56`
+with control `alisa-ca0-c56` (`priority-dev`, waiting for admission). The recipe's diag filter now keeps the
+fence and copy-ahead lines.
+
+**Infrastructure.** Between 19:30 and 21:20 UTC node evictions (`EvictionByEvictionAPI`) restarted every one of my
+five long cdk runs at least once, including a cdk-p0 job after 82 minutes; cdk re-queues them.
+
+**Next.** (1) Read the copy-ahead result against its written prediction; if the device-busy share does not rise,
+find the remaining wait with `repro/dev_gaps.py` before trying anything else. (2) With the prefill unblocked, the
+measured work says the matching ratio is near 1P:2D: run 2P:4D with the balanced router and 1P:3D for the
+high-interactivity end. (3) SP+EP with the placement table on top.
