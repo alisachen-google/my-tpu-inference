@@ -726,6 +726,10 @@ shared kernels (megakernel v2 decode, staging and transfer fixes) and as the bas
 
 ## 14. Update 2026-12-08: the prefill is kernel-bound, the best point is bound by decode utilisation, ratios, SP+EP
 
+> **Corrected by section 15 (2026-12-08 22:00 UTC).** "The prefill is kernel-bound" (title, 14.1, lever order in
+> 14.5) is wrong: measured on the device itself, the saturated prefill computes 51% to 55% of the time and spends a
+> third of the hour blocked in the host-to-HBM load-back with the device idle. The decode statements stand.
+
 Setup as in section 12 unless stated. New since section 13: sub-span timing of the prefill scheduler, a
 `write_through` A/B, multi-pod ratios, the SP+EP prefill program at the microbench, and a non-preemptible queue
 (gsc namespace `priority-dev`; its 120-minute limit allows a timed phase of 2,700 s). Journal entries 81 and 82;
@@ -1045,4 +1049,111 @@ needs over SP+TP. (2) A routing-histogram dump for serving exists (`SGLANG_TPU_M
 w13 -> w2 expert kernel is not a change of `gmm_v2` but a new kernel (loop order, second weight stream, weights held
 across row tiles). (4) Popularity-aware placement in serving is designed, not built: a per-layer permutation from
 measured counts, a membership test in the EP weight reader, and one gather of the router's ids.
+
+## 15. Update 2026-12-08 (late): the prefill device is idle half of the time; real routing; revised order of work
+
+New measurements: device-busy share of both servers from their own executable logs, the scheduler span each idle
+gap falls in, real expert routing of the AgentX workload, SP+EP's forward measured on the serving device. Journal
+entry 86; lessons A.0, A.0b, C.25, C.26, E.10, F.18, F.19. Scripts: `repro/dev_busy.py`, `repro/dev_gaps.py`,
+`repro/pd_trace.py`, `repro/collect_gcs.sh`, `repro/route_hist.py`, `repro/ep_place.py`.
+
+### 15.1 Device-level accounting (measured)
+
+One device per server, time each executable ran on it (the device runs its queue in order, so the k-th start
+pairs with the k-th completion), timed window only.
+
+| Server, run | Lanes | Device busy | Forwards | Wall per forward | Mean forward (8,192 / 4,096 rows) |
+|---|---|---|---|---|---|
+| Prefill SP+TP, `j-e807b47f-01b0-47b5-81c2` | 56 | 51.1% | 4,441 | 804 ms | 444 / 240 ms |
+| Prefill SP+TP, `j-e34e0ecc-706b-4cd3-bb75` | 56 | 55.3% | 4,559 | 783 ms | 464 / 268 ms |
+| Prefill SP+TP, `alisa-sptp-c48` | 48 | 57.4% | 4,446 | 607 ms | 420 / 226 ms |
+| Prefill SP+EP (PR program), `alisa-spep-pr-a` | 48 | 51.4% | 4,286 | 623 ms | 396 / 203 ms |
+| Decode, `alisa-sptp-c48` | 48 | 90.7% | about 129,000 steps | - | 16 requests: 19.84 + 3.30 ms |
+
+- **The decode is the device-bound side** (90.7%; host gaps between executables 8.2%). Half of its steps run the
+  16-request program.
+- **The prefill is not.** At 56 lanes, with requests waiting 17 s for a first token, its device computes about
+  half of the time. The forward work is 1.29 chip-seconds per request (4,441 forwards x 406 ms x 4 chips / 5,587
+  requests), on a pod that spends 2.6.
+
+### 15.2 Where the prefill's idle time goes (`j-e807b47f-01b0-47b5-81c2`, measured)
+
+| Device idle (47.5% of the hour, 2,792 gaps, mean 613 ms, p90 1.5 s) | Share of idle | Share of the hour |
+|---|---|---|
+| inside `get_next_batch_to_run` | 74.2% | 35.3% |
+| short polling iterations (nothing admissible) | 24.3% | 11.5% |
+| everything else | 1.5% | 0.7% |
+
+Inside `get_next_batch_to_run` (62.6% of the hour): `init_load_back` **32.5% of the hour** (2,452 events over the
+run, mean 547 ms, p90 970 ms), `prepare_for_extend` 26.2% (this one is the wait behind the forward in flight: a
+forward is executing during 43% of `get_next_batch_to_run`). The load-back share grows during the run: 23% of wall
+time in the first loaded ten minutes, 40% in the last.
+
+- **Mechanism (read in the code, experiment running).** The overlap loop already issues the host-to-HBM copy of
+  batch N+1 while forward N runs. What blocks is the eviction that makes room: under `write_back` the victims are
+  copied to host at eviction time, synchronously on the scheduler thread. A copy-ahead window keeps the next
+  victims backed up so that evictions do not wait; it is active here (the Python tree core is used on TPU) with its
+  default of 4 chunks = 32,768 tokens, tuned on another model. One load-back here is about 51K tokens (82K cached
+  tokens per request, 62% of the hits from host).
+- **Why `write_through` changed nothing (14.1).** The host tier is 8 x 76 GB of a 900 GiB pod and full, so the
+  host copy of a session that was loaded back is reclaimed as a duplicate; the session is written to host again
+  at its next eviction under either policy. `hicache_size` is per rank, so the tier cannot grow.
+- **Experiment** (prediction written before the run, lessons A): `SGLANG_TPU_HICACHE_WRITE_BACK_COPY_AHEAD_TOKENS=262144`
+  on the prefill, 56 lanes: `j-32fda4cf-804a-4bc7-a074` (cdk) and `alisa-ca262k-c56` against `alisa-ca0-c56`
+  (`priority-dev`). Expected: `init_load_back` falls by most of its 263 ms per batch, the device-busy share rises.
+  Upper bound if the copies overlap the forward for free: 804 -> about 540 ms per forward, +48% prefill capacity
+  (modelled). *Results: pending.*
+
+### 15.3 Real expert routing, and what placement is worth (measured)
+
+`j-f007be7c-4a6b-45d1-a74c` (SP+TP, 48 lanes, `SGLANG_TPU_MUSE_ROUTE_HIST=20`): 172 batches of 8,192 live rows, 62
+layers.
+
+| | Value |
+|---|---|
+| Effective experts of 256 (mean over layers; layer 0 / layer 60) | 61 (129 / 23) |
+| Hottest expert over the mean expert | 14.3x |
+| Busiest rank over mean rank, contiguous blocks (SP+EP today) | 1.53 (p90 1.54) |
+| Same, snake by popularity | 1.17 |
+| Same, greedy table (`repro/ep_place.py`) | 1.07 (p90 1.11); built on the first half, scored on the second: 1.07 |
+| Closest bench skew (`MUSE_PP_ROUTE_SKEW`) | 0.1 to 0.15 |
+
+Microbench at that skew (8,192 rows, 8 layers, ms per step, context 0 / 172K):
+
+| Skew | SP+EP contiguous | SP+EP placed (snake) | Gain | SP+EP contiguous vs SP+TP (33.29 / 62.85) |
+|---|---|---|---|---|
+| 0.02 (default) | 23.83 / 52.96 | - | - | -28.4% / -15.7% |
+| 0.1 | 26.13 / 55.46 | 24.35 / 53.61 | -6.8% / -3.3% | -21.5% / -11.8% |
+| 0.15 | 27.27 / 56.74 | 25.02 / 54.24 | -8.2% / -4.4% | -18.1% / -9.7% |
+
+Runs: `j-d35e5430-1069-4bf8-951a`, `j-93dc24d9-dccb-42ba-92c5`, `j-e88b3648-ad7b-4f35-b94d`,
+`j-8ae51950-939f-425d-91ed`. SP+TP was measured at the default skew only (its work does not depend on routing).
+
+- Serving form of the placement: `SGLANG_TPU_MUSE_EP_PLACE_FILE` (local branch `musesub2-spep-pr`, `db726f8183`),
+  table `repro/ep_place_agentx_tp8.json`. First end-to-end run `j-11cec81e-190e-489e-8d5a` with fixed-prompt output
+  comparison against `j-5f456624-da4e-4a3c-934b`. *Results: pending.*
+
+### 15.4 SP+EP's forward on the serving device (measured, 48 lanes, `alisa-sptp-c48` -> `alisa-spep-pr-a`)
+
+| Forward | SP+TP mean / p50 / p10 / p90 (ms) | SP+EP | Gain |
+|---|---|---|---|
+| 8,192 rows | 420 / 377 / 289 / 596 | 396 / 349 / 263 / 585 | -5.8% / -7.5% / -9.1% / -1.8% |
+| 4,096 rows | 226 / 202 / 180 / 294 | 203 / 175 / 153 / 285 | -9.8% / -13.2% / -14.9% / -3.0% |
+
+This agrees with the microbench at the real skew. The "-4.9%" of section 14.7 came from stage timers that include
+the load-back. End to end nothing moved at 48 lanes because the prefill device is idle half of the time there.
+
+### 15.5 Revised order of work
+
+| # | Lever | Size | State |
+|---|---|---|---|
+| 1 | Unblock the prefill load-back (copy-ahead window; if that is not enough, make the eviction copy asynchronous) | up to +48% prefill capacity (modelled upper bound) | experiment running |
+| 2 | Ratio near 1P:2D with the balanced router (2P:4D on gsc; 1P:3D for the high-interactivity end) | ceiling about 0.26 req/s per chip against 0.206 today, +25% (modelled) | after 1 |
+| 3 | SP+EP prefill with the placement table | forward -7% to -13%, placement another -3% to -4% | serves; placement run in flight |
+| 4 | Prefill global attention rewrite | half of the SP+EP step at long context | handed over (`ANVIL_SPEP_PREFILL_KERNEL.md`) |
+| 5 | Decode step | at its bound at 16 requests; host gaps are 8.2% of decode time | open |
+
+Why 1 and 2 come first: at 1P:1D the four decode chips are full and the four prefill chips are half idle; a faster
+prefill forward does not change that, and every multi-pod ratio tried so far (14.3) multiplied prefill pods that
+were idle half of the time.
 
