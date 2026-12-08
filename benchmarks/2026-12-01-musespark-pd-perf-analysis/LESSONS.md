@@ -538,8 +538,8 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     batches of the log; the warmup fills an empty cache and never loads back. Every per-batch number must come
     from the timed window, and the script must print the window it used (`repro/pd_trace.py` does).
 
-20. **Repeating a mistake that was already in my own journal.** Entry 79 records that the fixed-prompt check
-    cannot discriminate under simulated acceptance ("the decode emits placeholder tokens on both sides"). Two weeks
+20. **Repeating a mistake that was already in my own journal.** Entry 77 records that the fixed-prompt check
+    cannot discriminate under simulated acceptance ("the decode emits placeholder tokens on both sides"). One day
     of context later I ran it that way again for the placement table and nearly read "identical outputs" as a
     pass. Guard instead of memory: `SANITY=1` in `repro/submkep.sh` / `repro/submktp.sh` now sets both
     `SANITY_PROMPTS=true` and the decode's `SGLANG_SIMULATE_ACC_LEN=-1`; a check whose output is the same string
