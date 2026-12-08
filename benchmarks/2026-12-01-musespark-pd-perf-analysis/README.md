@@ -832,8 +832,8 @@ global, ms per step (measured; SP+TP `j-1f1a7875-546e-450e-8db4`, `j-08fbc833-d8
 - It compiles on our image only with the side-effect mark removed from two Pallas calls
   (`SGLANG_TPU_MUSE_SP_SIDE_EFFECTS=0`, local commit `1ba231e68d`). **There is no numerics check for the EP weight
   layout** (the reference reads TP slices), so these are speeds of a program whose outputs are not yet verified.
-- Serving integration is in progress in `priority-dev`; the serving tree's older SP+EP program (about 2% faster
-  than SP+TP at the microbench) reached serving first.
+- In serving: PR 2655's program does not serve yet from its base; the serving tree's older SP+EP program (about
+  2% faster than SP+TP at the microbench) does, and is 4.4% slower end to end (section 14.7).
 - xprof of the SP+EP step at 4,096 rows: global attention 0.26 / 14.35 / 47.53 ms of 13.70 / 28.55 / 62.46 at
   context 0 / 172K / 580K (1.9% / 50.3% / 76.1%). Eight parameter variants of the attention kernel (key chunk,
   compute block, operand roles, fp8 feed, tile orientation) all lose or tie: its parameters are at their optimum,
@@ -849,7 +849,7 @@ global, ms per step (measured; SP+TP `j-1f1a7875-546e-450e-8db4`, `j-08fbc833-d8
 | # | Lever | What it moves | Evidence | State |
 |---|---|---|---|---|
 | 1 | Decode step at 9 to 16 running requests | interactivity and throughput at the best point | section 14.2. Microbench: the tuned 4-token plan is applied only at 4, 8 and 16 requests; enabling it at the other compiled buckets cuts the step 4% to 7% (measured; outputs not yet verified) | in progress |
-| 2 | SP+EP prefill in serving | TTFT; throughput above 52 lanes and in multi-pod layouts | section 14.4 | in progress |
+| 2 | SP+EP prefill in serving | TTFT; throughput above 52 lanes and in multi-pod layouts | sections 14.4, 14.7 | blocked: needs the PR author's serving image and launch config, or a port |
 | 3 | Global attention of the prefill | half of the SP+EP step at 172K | section 14.4 | handed to a rewrite |
 | 4 | Load-balanced routing for multi-pod layouts | prerequisite for any ratio other than 1:1 | section 14.3 | written, not measured |
 | 5 | Host-to-HBM load-back on the prefill | up to about +15% prefill rate | section 14.1 | not started |
@@ -868,3 +868,58 @@ global, ms per step (measured; SP+TP `j-1f1a7875-546e-450e-8db4`, `j-08fbc833-d8
   Levers 1 to 5 are the path; none of them alone closes the 31%.
 - **VR200.** 5.5x above the best P/D point and 3.8x above aggregated. Parallelism and ratios are worth tens of
   percent; this gap needs multiples at the kernel (prefill global attention, decode megakernel step).
+
+### 14.7 SP+EP in serving (2026-12-08 13:00 UTC)
+
+**PR 2655's SP+EP program does not serve in our setup; none of the breaks is in the program itself.** Its base
+(main at the PR's parent) does not bring up Muse Spark P/D on our images:
+
+| # | Failure | Cause | State |
+|---|---|---|---|
+| 1 | `torch.cuda.Stream requires CUDA support` | the upstream GPU model class was selected | fixed locally |
+| 2 | `does not support NVFP4 quantization` | upstream and TPU model register the same architecture name | fixed by `SGLANG_EXTERNAL_MODEL_PACKAGE=sglang_tpu.models` |
+| 3 | `QKVParallelLinear.__init__() got an unexpected keyword argument 'tp_rank'` | TPU model passes arguments the layers dropped | fixed locally |
+| 4 | `'TpuModelOptNvFp4FusedMoEMethod' object has no attribute '_moe_runner_backend'` | TPU adapter skips a parent setup | fixed locally |
+| 5 | `Model architecture MuseSparkForConditionalGeneration already registered` | lazy registration collides | fixed locally |
+| 6 | JAX 0.11.2: `CompileTimeScopedVmemOom` on `_fused_rope_write` in the draft worker's warmup | draft-model KV writer; the same file compiles in our serving tree on JAX 0.10.2 | open |
+| 7 | JAX 0.10.2: `cannot import name 'tpu_info' from 'jax._src'` (`sglang_tpu/pallas_export.py`) | the tree uses JAX 0.11 private APIs | open |
+
+- The image is not the cause: `anvil-jax0112-97afaea9` and `muse-disagg` carry the same libtpu 0.0.50 and torch_tpu
+  0.2.1.dev20261028; only JAX and the baked tree differ.
+- With fixes 1 to 5 (local branch `musespark-spep-serving-compat`, `fc8f4758cc`) the prefill loads the TPU model
+  and its weights and dies at 6 or 7 before an extend program compiles.
+- Porting only the spep files into the serving tree is not small: the PR's spep calls main's sptp dense path, and
+  a three-way merge of the seven PR files gives 37 conflict hunks in six of them.
+- Needed: the image and launch configuration in which the PR author serves Muse Spark P/D from that base (in
+  particular how the draft KV write compiles on JAX 0.11.2), or a rebase of the spep change onto a base that serves.
+
+**The serving tree's older SP+EP prefill serves end to end** (`alisa-spep-old48d`, `priority-dev`, 48 lanes, 2,700 s,
+EP experts on the prefill, TP8 megakernel-v2 decode; control `alisa-sptp-c48`; both columns from one extraction):
+
+| | SP+TP | old SP+EP | Gain |
+|---|---|---|---|
+| tok/s per chip | 29,894 | 28,589 | -4.4% |
+| p90 interactivity | 113.2 | 113.7 | +0.4% |
+| mean TTFT | 5.03 s | 6.76 s | +34% |
+| p90 TTFT | 11.36 s | 13.81 s | +22% |
+| errors | 2 | 2 | 0 |
+| Prefill: new tok/s | 8,432 | 8,202 | -2.7% |
+| Prefill: batches/s | 1.64 | 1.42 | -13% |
+| Prefill: new tokens per batch | 5,131 | 5,773 | +13% |
+| Prefill: queue (mean) | 1.3 | 2.3 | +77% |
+| Prefill: host-loaded share of cached tokens | 29% | 43% | +14 points |
+| Decode: running (mean) | 10.8 | 9.9 | -8% |
+| Decode: at the cap | 35% | 28% | -7 points |
+| Decode: waiting for transfer | 3.7 | 5.6 | +51% |
+| Decode: gen tok/s | 1,552 | 1,484 | -4.4% |
+
+- The EP prefill path works with our decode: EP weight layout, Raiden transfer, draft KV; startup checks pass, 2
+  errors as in the control, mean output 1,009 against 1,017 tokens.
+- It is not a win: -4.4% throughput at equal interactivity, at the edge of the run-to-run spread at 48 lanes (the
+  cdk points span 28,394 to 29,839). Its kernel is only about 2% faster, and there is a confound: the prefill KV
+  pool had to shrink from 5,138,432 to 4,200,000 tokens (-18%) for the EP extend program to load (4.98 GB needed,
+  4.14 GB free), which raised host load-back from 29% to 43% of cached tokens. The two effects were not separated,
+  and the minimum shrink was not determined.
+- Carry-over for the PR program: an SP+EP prefill in this tree pays that memory first, so its kernel gain has to
+  be netted against more load-back.
+

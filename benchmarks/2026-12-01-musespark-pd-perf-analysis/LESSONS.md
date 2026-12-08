@@ -139,6 +139,10 @@ delete a wrong lesson, mark it corrected and say what replaced it.
 6. **Credentials expire mid-campaign** (`invalid_rapt`). GCS reads through the VM service account keep working, so
    results of finished jobs can still be read from `gs://cloud-devkit/jobs/<id>/`.
 
+7. **A node can be bad.** Two TPU `START_SESSION failed` errors hit the same node (`gke-tpu-b492c5b3-n64b`);
+   retries on other nodes passed. When a startup failure repeats, check whether the node repeats before reading
+   it as a property of the tree.
+
 ## E. Bringing a new program into serving (SP+EP, PR 2655)
 
 1. **It did not compile on our image because of one attribute.** `Side-effect HLO must have sharding`: the SPMD
@@ -154,6 +158,24 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    without braces, a missing Python package (`blake3`), and the model taking the CUDA path
    (`torch.cuda.Stream requires CUDA support`) because the image's installed package and the mapped tree were
    both active. Different image, different install path, different failure.
+
+4. **A PR's program can be fine while its base does not serve.** PR 2655's spep compiles and runs in the
+   microbench, but its base does not bring up Muse Spark P/D on our images: seven breaks in a row, none in the
+   spep program (GPU model class selected, duplicate architecture registration, layer signature drift, a missing
+   adapter attribute, a draft-model KV write that fails to compile on JAX 0.11.2, JAX 0.11 private APIs on
+   0.10.2). Five are fixed locally (`musespark-spep-serving-compat`, `fc8f4758cc`); two need the PR author's
+   serving image and launch config, or a rebase. Before planning an e2e on a PR, check that its BASE serves the
+   model in our setup; a microbench imports far less than a server.
+5. **The image was not the cause; check runtime versions before changing images.** Both images carry the same
+   libtpu and torch_tpu; only JAX and the baked tree differ. "Run the prefill on the other image" was a candidate
+   fix that a version listing closed in minutes (and one indexed Job cannot mix images per role anyway).
+6. **The serving tree's older SP+EP prefill serves, 4.4% slower than SP+TP** (`alisa-spep-old48d` against
+   `alisa-sptp-c48`, measured: 28,589 against 29,894 tok/s/chip at 113.7 against 113.2, TTFT 6.76 against 5.03 s).
+   It proves the EP path end to end (EP weight layout, Raiden transfer to the TP8 decode, draft KV). Confound: the
+   EP extend program needs more HBM, so the prefill KV pool was cut 18% (5,138,432 to 4,200,000 tokens) and host
+   load-back rose from 29% to 43% of cached tokens; kernel and pool effects were not separated.
+7. **An EP prefill costs KV pool** (inferred from E.6): any SP+EP program in this tree has to give its kernel gain
+   back in part as load-back. Measure the minimum pool cut before predicting an e2e gain from a kernel number.
 
 ## F. Process mistakes to not repeat
 

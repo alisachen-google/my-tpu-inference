@@ -3399,3 +3399,37 @@ xprof: global attention 0.26 / 14.35 / 47.53 ms of 13.70 / 28.55 / 62.46 at cont
 builds at 8 devices, PP2 rows are interpolated and within +-7% of SP+EP8. Two ratio runs lost to a control-plane
 incident (`etcdserver: mvcc: database space exceeded`). Multi-pod runs never left init on the cdk shared queue;
 they move to `priority-dev`. Lessons are kept in `LESSONS.md` from now on, updated after every run.
+
+## 83. 2026-12-08 13:05 UTC — PR 2655's SP+EP does not serve from its base; the serving tree's older SP+EP serves, 4.4% slower; SP+EP kernel round 2; a mis-set decode knob
+
+**PR 2655 SP+EP in serving: blocked outside the program.** Seven breaks in a row on our images, none in the spep
+program; five fixed locally (branch `musespark-spep-serving-compat`, `fc8f4758cc`, parent `2e2bfde3fb`), two open:
+the draft-model KV write (`_fused_rope_write`) fails to compile on JAX 0.11.2 (`CompileTimeScopedVmemOom`), and on
+JAX 0.10.2 the tree does not import (`jax._src.tpu_info`). Both images carry the same libtpu 0.0.50 and torch_tpu
+0.2.1.dev20261028. A port of the seven spep files into the serving tree conflicts in 37 hunks. Table in README
+14.7. Needed from the PR author: the serving image and launch config, or a rebase.
+
+**Older SP+EP of the serving tree, end to end (measured, `alisa-spep-old48d`, `priority-dev`, 48 lanes, 2,700 s).**
+28,589 tok/s/chip at 113.7, TTFT 6.76 s, 2 errors, against the control `alisa-sptp-c48` 29,894 at 113.2, TTFT
+5.03 s: -4.4% / +0.4% / +34%. Prefill 8,202 against 8,432 new tok/s, 1.42 against 1.64 batches/s, host-loaded
+share 43% against 29%; decode 9.9 against 10.8 running, at the cap 28% against 35%. The prefill KV pool was cut
+from 5,138,432 to 4,200,000 tokens so that the EP extend program loads (4.98 GB needed, 4.14 GB free); the kernel
+effect and the pool effect are not separated. Submit script `repro/submkep.sh` (`e98b61f`). Two `START_SESSION
+failed` on node `gke-tpu-b492c5b3-n64b`, retries elsewhere passed.
+
+**SP+EP prefill kernel, round 2 (trace-driven; all measured unless labelled).** Attention phases by ablation, per
+408K extra keys (slope 33.8 ms): QK pops 13.4, exp 3.2 to 3.8, PV rows 0.3 to 2.6, P feed + accumulator + step
+overhead 11.0 to 16.3, empty kernel 5.2. About 2.5x above the MXU FLOP bound; bound by elements through the vector
+unit. Why the round-1 variants lost: QK has one fast shape (256-lane right operand, 8x to 10x off it); P must be
+the second PV operand; fp8 PV is 3x cheaper but converting P costs about 30 ms. Outside the attention at context
+0 (13.70 ms): experts 5.37 (ideal 4.73; 0.85 input waits), qkvg + all-gather 2.71 (1.15 without the gather), EP
+glue about 1.9, o proj a2a 0.80, window attention 0.70. No change is faster yet. Round 3 started: routing-skew
+sensitivity, EP glue fusion, expert input waits. Details and job ids in `LESSONS.md` C.4 to C.8.
+
+**Decode step, interim.** The tuned 4-token plan is applied at 16, 32 and 64 rows only; at 24 and 48 rows (5-6 and
+9-12 requests) it cuts the step 2% to 6% (three samples). The gain comes from the non-QK parts (-4.0% against
+-3.8% for the bundle; fp8 QK alone -1.0%); without fp8 QK 58% to 79% of rows are bit-identical to the untuned
+plan, the cause of the rest is being isolated (attention tail suspected). e2e A/B running: `alisa-q4b-c48`
+(`SGLANG_TPU_MUSE_MK_DEV_Q4_ROWS=16,24,32,48,64`) against `alisa-ctl-c48`. My first treatment run `alisa-q4r-c48`
+had request counts in a knob that takes row counts and replaces the default; deleted after 11 minutes
+(`LESSONS.md` F.10).
