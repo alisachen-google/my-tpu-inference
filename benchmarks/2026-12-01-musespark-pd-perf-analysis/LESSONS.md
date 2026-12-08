@@ -137,6 +137,21 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     10 or more transfers in flight 27.3% (1,341 gen tok/s) and below the cap with few transfers 10.6%. So the
     chain is prefill compute -> KV transfer -> decode, and "prefill" or "decode" was never the whole answer.
     Next: what a transfer of a 128K-token request waits for (code reading running), then the full-hour A/B.
+  - **CORRECTION, same evening (code read, `sglang_tpu/disaggregation/raiden/`, `disaggregation/decode.py`): the
+    `#transfer-req` field is not "requests in the KV transfer".** It is the decode's transfer queue: every request
+    from the moment the decode reserved pages and sent its pull request until the KV has arrived. The prefill
+    does not start a request before that pull request arrives, so the queue covers the wait in the prefill's own
+    queue, the prefill compute, the copy, and the decode's local restore. `SGLANG_DECODE_MAX_TRANSFER_REQS=12`
+    caps that queue, which means **the prefill never sees more than 12 of this decode's requests**; `#prealloc-req`
+    counts requests that do not have decode pages yet. Re-reading the numbers with that: "decode below its cap
+    with 10 or more in the transfer queue" (27.3% of the control's hour) is the *prefill-bound* state (the
+    prefill holds its full window of 12 and has not delivered), "decode at the cap" (62.1%) is the decode-bound
+    state, and the run alternates between them with the workload's bursts. In the treatment's early minutes the
+    prefill queue was about 10 with the decode at 5 to 8 running: prefill-bound there too, not transfer-bound.
+    Two more facts from the same reading: KV is always sent from HBM, so a prefix that sits in the prefill's
+    host tier is loaded back even only to be sent; and with the window at 12 the prefill's batches are 46% to
+    48% full-size (6.2K to 6.7K of 8,192 new tokens), so a wider window is a candidate once the prefill is
+    unblocked (it was set to protect the decode pool; widen it only with the pool numbers in view).
 
 ## B. Parallelism
 
