@@ -199,6 +199,17 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    retries on other nodes passed. When a startup failure repeats, check whether the node repeats before reading
    it as a property of the tree.
 
+8. **`priority-dev` is not free of interruption: the calendar daemon evicts RUNNING workloads when it takes the
+   quota back.** At 13:17:33 UTC on 2026-12-08 `alisa-ctl-c48` (10 minutes into its timed phase) and
+   `alisa-q4b-c48` (in warmup) were deactivated (`Evicted: Deactivated`, annotation
+   `scheduling.tpu.google.com/deactivated-by: calendar-daemon`), their pods removed, and the JobSets left
+   suspended to restart from zero when quota returns. *Corrects D.2*, which said the daemon only holds queued jobs.
+   The queue's quota is what bookings leave over (20 booked queues held 7,536 chips at the time); the calendar
+   itself is not readable from the cluster (daemon state is in an external store), so a 105-minute run cannot be
+   planned into a free window. What is safe: a booking of our own (runs inside the window are not evicted), or
+   short runs. Hedge used: the same A/B also submitted to cdk (`j-4e0b66eb-aaac-40d6-a01b`,
+   `j-9f91e777-6263-44e9-b65e`).
+
 ## E. Bringing a new program into serving (SP+EP, PR 2655)
 
 1. **It did not compile on our image because of one attribute.** `Side-effect HLO must have sharding`: the SPMD
