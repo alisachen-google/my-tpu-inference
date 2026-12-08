@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# submkep.sh (submktp.sh with EP experts on the prefill: prefill/spep, hooks MKTREE and PEX)
+# submkep.sh (submktp.sh with EP experts on the prefill: prefill/spep, hooks MKTREE, PAX and PEX; DTREE=<dir> maps a second tree that only the decode pod runs, so MKTREE is then the prefill's tree)
+# RX adds recipe K=V arguments (e.g. RX="SANITY_PROMPTS=true": three fixed prompts at temperature 0 before the replay, printed as SANITY_OUT in the bench log).
+# Expert placement table: PEX='\"SGLANG_TPU_MUSE_EP_PLACE_FILE\":\"ep_place_agentx_tp8.json\"' with MKTREE on branch musesub2-spep-pr (db726f8183 or later).
 # submktp.sh <conc> <running> <duration> <sheet-suffix>: P/D with the submission tree (musesub2-pd) on BOTH pods:
 # prefill = TP8 engine running the SP + TP megakernel prefill program (MUSE_PD_PREFILL_TP8, MUSE_PD_MK_PREFILL),
 # decode = TP8 megakernel v2 as in submix.sh. No pipeline producer; plain Raiden transfer.
@@ -18,10 +20,10 @@ DE='{'${DEX:+$DEX,}'\"SGLANG_RAIDEN_MAX_BLOCKS\":\"'${MB:-256}'\",\"SGLANG_DISAG
 sheet=alisachen-muse-tpu7x-pd-tp8mkspep-tp8-agentx-mkv2dec-q4-run$run-$sfx
 T=${MKTREE:-/mnt/disks/scratch/alisachen/sglang-musesub2}
 id=$(cdkx job create musespark-pd-agentx-alisachen -t "agent-jobs,alisachen,ws3,muse-mkspep-pd,$sheet,conc-$conc" --pending-timeout-seconds 3600 --log-mode k8s-sync-log \
-  --map-dir "$T:sglang-server:/workspace/sglang" \
+  --map-dir "$T:sglang-server:/workspace/sglang" ${DTREE:+--map-dir "$DTREE:sglang-server:/workspace/sglang-dec" DECODE_CODE=/workspace/sglang-dec} \
   MODEL_STORAGE_CLASS=dynamic-rwo EPHEMERAL_STORAGE=none TPU_TOPOLOGY=2x2x2 NUM_PREFILL=${NP:-1} NUM_DECODE=${ND:-1} \
   OWNER_LAUNCHER=true SERVER_CONCURRENCY=${SC:-32} DURATION=$dur MAX_RESTARTS=0 SERVER_IMAGE=us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:muse-disagg \
-  CLIENT_CONCURRENCIES=$conc BENCH_NAME=muse-pd-mkspep-run$run-$sfx-c$conc \
+  ${RX:-} CLIENT_CONCURRENCIES=$conc BENCH_NAME=muse-pd-mkspep-run$run-$sfx-c$conc \
   "PREFILL_ENV={${PX:+$PX,}\"MUSE_DIAG_LOG\":\"${DIAG:-0}\",\"SGLANG_RAIDEN_CHUNK_TRANSFER_TIMEOUT_S\":\"$TMO\",\"MUSE_PD_PREFILL_TP8\":\"1\",\"MUSE_PD_MK_PREFILL\":\"1\",\"MUSE_PD_PROFILE\":\"$run:4:64\",\"MUSE_PD_QBLOCK\":\"$qb\",\"SGLANG_RAIDEN_MAX_MODEL_LEN\":\"1048576\",\"SGLANG_RAIDEN_HOST_POOL_GB\":\"96\",\"MUSE_PD_ARGS_JSON\":\"$PA\",\"MUSE_PD_ENV_JSON\":\"$PE\"}" \
   "DECODE_ENV={\"SGLANG_RAIDEN_CHUNK_TRANSFER_TIMEOUT_S\":\"$TMO\",\"MUSE_PD_PREFILL_TP8\":\"1\",\"MUSE_PD_PROFILE\":\"$run:4:64\",\"MUSE_PD_QBLOCK\":\"$qb\",\"MUSE_PD_SAL_DRAFT\":\"1\",\"SGLANG_RAIDEN_MAX_MODEL_LEN\":\"1048576\",\"SGLANG_RAIDEN_HOST_POOL_GB\":\"${DHP:-96}\",\"MUSE_PD_ENV_JSON\":\"$DE\"}" 2>&1 | tee /dev/shm/gsclog/submix.last | grep -o "j-[0-9a-f-]*" | head -1)
 echo "$id c$conc run$run mkspep-pd $sfx dur$dur qb$qb" | tee -a /dev/shm/gsclog/q4.ids

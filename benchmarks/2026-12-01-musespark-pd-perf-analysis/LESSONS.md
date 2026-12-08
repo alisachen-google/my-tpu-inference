@@ -189,6 +189,22 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     hottest/mean, rows per rank under contiguous and snake placement, and the closest bench skew. First run:
     `j-905ca274-0cfa-43fc-85d3`. The host-side logging path had no test before that run.
 
+25. **Real AgentX routing is strongly skewed, and SP+EP's contiguous expert blocks turn that into a 1.53x rank
+    imbalance** (measured, `j-f007be7c-4a6b-45d1-a74c`: SP+TP prefill, 48 lanes, 172 logged batches of 8,192
+    live rows, all 62 layers; pooled counts in `logs/route_hist_pooled_j-f007be7c-4a6b-45d1-a74c.json`):
+    - effective experts 61 of 256 on average (129 at layer 0, 23 at layer 60); the hottest expert takes 14.3x the
+      mean; every one of the 62 layers is above 1.2x busiest/mean rank under contiguous blocks;
+    - busiest rank over mean rank, pairs summed over layers per batch: **contiguous 1.53** (p90 1.54), snake by
+      popularity 1.17, greedy (hottest first to the least-loaded rank with a free slot) **1.07** (p90 1.11);
+    - a table built from the first half of the batches scores 1.07 on the second half: the popularity is a
+      property of the model and the workload, not of the batch, so a fixed table works;
+    - on the bench's scale (`MUSE_PP_ROUTE_SKEW`) the real distribution sits at 0.1 to 0.15 (contiguous
+      busiest/mean 1.42 / 1.51, effective experts 62 / 37); the skew 0.5 I had tested is far beyond it (2.0, 13)
+      and the default 0 (0.02) is far below (1.03, 252).
+    Why it matters: under EP a rank's MoE time follows its pairs, and the step waits for the busiest rank. The
+    uniform-routing microbench therefore overstated what SP+EP delivers in serving (E.9). `repro/ep_place.py`
+    builds the greedy table from a ROUTEHIST log (`repro/ep_place_agentx_tp8.json`).
+
 24. **The exact decode rows hold in serving** (measured, cdk, 48 lanes, 3,600 s each; journal 84): headline
     +0.2% throughput, -2.7% p90 interactivity, both inside the spread; decode gen tok/s +1.74% at the changed
     buckets against -0.44% at the unchanged ones (differential +2.2 points). The untouched 16-request bucket was
@@ -363,6 +379,11 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     every tensor that other compiled functions consume exactly as it was (carry the extra data in a separate
     output), and its test must include a compiled consumer under the fail-on-recompile stance. Health probes do
     not take that path: "the first batches passed" is not a pass.
+    *Resolution*: the mechanism was confirmed on the serving image with a 20-line test before the fourth run
+    (`repro/recompile_guard_test.py`, `j-240daed6-5043-44fb-b542`: a sliced view recompiles, `.contiguous()` does
+    not), the fix is one `.contiguous()` (`a78afdc166`), and the fourth run `j-f007be7c-4a6b-45d1-a74c` logged 172
+    full batches and finished. Three 45-minute startups against one 5-minute test: reproduce the failing guard in
+    isolation first.
 16. **cdk control at 48 lanes, again** (`j-9f91e777-6263-44e9-b65e`, measured, 3,600 s): 29,912 tok/s/chip at 111.7,
     TTFT 5.96 s, 2 errors. With `j-c8c31062-eff3-4587-a49d` (29,839 at 109.4) and `alisa-sptp-c48` (29,894 at 113.2)
     the baseline at this point is 29.8K to 29.9K at 109 to 113: throughput repeats within 0.3%, p90 interactivity
