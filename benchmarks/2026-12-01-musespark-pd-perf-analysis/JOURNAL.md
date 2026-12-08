@@ -3293,3 +3293,43 @@ Needs the author's runtime. Worktree `sglang-spep`, branch `musespark-spep-pr265
 
 **Also:** upstream main has `#2573` (Raiden pool transfer for TP pipeline stages, PP4xTP2 and PP2xTP4), which
 lifts the block recorded in entry 79 on main, not on our serving trees. Scratch disk is at about 220 MB free.
+
+## 81. 2026-12-08 01:55 UTC — correction to entry 80: the SP+TP prefill is device-bound; "batch formation" was the wait for the forward; 2P:2D control
+
+**Sub-spans (measured, `j-e807b47f-01b0-47b5-81c2`, 56 lanes, branch `musesub2-pf-sched-diag` `7bfb6e4ad2`,
+`SGLANG_SCHED_ITER_LOG` on the prefill, rank 0, 00:56 to 01:42 UTC, 4,837 batches, 7,268 new tokens per batch).**
+Scheduler thread, 567 ms per batch:
+
+| span | ms/batch | share |
+|---|---|---|
+| `prepare_for_extend` (device tensors; queues behind the forward in flight) | 201.6 | 35.5% |
+| result sync (`process_batch_result`) | 165.1 | 29.1% |
+| `init_load_back` (host to HBM, 1,282 calls, 337 ms and about 155K tokens each) | 89.2 | 15.7% |
+| process_queue | 26.7 | 4.7% |
+| hicache events | 16.7 | 2.9% |
+| run_batch (dispatch) | 12.7 | 2.2% |
+| chunk processing | 9.5 | 1.7% |
+| idle | 9.2 | 1.6% |
+| everything else | about 36 | 6.6% |
+
+During warmup (one 8,192-token batch, no cache, no final chunk) the result sync is 19 us and
+`prepare_for_extend` is 380 to 400 ms: the same wait lands in whichever span touches the device first. So
+`prepare_for_extend` + result sync = 367 ms per batch (64.6%) is the forward (inferred from that shift; it matches
+the microbench's 365 ms for 8,192 rows). Entry 80's "batch formation 61%, forward about 47%" misread a device wait
+as scheduler work. The prefill is about two-thirds kernel-bound, batches are already 89% full (7,268 of 8,192),
+and the host part that can be removed is `init_load_back` (16%) plus about 19% of small items. Bound on a host-only
+fix: +19% prefill rate from load-back alone, +54% if every non-forward ms went away (modelled).
+
+**Full-hour control (measured, `j-e34e0ecc-706b-4cd3-bb75`, 56 lanes, write_back).** 26,333 tok/s/chip at 100.7,
+mean TTFT 16.8 s, 6 errors. 8,639 new tok/s, 1.35 batches/s. By quartile of host-loaded tokens per 10 s window
+(218,902 / 1,070,355 / 1,636,140 / 2,316,847) `get_next_batch_to_run` takes 5,632 / 6,148 / 6,925 / 7,629 ms: the
+load-back explains the slope, not the floor.
+
+**2P:2D control (measured, `j-b53fb9d3-3e5b-4747-bdf7`, 104 lanes, 16 chips).** 22,020 tok/s/chip at 104.4, mean
+TTFT 22.2 s, 18 errors. 1P:1D at the same lanes per pod (`j-a2c0adc2-5252-4a0b-908d`) gave 29,010 at 111.6. Two
+pods per role lose 24% per chip at an unchanged 1:1 ratio, so part of the 4P:2D loss in entry 80 is the multi-pod
+path, not the ratio. Not yet attributed (candidates: cached contexts split across two prefills, session hash).
+
+**State.** `j-56180eb8-fe15-4e57-9f12` (prefill `write_through`, 56 lanes) was preempted and is queued again; its
+expected gain is now small. `j-7a2bcefb-c558-4bf1-becd` (4P:6D, 208 lanes) is running. `repro/submktp.sh` has a
+`WP` hook (`87596e0`).
