@@ -892,6 +892,8 @@ global, ms per step (measured; SP+TP `j-1f1a7875-546e-450e-8db4`, `j-08fbc833-d8
   a three-way merge of the seven PR files gives 37 conflict hunks in six of them.
 - Needed: the image and launch configuration in which the PR author serves Muse Spark P/D from that base (in
   particular how the draft KV write compiles on JAX 0.11.2), or a rebase of the spep change onto a base that serves.
+- *Update, section 14.9:* break 7 has a local fix (two JAX 0.10 shims) and break 6 is specific to JAX 0.11.2, so
+  serving the PR program on the serving image's JAX 0.10.2 is being tried before asking for anything.
 
 **The serving tree's older SP+EP prefill serves end to end** (`alisa-spep-old48d`, `priority-dev`, 48 lanes, 2,700 s,
 EP experts on the prefill, TP8 megakernel-v2 decode; control `alisa-sptp-c48`; both columns from one extraction):
@@ -971,4 +973,56 @@ Where the step grows from 8 to 16 running (megakernel device time at 150K, `j-69
   hardware allows, so p90 interactivity at the best point is set by bytes per accepted token: more accepted tokens
   per step, fewer distinct experts per step, or less time spent at the cap. Kernel tuning of this megakernel is
   exhausted for the 16-request step.
+
+### 14.9 SP+EP prefill kernel, round 3: routing skew, expert placement, memory, JAX 0.10.2 (2026-12-08)
+
+4,096 rows, 8 layers, ms per step at context 0 / 172K (measured unless labelled).
+
+**Routing skew.** The bench routes near-uniformly. `MUSE_PP_ROUTE_SKEW` adds a per-expert bias (its std) to router
+scores whose own std is about 0.17; effective experts of 256: 216 at skew 0, 135 at 0.05, 57 at 0.1, 30 at 0.2, 14
+at 0.5 (modelled).
+
+| Skew | SP+EP | SP+TP | SP+EP gain | all-to-all wait per step (mean rank) |
+|---|---|---|---|---|
+| 0 | 14.24 / 29.16 | 18.73 / 33.71 | -24.0% / -13.5% | 0.49 |
+| 0.1 | 15.20 / 30.21 | 20.52 / 34.89 | -25.9% / -13.4% | 1.40 |
+| 0.5 | 16.71 / 31.79 | 18.60 / 33.70 | -10.2% / -5.7% | 4.08 |
+| 1.0 | 17.05 / 32.19 | 18.86 / 33.81 | -9.6% / -4.8% | 4.02 |
+
+- SP+EP slows with skew because lightly loaded ranks wait for the loaded ones; the expert kernels themselves get
+  cheaper. SP+TP is flat (its 20.52 at skew 0.1 is one unexplained sample, so the -25.9% there is not reliable).
+- Which skew is realistic has not been measured. A histogram of expert ids from a serving run would settle it.
+
+**Kept change: popularity-aware expert placement.** Experts are dealt to ranks hottest first in snake order and the
+weights move with the ids (env-gated, default off). Bit-identical to contiguous placement on all 8 ranks.
+
+| Shape, skew | Contiguous | Placed | Gain |
+|---|---|---|---|
+| 4,096 rows, 0 | 14.24 / 29.16 | 14.20 / 29.39 | -0.3% / +0.8% |
+| 4,096 rows, 0.1 | 15.23 / 30.08 | 14.62 / 29.14 | -4.0% / -3.1% |
+| 4,096 rows, 0.2 | 15.87 / 30.89 | 14.44 / 29.17 | -9.0% / -5.6% |
+| 8,192 rows, 0.1 | 26.16 / 55.67 | 24.52 / 53.86 | -6.3% / -3.3% |
+
+Microbench only: serving needs the weights re-laid out at load and a per-layer popularity table.
+
+**Memory.** Beyond weights and KV, SP+EP retains 1.04 GB per device at 4,096 rows and 1.84 GB at 8,192, about 0.65
+and 1.24 GB more than SP+TP (the SP+TP figure is inferred). Its large buffers are sized for all pairs landing on
+one rank (`cap` about rows x top-k, 8x the balanced need): receive buffer, combine source, w13 output, return
+buffer. A cap at twice the balanced need would save about 0.53 / 1.06 GB but needs an overflow path (modelled).
+
+**JAX 0.10.2.** With two small shims (a `tpu_info` fallback and a ref memory-space helper in
+`sglang_tpu/pallas_export.py` and `batched_rpa/kernel.py`) the PR tree imports and runs on JAX 0.10.2 at the same
+speed: 4,096 rows 14.51 / 25.25 / 29.22 / 63.16 against SP+TP 18.74 / 29.72 / 33.73 / 67.42 at context 0 / 128K /
+172K / 580K (-22.6% / -15.0% / -13.4% / -6.3%); 8,192 rows -28.9% / -18.4% / -15.4% / -7.4%.
+
+**Where the step waits** (context 0, 13.7 ms, region trace; the Muse scopes need `SGLANG_TPU_MK_TRACE_REGIONS=1`):
+about 3 ms is waiting: gather relay stages 1.51, expert input waits 0.86 (plus about 1.0 of per-call overhead over
+80 calls), EP return and chunk waits 0.41 to 0.47, o proj arrival 0.25. Sized, not built: a fused w13 -> w2 expert
+kernel (removes per-call overhead and one 283 / 552 MB buffer), a smaller `cap` with an overflow path, the qkvg
+per-head-slice exchange (+8.19 GB of weights per device for 20 MB less gather per layer).
+
+Consequences for serving (inferred): (1) the JAX 0.10.2 result removes break 7 of section 14.7; (2) the memory
+figure is what the older SP+EP lacked there (0.84 GB short). If the device KV pool is on the order of 40 GB (a
+rough estimate, not read from the server), that is about 2% of the pool, so the 18% pool cut of that run was
+probably far larger than needed and its 4.4% loss is not a fair measure of an EP prefill.
 

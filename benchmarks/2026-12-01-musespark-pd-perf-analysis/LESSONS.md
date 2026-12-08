@@ -144,6 +144,31 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     uncorrelated even at buckets served today), but it is a strong test for an exact change: bit-identity on all
     ranks. Size a non-exact difference with 1 to 3 layers.
 
+15. **The SP+EP gain shrinks under routing skew** (measured, 4,096 rows, context 0 / 172K): -24.0% / -13.5% against
+    SP+TP at near-uniform routing, -10.2% / -5.7% at skew 0.5, -9.6% / -4.8% at 1.0 (`j-ef8e5903-07e0-41c5-89d7`,
+    `j-54836e1c-c0a5-4d96-868b`, `j-ce65c977-bde4-4027-9dac`; SP+TP `j-8d4f9017-4b2c-4b84-ae56`,
+    `j-ff38f47a-9317-41f0-b7da`, `j-9e570f14-1f12-4216-877f`). Mechanism: lightly loaded ranks wait for loaded
+    ones (all-to-all wait 0.5 -> 4 ms per step) while the expert kernels get cheaper. *Refines C.8.* The realistic
+    skew is still unknown: needs a histogram of expert ids from a serving run.
+16. **Popularity-aware expert placement recovers most of it, bit-exactly** (measured): experts dealt to ranks
+    hottest first in snake order. -4.0% / -3.1% at skew 0.1 (`j-0d1b09a1-f537-45ad-b800` against
+    `j-34fb2883-4812-4b5e-8501`), -9.0% / -5.6% at 0.2 (`j-c64fae7c-eeb3-43b9-ad20`), neutral at 0, -6.3% / -3.3%
+    at 8,192 rows and 0.1; identical digests on all 8 ranks. Local commits `72eff927fc`, `aeac5f5113`. Microbench
+    only: serving needs a weight relayout at load and a popularity table.
+17. **SP+EP needs 0.65 to 1.24 GB more device memory than SP+TP** (4,096 / 8,192 rows; SP+EP measured, SP+TP
+    inferred): its buffers are sized for all pairs landing on one rank, 8x the balanced need. This is what the
+    older SP+EP lacked in serving (0.84 GB short). *Corrects E.6 and E.7 in part:* that run cut the KV pool by 18%;
+    if the pool is on the order of 40 GB per device the shortfall is about 2%, so the cut was probably far larger
+    than needed and the 4.4% loss overstates the cost of an EP prefill (inferred; re-measure with a minimal cut).
+18. **SP+EP runs on JAX 0.10.2 with two shims, at the same speed** (measured: 14.51 / 25.25 / 29.22 / 63.16 against
+    SP+TP 18.74 / 29.72 / 33.73 / 67.42 at 4,096 rows, `j-771c926e-fb4c-4d9a-8bcb`, `j-a208d3bf-6316-4392-9f7c`;
+    shims `fcecc0632b`). *Corrects E.4:* break 7 ("does not import on JAX 0.10.2") has a local fix, and break 6
+    occurs only on JAX 0.11.2, so a serving path exists without the PR author.
+19. **About 3 of the 13.7 ms context-0 step is waiting** (region trace `j-c32f4b1b-7363-4715-87c6`): gather relay
+    1.51, expert input waits 0.86 plus about 1.0 of per-call overhead over 80 calls, EP return and chunk waits
+    0.41 to 0.47, o proj arrival 0.25. The Muse region scopes need `SGLANG_TPU_MK_TRACE_REGIONS=1`
+    (`MUSE_MK_TRACE` is overridden), which is why an earlier trace showed only the gmm regions.
+
 ## D. Infrastructure and running jobs
 
 1. **The cdk shared queue on gsc preempts during the 25-minute weight copy.** Multi-pod runs never got past init
@@ -244,6 +269,15 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     11 minutes in; deleted and resubmitted as `alisa-q4b-c48` with `16,24,32,48,64`. Before using a knob in a run:
     read its definition (unit, default, replace or extend), and have the agent that measured the change give the
     exact value.
+
+11. **Relaying one agent's "not fixed" as "needs someone else".** The serving agent reported "JAX 0.10.2: cannot
+    import `tpu_info`, not fixed"; I told the user that this needed the PR author. Hours later another agent ran
+    the same tree on JAX 0.10.2 with two shims that already existed in our PP kernel tree. For every blocker an
+    agent reports, ask what the smallest fix would be and whether another of our trees already has it, before
+    asking the user to go to a third party.
+12. **A resource cut made to get a run started becomes a confound.** The 18% KV pool cut that let the older SP+EP
+    load was not sized; it probably cost more than the kernel difference under test (C.17). When a run needs a
+    resource change to start, find the minimal change first, or run the control with the same change.
 
 ## G. How to work on this (what paid off)
 
