@@ -189,6 +189,13 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     hottest/mean, rows per rank under contiguous and snake placement, and the closest bench skew. First run:
     `j-905ca274-0cfa-43fc-85d3`. The host-side logging path had no test before that run.
 
+24. **The exact decode rows hold in serving** (measured, cdk, 48 lanes, 3,600 s each; journal 84): headline
+    +0.2% throughput, -2.7% p90 interactivity, both inside the spread; decode gen tok/s +1.74% at the changed
+    buckets against -0.44% at the unchanged ones (differential +2.2 points). The untouched 16-request bucket was
+    1.2% slower in the treatment run, which is what moved p90 interactivity. A change that is exact and small is
+    judged by the microbench plus an e2e no-regression check with a changed-minus-unchanged differential; the
+    headline cannot resolve it. Landed as the default of `repro/submktp.sh` (`29e5545`).
+
 ## D. Infrastructure and running jobs
 
 1. **The cdk shared queue on gsc preempts during the 25-minute weight copy.** Multi-pod runs never got past init

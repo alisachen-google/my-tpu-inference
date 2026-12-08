@@ -3433,3 +3433,58 @@ plan, the cause of the rest is being isolated (attention tail suspected). e2e A/
 (`SGLANG_TPU_MUSE_MK_DEV_Q4_ROWS=16,24,32,48,64`) against `alisa-ctl-c48`. My first treatment run `alisa-q4r-c48`
 had request counts in a knob that takes row counts and replaces the default; deleted after 11 minutes
 (`LESSONS.md` F.10).
+
+## 84. 2026-12-08 17:25 UTC — exact decode rows land (e2e A/B on cdk); priority-dev loses three of four long runs; SP+EP kernel rounds 3 and 4; PR SP+EP prefill comes up in serving
+
+**Exact decode rows, e2e A/B on cdk (measured, 1P:1D SP+TP, 48 lanes, 3,600 s each).** Switch
+`SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS=24,48` (serving tree `0c587edb2b`): the tuned 4-token plan's scheduling parts at
+5-6 and 9-12 requests, without fp8 QK and the attention tail; microbench -1.6% to -4.7% step at those buckets,
+outputs bit-identical on all 8 ranks (entry 83, `LESSONS.md` C.9 to C.11).
+
+| | Control `j-9f91e777-6263-44e9-b65e` | Exact rows `j-4e0b66eb-aaac-40d6-a01b` | Gain |
+|---|---|---|---|
+| Timed window (UTC) | 14:58 to 15:58 | 16:07 to 17:08 | |
+| tok/s/chip | 29,912 | 29,973 | +0.2% |
+| p90 interactivity | 111.7 | 108.7 | -2.7% |
+| mean TTFT | 5.96 s | 6.23 s | +4.6% |
+| errors | 2 | 4 | +2 |
+| Decode running (mean) | 11.24 | 11.07 | -1.5% |
+| Decode at the cap | 37.9% | 37.0% | -0.9 points |
+| Decode samples in the changed buckets | 22.3% | 23.7% | |
+| Decode gen tok/s, changed buckets (5, 6, 9-12), weighted | | | +1.74% |
+| Decode gen tok/s, unchanged buckets, weighted | | | -0.44% |
+| Differential, changed minus unchanged | | | +2.18 points |
+
+Per bucket (gen tok/s, control / exact rows): 5: 1,262 / 1,311 (+3.9%); 6: 1,374 / 1,363 (-0.8%); 9: 1,451 / 1,507
+(+3.8%); 10: 1,538 / 1,559 (+1.4%); 11: 1,570 / 1,606 (+2.3%); 12: 1,647 / 1,658 (+0.7%); unchanged 7: -0.9%, 8:
+-1.5%, 16: 1,855 / 1,833 (-1.2%). Reading: the headline is inside the run-to-run spread, as modelled (mean step
+about -0.8%). The differential of +2.2 points at the changed buckets agrees with the microbench. The 16-request
+bucket, which the change does not touch (identical digests), is 1.2% slower in the treatment run, and p90
+interactivity is set there: the -2.7% is run-to-run variation (the treatment ran 70 minutes later after one
+preemption), not an effect of the switch. No regression attributable to the change. **Adopted:** on by default in
+`repro/submktp.sh` (`QX` hook, `29e5545`). Both points tagged onto the dash sheet.
+
+The run in `priority-dev` (`alisa-q4x-c48`) lost its prefill pod 23 minutes into the timed phase; its 19.5 minutes
+against the morning control show +0.4% to +6.1% at the changed buckets and +5.7% / +6.1% at the unchanged 7 and
+8: a run-level offset, not evidence (`LESSONS.md` F.13).
+
+**`priority-dev` (measured).** Calendar daemon deactivated two running workloads at 13:17:33 UTC (`alisa-ctl-c48`,
+`alisa-q4b-c48`); `alisa-q4x-c48` was preempted once ("Fair Sharing within cohort") and later lost a pod;
+`alisa-ctl-c48` failed again after its restart. Of four long runs submitted after 12:00 UTC none finished there.
+The cdk shared queue completed both 48-lane runs (one after a preemption).
+
+**SP+EP prefill kernel, rounds 3 and 4** (README 14.9; `LESSONS.md` C.15 to C.23). SP+EP's gain over SP+TP shrinks
+from -24.0% / -13.5% (context 0 / 172K) at uniform routing to -10.2% / -5.7% at skew 0.5; popularity-aware expert
+placement gives back -4.0% / -3.1% at skew 0.1 and -9.0% / -5.6% at 0.2, bit-exact. SP+EP keeps 0.65 to 1.24 GB
+more per device than SP+TP; `SGLANG_TPU_MUSE_EP_SPLIT_CAP=loop` takes 322 / 658 MB of it back, bit-exact, step
+unchanged. SP+EP runs on JAX 0.10.2 with two shims at the same speed. A routing-histogram dump for serving
+(`SGLANG_TPU_MUSE_ROUTE_HIST`, `60af01ef4a`) crashed in its first e2e (`j-cc1377d0-66b7-457b-b23d`):
+data-dependent Python inside the torch.compile trace; fix in progress. A fused w13 -> w2 expert kernel needs a new
+kernel.
+
+**PR 2655 SP+EP in serving.** The draft-KV break was not a JAX issue: the PR base lacks the writer for the
+SEQ_ALONG_LANE draft pool our P/D uses (serving-tree `ebf9a0224f`), ported into the combined tree (`84047c03d4` on
+`musespark-spep-serving-compat`). With that, on JAX 0.10.2 with the shims and the default KV pool, the EP prefill
+engine came up in `alisa-spep-j10c` at 16:43 UTC, 77 minutes after admission, and answers health probes; whether
+its Raiden transfer matches our decode's layout fingerprint is not yet known, and the 120-minute limit leaves no
+room for a timed phase in this attempt.

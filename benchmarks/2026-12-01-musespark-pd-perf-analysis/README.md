@@ -848,7 +848,7 @@ global, ms per step (measured; SP+TP `j-1f1a7875-546e-450e-8db4`, `j-08fbc833-d8
 
 | # | Lever | What it moves | Evidence | State |
 |---|---|---|---|---|
-| 1 | Decode step at 9 to 16 running requests | interactivity and throughput at the best point | sections 14.2, 14.8. One exact gain found (-3.0% to -3.5% at 5-6 and 9-12 requests, bit-identical); the step at 16 requests is at its traffic bound and no knob moves it | exact switch in the serving tree, e2e check running |
+| 1 | Decode step at 9 to 16 running requests | interactivity and throughput at the best point | sections 14.2, 14.8. One exact gain found (-3.0% to -3.5% at 5-6 and 9-12 requests, bit-identical); the step at 16 requests is at its traffic bound and no knob moves it | landed: exact switch on by default (journal 84); nothing left to tune at 16 requests |
 | 2 | SP+EP prefill in serving | TTFT; throughput above 52 lanes and in multi-pod layouts | sections 14.4, 14.7 | blocked: needs the PR author's serving image and launch config, or a port |
 | 3 | Global attention of the prefill | half of the SP+EP step at 172K | section 14.4 | handed to a rewrite |
 | 4 | Load-balanced routing for multi-pod layouts | prerequisite for any ratio other than 1:1 | section 14.3 | written, not measured |
@@ -968,7 +968,13 @@ Where the step grows from 8 to 16 running (megakernel device time at 150K, `j-69
 
   Outputs are bit-identical to the untuned plan on all 8 ranks at all six buckets (seeded random weights). Expected
   in serving: mean step about -0.8%, p90 interactivity unchanged because the 16-request step is unchanged
-  (modelled). End-to-end check running (`alisa-q4x-c48` against `alisa-ctl-c48`).
+  (modelled).
+- **End-to-end A/B on cdk (measured, 48 lanes, 3,600 s):** control `j-9f91e777-6263-44e9-b65e` 29,912 tok/s per
+  chip at 111.7, TTFT 5.96 s; exact rows `j-4e0b66eb-aaac-40d6-a01b` 29,973 at 108.7, TTFT 6.23 s (+0.2% / -2.7% /
+  +4.6%, inside the run-to-run spread). In the decode logs the changed buckets gain +1.74% in gen tok/s and the
+  unchanged ones lose 0.44%: a differential of +2.2 points, in line with the microbench. The 16-request bucket,
+  which the switch does not touch, is 1.2% slower in the treatment run, so the lower p90 interactivity is run
+  variation. No regression attributable; the switch is on by default in `repro/submktp.sh` since `29e5545`.
 - **What this means for the curve (inferred).** At the cap the decode moves weight bytes at about the rate the
   hardware allows, so p90 interactivity at the best point is set by bytes per accepted token: more accepted tokens
   per step, fewer distinct experts per step, or less time spent at the cap. Kernel tuning of this megakernel is
