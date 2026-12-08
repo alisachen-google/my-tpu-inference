@@ -6,12 +6,13 @@ export PATH="$HOME/bin:$PATH" CDK_ROOT_DIR=$HOME/cloud-devkit KUBECONFIG=$HOME/.
 TMO=${TMO:-600}; conc=$1; run=$2; dur=$3; sfx=$4; qb=${5:-256}
 # Hooks (2026-12-07): HC=<GB> sets the prefill hicache_size; SC=<n> the servers' max running requests (default 32);
 # PX adds top-level prefill pod env (plain JSON members, e.g. PX='"SGLANG_MINI_LB_SESSION_HASH_HEADER":"X-Correlation-ID"': pod 0 runs the router, so this is where its session hash is switched on; needed whenever NP or ND is above 1);
+# QX=<rows> sets the decode SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS (default 24,48 since 2026-12-08: the tuned 4-token plan's scheduling parts at 5-6 and 9-12 requests, outputs bit-identical; QX= turns it off);
 # MB=<pages> sets the decode SGLANG_RAIDEN_MAX_BLOCKS (default 256; a closing pull larger than this fails the request) and DHP=<GB> the decode SGLANG_RAIDEN_HOST_POOL_GB (default 96);
 # WP=<policy> sets the prefill hicache_write_policy (default write_back);
 # NP=<n> prefill and ND=<n> decode pods behind the router (default 1 each; gsc slices are 2 hosts, so the pod count must be even: the 1P:2D ratio is NP=2 ND=4, 24 chips); DIAG=1 keeps the prefill's launch log complete (MUSE_DIAG_LOG); DEX adds decode runtime env, quoted as in submix_fill.sh, e.g. DEX='\"SGLANG_DECODE_MAX_TRANSFER_REQS\":\"12\"'.
 HCX=""; if [ -n "$HC" ]; then HCX='\"hicache_size\":'"$HC,"; fi
 PA='{'"$HCX"'\"hicache_write_policy\":\"'"${WP:-write_back}"'\"}'
-DE='{'${DEX:+$DEX,}'\"SGLANG_RAIDEN_MAX_BLOCKS\":\"'${MB:-256}'\",\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\",\"SGLANG_DISAGGREGATION_WAITING_TIMEOUT\":\"3600\"}'
+DE='{'${DEX:+$DEX,}'\"SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS\":\"'${QX-24,48}'\",\"SGLANG_RAIDEN_MAX_BLOCKS\":\"'${MB:-256}'\",\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\",\"SGLANG_DISAGGREGATION_WAITING_TIMEOUT\":\"3600\"}'
 sheet=alisachen-muse-tpu7x-pd-tp8mksptp-tp8-agentx-mkv2dec-q4-run$run-$sfx
 T=/mnt/disks/scratch/alisachen/sglang-musesub2
 id=$(cdkx job create musespark-pd-agentx-alisachen -t "agent-jobs,alisachen,ws3,muse-mksptp-pd,$sheet,conc-$conc" --pending-timeout-seconds 3600 --log-mode k8s-sync-log \
