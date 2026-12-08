@@ -343,6 +343,14 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     45-minute startups spent on a bug a traced unit test would have shown. A switch that adds host-side code to
     a traced forward must be tested under torch.compile before it gets an e2e run; "not exercised" in an agent's
     report is a task, not a footnote.
+    *Second failure of the same switch* (`j-ac434a6e-c865-4946-ad1d`): the fix moved the value-dependent code out
+    of the trace and logged two probe batches correctly, then the first real request died in the draft-KV writer
+    (`append_target_hidden_to_draft_kv_by_loc_tpu`): "Detected recompile when torch.compile stance is
+    'fail_on_recompile'". The forward now returned `aux` as a slice of a wider tensor, and a separately compiled
+    consumer saw different tensor properties. In this server any recompile is fatal, so a diagnostic must leave
+    every tensor that other compiled functions consume exactly as it was (carry the extra data in a separate
+    output), and its test must include a compiled consumer under the fail-on-recompile stance. Health probes do
+    not take that path: "the first batches passed" is not a pass.
 16. **cdk control at 48 lanes, again** (`j-9f91e777-6263-44e9-b65e`, measured, 3,600 s): 29,912 tok/s/chip at 111.7,
     TTFT 5.96 s, 2 errors. With `j-c8c31062-eff3-4587-a49d` (29,839 at 109.4) and `alisa-sptp-c48` (29,894 at 113.2)
     the baseline at this point is 29.8K to 29.9K at 109 to 113: throughput repeats within 0.3%, p90 interactivity
