@@ -37,6 +37,20 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    side. The ideal ratio 3:5 only becomes right once the prefill is efficient; today the measured balance is near
    1:1 (prefill about 1.43 req/s per pod, decode 1.5 to 1.8).
 
+8. **At 48 lanes 1P:1D is balanced on average and loses on variance** (`alisa-sptp-c48` in `priority-dev`,
+   measured: 29,894 tok/s/chip at 113.2, TTFT 5.0 s). Prefill queue 1.3 and 5.8% idle; decode mean 10.8 of 16 but
+   bimodal: 35% of the time at the cap with a queue, 36% at 8 or fewer. Decode output grows only 26% from 8 to 16
+   running (1,478 to 1,866 tok/s), so a stream gets 185 tok/s at 8 and 117 at 16, and the p90 interactivity (113)
+   is set by the time at the cap. *Refines A.4:* "the decode is underfed" holds for the mean and for multi-pod and
+   56+ lanes; at the best 1P:1D point the decode is the binding constraint on interactivity a third of the time.
+9. **A faster prefill alone will not move the curve at the best point** (inferred from A.8): it lowers TTFT, which
+   in a closed loop sends more turns to a decode that is already at the cap a third of the time. The curve moves
+   with a cheaper decode step per running request, or smoother arrivals. The decode step's slope per running
+   request has never been worked (README table item 3).
+10. **A prefill batch's cost is not proportional to its new tokens** (measured): 610 ms for 5,129 new tokens at 48
+    lanes against 567 ms for 7,268 at 56 lanes. Context per sequence and the number of sequences set the cost;
+    fuller batches are cheaper per token.
+
 ## B. Parallelism
 
 1. **Expert-TP wastes device time; expert-EP does not.** Under TP every rank processes every row of the MoE:
@@ -79,6 +93,10 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    61 minutes, so the timed phase is 2,700 s, not 3,600 s), names of 20 characters or fewer, quota set dynamically
    by a calendar daemon (0 to 2,304 chips within an hour; with 0 it holds non-preemptible jobs and releases them
    itself). `ubench-regression-tests` on gsc has no queue; the old ubench cluster context answers NotFound.
+   Validated end to end by `alisa-sptp-c48`: same point as the cdk control within spread (29,894 at 113.2 against
+   29,839 at 109.4), 105 minutes from admission to completion, no restart. Quota went 88 -> 0 -> 2,304 -> 0
+   within three hours; queued jobs are held at 0 and released by the daemon. Results from there cannot be tagged
+   onto a cdk dash sheet.
 3. **Startup failures show within about 5 minutes in `priority-dev`** against 25+ minutes on cdk. Debug startup
    there, and submit ONE run of a new configuration first: three SP+EP runs submitted together failed on the same
    mistake twice.

@@ -3340,3 +3340,62 @@ chip is 32% below 1P:1D at 52 lanes per prefill (29,010 at 111.6) but interactiv
 decodes are lightly loaded and the four prefills are the limit (TTFT 20 s). It is the only point above 120
 tok/s interactivity, so it extends the curve to the right and was tagged onto the sheet. Pushing lanes higher
 cannot convert the spare decode capacity into throughput while the prefills are saturated.
+
+## 82. 2026-12-08 11:10 UTC — first run in gsc `priority-dev`; at 48 lanes 1P:1D is balanced and the decode's occupancy is bimodal; SP+EP compiles and is 14% to 28% faster at the kernel; attention parameter probes all lose
+
+**`priority-dev` path validated (measured, JobSet `alisa-sptp-c48`, 1P:1D SP+TP, 48 lanes, 2,700 s timed).**
+29,894 tok/s/chip at p90 interactivity 113.2, mean TTFT 5.0 s (p90 11.4 s), 2 errors, 1.611 req/s. cdk control over
+3,600 s (`j-c8c31062-eff3-4587-a49d`): 29,839 at 109.4, TTFT 6.0 s. Throughput +0.2%, interactivity +3.5%, TTFT
+-16%: the same point within run-to-run spread (the control curve spans 28,394 to 29,839 at 48 lanes), on a
+different node pool and a 25% shorter window. Admitted 09:15:43, engines ready about 09:58, warmup 18 minutes,
+timed 10:16:27 to 11:01:27, completed at 138 minutes after creation (105 after admission; limit 120). No restart.
+Not a cdk job, so it cannot be tagged onto the dash sheet.
+
+**Trace, timed window.**
+
+| Prefill (rank 0) | value |
+|---|---|
+| batches/s, cycle | 1.64, 610 ms |
+| new tok/s, new tokens per batch | 8,407, 5,129 (63% of 8,192) |
+| queue (mean) | 1.3 |
+| host-loaded share of cached tokens | 29% |
+| `get_next_batch_to_run` + `process_batch_result` (mostly the wait for the forward) | 43.1% + 33.5% |
+| process_queue (KV send) | 7.4% |
+| idle | 5.8% |
+
+| Decode (rank 0) | value |
+|---|---|
+| running (mean) | 10.8 of 16 |
+| at the cap / at 8 or fewer | 35% / 36% of samples |
+| waiting for transfer / queued | 3.7 / 2.1 |
+| gen tok/s (mean) | 1,553 |
+| gen tok/s at 4 / 8 / 12 / 16 running | 1,211 / 1,478 / 1,672 / 1,866 |
+
+Reading: at 48 lanes neither side is saturated on average (prefill queue 1.3 and 5.8% idle; decode mean 10.8),
+but the decode is bimodal: a third of the time at the cap with requests queued, a third at 8 or fewer. Output per
+step grows only 26% from 8 to 16 running, so each stream gets 185 tok/s at 8 and 117 at 16: the p90 interactivity
+of 113 is set by the time spent at the cap. The mean load is fine; the variance costs the interactivity. The
+prefill cycle is longer here (610 ms for 5,129 tokens) than at 56 lanes (567 ms for 7,268): the cost of a batch
+is not proportional to its new tokens (context per sequence and the number of sequences matter), which is why
+fuller batches are cheaper per token.
+
+Consequences: (1) a faster prefill alone (SP+EP) will lower TTFT and push more turns at the decode, which then
+sits at the cap more often and loses p90 interactivity: the curve moves only if the decode step gets cheaper per
+running request or the arrivals get smoother; (2) the decode step's cost per running request is the next kernel
+target on the interactivity side (README table item 3, never worked).
+
+**SP+EP (PR 2655) compiles with one switch and is faster at the kernel (measured).** Cause of the compile failure:
+`has_side_effects` on `sp_moe_wait` / `sp_moe_combine` inside `shard_map`; `SGLANG_TPU_MUSE_SP_SIDE_EFFECTS=0`
+(local `1ba231e68d`). Same tree and image, 8 layers, ms per step, SP+TP / SP+EP: 4,096 rows 18.87 / 14.33 (ctx 0),
+29.56 / 25.20 (128K), 33.59 / 29.02 (172K), 67.53 / 62.88 (580K); 8,192 rows 33.29 / 23.83, 55.26 / 45.26,
+62.85 / 52.96, 130.09 / 120.15 (`j-cbd3f7dc-7534-4e9e-8ff8`, `j-28cc03f1-6336-4a6d-ab98`,
+`j-1f1a7875-546e-450e-8db4`, `j-08fbc833-d83f-4a32-9f46`). No numerics check exists for the EP layout. Serving
+integration is in progress (three startup failures so far: env JSON braces, `blake3`, CUDA model path).
+
+**Attention parameter probes on SP+EP: none wins** (eight variants, table in `ANVIL_SPEP_PREFILL_KERNEL.md`).
+xprof: global attention 0.26 / 14.35 / 47.53 ms of 13.70 / 28.55 / 62.46 at context 0 / 172K / 580K.
+
+**Also:** PP2 stage proxy (`j-70bb3c69-c73a-4256-a4d8`, `j-5c99bc85-fff2-4ce8-90a3`): the megakernel prefill only
+builds at 8 devices, PP2 rows are interpolated and within +-7% of SP+EP8. Two ratio runs lost to a control-plane
+incident (`etcdserver: mvcc: database space exceeded`). Multi-pod runs never left init on the cdk shared queue;
+they move to `priority-dev`. Lessons are kept in `LESSONS.md` from now on, updated after every run.
