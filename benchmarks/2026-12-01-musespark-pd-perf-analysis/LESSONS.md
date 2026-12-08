@@ -60,6 +60,19 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     the decode is full. Arrivals come in groups (a prefill batch often carries 2 to 3 requests) and output
     lengths have a long tail. At 85%+ utilisation that is enough for a third of the time at the cap.
 
+- **What the load-back span is, from the code** (read, not yet measured; local tree `musesub2-pd`): the overlap
+  loop already forms batch N+1 and issues its host-to-HBM copy while forward N runs, and waits for the copy only
+  at the launch gate. What blocks is the eviction that makes room for the load: under `write_back` the victims are
+  copied to host at eviction time, and that copy is fenced behind the forward in flight (a device sync plus the
+  copy, on the scheduler thread, `sglang_tpu/hicache_write_back_copy_ahead.py` header). A copy-ahead window keeps
+  the next victims backed up so the eviction does not wait; its default is 4 chunks = 32,768 tokens (tuned on
+  another model), and one of our load-backs is 80K to 124K tokens. `write_through` does not avoid the wait, it
+  moves the same fenced copy to insertion time, which is consistent with its measured zero effect.
+  **Prediction written before the run** (`alisa-ca262k-c56` against `alisa-ca0-c56`, 56 lanes, `priority-dev`,
+  `SGLANG_TPU_HICACHE_WRITE_BACK_COPY_AHEAD_TOKENS=262144`): `get_next_batch_to_run` falls by at least 50 ms per
+  batch, the cycle from about 565 ms to 510 ms or less, throughput per chip rises by 5% or more. Falsified if the
+  startup line says copy-ahead is unavailable, or the fence's device-sync count per minute does not fall.
+
 ## B. Parallelism
 
 1. **Expert-TP wastes device time; expert-EP does not.** Under TP every rank processes every row of the MoE:
@@ -205,6 +218,32 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     uniform-routing microbench therefore overstated what SP+EP delivers in serving (E.9). `repro/ep_place.py`
     builds the greedy table from a ROUTEHIST log (`repro/ep_place_agentx_tp8.json`).
 
+26. **At the real skew, placement by popularity gives SP+EP 3% to 4% of the step back (7% to 8% without
+    context)** (measured, PR tree `fc062b2ca3`, 8,192 rows, 8 layers of which 2 global, ms per step; snake =
+    program probe + weights moved, outputs unchanged):
+
+    | Bench skew | Context | Contiguous | Snake | Gain | Runs |
+    |---|---|---|---|---|---|
+    | 0.02 (default) | 0 | 23.83 | - | - | section 14.4 |
+    | 0.1 | 0 | 26.13 | 24.35 | -6.8% | `j-d35e5430-1069-4bf8-951a`, `j-93dc24d9-dccb-42ba-92c5` |
+    | 0.15 | 0 | 27.27 | 25.02 | -8.2% | `j-e88b3648-ad7b-4f35-b94d`, `j-8ae51950-939f-425d-91ed` |
+    | 0.02 (default) | 172K | 52.96 | - | - | section 14.4 |
+    | 0.1 | 172K | 55.46 | 53.61 | -3.3% | same |
+    | 0.15 | 172K | 56.74 | 54.24 | -4.4% | same |
+
+    - The skew costs contiguous SP+EP 2.3 to 3.4 ms per 8 layers (+4.7% to +7.1% at 172K); snake recovers 65% to
+      77% of it.
+    - Against SP+TP (62.85 at 172K, measured at the default skew only; expert TP does the same work whatever the
+      routing): SP+EP is -15.7% uniform, **-9.7% to -11.8% at the real skew**, -13.7% to -14.7% with placement.
+    - Scaled to 62 layers (modelled): the skew costs 18 to 27 ms per serving step and placement returns 14 to 19
+      ms, about 3% to 4% of the 444 ms forward. That is real and small; it explains about half of the gap between
+      the microbench's -14% and the serving -4.9% (E.9), not all of it.
+    - Serving form: `SGLANG_TPU_MUSE_EP_PLACE_FILE` (local branch `musesub2-spep-pr`, `db726f8183`): the loader
+      stacks each rank's experts in the table's order, the program maps router ids through the table; the other EP
+      programs refuse to build while it is set. Tests: table consistency and byte-exact expert selection for
+      bf16 / f32 / fp8 / packed fp4 on the serving image (`j-4054143e-a48a-459a-b988`). First e2e:
+      `j-11cec81e-190e-489e-8d5a` with `SANITY_PROMPTS=true`, reference `j-5f456624-da4e-4a3c-934b`.
+
 24. **The exact decode rows hold in serving** (measured, cdk, 48 lanes, 3,600 s each; journal 84): headline
     +0.2% throughput, -2.7% p90 interactivity, both inside the spread; decode gen tok/s +1.74% at the changed
     buckets against -0.44% at the unchanged ones (differential +2.2 points). The untouched 16-request bucket was
@@ -260,6 +299,16 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    (`ReachedMaxRestarts`). The nodes are standard, reserved capacity, not spot. Cause not established; the
    calendar daemon's state mentions cordoning and draining nodes it lends to bookings (inferred). Three of four
    long runs submitted there on 2026-12-08 afternoon were lost; one finished in the morning.
+
+10. **Evictions on the gsc shared queue are node-level and do not respect cdk priority** (measured, 2026-12-08
+    19:30 to 21:20 UTC): `Non-Kueue node preemption detected (EvictionByEvictionAPI)` hit
+    `j-98aff632-15ab-4bb9-b02c` (cdk-p0) after 82 minutes of running, `j-b150325d-06e8-4934-b70b` three times in 95
+    minutes, `j-e24f79b0-b944-403e-86a5` and `j-8ec1e6fe-0790-49ba-a7e8` once each, with 4,072 chips free in the
+    cluster. cdk re-queues automatically (up to 30 times), so the job lands eventually, but a 100-minute run
+    (25 minutes of weight copy, warmup, one timed hour) needs several attempts at these rates. Consequences: keep
+    microbench jobs (15 minutes) as the main tool during such hours; for e2e prefer `priority-dev` when it has
+    quota (no weight copy, about 70 minutes for a 2,700 s run); read a job's `cdk_events` before reading "still
+    running" as progress.
 
 ## E. Bringing a new program into serving (SP+EP, PR 2655)
 
@@ -388,6 +437,11 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     TTFT 5.96 s, 2 errors. With `j-c8c31062-eff3-4587-a49d` (29,839 at 109.4) and `alisa-sptp-c48` (29,894 at 113.2)
     the baseline at this point is 29.8K to 29.9K at 109 to 113: throughput repeats within 0.3%, p90 interactivity
     within about 3.5%.
+
+17. **Guessing a flag's meaning for the control run.** For the SP+TP reference of the skew microbench I passed
+    `--sp` without `--sp-ep-layout`, assuming that selects SP+TP. It selects another program, which does not
+    compile (`vmem 109.26M of 63.94M`, `j-738198e7-ceda-4ea9-8501`). The control is the run a comparison stands
+    on: copy its command from the run that produced the earlier number, do not rebuild it from flag names.
 
 ## G. How to work on this (what paid off)
 
