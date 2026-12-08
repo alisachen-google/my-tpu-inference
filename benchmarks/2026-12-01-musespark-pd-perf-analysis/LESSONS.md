@@ -424,6 +424,7 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     | Throughput per chip (client) | 26,269 / 26,333 | about 26,900 (running average at 55.5 min) | about +2.3% |
     | TTFT | mean 17.1 / 16.8 s | p50 13.3 s (mean not printed) | not comparable |
 
+    (*Correction:* this run did not lose its pod to the cluster; its prefill was OOM-killed, see E.13.)
     The prefill delivers 5% more and the decode generates the same: at 1P:1D and 56 lanes the decode is the
     limit, as the device accounting says (A.0b). A prefill-side gain needs a ratio with more decode to show.
 12. **The output check of SP+EP in serving has not happened yet.** `SANITY_PROMPTS=true` on
@@ -434,6 +435,18 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     SP+EP serving number so far is a speed measurement on unverified outputs. Real check running:
     `j-84bba2d5-7c66-4a58-9ce3` (SP+EP) and `j-e2e1c0f9-178c-402c-bdd2` (SP+EP + placement table), decode with
     `SGLANG_SIMULATE_ACC_LEN=-1`.
+
+13. **The SP+EP prefill is OOM-killed on long runs: the pod runs 25 GiB closer to its limit** (measured).
+    `j-98aff632-15ab-4bb9-b02c` (52 lanes): container `sglang-server` exit code 137, reason `OOMKilled`, after
+    about 62 minutes of load; `j-e24f79b0-b944-403e-86a5` (56 lanes) ended the same abrupt way after about 94
+    minutes. Live `kubectl top` at the same moment: SP+EP prefill pod 847 GiB, two SP+TP prefill pods 819 and
+    823 GiB, limit 900 GiB (8 x 76 GB host cache + 96 GB transfer pool + the processes). Neither grows fast in
+    steady state (about +0.05 GiB per minute over 7.5 minutes), so the kill is a transient: the last batch logged
+    before the kill loaded 574K tokens back from host. Consequences: (1) every prefill pod in this setup lives
+    within 80 to 100 GiB of its limit, which nobody had looked at; (2) SP+EP needs its extra 25 GiB found or
+    given back (a smaller host cache is a confound, F.12) before any hour-long run; (3) "the job failed late" was
+    twice read as an eviction first: read the container's exit reason in `cdkx job desc` (`exit_code`, `reason`),
+    an eviction says so in `cdk_events`.
 
 9. **PR 2655's SP+EP at 48 lanes: serves, no end-to-end change** (measured, journal 85): 29,588 tok/s/chip at 110.6
    against 29,894 at 113.2; forward wait per prefill batch -4.9% (467 to 444 ms) against -14% to -16% in the
