@@ -121,6 +121,23 @@ delete a wrong lesson, mark it corrected and say what replaced it.
   batch, the cycle from about 565 ms to 510 ms or less, throughput per chip rises by 5% or more. Falsified if the
   startup line says copy-ahead is unavailable, or the fence's device-sync count per minute does not fall.
 
+- **Copy-ahead window, interim reading against the prediction** (2026-12-08 23:25 UTC; full-hour numbers follow):
+  - *Mechanism: confirmed.* Startup lines show `copy-ahead: 32768 tokens` in the control and `262144 tokens` in
+    the treatment. Fence device syncs in the same warmup minutes (`alisa-ca0-c56` -> `alisa-ca262k-c56`): 95 to
+    105 s of every 120 s -> 0.6 to 2.5 s. On cdk in steady state (`j-b150325d-06e8-4934-b70b` control ->
+    `j-32fda4cf-804a-4bc7-a074`, same 15 minutes of wall clock, different minute of their timed hours): prefill
+    device busy 51.7% -> 69.2%, wall per forward 917 -> 537 ms, `get_next_batch_to_run` 370 to 840 -> 160 to 340
+    ms per batch at 90K to 170K host-loaded tokens per second in both.
+  - *System: not yet a gain.* In its first 13 timed minutes the treatment's client is behind the control at the
+    same mark (172K against about 200K input tok/s). Its prefill ran out of queue (idle 9% to 42% for four
+    minutes) while the decode ran 4 to 8 requests with 12 transfers in flight and 16 to 28 requests
+    pre-allocated: the requests sit in the KV transfer between the pods.
+  - *The transfer stage is a third place where requests wait, and it was already costing the control:* in
+    `j-e807b47f-01b0-47b5-81c2` the decode is at its cap 62.1% of the hour (1,807 gen tok/s), below the cap with
+    10 or more transfers in flight 27.3% (1,341 gen tok/s) and below the cap with few transfers 10.6%. So the
+    chain is prefill compute -> KV transfer -> decode, and "prefill" or "decode" was never the whole answer.
+    Next: what a transfer of a 128K-token request waits for (code reading running), then the full-hour A/B.
+
 ## B. Parallelism
 
 1. **Expert-TP wastes device time; expert-EP does not.** Under TP every rank processes every row of the MoE:
@@ -357,6 +374,13 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     microbench jobs (15 minutes) as the main tool during such hours; for e2e prefer `priority-dev` when it has
     quota (no weight copy, about 70 minutes for a 2,700 s run); read a job's `cdk_events` before reading "still
     running" as progress.
+
+11. **`priority-dev` was deactivated every hour at minute 17 tonight** (22:17, 23:17 UTC; earlier 13:17): both
+    copy-ahead runs (`alisa-ca0-c56`, `alisa-ca262k-c56`) were admitted at 22:02, stopped at 22:17, re-admitted at
+    22:20 and stopped at 23:17, 14 minutes into the client's warmup. A P/D run needs 42 minutes from pod start to
+    the client's warmup there (weights through gcsfuse, compile), so no timed run fits between two ticks. Their
+    diag logs up to the stop are in the bucket and were enough to confirm a mechanism (A, copy-ahead): design a
+    run so that what it is meant to show is visible in its logs before the timed phase.
 
 ## E. Bringing a new program into serving (SP+EP, PR 2655)
 
