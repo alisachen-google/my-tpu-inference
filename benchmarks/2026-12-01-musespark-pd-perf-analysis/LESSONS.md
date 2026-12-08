@@ -7,14 +7,47 @@ delete a wrong lesson, mark it corrected and say what replaced it.
 
 ## A. Where the time goes (state on 2026-12-08)
 
-1. **The prefill is device-bound, not scheduler-bound.** About two thirds of the SP+TP prefill cycle is the wait
+0. **CORRECTION of A.1 and A.2 (2026-12-08 21:50 UTC): the saturated prefill is NOT device-bound. Its device is
+   busy 51% to 55% of the time; a third of the wall clock is `init_load_back` with the device idle.** Measured
+   directly from the device's own executable log (`repro/dev_busy.py`, `repro/dev_gaps.py`; one device, FIFO
+   pairing of start and complete), 56 lanes, timed hour:
+
+   | Run | Device busy | Forwards | Wall per forward | Mean 8,192-row forward |
+   |---|---|---|---|---|
+   | `j-e807b47f-01b0-47b5-81c2` | 51.1% | 4,441 | 804 ms | 444 ms |
+   | `j-e34e0ecc-706b-4cd3-bb75` | 55.3% | 4,559 | 783 ms | 464 ms |
+
+   For `j-e807b47f-01b0-47b5-81c2` (sub-span log): 47.5% of the hour is device idle in 2,792 gaps (mean 613 ms,
+   p90 1.5 s). 74% of that idle time falls inside `get_next_batch_to_run` and 24% in short polling iterations
+   (nothing admissible). Inside `get_next_batch_to_run`, `init_load_back` takes **1,169 s = 32.5% of the hour**
+   (2,452 events over the run, mean 547 ms, p90 970 ms) and `prepare_for_extend` 943 s; a forward is executing
+   during only 43% of `get_next_batch_to_run`, which is the `prepare_for_extend` part. The load-back share grows
+   through the run (23% of wall time in the first loaded 10 minutes, 40% in the last).
+   - *What was wrong in A.1:* `prepare_for_extend` + result sync are waits for the forward, but I added nothing
+     up against the device and called the whole cycle device-bound. *What was wrong in A.2:* "load-back about
+     16%, about 100 ms per batch" was normalised over a window that included the warmup, where nothing is loaded
+     back; in the timed hour it is 263 ms per batch.
+   - *Consequence:* removing the blocking part of the load-back is worth up to 804 -> about 540 ms per batch,
+     about **+48% prefill capacity** at 56 lanes (modelled, upper bound: assumes the copies overlap the forward
+     without slowing it). This is now the first lever on the prefill side, ahead of any kernel work: SP+EP's
+     whole gain is 7% to 13% of the forward, which is itself half of the cycle.
+   - *Mechanism (read in the code, see the entry at the end of this section):* the eviction that makes room for
+     the load copies its victims to host synchronously; the copy is the wait. One load-back is 51K tokens on
+     average (82K cached tokens per request, 62% of the hits from host), about 4.4 GB; the measured span gives
+     about 21 GB/s for the 8 ranks together.
+   - *Why `write_through` did nothing (A.3):* the host tier is 8 x 76 GB = 608 GB of a 900 GiB pod and is full
+     (about 7M tokens of live sessions at about 87 KB per token), so a loaded-back session's host copy is
+     reclaimed as a duplicate and has to be written again at its next eviction under either policy. The host
+     tier cannot grow: `hicache_size` is per rank.
+
+1. **(superseded by A.0)** The prefill is device-bound, not scheduler-bound. About two thirds of the SP+TP prefill cycle is the wait
    for the forward: `prepare_for_extend` 201.6 ms + result sync 165.1 ms of 567 ms per batch
    (`j-e807b47f-01b0-47b5-81c2`, measured). The two spans trade against each other (a long one comes with a short
    other), and in warmup with an empty pool the wait lands entirely in `prepare_for_extend`. Batches are already
    89% full (7,268 of 8,192 new tokens).
    *Corrected lesson:* journal entry 80 said "batch formation takes 61%, the scheduler thread is the limit". That
    was a device wait misread as host work.
-2. **The host part that can be removed from the prefill is small**: host-to-HBM load-back about 16% of the cycle
+2. **(superseded by A.0)** The host part that can be removed from the prefill is small: host-to-HBM load-back about 16% of the cycle
    (about 100 ms per batch net), small items about 19%. Upper bound of a host-only fix: about +15% to +19% prefill
    rate (modelled).
 3. **`hicache_write_policy=write_through` on the prefill does nothing** at 56 lanes: 26,274 and 26,480 against
@@ -351,6 +384,16 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    try. *Corrects E.4:* the morning's "37 conflict hunks" came from merging file by file; a parallel package needs
    no merge. When a new kernel lives on a diverged base, port the kernel into the tree that serves, not the
    serving stack onto the new base.
+10. **SP+EP's forward in serving is 7% to 13% faster, as the microbench at the real skew says; the "-4.9%" was a
+    timer artefact** (measured from the device log, 48 lanes, 2,700 s, `alisa-sptp-c48` -> `alisa-spep-pr-a`):
+    8,192-row forward mean 420 -> 396 ms (-5.8%), p50 377 -> 349 (-7.5%), p10 289 -> 263 (-9.1%); 4,096-row
+    forward mean 226 -> 203 (-9.8%), p50 202 -> 175 (-13.2%). The gain shrinks with context (p90 596 -> 585,
+    -1.8%), as the attention share grows. The stage timers I used in E.9 (`get_next_batch_to_run` +
+    `process_batch_result`) contain the load-back (A.0), which is the same for both programs and diluted the
+    gain. *E.9's "unexplained gap" is closed:* real skew (C.25, C.26) plus this dilution.
+    Device busy at 48 lanes: 57.4% (SP+TP), 51.4% (SP+EP): a faster forward on a device that is idle half the
+    time changes nothing end to end, which is what E.9 measured.
+
 9. **PR 2655's SP+EP at 48 lanes: serves, no end-to-end change** (measured, journal 85): 29,588 tok/s/chip at 110.6
    against 29,894 at 113.2; forward wait per prefill batch -4.9% (467 to 444 ms) against -14% to -16% in the
    microbench; no KV pool cut needed (*corrects E.7 for this program*). The gap between microbench and serving
@@ -442,6 +485,17 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     `--sp` without `--sp-ep-layout`, assuming that selects SP+TP. It selects another program, which does not
     compile (`vmem 109.26M of 63.94M`, `j-738198e7-ceda-4ea9-8501`). The control is the run a comparison stands
     on: copy its command from the run that produced the earlier number, do not rebuild it from flag names.
+
+18. **Calling a server "device-bound" without looking at the device.** For a day the prefill analysis stood on
+    scheduler stage timers: two spans that wait for the forward made up 65% of the cycle, so I wrote "device-bound"
+    (A.1), ranked kernel work first and spent the day on SP+EP (7% to 13% of the forward). The device's own log
+    was in every diag file the whole time: it is busy half the time (A.0). A wait on the device and a busy device
+    are different measurements; a span that blocks behind the device also blocks the device's next job from being
+    queued. Before ranking levers for a server, compute device-busy share from the executable log
+    (`repro/dev_busy.py`, two minutes) and attribute the idle time (`repro/dev_gaps.py`).
+19. **Normalising a span over a window that includes the warmup.** The "load-back 16%" in A.2 divided by all
+    batches of the log; the warmup fills an empty cache and never loads back. Every per-batch number must come
+    from the timed window, and the script must print the window it used (`repro/pd_trace.py` does).
 
 ## G. How to work on this (what paid off)
 
