@@ -1,0 +1,138 @@
+# Lessons learned: Muse Spark P/D on TPU7x
+
+Running list, newest section last. Each lesson names the evidence (job ids in full, or the journal entry) so that
+it can be re-checked. Labels: **measured**, **modelled**, **inferred**. Details are in `JOURNAL.md`; the current
+bottleneck analysis is `README.md` sections 12 and 13. Update this file whenever a conclusion changes; do not
+delete a wrong lesson, mark it corrected and say what replaced it.
+
+## A. Where the time goes (state on 2026-12-08)
+
+1. **The prefill is device-bound, not scheduler-bound.** About two thirds of the SP+TP prefill cycle is the wait
+   for the forward: `prepare_for_extend` 201.6 ms + result sync 165.1 ms of 567 ms per batch
+   (`j-e807b47f-01b0-47b5-81c2`, measured). The two spans trade against each other (a long one comes with a short
+   other), and in warmup with an empty pool the wait lands entirely in `prepare_for_extend`. Batches are already
+   89% full (7,268 of 8,192 new tokens).
+   *Corrected lesson:* journal entry 80 said "batch formation takes 61%, the scheduler thread is the limit". That
+   was a device wait misread as host work.
+2. **The host part that can be removed from the prefill is small**: host-to-HBM load-back about 16% of the cycle
+   (about 100 ms per batch net), small items about 19%. Upper bound of a host-only fix: about +15% to +19% prefill
+   rate (modelled).
+3. **`hicache_write_policy=write_through` on the prefill does nothing** at 56 lanes: 26,274 and 26,480 against
+   26,333 tok/s/chip (`j-56180eb8-fe15-4e57-9f12`, `j-a4d52672-6522-4345-899a`, `j-e34e0ecc-706b-4cd3-bb75`,
+   measured). Closed.
+4. **The decode is underfed, not slow.** At 1P:1D it runs 10.5 to 11.2 of 16 slots and is at the cap 26% to 39% of
+   the time; at the cap it generates 22% more (1,884 against 1,538 tok/s, measured). In 4P:6D
+   (`j-7a2bcefb-c558-4bf1-becd`) the six decodes run 3 to 5 of 16 while about 10 requests each wait for KV from
+   the prefill: not enough incoming, and the six are balanced among themselves.
+5. **Ratios trade throughput for interactivity; none beats 1P:1D per chip today.** Measured: 1P:1D 29,010 to
+   29,839 tok/s/chip at 109 to 116; 2P:2D 22,020 at 104.4; 4P:2D 16,689 to 17,669 at 98 to 103; 4P:6D 19,684 at
+   157.8. A second pod per role costs about 24% at an unchanged 1:1 ratio, so part of every multi-pod loss is the
+   multi-pod path, not the ratio.
+6. **Multi-pod prefill load is uneven.** Queue depth 3.5 to 16.7 across four prefills in 4P:6D: the router picks
+   by rendezvous hash of the session id and never reads load. A count-balanced pin
+   (`SGLANG_MINI_LB_SESSION_BALANCE_WINDOW_S`, local commit `f95650aee5`) is written and unit-tested, not yet
+   measured end to end.
+7. **Chip-seconds per request**: work is about 1.3 (prefill) + 2.2 (decode) = 3.5; we spend about 2.8 + 2.4 = 5.25;
+   aggregated serving spends 3.8. The whole gap to aggregated is idle or inefficient chips, mostly on the prefill
+   side. The ideal ratio 3:5 only becomes right once the prefill is efficient; today the measured balance is near
+   1:1 (prefill about 1.43 req/s per pod, decode 1.5 to 1.8).
+
+## B. Parallelism
+
+1. **Expert-TP wastes device time; expert-EP does not.** Under TP every rank processes every row of the MoE:
+   expert kernels 10.80 ms against 5.41 ms with EP (4,096 rows, 8 layers, measured). An old SP+EP program gave the
+   saving back in glue (3.0 ms of dispatch/wait/combine and an unfused dense path), ending level with SP+TP.
+2. **PR 2655's SP+EP is 14% to 28% faster than SP+TP at the kernel** (same tree, same image, measured):
+   29.02 against 33.59 ms at 4,096 rows and 172K, 52.96 against 62.85 at 8,192 rows; 24% to 28% at context 0,
+   7% at 580K. The gain shrinks with context because the global attention is shared and dominates there.
+3. **PP changes no roofline.** Total device work is the same; PP buys a cheaper kernel (fewer devices per group)
+   and pays in pipeline utilisation and S times the latency per chunk. PP8 measured: kernel 22.9 but 46.5% useful
+   time. PP2 x (TP4 + EP4) is within about +-7% of SP+EP8 depending on a utilisation nobody has measured, needs a
+   4-device program that does not exist and a move of the serving tree. Do SP+EP8 first.
+4. **AgentX is two workloads.** Most requests add a few thousand tokens to a cached 136K context (one short
+   chunk: a pipeline cannot be kept full, latency counts in the closed loop); about 30% of the prefill work is
+   first turns from context 0 (long uncached prompts, where PP would be fine and where SP+EP gains most).
+5. **The megakernel prefill only builds at 8 devices** (`PFConfig.validate`). Any 4-device stage is an inference.
+
+## C. Kernel
+
+1. **Global attention is half of the SP+EP step at 172K and three quarters at 580K** (14.35 of 28.55 ms and 47.53
+   of 62.46 ms, xprof, measured). Context 0 has almost none (0.26 of 13.70 ms).
+2. **Its parameters are at their optimum.** 256-lane compute block (half and double are 2.4x to 2.7x slower on the
+   step), 512-key chunk (1,024 neutral, 256 slightly worse), transposed tile (3.6x better than standard), P as
+   the second PV operand (the swap costs 45%), f32 feed (fp8 P/V is 19% slower). Eight variants, none wins
+   (job ids in the kernel agent's report, journal). What is left needs a structural rewrite or compiler support
+   (score pops narrower than f32, a cast fused into the pop).
+3. **A verdict without a mechanism is half a result.** The first report of those eight variants said faster or
+   slower and nothing else. Every result must come with the trace-based reason and what it implies for the next
+   idea.
+
+## D. Infrastructure and running jobs
+
+1. **The cdk shared queue on gsc preempts during the 25-minute weight copy.** Multi-pod runs never got past init
+   in several hours on 2026-12-08; 1P:1D runs restarted two or three times. Long or multi-pod runs belong in a
+   non-preemptible queue.
+2. **gsc namespace `priority-dev`, LocalQueue `multislice-queue` works** (scripts in
+   `/mnt/disks/scratch/alisachen/ubench-muse/pd/`: `pd_run.sh` wraps the usual submit scripts). Weights come from a
+   gcsfuse mount of `gs://inference-models-ubench`, so pods are ready about 10 minutes after admission; outputs go
+   to `gs://ubench-logs/alisachen-tpu7x/muse-pd/<name>/`. Limits: a 120-minute time limit (startup + warmup took
+   61 minutes, so the timed phase is 2,700 s, not 3,600 s), names of 20 characters or fewer, quota set dynamically
+   by a calendar daemon (0 to 2,304 chips within an hour; with 0 it holds non-preemptible jobs and releases them
+   itself). `ubench-regression-tests` on gsc has no queue; the old ubench cluster context answers NotFound.
+3. **Startup failures show within about 5 minutes in `priority-dev`** against 25+ minutes on cdk. Debug startup
+   there, and submit ONE run of a new configuration first: three SP+EP runs submitted together failed on the same
+   mistake twice.
+4. **Cluster incidents look like job failures.** `etcdserver: mvcc: database space exceeded` failed two runs with
+   no data (`j-8df77752-df75-487b-b865`, `j-8773a6bf-0c2f-4d5a-bd93`). Read the cdk events before blaming the config.
+5. **A closing pull larger than `SGLANG_RAIDEN_MAX_BLOCKS` fails the request**; `MB=3072 DHP=24` fixes it
+   (errors 11 to 56 down to 2 or 3 per run).
+6. **Credentials expire mid-campaign** (`invalid_rapt`). GCS reads through the VM service account keep working, so
+   results of finished jobs can still be read from `gs://cloud-devkit/jobs/<id>/`.
+
+## E. Bringing a new program into serving (SP+EP, PR 2655)
+
+1. **It did not compile on our image because of one attribute.** `Side-effect HLO must have sharding`: the SPMD
+   partitioner rejects a `has_side_effects` Pallas call without sharding inside `shard_map`. Removing the mark on
+   `sp_moe_wait` and `sp_moe_combine` (switch `SGLANG_TPU_MUSE_SP_SIDE_EFFECTS=0`, local commit `1ba231e68d`)
+   compiles and runs. I had filed this as "needs the author's runtime" a day earlier without reading the call
+   site; reading it took minutes.
+2. **There is no numerics check for the EP layout.** The numerics mode reads TP-sliced weights; the TP-slice SP
+   path does not compile at 2,048 or 4,096 rows (vmem 109 MB of 64 MB); the small built-in cases are rejected by
+   the all-to-all (256 rows per rank). Speed numbers for SP+EP are "runs and is fast", not "is correct", until an
+   output comparison or an e2e acceptance run exists.
+3. **Microbench success does not mean it serves.** In serving the same tree failed in turn on: an env JSON value
+   without braces, a missing Python package (`blake3`), and the model taking the CUDA path
+   (`torch.cuda.Stream requires CUDA support`) because the image's installed package and the mapped tree were
+   both active. Different image, different install path, different failure.
+
+## F. Process mistakes to not repeat
+
+1. **Stating an arithmetic result as a measurement.** "2P:1D was measured below 1P:1D" was arithmetic; it was
+   measured only later (4P:2D). Label every number.
+2. **Reading a stage timer as a cause.** A scheduler span that touches the device first absorbs the wait for the
+   device (A.1). Before naming a host bottleneck, check that the span is not a device wait: look at a phase where
+   the suspected cause cannot occur (empty pool, no eviction).
+3. **Treating a non-event as evidence.** Two "compile probes" exited at argument parsing because the script path
+   was doubled; I reported that the compile error "did not appear". Confirm the run reached the step under test
+   (a positive marker), not only that the old error is absent.
+4. **Log filters hide the real error.** The bench wrapper's grep dropped child exit codes and rank tracebacks; a
+   `grep 503` matched `process_queue=9503`. Widen the filter before concluding, and match on anchored patterns.
+5. **Comparing rows built on different assumptions.** A table put "PP2 with zero EP overhead" next to
+   "SP+EP8 with today's overhead" and I gave SP a utilisation of 100% while charging PP for host overhead that
+   SP also pays. State the assumption per row and apply it to every row.
+6. **Waiters that cannot end.** Waiters that only break on Succeeded/Failed loop forever once a job is deleted.
+   Break on every terminal state, including Deleted, and stop stale waiters.
+7. **Tools that delete tracked files.** The log clean-up `find ... -size -100c -delete` removed tracked placeholder
+   logs from the repo checkout. Scope such commands to the files just created.
+8. **Dropping an idea too early for the wrong reason.** "Needs the author's runtime" (E.1) was a guess. An idea is
+   closed by a measurement or by a read of the code, not by the first obstacle.
+
+## G. How to work on this (what paid off)
+
+- Write the expectation and the falsifier before the run; the `write_through` test was cheap to close because the
+  expected signature was written down first.
+- Take the cheapest discriminating measurement first: the per-window correlation of batch-forming time with
+  host-loaded tokens ruled out load-back as the main cause from an existing log, before the sub-span run finished.
+- Run the microbench before the e2e, and same-tree same-image controls beside every variant.
+- One change per run; keep a full-hour control per concurrency; tag only non-dominated points onto the sheet.
+- After every result: read the trace, say why, write the conclusion, derive the next idea.
