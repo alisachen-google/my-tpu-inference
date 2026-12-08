@@ -32,13 +32,14 @@ delete a wrong lesson, mark it corrected and say what replaced it.
      without slowing it). This is now the first lever on the prefill side, ahead of any kernel work: SP+EP's
      whole gain is 7% to 13% of the forward, which is itself half of the cycle.
    - *Mechanism (read in the code, see the entry at the end of this section):* the eviction that makes room for
-     the load copies its victims to host synchronously; the copy is the wait. One load-back is 51K tokens on
-     average (82K cached tokens per request, 62% of the hits from host), about 4.4 GB; the measured span gives
-     about 21 GB/s for the 8 ranks together.
-   - *Why `write_through` did nothing (A.3):* the host tier is 8 x 76 GB = 608 GB of a 900 GiB pod and is full
-     (about 7M tokens of live sessions at about 87 KB per token), so a loaded-back session's host copy is
-     reclaimed as a duplicate and has to be written again at its next eviction under either policy. The host
-     tier cannot grow: `hicache_size` is per rank.
+     the load copies its victims to host synchronously; the copy is the wait. A load-back batch is 207K tokens
+     on average (median 136K, p90 514K; 123K tok/s over the hour); `init_load_back` moves about 380K tokens per
+     second of its own time. (*Corrected:* the byte figures I gave here used a wrong bytes-per-token.)
+   - *Why `write_through` did nothing (A.3):* a loaded-back session's host copy is reclaimed as a duplicate and
+     has to be written again at its next eviction under either policy. (*Corrected:* I first wrote that the host
+     tier "is full of about 7M tokens of live sessions at about 87 KB per token"; the measured figure is 3.8 KB
+     per token and rank and about 20M tokens of host capacity, see "Pool sizes" at the end of this section. The
+     reclaim happens because duplicates are reclaimed first, not because the live sessions do not fit.)
 
    **A.0b. The decode is the device-bound side: 90.7% busy at the best point** (measured the same way,
    `alisa-sptp-c48`, 48 lanes, 2,700 s, decode device 0). Half of its iterations (64,749 of about 129,000) run the
@@ -173,6 +174,32 @@ delete a wrong lesson, mark it corrected and say what replaced it.
   - what stays true: a third of the control's hour is `init_load_back` with the device idle (A.0). The fix is
     not this knob; it has to keep the pool evictable (evict ahead of need, not only copy ahead) or shrink the
     load-back volume at its source.
+
+- **Pool sizes, read from the servers' startup lines at last** (measured, `j-84bba2d5-7c66-4a58-9ce3`, fp8 KV):
+  prefill device pool 5,138,432 full-context tokens (K 9.80 + V 9.80 GB per rank, 3.8 KB per token and rank),
+  decode 6,722,560; sliding-window pools 319,488 and 419,840. The prefill's host tier is 76 GB per rank, about
+  20M tokens. *My earlier figures were wrong by two orders of magnitude* ("87 KB per token", "the host tier holds
+  about 7M tokens and is full of live sessions", A.0): they came from dividing a pool size by an assumed
+  working set. The working set at 56 lanes is about 7.2M tokens: the device pool holds 71% of it, of which about
+  a third is locked by the 12 requests in the pipeline, so about 3.4M is evictable; a returning session finds
+  its prefix on device about 40% of the time (measured host share of hits 60%), which is what a pool of that
+  size gives for a cyclic workload under any eviction order. The host tier has room for the live sessions 2.5
+  times over.
+- **Why a host tier with that much room still forces a full write-back at every eviction** (read in
+  `unified_tree_core.py`, `drive_host_eviction`): under `write_back`, host pressure reclaims "duplicates" first,
+  the host copies of sessions that are also on device, before it evicts anything by age. The host tier fills
+  with finished trajectories during the run, so from then on every session that is loaded back loses its host
+  copy, and its next eviction from the device has to copy all of it (about 128K tokens) to host again,
+  synchronously. That matches the load-back share growing through the hour (23% -> 40%, A.0).
+  `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1` makes host pressure evict by age only.
+  **Prediction written before the run** (`j-f2a6273f-9144-48eb-8d8c`, prefill only, 56 lanes, control
+  `j-b150325d-06e8-4934-b70b`): the write-back volume falls from the load-back volume (about 123K tok/s) to
+  about the new tokens (about 8K tok/s); `init_load_back`'s share of the hour falls from a third to under 10%;
+  wall per forward from 774 ms to 600 ms or less; the pool stays evictable (usage near 0.34) and batches stay
+  full-size (6,400 tokens or more), unlike the copy-ahead run. System-level falsifiers: fewer requests completed
+  at minute 30 than the control's 2,810; new tokens per batch below 6,000; prefix hit rate below the control's
+  0.960 (host eviction by age reaching live sessions). Expected at 1P:1D: the prefill-bound share of the hour
+  (27%) shrinks, throughput +5% to +10% at lower TTFT; the larger effect needs a ratio with more decode.
 
 ## B. Parallelism
 
