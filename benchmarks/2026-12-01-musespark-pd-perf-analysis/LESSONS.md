@@ -51,6 +51,15 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     lanes against 567 ms for 7,268 at 56 lanes. Context per sequence and the number of sequences set the cost;
     fuller batches are cheaper per token.
 
+11. **Decode utilisation at the best point is 83% to 88%, not 67%** (`alisa-sptp-c48`). Output is sublinear in
+    running requests: 1,211 / 1,478 / 1,672 / 1,866 gen tok/s at 4 / 8 / 12 / 16 (measured), so the mean of 10.8
+    running already produces 1,553 of 1,866 tok/s (83%, decode log). In requests: 1.611 req/s arrive, and at the
+    cap the decode can finish about 1.83 req/s (1,866 tok/s over 1,017 output tokens per request, modelled): 88%.
+12. **Why the occupancy is bimodal** (inferred): congestion sustains itself. A request takes about 5.5 s at 8
+    running (185 tok/s per stream) and about 8.7 s at 16 (117 tok/s), so slots free up more slowly exactly when
+    the decode is full. Arrivals come in groups (a prefill batch often carries 2 to 3 requests) and output
+    lengths have a long tail. At 85%+ utilisation that is enough for a third of the time at the cap.
+
 ## B. Parallelism
 
 1. **Expert-TP wastes device time; expert-EP does not.** Under TP every rank processes every row of the MoE:
@@ -144,6 +153,11 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    logs from the repo checkout. Scope such commands to the files just created.
 8. **Dropping an idea too early for the wrong reason.** "Needs the author's runtime" (E.1) was a guess. An idea is
    closed by a measurement or by a read of the code, not by the first obstacle.
+
+9. **Reading slot occupancy as headroom.** "The decode runs 10.8 of 16 slots, a third is free" was read as a
+   third of the capacity being free, and led to "the decode is only underfed". Because output is sublinear in
+   running requests (A.11), half the slots already give 79% of the output. Measure utilisation as output over
+   output at the cap (or arriving requests over requests the decode can finish at the cap), never as slots used.
 
 ## G. How to work on this (what paid off)
 
