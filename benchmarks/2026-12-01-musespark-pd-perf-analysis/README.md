@@ -511,6 +511,9 @@ megakernel on the device. The prefill's problem is the latency of one request. O
 capacity limit near 52 lanes. A second prefill pod (xP1D) does not shorten a request and does not pay for its
 chips.
 
+Section 14 (2026-12-08) corrects item 4 of 12.0 and refines this summary: the SP+TP prefill is kernel-bound, and at
+the best point the decode already runs at 83% to 88% of its capacity.
+
 ### 12.0 Short answers
 
 1. **Current points and why they differ.** Best PP8 point: 28,405 tok/s per chip at 113.8 p90 interactivity (48
@@ -521,17 +524,20 @@ chips.
    tick, and a request waits for a cross-rank vote before it enters (3.73 s from arrival to batch formed), so a
    request waits 8.8 s for its first token while the devices run a forward only 46.5% of the time. SP+TP has no
    pipeline, and its first token comes 3 to 4.4 s earlier at 48 lanes.
-2. **Bottleneck with SP+TP.** The decode: at the cap of 16 its step is 26.7 ms, of which 24.0 ms is device
-   programs, and batch changes cost another 10% to 14% of the time there; p90 interactivity is the accept length
-   over that step. The prefill is second: it queues from about 52 lanes (TTFT 7.5 s at 52, 13.1 s at 56). Its
-   per-device time split has not been measured yet.
+2. **Bottleneck with SP+TP.** At the best point (48 lanes) the two sides are balanced on average and the decode
+   binds the interactivity: it runs 10.8 of 16 slots, which is already 83% of its output at the cap, and sits at
+   the cap 35% of the time (section 14.2, measured). At the cap its step is 26.7 ms, of which 24.0 ms is device
+   programs; p90 interactivity is the accept length over that step. From about 52 lanes the prefill queues (TTFT
+   7.5 s at 52, 13 to 17 s at 56), and in every multi-pod layout the prefill is the limit (section 14.3).
 3. **SP+TP with xP1D.** Measured and closed: 4P:2D (the same ratio on 24 chips) gives 17,669 tok/s per chip at
    102.7 (`j-1ab2fbd6-5095-4149-9c64`, 104 lanes) and 16,689 at 98.1 (`j-214ca15f-d720-4353-8c52`, 128 lanes),
    39% and 42% below 1P:1D at 52 lanes, with a longer TTFT (12.6 and 21.7 s). Journal 80.
-4. **What limits the SP+TP prefill.** Not the kernel: its scheduler spends 60.6% of the time forming batches (423
-   ms per batch against a forward of about 365 ms), and it serves a flat 8,000 new tok/s from 44 to 56 lanes
-   while the decode stays at about 11 of 16 running. Journal 80; the cause inside batch formation is being
-   measured.
+4. **What limits the SP+TP prefill.** The kernel. *Corrected 2026-12-08: this item said "not the kernel, batch
+   formation takes 60.6%"; that time is the scheduler waiting for the forward in flight.* About 65% of a 567 ms
+   cycle is the forward, 16% the host-to-HBM load-back, 19% small host items, and batches are 89% full (section
+   14.1, measured). `write_through` on the prefill changes nothing. The SP+EP program (experts split by expert,
+   not by tensor) is 14% to 16% faster per step at 172K context and 24% to 28% at context 0 (section 14.4,
+   measured at the microbench; not serving yet).
 
 ### 12.1 Decode (the same engine in both configurations)
 
@@ -585,25 +591,27 @@ PP8 references: 28,202 at 112.2 (48 lanes, TTFT 8.7 s), 27,278 at 104.9 (52), 24
 - **Open defect.** The decode rejects a closing pull above 256 pages (journal 78); it costs the errored requests
   above and aborts a run when it hits in warmup. Fix under test: decode `SGLANG_RAIDEN_MAX_BLOCKS=3072`
   (`j-8e79af32-acee-4e57-83fc`, `j-c8c31062-eff3-4587-a49d`).
-- **Not yet measured.** There is no per-device time split of the SP+TP prefill, so whether the 52-lane limit comes
-  from the attention kernel or from scheduling is not known.
+- **Measured 2026-12-08 (section 14.1):** the limit is the forward, about two thirds of the prefill's cycle; the
+  kernel's own split at 172K is global attention 43%, experts 33%.
 
 ### 12.4 P:D ratio
 
-- **xP1D: closed by arithmetic, never run (journal 35).** 12 chips need +50% total tokens to break even. On the
-  2026-12-02 configuration (`j-c649ee1a-8f33-4fcc-b91a`, PP8, 48 lanes) the decode had room for about +36% more
-  requests, which gives 22.9K tok/s per chip against 24.9K for 1P:1D. That headroom has not been recomputed on the
-  current configuration, where the decode is at the cap more often.
-- **1PxD: not measured yet.** Ceiling +33% per chip if one prefill feeds two decodes; one SP+TP prefill saturates
-  near 52 lanes and two decodes want about 96, so the expectation is lower per-chip throughput at higher
-  interactivity (inferred). 2P:4D runs with the staging fix: `j-98e246a0-f319-4bc5-ab19` (120 lanes),
-  `j-36ee7c78-5dfb-4678-aa85` (144), `j-00e05363-1706-4678-a65d` (168).
+- **xP1D: measured and closed (journal 80, section 14.3).** 4P:2D gives 17,669 tok/s per chip at 102.7 (104 lanes)
+  and 16,689 at 98.1 (128 lanes), 39% and 42% below 1P:1D. The 2P:2D control (22,020 at 104.4) shows that about 24%
+  of that is the cost of a second pod per role at an unchanged ratio. (The arithmetic of journal 35, on the
+  2026-12-02 configuration, had predicted 22.9K against 24.9K.)
+- **1PxD: measured (section 14.3).** 4P:6D gives 19,684 tok/s per chip at 157.8: 32% less throughput than 1P:1D
+  for 41% more interactivity; the four prefills are saturated and the six decodes run 3 to 5 of 16. The 2P:4D
+  runs `j-98e246a0-f319-4bc5-ab19` (120 lanes), `j-36ee7c78-5dfb-4678-aa85` (144) and
+  `j-00e05363-1706-4678-a65d` (168) failed in warmup with the prefill queue 22.8 deep; the cause of the failed
+  transfer rooms was not determined.
 
 ### 12.5 What follows
 
 1. Decode: the megakernel step and the batch-change steps are where both throughput and interactivity are set.
-2. SP+TP prefill: take the per-device time split before choosing between kernel and scheduling work.
+2. SP+TP prefill: the split is taken (section 14.1) and says kernel work, starting with SP+EP experts.
 3. PP8 prefill: bubbles are bounded at about +2%; not the place for further work unless SP+TP is rejected.
+4. Current state and order of work: section 14.5.
 
 ### 12.6 Why PP8's bottleneck is pipeline latency and not kernel time
 
@@ -715,3 +723,148 @@ cannot raise:
 
 Until one of these lands, aggregated is the better layout per chip on TPU7x, and the P/D work pays off mainly as
 shared kernels (megakernel v2 decode, staging and transfer fixes) and as the basis for scale-out.
+
+## 14. Update 2026-12-08: the prefill is kernel-bound, the best point is bound by decode utilisation, ratios, SP+EP
+
+Setup as in section 12 unless stated. New since section 13: sub-span timing of the prefill scheduler, a
+`write_through` A/B, multi-pod ratios, the SP+EP prefill program at the microbench, and a non-preemptible queue
+(gsc namespace `priority-dev`; its 120-minute limit allows a timed phase of 2,700 s). Journal entries 81 and 82;
+lessons in `LESSONS.md`.
+
+### 14.1 SP+TP prefill: two thirds of the cycle is the forward
+
+`j-e807b47f-01b0-47b5-81c2`, 56 lanes, prefill rank 0, 4,837 batches, 7,268 new tokens per batch (89% of 8,192),
+567 ms per batch (measured):
+
+| Span of the scheduler thread | ms per batch | Share |
+|---|---|---|
+| `prepare_for_extend` (creates device tensors; queues behind the forward in flight) | 201.6 | 35.5% |
+| Result sync | 165.1 | 29.1% |
+| `init_load_back` (host to HBM) | 89.2 | 15.7% |
+| KV send queue | 26.7 | 4.7% |
+| Everything else (cache events, dispatch, chunking, idle) | about 84 | about 15% |
+
+- The first two spans are the wait for the forward (inferred): they trade against each other cycle by cycle
+  (394 ms comes with 12 ms, 3 ms with 259 ms), and in warmup with an empty pool the result sync is 19 us while
+  `prepare_for_extend` is 380 to 400 ms. Their sum, 367 ms, matches the microbench's 365 ms for 8,192 rows.
+- The removable host part is the load-back (net about 100 ms per batch, on the 36% of batches that load back)
+  plus small items: at most about +15% to +19% prefill rate (modelled).
+- `hicache_write_policy=write_through` on the prefill, 56 lanes (measured): no effect, closed.
+
+| Run | Policy | tput/chip | p90 interactivity | mean TTFT |
+|---|---|---|---|---|
+| `j-e34e0ecc-706b-4cd3-bb75` | write_back | 26,333 | 100.7 | 16.8 s |
+| `j-e807b47f-01b0-47b5-81c2` | write_back, sub-span log on | 26,269 | 103.2 | 17.1 s |
+| `j-56180eb8-fe15-4e57-9f12` | write_through | 26,274 | 99.7 | 16.5 s |
+| `j-a4d52672-6522-4345-899a` | write_through, sub-span log on | 26,480 | 101.3 | 16.4 s |
+| Gain of write_through (means of two) | | +0.3% | -1.4% | -0.5 s |
+
+### 14.2 The best 1P:1D point: balanced on average, bound by decode utilisation
+
+`alisa-sptp-c48` (JobSet in `priority-dev`, SP+TP, 48 lanes, 2,700 s timed): 29,894 tok/s per chip at 113.2, mean
+TTFT 5.0 s, 2 errors (measured). The cdk control over 3,600 s is 29,839 at 109.4, TTFT 6.0 s
+(`j-c8c31062-eff3-4587-a49d`): the same point within run-to-run spread.
+
+| | Value (measured, timed window) |
+|---|---|
+| Prefill: batches/s, cycle | 1.64, 610 ms |
+| Prefill: new tok/s, new tokens per batch | 8,407, 5,129 (63% of 8,192) |
+| Prefill: queue, idle | 1.3 requests, 5.8% |
+| Decode: running (mean) | 10.8 of 16 |
+| Decode: at the cap / at 8 or fewer | 35% / 36% of samples |
+| Decode: gen tok/s at 4 / 8 / 12 / 16 running | 1,211 / 1,478 / 1,672 / 1,866 |
+| Decode: gen tok/s (mean) | 1,553 |
+
+- **Slots are not capacity.** Output is sublinear in running requests: half the slots give 79% of the output at
+  the cap. The mean of 10.8 running is 83% of the output at the cap; in requests, 1.611 req/s arrive and the
+  decode can finish about 1.83 req/s at the cap (modelled from 1,017 output tokens per request): 88%.
+- **The occupancy is bimodal because congestion sustains itself** (inferred): a stream runs at 185 tok/s with 8
+  running and at 117 tok/s with 16, so requests leave more slowly exactly when the decode is full; arrivals come
+  in groups of 2 to 3 from one prefill batch.
+- **p90 interactivity (113) is set by the third of the time at the cap.**
+- **Consequence (inferred; the SP+EP serving run will test it):** at this point a faster prefill lowers TTFT,
+  which in a closed loop raises the request rate at a fixed number of lanes and pushes the decode to the cap more
+  often: throughput rises a little and p90 interactivity falls. That is a move along the curve. The curve itself
+  moves with a cheaper decode step at 9 to 16 running requests, or with smoother arrivals.
+
+### 14.3 P:D ratios (SP+TP, measured, 1 h timed, cdk)
+
+| P:D | Lanes | Chips | Run | tput/chip | vs 1P:1D | p90 interactivity | vs 1P:1D | mean TTFT |
+|---|---|---|---|---|---|---|---|---|
+| 1:1 | 52 | 8 | `j-a2c0adc2-5252-4a0b-908d` | 29,010 | - | 111.6 | - | 7.5 s |
+| 2:2 | 104 | 16 | `j-b53fb9d3-3e5b-4747-bdf7` | 22,020 | -24.1% | 104.4 | -6.5% | 22.2 s |
+| 4:2 | 104 | 24 | `j-1ab2fbd6-5095-4149-9c64` | 17,669 | -39.1% | 102.7 | -8.0% | 12.6 s |
+| 4:2 | 128 | 24 | `j-214ca15f-d720-4353-8c52` | 16,689 | -42.5% | 98.1 | -12.1% | 21.7 s |
+| 4:6 | 208 | 40 | `j-7a2bcefb-c558-4bf1-becd` | 19,684 | -32.1% | 157.8 | +41.4% | 20.5 s |
+
+- **No ratio beats 1P:1D per chip.** A second pod per role costs 24% at an unchanged ratio (2:2), so part of every
+  multi-pod loss is the multi-pod path, not the ratio.
+- **4P:6D trace (`j-7a2bcefb-c558-4bf1-becd`).** The four prefills are saturated and uneven: queue depth 16.7 /
+  7.6 / 16.3 / 3.5 requests, idle 1% to 12%. The six decodes are balanced among themselves and underfed: 3.0 to
+  4.9 running of 16, never at the cap, about 10 requests each waiting for KV from a prefill, 880 to 1,112 gen
+  tok/s each. The router picks engines by a hash of the session id and never reads load.
+- **Capacities per pod (measured):** one saturated prefill about 1.43 req/s; one decode about 1.5 req/s at 1P:1D
+  and about 1.8 at the cap. The balance is near 1:1 to 1.25:1 today. The work ratio (1.3 prefill to 2.2 decode
+  chip-seconds per request, section 13) says 3:5, which becomes right only when the prefill stops spending 2.8
+  chip-seconds on 1.3 of work.
+- A count-balanced session pin for the router is written and unit-tested (local commit `f95650aee5` on the
+  serving tree, switch `SGLANG_MINI_LB_SESSION_BALANCE_WINDOW_S`). It has not run end to end: the multi-pod runs
+  were preempted during the weight copy on the cdk shared queue and move to `priority-dev`.
+
+### 14.4 Prefill parallelism: SP+EP at the microbench
+
+Under expert TP every rank processes every row of the MoE; under EP a row goes only to the rank that holds its
+expert. Upstream PR 2655's SP+EP program against SP+TP, same tree and image, one host, 8 layers of which 2
+global, ms per step (measured; SP+TP `j-1f1a7875-546e-450e-8db4`, `j-08fbc833-d83f-4a32-9f46`; SP+EP
+`j-cbd3f7dc-7534-4e9e-8ff8`, `j-28cc03f1-6336-4a6d-ab98`):
+
+| Rows | Context | SP+TP | SP+EP | Gain |
+|---|---|---|---|---|
+| 4,096 | 0 | 18.87 | 14.33 | -24.1% |
+| 4,096 | 128K | 29.56 | 25.20 | -14.8% |
+| 4,096 | 172K | 33.59 | 29.02 | -13.6% |
+| 4,096 | 580K | 67.53 | 62.88 | -6.9% |
+| 8,192 | 0 | 33.29 | 23.83 | -28.4% |
+| 8,192 | 128K | 55.26 | 45.26 | -18.1% |
+| 8,192 | 172K | 62.85 | 52.96 | -15.7% |
+| 8,192 | 580K | 130.09 | 120.15 | -7.6% |
+
+- It compiles on our image only with the side-effect mark removed from two Pallas calls
+  (`SGLANG_TPU_MUSE_SP_SIDE_EFFECTS=0`, local commit `1ba231e68d`). **There is no numerics check for the EP weight
+  layout** (the reference reads TP slices), so these are speeds of a program whose outputs are not yet verified.
+- Serving integration is in progress in `priority-dev`; the serving tree's older SP+EP program (about 2% faster
+  than SP+TP at the microbench) reached serving first.
+- xprof of the SP+EP step at 4,096 rows: global attention 0.26 / 14.35 / 47.53 ms of 13.70 / 28.55 / 62.46 at
+  context 0 / 172K / 580K (1.9% / 50.3% / 76.1%). Eight parameter variants of the attention kernel (key chunk,
+  compute block, operand roles, fp8 feed, tile orientation) all lose or tie: its parameters are at their optimum,
+  and what is left needs a structural rewrite or compiler support (`ANVIL_SPEP_PREFILL_KERNEL.md`).
+- **PP does not change the roofline.** Total device work is the same for any split of 8 devices; PP buys a
+  cheaper kernel per device group and pays in pipeline utilisation and latency. In the unit of the table above
+  (4,096 rows, 172K): PP8 22.9 at 46.5% useful time = 49.3 effective (measured); SP+TP 33.2; SP+EP 29.0; PP2 x
+  (TP4 attention + EP4 experts) 24.6 to 28.3 at a utilisation nobody has measured, within about 7% of SP+EP either
+  way (inferred; a 4-device program does not exist, the megakernel prefill only builds at 8 devices).
+
+### 14.5 What moves the curve now, in order
+
+| # | Lever | What it moves | Evidence | State |
+|---|---|---|---|---|
+| 1 | Decode step at 9 to 16 running requests | interactivity and throughput at the best point | section 14.2. Microbench: the tuned 4-token plan is applied only at 4, 8 and 16 requests; enabling it at the other compiled buckets cuts the step 4% to 7% (measured; outputs not yet verified) | in progress |
+| 2 | SP+EP prefill in serving | TTFT; throughput above 52 lanes and in multi-pod layouts | section 14.4 | in progress |
+| 3 | Global attention of the prefill | half of the SP+EP step at 172K | section 14.4 | handed to a rewrite |
+| 4 | Load-balanced routing for multi-pod layouts | prerequisite for any ratio other than 1:1 | section 14.3 | written, not measured |
+| 5 | Host-to-HBM load-back on the prefill | up to about +15% prefill rate | section 14.1 | not started |
+
+### 14.6 Distance to aggregated and to VR200
+
+| | tput/chip | p90 interactivity | Best P/D as a share |
+|---|---|---|---|
+| TPU P/D, best (`alisa-sptp-c48`; cdk `j-c8c31062-eff3-4587-a49d` is the same point) | 29,894 | 113.2 | - |
+| TPU aggregated (`j-efba50e6-8112-4bd1-8628`) | 43,552 | 115.5 | 69% |
+| VR200 | 165,142 | 120.3 | 18% |
+
+- **Aggregated.** P/D spends 5.25 chip-seconds per request against 3.8 (section 13); the work itself is 3.5. The
+  difference is idle or inefficient chips: the prefill spends 2.8 on 1.3 of work, the decode 2.4 on 2.2. Reaching
+  3.5 would put P/D at about 44K to 48K tok/s per chip, level with or up to 10% above aggregated (modelled).
+  Levers 1 to 5 are the path; none of them alone closes the 31%.
+- **VR200.** 5.5x above the best P/D point and 3.8x above aggregated. Parallelism and ratios are worth tens of
+  percent; this gap needs multiples at the kernel (prefill global attention, decode megakernel step).
