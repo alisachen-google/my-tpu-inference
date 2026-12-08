@@ -1093,16 +1093,36 @@ time in the first loaded ten minutes, 40% in the last.
   batch N+1 while forward N runs. What blocks is the eviction that makes room: under `write_back` the victims are
   copied to host at eviction time, synchronously on the scheduler thread. A copy-ahead window keeps the next
   victims backed up so that evictions do not wait; it is active here (the Python tree core is used on TPU) with its
-  default of 4 chunks = 32,768 tokens, tuned on another model. One load-back here is about 51K tokens (82K cached
-  tokens per request, 62% of the hits from host).
-- **Why `write_through` changed nothing (14.1).** The host tier is 8 x 76 GB of a 900 GiB pod and full, so the
-  host copy of a session that was loaded back is reclaimed as a duplicate; the session is written to host again
-  at its next eviction under either policy. `hicache_size` is per rank, so the tier cannot grow.
-- **Experiment** (prediction written before the run, lessons A): `SGLANG_TPU_HICACHE_WRITE_BACK_COPY_AHEAD_TOKENS=262144`
-  on the prefill, 56 lanes: `j-32fda4cf-804a-4bc7-a074` (cdk) and `alisa-ca262k-c56` against `alisa-ca0-c56`
-  (`priority-dev`). Expected: `init_load_back` falls by most of its 263 ms per batch, the device-busy share rises.
-  Upper bound if the copies overlap the forward for free: 804 -> about 540 ms per forward, +48% prefill capacity
-  (modelled). *Results: pending.*
+  default of 4 chunks = 32,768 tokens, tuned on another model. A load-back batch here is 207K tokens on average
+  (median 136K, p90 514K).
+- **Why `write_through` changed nothing (14.1).** The host copy of a session that was loaded back is reclaimed
+  as a duplicate; the session is written to host again at its next eviction under either policy.
+- **Experiment 1, a larger copy-ahead window: fails at the system level, closed** (measured;
+  `SGLANG_TPU_HICACHE_WRITE_BACK_COPY_AHEAD_TOKENS=262144` on the prefill, 56 lanes, `j-32fda4cf-804a-4bc7-a074`
+  against the control `j-b150325d-06e8-4934-b70b`, same trace):
+
+  | | Control (window 32,768) | Window 262,144 | Change |
+  |---|---|---|---|
+  | Fence device syncs, warmup, per 120 s (`alisa-ca0-c56` / `alisa-ca262k-c56`) | 95 to 105 s | 0.6 to 2.5 s | gone |
+  | Prefill device busy, same quarter hour | 51.7% | 69.2% | +17.5 points |
+  | New tokens per batch | 6,479 | 4,088 | -36.9% |
+  | Batches of 2,560 new tokens or fewer | 17% | 51% | +34 points |
+  | Batches with the device pool 98% or more unevictable | 0% | 58% | +58 points |
+  | Requests completed at minute 30 of the timed hour | 2,810 | 2,145 | -23.7% |
+
+  The synchronous wait goes, as predicted, but nodes whose copy is in flight stay locked, the pool is unevictable
+  most of the time and the admission cuts chunks to what it can get. A busy device running quarter-size batches
+  delivers less than a half-idle one running full batches; the decode then starves. The run with a 524,288
+  window (`j-ebed4329-0e29-491e-b0b3`) was cancelled.
+- **What actually forces the full write-back** (read in `unified_tree_core.py`; pool sizes measured from startup
+  lines): the prefill's device pool is 5.14M full-context tokens, the host tier about 20M, the working set at 56
+  lanes about 7.2M. The host tier has room for the live sessions 2.5 times over, but under `write_back` host
+  pressure reclaims "duplicates" first (host copies of sessions that are also on device) before it evicts by
+  age. Once finished trajectories have filled the host tier, every session that is loaded back loses its host
+  copy and must be copied to host in full at its next eviction.
+- **Experiment 2** (prediction and falsifiers in `LESSONS.md`, section A): `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`
+  on the prefill, 56 lanes, `j-f2a6273f-9144-48eb-8d8c`. Expected: write-back volume falls from about 123K to
+  about 8K tok/s, `init_load_back` from a third of the hour to under 10%, batches stay full-size. *Result: pending.*
 
 ### 15.3 Real expert routing, and what placement is worth (measured)
 
@@ -1143,17 +1163,37 @@ Runs: `j-d35e5430-1069-4bf8-951a`, `j-93dc24d9-dccb-42ba-92c5`, `j-e88b3648-ad7b
 This agrees with the microbench at the real skew. The "-4.9%" of section 14.7 came from stage timers that include
 the load-back. End to end nothing moved at 48 lanes because the prefill device is idle half of the time there.
 
+**SP+EP is not a servable configuration yet (2026-12-08 23:00 UTC):**
+- *56 lanes* (`j-e24f79b0-b944-403e-86a5`, measured to minute 55.5): wall per prefill forward 704 ms against 804 /
+  783 (-12.4% / -10.1%), new tokens per second at the prefill +5.0%, decode output -0.4%, throughput per chip
+  about 26,900 against 26,269 / 26,333 (about +2.3%). The prefill delivers more and the decode does not.
+- *Its prefill is OOM-killed on long runs:* exit code 137 `OOMKilled` in `j-98aff632-15ab-4bb9-b02c` after about
+  62 minutes of load and the same abrupt end in `j-e24f79b0-b944-403e-86a5` after about 94. The SP+EP prefill pod
+  holds 847 GiB against 819 to 823 GiB for SP+TP, under a 900 GiB limit.
+- *Its outputs have not been checked:* the fixed-prompt comparison I ran used the benchmark's simulated
+  acceptance, under which the decode emits placeholder text for any prefill. The check with real acceptance is
+  running (`j-84bba2d5-7c66-4a58-9ce3`, `j-e2e1c0f9-178c-402c-bdd2`). Until it passes, every SP+EP serving number
+  in this report is a speed measurement only.
+
 ### 15.5 Revised order of work
 
 | # | Lever | Size | State |
 |---|---|---|---|
-| 1 | Unblock the prefill load-back (copy-ahead window; if that is not enough, make the eviction copy asynchronous) | up to +48% prefill capacity (modelled upper bound) | experiment running |
+| 1 | Unblock the prefill load-back (keep host copies of device-resident sessions so that an eviction writes only what is new; the copy-ahead window does not do it) | up to +48% prefill capacity (modelled upper bound) | copy-ahead closed; skip-reclaim run in flight |
 | 2 | Ratio near 1P:2D with the balanced router (2P:4D on gsc; 1P:3D for the high-interactivity end) | ceiling about 0.26 req/s per chip against 0.206 today, +25% (modelled) | after 1 |
-| 3 | SP+EP prefill with the placement table | forward -7% to -13%, placement another -3% to -4% | serves; placement run in flight |
+| 3 | SP+EP prefill with the placement table | forward -7% to -13%, placement another -3% to -4% | not servable yet: OOM on long runs, outputs unchecked |
 | 4 | Prefill global attention rewrite | half of the SP+EP step at long context | handed over (`ANVIL_SPEP_PREFILL_KERNEL.md`) |
 | 5 | Decode step | at its bound at 16 requests; host gaps are 8.2% of decode time | open |
 
 Why 1 and 2 come first: at 1P:1D the four decode chips are full and the four prefill chips are half idle; a faster
 prefill forward does not change that, and every multi-pod ratio tried so far (14.3) multiplied prefill pods that
 were idle half of the time.
+
+How the two sides take turns at 1P:1D, 56 lanes (`j-e807b47f-01b0-47b5-81c2`, measured): the decode is at its cap
+of 16 for 62.1% of the hour (1,807 generated tok/s), below it with its window of 12 requests all still at the
+prefill for 27.3% (1,341 tok/s), and below it with a short window for 10.6%. The decode's `#transfer-req` is that
+window: a request enters it when the decode sends its pull request, and the prefill does not start a request
+before that, so the prefill never sees more than `SGLANG_DECODE_MAX_TRANSFER_REQS` = 12 requests of one decode.
+A perfect prefill at 1P:1D therefore buys at most the 27.3% state back, about +7% decode output; the rest of the
+prefill's spare capacity needs a second decode to be used.
 
