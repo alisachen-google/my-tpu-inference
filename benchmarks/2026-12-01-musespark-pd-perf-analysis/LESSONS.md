@@ -169,6 +169,26 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     0.41 to 0.47, o proj arrival 0.25. The Muse region scopes need `SGLANG_TPU_MK_TRACE_REGIONS=1`
     (`MUSE_MK_TRACE` is overridden), which is why an earlier trace showed only the gmm regions.
 
+20. **SP+EP buffers can be half-size with an exact fallback** (measured): `SGLANG_TPU_MUSE_EP_SPLIT_CAP=loop` (PR
+    tree, branch `musespark-spep-attn`, `fc062b2ca3`, default off) sizes the receive, `act` and combine buffers
+    for half the pairs on one rank and runs a second pass only when a rank would receive more. Retained device
+    memory 1.036 -> 0.714 GB at 4,096 rows (-322 MB) and 1.842 -> 1.184 GB at 8,192 (-658 MB); step +0.2% / -0.5%
+    at uniform routing (`j-9fcb794a-4644-4e75-9f44`, `j-25c3cb95-2b42-4be7-9e03` against
+    `j-2675feca-5906-42e7-ae79`); digests identical on all 8 ranks. The fallback costs about 5 ms per step when it
+    runs and was only exercised by a force switch (the skew knob never sends more than about 39% to one rank).
+21. **How the memory fix was found** (measured): a fallback inside a conditional keeps both branches' buffers
+    (memory went UP, 1.120 GB, `j-3914aa17-fba6-46ef-be1e`); a pass loop carrying the big row tiles copies them
+    (+1.5% to +2.2% step); a pass loop carrying only the weighted sum's small outputs is free. A feasibility probe
+    with two identical branches had hidden the first problem: probe with branches that differ.
+22. **A fused w13 -> w2 expert kernel is a new kernel, not a tuning of `gmm_v2`**: it needs row tiles outermost
+    (today n-tiles), a second weight stream, weights held across row tiles (about 25 MB per expert against a 64 MB
+    budget), and in-VMEM requantisation. Closed for this campaign; listed for the kernel rewrite.
+23. **Real routing can now be measured**: `SGLANG_TPU_MUSE_ROUTE_HIST=<N>` on the prefill (serving tree
+    `60af01ef4a`, default off, +0.4% to +0.6% step when on) logs per-layer expert counts as `ROUTEHIST` lines (the
+    recipe's diag filter keeps the tag since `8b46ea0`); `repro/route_hist.py` turns them into effective experts,
+    hottest/mean, rows per rank under contiguous and snake placement, and the closest bench skew. First run:
+    `j-905ca274-0cfa-43fc-85d3`. The host-side logging path had no test before that run.
+
 ## D. Infrastructure and running jobs
 
 1. **The cdk shared queue on gsc preempts during the 25-minute weight copy.** Multi-pod runs never got past init

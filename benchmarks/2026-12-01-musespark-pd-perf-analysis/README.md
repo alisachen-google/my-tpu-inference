@@ -1026,3 +1026,12 @@ figure is what the older SP+EP lacked there (0.84 GB short). If the device KV po
 rough estimate, not read from the server), that is about 2% of the pool, so the 18% pool cut of that run was
 probably far larger than needed and its 4.4% loss is not a fair measure of an EP prefill.
 
+**Round 4 (same day).** (1) The EP buffers can be half-size with an exact fallback: `SGLANG_TPU_MUSE_EP_SPLIT_CAP=loop`
+keeps 322 MB less per device at 4,096 rows and 658 MB less at 8,192 (1.036 -> 0.714 GB and 1.842 -> 1.184 GB), step
+time unchanged (+0.2% / -0.5%), outputs bit-identical on all 8 ranks; that is about half of the extra memory SP+EP
+needs over SP+TP. (2) A routing-histogram dump for serving exists (`SGLANG_TPU_MUSE_ROUTE_HIST`, serving tree
+`60af01ef4a`), so the realistic skew can be read from a run (`j-905ca274-0cfa-43fc-85d3` is the first). (3) A fused
+w13 -> w2 expert kernel is not a change of `gmm_v2` but a new kernel (loop order, second weight stream, weights held
+across row tiles). (4) Popularity-aware placement in serving is designed, not built: a per-layer permutation from
+measured counts, a membership test in the EP weight reader, and one gather of the router's ids.
+
