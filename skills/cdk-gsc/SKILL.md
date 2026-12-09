@@ -198,4 +198,15 @@ booked namespace: list your cdk jobs that are past start-up, and wait for them o
   log of an hour is 1 to 1.4 GB unpacked: stream it through `grep` once into the few files the analysis needs,
   on scratch, and delete them after (`/dev/shm` is RAM and filled up at 7.9 GB on 2026-12-09).
 
+- **`InitFailed` with `failed calling webhook "mutate-jobset-x-k8s-io-v1alpha2-jobset.x-k8s.io" ... context
+  deadline exceeded`** (five attempts in a minute, 2026-12-09 22:15 UTC) is the JobSet webhook timing out, not the
+  job: resubmit the same command.
+- **The queue can be full for a long time**: 836 chips in use against 676 nominal with 38 workloads pending at
+  22:16 UTC on 2026-12-09; the Workload says `insufficient quota for google.com/tpu`. Jobs submitted then wait in
+  `InQueue`; do not resubmit them.
+- **Per-dollar numbers are the portal's, not the job's**: no result stores `million_token_per_dollar`; the portal
+  derives it from `metrics.token_throughput_per_chip` and its own price table (TPU7x $1.21, VR200 $3.61, GB300
+  $2.31 per chip-hour). A dash chart on `million_token_per_dollar` works for any job that reports throughput per
+  chip. Tagging a deleted job still works, so sheets can be made after the fact.
+
 Update this section when one of them is settled.

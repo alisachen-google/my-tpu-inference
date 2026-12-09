@@ -76,8 +76,15 @@ week of 2026-12-08. In short:
 
 - **Engines.** Prefill is the TP8 megakernel SP+EP program with a fixed expert placement table; decode is the TP8
   megakernel with 4 verify tokens at 16 running requests. 1P:1D curve (tok/s per chip at p90 interactivity):
-  26.8K at 125.8 (32 lanes), 28.4K at 117.6 (40), 30.0K at 105.3 (48), 27.2K at 102.8 (56). Aggregated: 43.4K at
-  113.7 (`j-34ab7828-8c77-454d-aa22`, measured on gsc with the device log: 95.3% busy, hit rate 0.9728).
+  26.8K at 125.8 (32 lanes), 28.4K at 117.6 (40), 29.9K at 106.0 (48), 27.2K at 102.8 (56); with the window fix
+  **31.1K at 109.0 (48 lanes, `j-b60c6f3f-8ed8-43b9-ba0c`, the best P/D point)** and 28.1K at 101.6 (56).
+  Aggregated: 43.4K at 113.7 (`j-34ab7828-8c77-454d-aa22`, measured on gsc with the device log: 95.3% busy, hit
+  rate 0.9728). Per-dollar dash against aggregated and VR200: `d-b463005e-9465-47a7-91b2` (the portal derives
+  `million_token_per_dollar` itself: tok/s per chip x 3600 / 10^6 / price, TPU7x $1.21, VR200 $3.61, GB300 $2.31
+  per chip-hour; no job stores it).
+- **The gap at the best point is the prefill host's idle half**: chip-seconds per request 4.87 against 3.79
+  aggregated; prefill idle 1.22 of them (50.3% of that host), decode 0.57 cheaper than aggregated, prefill
+  compute 0.41 dearer (LESSONS L.10).
 - **No ratio beats 1P:1D per chip** (2P:2D, 2P:4D, 3P:5D, 4P:6D measured): a prefill host delivers 205K to 240K
   tokens per second whatever is behind it, and several prefills lose hit rate (0.92 to 0.954 against 0.965 to
   0.971). At the aggregated interactivity the prefill host is without work 43% to 47% of the hour.
@@ -88,9 +95,10 @@ week of 2026-12-08. In short:
   |---|---|---|
   | `SGLANG_RECOMPUTE_DIAG_MIN_TOKENS=4096` | one line per admitted request that computes that many tokens: full-KV hit, usable prefix, host load-back | classes of recompute; `full_kv_hit - prefix` is cached KV that could not be used |
   | `SGLANG_SWA_DROP_DIAG=1` | one line per sliding-window slice freed while its node keeps full KV; the tail of every match on the recompute line; a counter of the window walk's synchronous backups | found the loss below |
-  | `SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED=1` | window host pool frees superseded slices first and keeps the ones a resume point needs | with the next: +3.3% tokens, +3.7% requests, hit rate +0.4 points at 56 lanes |
+  | `SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED=1` | window host pool frees superseded slices first and keeps the ones a resume point needs | with the next, same tree: +4.0% tokens, +2.8% p90 interactivity, mean TTFT -19.9% at 48 lanes; +3.3% tokens at 56 lanes. **Use both.** |
   | `SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES=1` | the device window walk backs up a needed device-only slice of a backed-up node | 8% of the loss |
-  | `SGLANG_HICACHE_SWA_SKIP_SUPERSEDED_BACKUP=1` | no synchronous backup for a superseded slice of a node without a host copy | under test (`j-670f21fc-50f4-4ac5-89f5`) |
+  | `SGLANG_HICACHE_SWA_SKIP_SUPERSEDED_BACKUP=1` | no synchronous backup for a superseded slice of a node without a host copy | closed: -1.2% and -1.4% tokens against the two-switch run at 48 and 56 lanes; the backups it skips were 0.6% to 1.4% of the prefill's time |
+  | `SGLANG_CACHE_WAIT_DIAG=1` | timers around the cache's entry points (evictions, load-back, waits on device-to-host copies), one line a minute per rank | first run in flight (`j-c795035b-25b9-4ad6-8e5a`) |
 
 - **How to read a cache run**: `bash /dev/shm/tools/cachefix_collect.sh <job>` (kept in `repro/` as
   `cachefix_collect.sh`): result, stage waits, device busy, recompute classes, "cached full KV not used", fence.
@@ -99,6 +107,11 @@ week of 2026-12-08. In short:
   bench's env file for what it does not set; test a predicate over the cache tree on node chains copied from a
   production log; a waiter watches every job in flight; nothing is created in a booked namespace while your own
   cdk runs are past start-up.
+- **On main**: branches `muse-main-combined` (keep; has the three decode kernel ports) and `muse-main-pd` (control
+  without them); no end-to-end point yet, see `MAIN_PORT.md` "Item 6, serving bring-up". The megakernel prefill had
+  never run in P/D mode on main (one start-up crash fixed); the first served run lost the decode engine to a
+  device halt after 227 requests. The decode step bench takes requests of different lengths
+  (`--cases 3x4@150000,500,70000`); `SGLANG_TPU_MUSE_MK_BOUNDS_CHECKS=1` puts the Pallas checks back.
 - **Closed this week**: decode EP as a speed lever; count-balanced routing; forwarding the conversation id to the
   prefill engine; session cache off (with or without kept duplicates); a 262K copy-ahead window; keeping host
   duplicates and `write_through` as end-to-end levers (they trade stall for retention, same result within 3%).

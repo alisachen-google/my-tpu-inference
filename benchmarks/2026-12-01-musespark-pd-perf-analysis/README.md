@@ -1390,6 +1390,53 @@ chip-seconds of extra prefill work per request (smaller batches, 15% more tokens
 half means a second decode host behind the same prefill, which doubles the lanes on a device pool that holds one
 decode host's working set: that is the cache problem sections 16.5 and 16.6 work on.
 
+### 16.8 The window fix on the same tree, per dollar, and what is left to the aggregated engine (2026-12-09)
+
+Dash: `d-b463005e-9465-47a7-91b2` (http://go/cdk-portal/dash/d-b463005e-9465-47a7-91b2): the P/D sheets with the
+fix on and off, the TPU aggregated runs and the VR200 curve, with the portal's `million_token_per_dollar` against
+p90 interactivity. The per-dollar column below is computed here by the portal's rule (tok/s per chip x 3600 /
+10^6 / price per chip-hour; TPU7x $1.21, VR200 $3.61), not read from the portal.
+
+| System | Job | Lanes | Tok/s per chip | p90 interactivity | M tokens per $ | Against aggregated |
+|---|---|---|---|---|---|---|
+| P/D 1P:1D, fix on | `j-b60c6f3f-8ed8-43b9-ba0c` | 48 | 31,082 | 109.0 | 92.5 | 72% |
+| P/D 1P:1D, fix off | `j-abadce22-1d2e-4729-8dba` | 48 | 29,893 | 106.0 | 88.9 | 69% |
+| Gain of the fix | | | +4.0% | +2.8% | +4.0% | |
+| P/D 1P:1D, fix on (first predicate) | `j-c1d979e8-2e2d-4ed4-9912` | 56 | 28,105 | 101.6 | 83.6 | 65% |
+| P/D 1P:1D, fix off | `j-17ff2577-9b8b-418a-9660` | 56 | 27,210 | 102.8 | 81.0 | 63% |
+| Gain of the fix | | | +3.3% | -1.2% | +3.3% | |
+| P/D 1P:1D, fix off | `j-8caf78c4-37da-438f-a115` | 40 | 28,381 | 117.6 | 84.4 | 65% |
+| TPU aggregated | `j-34ab7828-8c77-454d-aa22` | 32 | 43,399 | 113.7 | 129.1 | 100% |
+| VR200, 4 GPUs (sheet of 2026-11-03) | `j-f7a07815-5bd3-4ec1-9ca2` | 96 | 137,647 | 106.8 | 137.3 | 106% |
+
+At 48 lanes the fix also cuts mean TTFT 19.9% (5.88 s to 4.71 s), raises the hit rate from 0.9656 to 0.9688 and
+cuts the cached full KV that could not be used from 3.43M to 0.87M tokens in the hour. The third switch (no
+synchronous backup for a superseded slice) is closed: -1.2% and -1.4% tokens against the two-switch run at 48 and
+56 lanes; the backups it removes were 0.6% to 1.4% of the prefill's time (`LESSONS.md` L.7, L.9).
+
+What separates the best P/D point from the aggregated engine (chip-seconds per completed request, measured):
+
+| | Aggregated, 32 lanes | P/D 1P:1D, 48 lanes, fix on | Difference |
+|---|---|---|---|
+| all | 3.79 | 4.87 | +1.07 |
+| decode computing | about 2.8 | 2.23 | -0.57 |
+| prefill computing | about 0.8 | 1.21 | +0.41 |
+| idle | 0.18 | 1.22 prefill + 0.20 decode | +1.24 |
+
+The prefill host is idle 50.3% of the hour, a quarter of the pair's chip time and more than the whole gap. A
+second decode host behind the same prefill would use it, and at today's prefill cost (1.21 per request) that
+loads the prefill to 99.5%: it only works with a cheaper prefill per request. The 1P:3D run
+`j-45d7ab18-e11a-4543-acd4` measures what one prefill host delivers at 80 lanes with the fix.
+
+### 16.9 The same stack on main (2026-12-09, in progress)
+
+Two branches on the fork, on main `252f89ec5d`, no pull request: `muse-main-combined` (main + the cache fixes +
+the three decode kernel ports + the window fix + the placement table + a megakernel P/D profile; the branch to
+keep) and `muse-main-pd` (the same without the decode kernel ports; the control). **No end-to-end point exists on
+main yet.** The first bring-up found a start-up crash of the megakernel prefill in P/D mode (fixed); the second
+served 227 requests and then lost the decode engine to a device halt 8 minutes into the timed phase. Details and
+the runs looking for the cause: `MAIN_PORT.md`, "Item 6, serving bring-up on gsc".
+
 Capacity: the first submission of fourteen runs was preempted after 20 minutes when a 1,472-chip booking took back
 what the cdk queue had borrowed; the queue is now about twice oversubscribed. The 40 and 56-chip layouts need a
 booking to finish (`LESSONS.md` D.12).
