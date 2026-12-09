@@ -1264,7 +1264,7 @@ reference `j-efba50e6-8112-4bd1-8628`; `repro/muse-agg-agentx.yaml`).
 |---|---|---|
 | tok/s per chip at p90 interactivity | 43,399 at 113.7 (reference: 43,552 at 115.5) | 28,381 at 117.6 |
 | median interactivity / mean TTFT | 145.0 / 6.0 s | 142.5 / 2.6 s |
-| requests completed per second, per chip | 1.05, 0.264 | about 1.39, 0.174 |
+| requests completed per second, per chip | 1.05, 0.264 (3,818 in 3,620 s) | 1.41, 0.177 (5,115 in 3,621 s) |
 | device busy | 95.3% (one engine) | prefill 47.2%, decode 92.8% |
 | prefill: new tokens per second / per batch | 4,725 / 6,217 | 7,068 / 4,387 |
 | prefix hit rate / share of hits served from host | 0.9728 / 0.14 | 0.9685 / 0.17 |
@@ -1276,9 +1276,9 @@ reference `j-efba50e6-8112-4bd1-8628`; `repro/muse-agg-agentx.yaml`).
    0.9728, 0.4 points above the P/D prefill at 40 lanes and 1.4 above it at 56 lanes.
 3. **Where the P/D pair spends more chips per request** (chip-seconds per completed request, from the rows
    above): aggregated 3.81 in all, of which about 2.9 decoding and 0.8 prefilling (shares inferred from 4,725
-   new tokens per second at the measured forward times). P/D at 40 lanes: 5.76 in all: decode host 2.67 busy
-   (slightly better than aggregated), prefill host 1.36 busy and 1.52 idle. So at equal interactivity P/D is
-   behind by the prefill host's idle half (1.5) and by a less efficient prefill (0.6: smaller batches, 4,387
+   new tokens per second at the measured forward times). P/D at 40 lanes: 5.66 in all: decode host 2.63 busy
+   (slightly better than aggregated), prefill host 1.34 busy and 1.49 idle. So at equal interactivity P/D is
+   behind by the prefill host's idle half (1.5) and by a less efficient prefill (0.5: smaller batches, 4,387
    against 6,217 new tokens, and 15% more tokens to compute per request).
 4. **Operational: the aggregated profile needs nearly the whole host's memory** (915 GiB of 918 allocatable at the
    end). The first attempt was terminated by the kubelet as traffic started (reason not retained); the second
