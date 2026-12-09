@@ -202,11 +202,32 @@ yet), neither with a pull request:
 | `j-69b7ceb2-66df-4143-992a` (8 lanes, 600 s) | combined | both engines up (decode start-up 35 minutes: 13 megakernel shapes), sanity and warm-up passed (87 requests), 140 requests of the timed phase served. Then the decode engine hit a device `UserFatal` 8 minutes in: `Node 3 halted unexpectedly at tag:pc SparseCoreSequencer:0:0x5 ... HLO module: unquant_L921_split9_fwd`, 3 requests running, one arriving. 16 requests failed, the run aborted on the failed-request threshold. Partial numbers (not a data point): 3,913 tok/s per chip at 8 lanes. |
 | `j-b2869ac9-c256-4c8f-b61a` (48 lanes, 3600 s, window fix on) | lean | in flight |
 
-The halt has no message because the ported kernel runs without Pallas bounds checks. The step bench had only ever
-run requests of one length at 150K tokens; serving mixes lengths inside one page-table geometry. Three kernel jobs
-on mixed-length cases (the bench now takes `3x4@150000,500,70000`) look for it: `j-8be4fc98-11c1-4da1-a14c`
-(combined, checks back on through `SGLANG_TPU_MUSE_MK_BOUNDS_CHECKS=1`), `j-c4de8e40-ffad-4307-8d39` (combined, as
-served) and `j-c1d8ae61-76d9-46cb-9f6d` (plain main kernel).
+The halt has no message because the ported kernel runs without Pallas bounds checks, and it is reported on a
+SparseCore (`0x0x0_SC3`), while the megakernel is a TensorCore program.
+
+**Hypothesis 1, falsified: requests of different lengths inside one page-table geometry** (the step bench had only
+ever run one length, 150K tokens). The bench now takes one context per request; six cases (`3x4@150000,500,70000`,
+`3x4@150000,2047,2049`, `3x4@200000,64,5000`, `2x4@100000,3`, `4x4@250000,130000,60000,1000`, `3x4@1000`: short
+requests under the 2,048-token window, a 3-token request, table lengths that leave a partial last chunk) all ran
+20 timed steps without a halt on all three trees:
+
+| Tree | Job | Step, ms median, the six cases in order |
+|---|---|---|
+| combined, bounds checks back on (`SGLANG_TPU_MUSE_MK_BOUNDS_CHECKS=1`) | `j-b20c34cd-41d8-4a9e-ac37` | 2.011, 1.959, 1.942, 1.562, 2.261, 1.850 |
+| combined, as served | `j-c4de8e40-ffad-4307-8d39` | 1.928, 1.954, 1.890, 1.587, 2.097, 1.878 |
+| plain main kernel (`muse-main-pd`) | `j-c1d8ae61-76d9-46cb-9f6d` | 1.976, 1.968, 1.992, 1.536, 2.254, 1.907 |
+
+(The first submission of the first job, `j-8be4fc98-11c1-4da1-a14c`, never reached the cluster: JobSet webhook
+timeout.) Side reading: the bounds checks cost 0% to 8% on these 12- and 16-row steps.
+
+So the megakernel and its KV write handle mixed lengths; the halt comes from what serving adds around them or
+from state the bench does not build (transferred KV, the page tables of a request that has just arrived, the
+window ring of a real pool). Next evidence, in flight: `j-b2869ac9-c256-4c8f-b61a` (plain main kernel, 48 lanes,
+one hour: does it halt without the ports?) and `j-67936e63-c6c2-41a1-a92e` (combined with the bounds checks on,
+16 lanes, 20 minutes: a checked DMA names its source line if that is what halts).
+
+The combined branch rebases onto upstream main `94eb03b715` without conflicts (18 commits, tried in a throwaway
+worktree `tmp/wt-rebase-check`, branch `rebase-check`, not pushed); not switched to while the halt is open.
 
 ## Open questions
 
