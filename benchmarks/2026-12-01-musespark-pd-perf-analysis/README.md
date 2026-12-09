@@ -1312,13 +1312,15 @@ each batch:
 2. Each eviction needs a host copy of the victim. The default policy drops host copies of device-resident
    sessions under host pressure, so each eviction copies the victim again, synchronously (prefill device busy
    49.5% at 56 lanes). Keeping the copies removes the wait (busy 78% to 86%) and costs host room, and the hit rate
-   falls from 0.9575 to 0.9375: 0.929 (`LESSONS.md` I). Host slots are fixed (72 GB of a 900 GB host per rank is
+   falls from 0.9575 to 0.9375, and to 0.929 under `write_through` (`LESSONS.md` I). Host slots are fixed (72 GB of a 900 GB host per rank is
    already 576 GB plus the window pool), so this is a trade, not a bug: stall or lose retention.
 3. 46 requests an hour recompute 5.6M tokens of prefix whose full KV is in the cache, because no node on their
    path has a usable sliding-window copy (17% of the hour's new tokens; `LESSONS.md` J). This one is a loss under
    every policy and is being traced with a log-only diagnostic (`j-f2eb8f6c-241f-4237-a227`).
 
-An aggregated host does not pay 1 and 2 at 32 lanes: its working set (4.2M tokens) fits its device pool.
+An aggregated host should not pay 1 and 2 at 32 lanes, because its working set (about 4.2M tokens) fits its
+device pool. That is inferred from pool sizes, not measured: the reference run kept no device or scheduler log.
+`j-34ab7828-8c77-454d-aa22` repeats it on gsc with the device log to measure its busy share and host-hit share.
 
 Capacity: the first submission of fourteen runs was preempted after 20 minutes when a 1,472-chip booking took back
 what the cdk queue had borrowed; the queue is now about twice oversubscribed. The 40 and 56-chip layouts need a
