@@ -315,6 +315,24 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    router prints `with-parent=N` on its first 20 requests and every 500th: N staying 0 means the header never
    arrived and the run is the baseline again.
 
+   *Third batch, 02:05 UTC, after the owner asked for more ratios and fewer lane counts per ratio.* Deleted
+   before they produced anything: `j-5e60a8ac-74c8-414a-a823` (1P:3D, 40), `j-a7707944-d96f-44b0-81c7` (1P:3D,
+   56), `j-1a6534d2-48bf-458c-acb2` (2P:4D, 80), `j-241053f1-7d0f-483c-b75c` (1P:1D, 52),
+   `j-a464b549-82e3-46f6-acf9` (1P:1D, 40), `j-87836d70-9089-441e-b6f4` (1P:3D, 48, root key). Added, all with
+   balanced pins per trajectory and 48 lanes per prefill (pod counts must be even on gsc, so 2:3 is 4P:6D and 3:4
+   is 6P:8D):
+
+   | Run | Ratio | Layout | Lanes | Chips | Predicted tok/s per chip | Predicted p90 interactivity |
+   |---|---|---|---|---|---|---|
+   | `j-527f9ff3-fcc2-40c8-ba62` | 3:5 | 3P:5D | 144 | 32 | 19.5K to 22.5K | 140 to 155 |
+   | `j-bfae81e3-8470-4345-a31e` | 2:3 | 4P:6D | 192 | 40 | 20.5K to 23.5K (SP+TP, hash, 208 lanes: 19,684 at 157.8) | 135 to 150 |
+   | `j-1b1c302c-e192-4691-a1d0` | 3:4 | 6P:8D | 288 | 56 | 22K to 25K | 120 to 135 |
+
+   The ranges assume the root key gives each prefill its single-pod rate (about 1.7 req/s at 48 lanes); if the
+   multi-pod loss stays, they come in 15% to 20% lower. Falsifier for the whole model: any of these above the
+   1P:1D curve at its interactivity (1P:1D reference points: 32 and 48 lanes in this batch, 56 lanes 26,668 at
+   97.7).
+
 ## C. Kernel
 
 1. **Global attention is half of the SP+EP step at 172K and three quarters at 580K** (14.35 of 28.55 ms and 47.53
