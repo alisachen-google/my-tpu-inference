@@ -1318,9 +1318,8 @@ each batch:
    path has a usable sliding-window copy (17% of the hour's new tokens; `LESSONS.md` J). This one is a loss under
    every policy and is being traced with a log-only diagnostic (`j-f2eb8f6c-241f-4237-a227`).
 
-An aggregated host should not pay 1 and 2 at 32 lanes, because its working set (about 4.2M tokens) fits its
-device pool. That is inferred from pool sizes, not measured: the reference run kept no device or scheduler log.
-`j-34ab7828-8c77-454d-aa22` repeats it on gsc with the device log to measure its busy share and host-hit share.
+An aggregated host does not pay 1 and 2 at 32 lanes: measured in `j-34ab7828-8c77-454d-aa22` (section 16.7), 86%
+of its cached tokens are served from device and the device is busy 95.3% of the hour.
 
 ### 16.6 A cache loss found and fixed: prefixes whose full KV is cached and cannot be used (2026-12-09)
 
@@ -1348,9 +1347,45 @@ removal; ported with its tests to the `main`-based branch):
 more and skip the ones that are still needed; `SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES=1` makes the device-side walk
 back up a needed slice before dropping it.
 
-**End to end** (56 lanes, one hour, same tree and diagnostics; control `j-17ff2577-9b8b-418a-9660`, both switches
-`j-c1d979e8-2e2d-4ed4-9912`): running. Predicted: unused cached full KV under 1.0M tokens an hour, hit rate 0.966 or
-more (0.959), mean TTFT 14 s or less (15.5 s), throughput per chip +2% to +6%.
+**End to end** (56 lanes, one hour each, same tree and diagnostics, measured):
+
+| | Control `j-17ff2577-9b8b-418a-9660` | Both switches `j-c1d979e8-2e2d-4ed4-9912` | Change |
+|---|---|---|---|
+| tok/s per chip | 27,210 | 28,105 | +3.3% |
+| p90 interactivity | 102.8 | 101.6 | -1.2% |
+| requests completed | 5,749 | 5,960 | +3.7% |
+| mean TTFT | 15.03 s | 14.34 s | -4.6% |
+| prefix hit rate | 0.9586 | 0.9626 | +0.40 points |
+| cached full KV not used, M tokens (requests recomputed from token 0) | 4.90 (36) | 2.21 (12) | -55% (-67%) |
+| new tokens computed per second | 9,213 | 8,469 | -8.1% |
+| scheduler wait per prefill batch | 401 ms | 385 ms | -3.8% |
+
+More requests from fewer computed tokens, with no cost elsewhere. The prediction held on throughput (+2% to +6%)
+and missed on the size of the removal (predicted under 1.0M tokens left and a hit rate of 0.966): over the hour a
+second shape of the same loss matters, which the first version of the rule did not cover. The rule is refined
+(`33d40ff8bc`) and under test at 48 lanes (`j-abadce22-1d2e-4729-8dba` control, `j-b60c6f3f-8ed8-43b9-ba0c`).
+A third switch that removes the synchronous backups of the same walk (`SGLANG_HICACHE_SWA_SKIP_SUPERSEDED_BACKUP`)
+is in its first run (`j-670f21fc-50f4-4ac5-89f5`).
+
+### 16.7 The aggregated engine measured with the device log (2026-12-09)
+
+`j-34ab7828-8c77-454d-aa22`: the submission image and driver at 32 lanes on 4 chips, on gsc: **43,399 tok/s per chip
+at 113.7** (reference 43,552 at 115.5), device busy **95.3%**, hit rate 0.9728 with 86% of cached tokens served
+from device, 7.7 requests decoding on average, 4,725 new tokens per second. Against 1P:1D at the same
+interactivity (40 lanes, 28,381 at 117.6: prefill busy 47.2%, decode busy 92.8%, hit rate 0.9685):
+
+| Chip-seconds per completed request | Aggregated | P/D 1P:1D, 40 lanes |
+|---|---|---|
+| decoding | about 2.9 | 2.63 |
+| prefilling (device busy) | about 0.8 | 1.34 |
+| prefill host idle | - | 1.49 |
+| total | 3.81 | 5.66 |
+
+The decode host is as efficient as the aggregated engine's decoding. P/D loses the prefill host's idle half (it
+has no work 43% to 47% of the hour at the load one decode host can take at this interactivity) and 0.5
+chip-seconds of extra prefill work per request (smaller batches, 15% more tokens to compute). Using the idle
+half means a second decode host behind the same prefill, which doubles the lanes on a device pool that holds one
+decode host's working set: that is the cache problem sections 16.5 and 16.6 work on.
 
 Capacity: the first submission of fourteen runs was preempted after 20 minutes when a 1,472-chip booking took back
 what the cdk queue had borrowed; the queue is now about twice oversubscribed. The 40 and 56-chip layouts need a
