@@ -1379,3 +1379,28 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
    *What the scheduler's wait is made of is still not measured as a breakdown*: the fence's device syncs are
    616 to 733 s of the hour (115 to 140 ms per batch); the rest is load-back and the leaf write-backs, and the
    counter added for the walk's backups was not in this run's log filter.
+8. **48 lanes, same tree, the second predicate: the fix is worth +4.0% tokens and +2.8% interactivity at the best
+   operating point** (one hour each):
+
+   | 48 lanes | Control `j-abadce22-1d2e-4729-8dba` | Two switches `j-b60c6f3f-8ed8-43b9-ba0c` | Change |
+   |---|---|---|---|
+   | tok/s per chip | 29,893 | 31,082 | +4.0% |
+   | p90 interactivity | 106.0 | 109.0 | +2.8% |
+   | median interactivity | 123.1 | 123.2 | 0 |
+   | mean TTFT | 5.88 s | 4.71 s | -19.9% |
+   | p90 TTFT | 13.5 s | 10.1 s | -25.5% |
+   | prefix hit rate | 0.9656 | 0.9688 | +0.32 points (misses -9.3%) |
+   | new tokens per second at the prefill | 8,225 | 7,769 | -5.5% |
+   | cached full KV not used: requests / M tokens | 46 / 3.43 | 43 / 0.87 | tokens -74.6% |
+   | of those recomputed from token 0 | 30 | 6 | -80% |
+   | `get_next_batch_to_run` per batch | 275 ms | 260 ms | -5.3% |
+   | KV free fence: device syncs / seconds | 1,727 / 496 | 1,533 / 424 | -11% / -15% |
+   | decode running (mean) / at the cap | 11.3 / 41% | 12.0 / 45% | +0.7 / +4 points |
+
+   Against the prediction: unused full KV under 1.0M, held (0.87M; the falsifier was "above half of the
+   control's", 1.72M); throughput +2% to +5%, held (+4.0%); hit rate at least 0.5 points up, missed (+0.32:
+   the control's hit rate at 48 lanes was already 0.9656). Both axes of the curve move in the right direction,
+   which no switch of the last two weeks did. The gain is larger than at 56 lanes (+3.3%, first predicate)
+   because at 48 lanes the decode is at its cap 41% of the hour instead of 64%, so more of the saved prefill
+   time reaches the client.
+   The curve now: 31.1K at 109.0 (48 lanes, with the fix), against 29.9K at 106.0 without.
