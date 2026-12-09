@@ -151,6 +151,28 @@ Decode step, 4 verify tokens, 150K context, 8 layers, ms median:
   slice fix of `LESSONS.md` J.9 with its tests: 64 passed, the same 1 pre-existing failure; main's
   `EvictParams` and `MatchResult` differ from the submission line's, the tests are adapted).
 
+### Item 6, scope read on 2026-12-09 (not started)
+
+Rendered the submission line's two role configs as the runs use them
+(`agentic.py prefill 32` and `decode 32` with `MUSE_PD_PROFILE=16:4:64`, TP8 megakernel prefill, SP+EP env) and
+searched `main` for every runtime env they set: 55 of the prefill's 109 and 44 of the decode's 92 are read
+nowhere on `main`. Apart from telemetry switches they are: the fused-RS expert path (20 `SGLANG_TPU_FUSED_RS_*`,
+`MUSE_PF_*`), batched-RPA attention knobs (`SGLANG_TPU_RPA_NO_MAX`, `..._SKIP_PAD_Q`, `..._SWA_PREFILL_BLOCKS`,
+`..._OUT_HEAD_NORM_EPS`), megakernel knobs that `main` folded into defaults or renamed
+(`SGLANG_TPU_MK_Y_BLOCK_SEND`, `..._Y_EARLY`, `SGLANG_TPU_MUSE_MK_EXPERT_SPLIT`, `..._KV_WRITE_PIPELINED`,
+`..._LARGE_STEP_ATTN_PIPE`), cache and scheduling knobs (`SGLANG_HICACHE_SWA_HOST_FRACTION`,
+`SGLANG_HICACHE_SWA_HOST_EVICT_PASSED_FIRST`, `SGLANG_HICACHE_QUIET_SYNC_EVERY`,
+`SGLANG_TPU_HICACHE_TRIM_BEFORE_ALLOC`, `SGLANG_PREFILL_DECODE_INTERVAL_ADAPTIVE`, `..._SKIP_IDLE`,
+`SGLANG_TPU_RAIDEN_COALESCE_PAGES`), and local ones (`SGLANG_DECODE_MAX_TRANSFER_REQS`).
+So the submission profile cannot be copied over. `main` has its own AgentX profile for this model,
+`benchmark/tpu/recipe/configs/muse_spark_ax/agentx.py` (EP megakernel for prefill and decode, 8-token verify,
+up to 64 running). The P/D profile on `main` is to be written on top of that file: a prefill role (TP8 engine,
+`prefill/spep`, `ep_size` 8, host cache settings) and a decode role (TP megakernel, 4 verify tokens, the q4
+plan of items 3 and 4), each setting only names `main` reads. Two cache knobs the P/D runs depend on do not
+exist on `main` and need a port or an equivalent first: the window host pool's share
+(`SGLANG_HICACHE_SWA_HOST_FRACTION`) and the per-step ack poll interval.
+The expert placement table (the commit of draft PR 2730) is now on the branch (`cherry-pick` of `66d73bb630`).
+
 ## Open questions
 
 1. Does a TP8 -> TP8 P/D pair on main ship the DFlash draft KV correctly without the SAL draft writer?
