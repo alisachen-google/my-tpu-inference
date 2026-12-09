@@ -218,6 +218,44 @@ delete a wrong lesson, mark it corrected and say what replaced it.
   at minute 30 than the control's 2,810; new tokens per batch below 6,000; prefix hit rate below the control's
   0.960 (host eviction by age reaching live sessions). Expected at 1P:1D: the prefill-bound share of the hour
   (27%) shrinks, throughput +5% to +10% at lower TTFT; the larger effect needs a ratio with more decode.
+- **Result: the mechanism is right and the switch is not a gain** (measured, one hour each, 56 lanes;
+  `j-f2a6273f-9144-48eb-8d8c` against the control `j-b150325d-06e8-4934-b70b`):
+
+  | | Control | Host duplicates kept | Change |
+  |---|---|---|---|
+  | tok/s per chip | 26,263 | 26,106 | -0.6% |
+  | p90 interactivity | 100.4 | 97.0 | -3.4% |
+  | mean TTFT | 17.1 s | 17.0 s | -0.4% |
+  | requests in the hour | 5,535 | 5,431 | -1.9% |
+  | requests done at minute 30 | 2,810 | 2,829 | +0.7% |
+  | prefill batches | 4,649 | 6,317 | +35.9% |
+  | wall per prefill batch | 774 ms | 570 ms | -26.4% |
+  | `get_next_batch_to_run` per batch | 472 ms | 195 ms | -58.7% |
+  | `process_batch_result` per batch | 138 ms | 246 ms | +77.6% |
+  | prefill device busy | 57.5% | 79.8% | +22.3 points |
+  | new tokens per batch | 6,498 | 6,823 | +5.0% |
+  | prefix hit rate | 0.9600 | 0.9424 | -1.8 points (misses +44%) |
+  | new tokens per client request | 5,460 | 7,935 | +45% |
+  | new tokens per second on the prefill | 8,394 | 11,973 | +42.6% |
+  | KV free fence device syncs (rank 0) | 0 | 1,550, 552 s in total | 15% of the hour |
+  | decode running / at the cap | 11.5 / 48% | 11.5 / 53% | 0 / +5 points |
+
+  Against the prediction: the blocking wait fell as predicted (wall per forward 570 ms against "600 or less",
+  batches stayed full) and the device went from 57% to 80% busy, so reclaiming host duplicates first **is** what
+  turns every device eviction into a synchronous full write-back. Two of the three falsifiers also fired, late:
+  the hit rate fell to 0.942, and the request count, level at minute 30, ended 1.9% short (new tokens per second
+  per quarter of the hour: 10.6K, 12.1K, 11.8K, 13.6K against the control's 8.9K, 9.2K, 7.6K, 8.0K). The freed
+  scheduler time was spent twice over: recomputing prefixes that host pressure, now taking victims by age,
+  removed while their sessions were alive (+45% new tokens per request), and waiting in a place that was silent
+  before, the KV free fence (552 s of device syncs, visible as +107 ms per batch in `process_batch_result`).
+  Lessons. (1) *A switch that moves a cost shows the mechanism, not the gain*: before the run I asked what the
+  host would evict instead and wrote the right falsifier, and still expected +5% to +10%. (2) The quantity that
+  matters is new tokens per client request; a rising prefill "new tok/s" at a flat request rate is recompute, not
+  progress. (3) At 1P:1D even a clean fix would have shown little (the decode is at its cap half of the hour);
+  the 26% shorter cycle is worth having only if the hit rate holds, and then it raises one prefill's ceiling by
+  about a third, which is what the decode-rich ratios (B.6) need. Next: read which nodes host pressure takes
+  under the switch and why the fence now waits (an Explore agent is on the code), then test one change that keeps
+  the duplicates of live sessions without evicting live prefixes.
 
 ## B. Parallelism
 

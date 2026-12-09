@@ -1126,7 +1126,14 @@ time in the first loaded ten minutes, 40% in the last.
   copy and must be copied to host in full at its next eviction.
 - **Experiment 2** (prediction and falsifiers in `LESSONS.md`, section A): `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`
   on the prefill, 56 lanes, `j-f2a6273f-9144-48eb-8d8c`. Expected: write-back volume falls from about 123K to
-  about 8K tok/s, `init_load_back` from a third of the hour to under 10%, batches stay full-size. *Result: pending.*
+  about 8K tok/s, `init_load_back` from a third of the hour to under 10%, batches stay full-size.
+  *Result (measured, one hour, control `j-b150325d-06e8-4934-b70b`):* the mechanism holds and the switch is not a
+  gain. `get_next_batch_to_run` 472 -> 195 ms per batch (-59%), wall per batch 774 -> 570 ms (-26%), prefill device
+  busy 57.5% -> 79.8%; but the prefix hit rate falls 0.9600 -> 0.9424 (new tokens per client request 5,460 ->
+  7,935, +45%) and the KV free fence, silent before, waits 552 s in 1,550 device syncs. End to end 26,263 -> 26,106
+  tok/s per chip (-0.6%), p90 interactivity 100.4 -> 97.0 (-3.4%), requests 5,535 -> 5,431 (-1.9%). Full table in
+  `LESSONS.md` section A. The shorter cycle is worth about a third more prefill capacity if the hit rate can be
+  kept; that is the next change to find, and it matters for the decode-rich ratios more than for 1P:1D.
 
 ### 15.3 Real expert routing, and what placement is worth (measured)
 
