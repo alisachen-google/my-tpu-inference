@@ -1016,3 +1016,69 @@ Unpublished until cdk works again; numbers are from each run's result JSON (tota
   blocking wait were not read. Reopened as a measurement, not as a lever claim: `write_through` on the fix tree
   at 56 lanes, next to the four-way run. (5) New, unmeasured: how much of the prefill's idle time is "requests
   queued, none admissible" because the decode has not reserved or pulled.
+
+## I. The five cache fixes at 56 lanes (SP+EP, placement table, 72 GB host cache), measured 2026-12-09
+
+One hour each, 1P:1D, 8 chips; all with the per-request recompute diagnostic and the fence line; three with the
+per-iteration scheduler log. "Fix" is the tree with the five commits of branch `musespark-pd-swa-demote-fix`.
+
+| | Default, no fix `j-288e5d93-26db-4286-a4fc` | Default, fix `j-5cbac7f5-c356-4d56-89f2` | Duplicates kept, no fix `j-8e3d4fef-a53c-480f-ba84` | Duplicates kept, fix `j-1d19f937-6c7a-4832-89e5` | `write_through`, fix `j-5209a952-bb42-4609-b373` |
+|---|---|---|---|---|---|
+| tok/s per chip | 26,007 | 26,888 (+3.4%) | 26,715 (+2.7%) | 26,464 (+1.8%) | 26,271 (+1.0%) |
+| p90 interactivity | 99.5 | 97.8 (-1.6%) | 98.7 (-0.8%) | 99.8 (+0.4%) | 105.2 (+5.8%) |
+| mean TTFT | 17.2 s | 15.5 s (-9.5%) | 15.7 s (-8.8%) | 16.3 s (-5.0%) | 17.5 s (+1.7%) |
+| requests in the hour | 5,528 | 5,685 (+2.8%) | 5,607 (+1.4%) | 5,430 (-1.8%) | 5,270 (-4.7%) |
+| wall per prefill batch | 730 ms | 696 (-4.7%) | 513 (-29.7%) | 515 (-29.5%) | 486 (-33.4%) |
+| `get_next_batch_to_run` per batch | 478 ms | 402 (-15.9%) | 186 (-61.0%) | 178 (-62.8%) | 97 (-79.7%) |
+| prefill device busy | 49.5% | 54.0% | 77.7% | 79.7% | 85.8% |
+| prefix hit rate | 0.9575 | 0.9590 | 0.9375 | 0.9366 | 0.9290 |
+| new tokens per second | 8,824 | 8,879 (+0.6%) | 13,374 (+51.6%) | 13,398 (+51.8%) | 14,910 (+69.0%) |
+| recompute, no full-KV hit: requests / M tokens | 217 / 9.78 | 226 / 10.11 | 315 / 27.00 | 295 / 26.38 | 331 / 33.41 |
+| recompute, window missing: requests / M tokens | 44 / 7.67 | 46 / 6.95 | 34 / 6.28 | 36 / 7.68 | 35 / 6.87 |
+| recompute, full KV ends at the prefix (8K+ new): requests / M tokens | 227 / 3.64 | 232 / 3.86 | 232 / 4.04 | 220 / 3.70 | 207 / 3.39 |
+| KV free fence: device syncs / seconds | 2,674 / 778 | 2,559 / 702 (-9.8%) | 1,844 / 594 | 1,778 / 584 (-1.7% on its pair) | 325 / 88 |
+| decode at the cap / generated tok/s | 55% / 1,565 | 64% / 1,624 | 57% / 1,591 | 55% / 1,558 | 41% / 1,483 |
+
+1. **End to end the five runs are within 3.4% of each other**, which is the decode-bound 1P:1D point doing what
+   it does (the two default-policy controls on SP+TP today were 26,006 and 26,263). Do not read a gain from
+   that row.
+2. **Against the runbook's predictions for the fixes.** Hit rate with duplicates kept: predicted 0.956 or more,
+   measured 0.9366 (no fix: 0.9375): not restored. Fence device syncs: predicted under 30 s, measured 584 s
+   with duplicates kept (594 without the fix) and 702 s under the default policy (778): -2% and -10%. The stage
+   wait `get_next_batch_to_run`: predicted under 120 ms, measured 178 ms. Where the fixes do show: default
+   policy, `get_next_batch_to_run` 478 -> 402 ms, device busy 49.5% -> 54.0%, hit rate unchanged, TTFT -9.5%.
+3. **The lost hits are whole prefixes, in every variant that keeps host copies of device-resident KV.** The
+   class "no full-KV hit" goes from 217-226 requests and 10M tokens to 295-331 requests and 26M-33M tokens: 80 to
+   110 more requests per hour that recompute about 190K tokens each. The window-missing class does not move
+   (34-46 requests, 6.3M-7.7M tokens) in any of the five, so the SWA-on-demote path (fixes 1 and 2) is not
+   where the loss is. `write_through` is the same disease, stronger: it keeps a host copy of everything on
+   device by construction.
+4. **My reading, a hypothesis with a test running: host capacity.** The host pool of full KV is the cache
+   (journal 8f: about 10M tokens at 76 GB with a 0.3 window share; the working set at 56 lanes is about 7.2M).
+   Under the default policy host copies of device-resident sessions are reclaimed, so the pool holds only what
+   is not on device plus finished sessions, and an idle session survives for a long time. Keeping duplicates
+   puts the 5.1M device-resident tokens on host as well; what is left for idle and finished sessions shrinks to
+   a few million tokens, which at 13K new tokens per second is minutes. A session idle for longer than that
+   (a main agent waiting for its sub-agents) loses its whole path: a leaf and its ancestors carry almost the
+   same recency stamp, so host eviction eats one session bottom-up. More recompute raises the inflow and
+   shortens retention further. Test: the same pair at 40 lanes (`j-1295772e-8d77-473d-9ec1` duplicates kept,
+   `j-8caf78c4-37da-438f-a115` default), where the working set is about 5.1M. **Prediction:** hit rate with
+   duplicates kept within 0.3 points of the default at 40 lanes, and the no-full-KV-hit class within 10% in
+   tokens; prefill device busy at least 15 points higher. Falsifier: a drop of a point or more, as at 56 lanes.
+5. **A loss that is there under every policy: 7M tokens an hour recomputed for a missing window.** About 45
+   requests per hour find their full KV in the cache (device or host) and still recompute about 170K tokens
+   each, because the sliding-window KV at the resume point is gone and there is no earlier node with a whole
+   window to fall back to. That is 22% to 25% of all prefill compute in the default run (7.67M of 30M new
+   tokens; first turns are 9.8M, ordinary turn deltas the rest). The window host pool evicts in insertion order;
+   evicting superseded windows first (`SGLANG_HICACHE_SWA_HOST_EVICT_PASSED_FIRST`) is forced off while the
+   session radix cache is enabled, and it is enabled on the P/D prefill although no session id ever reaches it.
+   I tested "sessions off, superseded first" once (journal 8e, PP8 prefill, 48 lanes): no change, in a run where
+   lost windows were 0.8M tokens an hour. Here the class is ten times larger, which is why it is run again and
+   not as a retry of a closed idea: `j-1bc24c16-c020-4073-a64c` (default policy, session cache off) and
+   `j-5aef2b75-b8a8-4db4-b8d9` (the same with duplicates kept). **Prediction:** window-missing tokens fall from
+   7.7M to under 3M per hour, hit rate from 0.9575 to 0.964 or more, new tokens per second from 8.8K to 7.6K or
+   less. Falsifier: 6M or more still lost to windows (then it is the window pool's size, not its order).
+6. **The fence is the largest identified piece of the default policy's idle time: 778 s of device syncs in 2,674
+   waits, 21.6% of the hour**, about 60% of the idle time inside `get_next_batch_to_run` (1,263 s; device busy
+   49.5%). Fix 4 (keep the write horizon on transfer release) takes 10% off it. What stamps the rest is not
+   identified.
