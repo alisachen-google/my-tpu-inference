@@ -450,6 +450,30 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     ahead. Not pursued. What is left on the decode: the 11% of device time that is idle (half in gaps of about 3
     ms between steps, half in gaps of about 167 ms when requests join), bytes per accepted token, and decode
     chips per prefill (B.6).
+13c. **Where the decode device's idle 11% sits** (measured, `j-11cec81e-190e-489e-8d5a`, 56 lanes, device 0 over
+    the timed hour; `repro/dec_gaps.py`, `repro/dec_gap_stage.py`). Busy 89.1%: megakernel 82.2% (two programs
+    per step, 20.3 ms a step, 40.6 steps/s), verify and accept ops 5.0%, draft 1.1%, KV placement of joining
+    requests 0.8%. Idle 10.9%:
+
+    | Idle | Share of the hour | What it is |
+    |---|---|---|
+    | gaps under 20 ms inside steady stepping (accept -> megakernel 2.4 ms in 21% of steps, draft -> accept 1.7 ms in 14%) | 3.0% | host on the critical path of some steps |
+    | gaps under 20 ms around the placement ops of a joining request | 2.9% | admission |
+    | gaps of 20 ms to 1.5 s (208 of 351 ten-second windows, about 0.4 s each) | 2.1% | admission |
+    | 14 ten-second windows with about 7.5 s idle each | 2.9% | starvation: 0 to 2 requests running, 31 to 34 waiting for KV, the scheduler spinning in `process_queue` |
+
+    The starvation episodes line up with the prefill serving one request alone: 30 to 60 consecutive batches of
+    one sequence, 8,192 new tokens, nothing cached (a trajectory's first turn or a lost prefix, 300K tokens and
+    more), while 11 requests wait in its queue. Such single-request batches are 27% of all prefill batches and 36%
+    of the new tokens, with 5 requests waiting behind them on average; trains of 16 or more cover 177 s of the
+    hour (the SP+TP control: 26%, 33%, 5.9 waiting, 159 s). This is the "long runs of single cold requests" of
+    journal entries 33 and 64; sharing the leftover of a chunk was tested there and gained nothing, because a
+    long request's chunk has no leftover. Giving short requests a fixed part of each batch during a train would
+    change who waits, not how much work the prefill does: it is a TTFT lever (and worth at most the 2.9% of
+    starvation to the decode), not a curve lever at 1P:1D, where the queue is at the decode (14 to 34 requests
+    waiting for a slot against 2.8 waiting at the prefill). Not pursued now; it becomes relevant in
+    prefill-bound layouts. **So the decode cannot be made materially faster by removing idle time**: 3% is host
+    latency inside steps, 5% is admission, 3% is the prefill's ordering.
 14. **A random-weight multi-layer bench cannot compare plans that differ numerically** (their outputs are
     uncorrelated even at buckets served today), but it is a strong test for an exact change: bit-identity on all
     ranks. Size a non-exact difference with 1 to 3 layers.
