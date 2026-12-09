@@ -1496,3 +1496,45 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
     56 and 80 lanes from the pool-usage lines already in these logs, the bytes per cached token of each tier,
     and what the 918 GiB host could hold; then the cheapest way to hold 64 lanes (host pool size, the window
     pool's share, the decode host's idle memory).*
+13. **What the prefill scheduler waits on, measured: synchronous device-to-host backups of eviction victims**
+    (`j-c795035b-25b9-4ad6-8e5a`, 56 lanes, two switches, `SGLANG_CACHE_WAIT_DIAG=1`; timer lines read from the
+    diagnostics file while the run was still going, rank TP0, inclusive times; the second 20 minutes are mostly
+    the timed phase):
+
+    | Inside the cache, second 20 minutes (1,200 s) | Calls | Seconds | Share of wall | Per call |
+    |---|---|---|---|---|
+    | `evict_for_alloc` (make room for the batch being formed) | 2,557 | 627.5 | 52.3% | 245 ms |
+    | of which waiting for device-to-host copies (`ack_wait`) | 27,251 | 610.5 | 50.9% | 22.4 ms |
+    | of which the per-victim synchronous backup wait (`sync_wait`) | 25,408 | 548.8 | 45.7% | 21.6 ms |
+    | synchronous backup of an internal node (`backup_for_write_back`) | 922 | 62.6 | 5.2% | 67.9 ms |
+    | host load-back (`load_back`, includes the evictions it triggers) | 575 | 175.0 | 14.6% | 304 ms |
+    | host-pool eviction (`evict_host`) | 20,450 | 6.4 | 0.5% | 0.3 ms |
+    | polls (`check_events`, `loading_check`) | 530,572 | 58.5 | 4.9% | 0.1 ms |
+
+    Worst minutes: 52 to 53 s of 60 inside `ack_wait`. In the first 19 minutes (warm-up, cache filling) the same
+    wait is 14.3% of wall.
+    - **This is the prefill's "idle" at 56 lanes.** Device busy is 51% to 56% there, and the scheduler is inside
+      `evict_for_alloc` 52% of the time, nearly all of it blocked on a copy. I had been calling the non-busy half
+      idle (L.10, and "without work" at 40 lanes); at 56 lanes it is not waiting for requests, it is waiting for
+      its own evictions. The 48-lane split is not measured yet (`get_next_batch_to_run` is 260 ms of a 610 ms
+      cycle there, 385 to 400 of 670 at 56).
+    - **Why the copy-ahead window does not prevent it** (the mechanism is the module's own description; the
+      sizes are inferred): the window is four chunks, 32,768 tokens. A request brings back about 52K tokens from
+      host (87K cached per request, 59% from host) and needs that much room, so most victims are past the window
+      and take the synchronous path, one copy and one wait each: 21 a second. From the demand (126K tokens a
+      second loaded back plus 8K new, so about 161M tokens evicted in 20 minutes) each of the 25,408 waits moves
+      about 6.3K tokens, a chunk's node, in 21.6 ms: about 290K tokens a second. That reads as a copy at
+      bandwidth, not as overhead per call, and it would explain why a 262K window did nothing (section B): the
+      copies are the cost, wherever they are issued.
+    - So at 56 lanes the prefill host spends about half its time computing and about half moving KV it already
+      had: every token loaded from host pushes another one to host, through a channel the scheduler waits on.
+      The aggregated engine at 32 lanes does not pay this because its working set fits the device pool (86% of
+      hits from device).
+    *Lesson: three weeks of "host stalls" were read from a stage timer that could not see inside the cache. A
+    timer at the cache's own entry points took one afternoon and named the call. Instrument the layer the time
+    is in before modelling it.*
+    *Not yet known, and what decides the next change: the bytes behind each wait (to tell bandwidth from
+    per-call cost: the timers get a token counter next), and whether a device-to-host copy can run while a
+    forward is in flight or always waits for it. If it can overlap, the copies belong in the background behind a
+    free-page reserve; if it cannot, the only lever is moving fewer tokens (a larger device pool on the prefill
+    host, or fewer lanes per prefill).*
