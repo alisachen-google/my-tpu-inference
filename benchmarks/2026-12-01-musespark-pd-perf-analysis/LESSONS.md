@@ -1168,3 +1168,54 @@ Measured, one hour each, 1P:1D, 8 chips, SP+EP prefill with the placement table,
    change alone cannot move the curve; what can is (a) the window class, a loss under every policy (item 2),
    and (b) more work per prefill host at the same interactivity, which needs a second decode behind one prefill
    and therefore the cache to stay ahead at twice the lanes (README 16.5).
+
+8. **The diagnostic run found where the windows go: the sliding-window host pool frees them node by node, an
+   ancestor's slice first** (`j-f2eb8f6c-241f-4237-a227`, 56 lanes, default policy; first 16.8 minutes of
+   traffic, rank 0; measured):
+
+   | Where a window was freed while the node kept full KV and no other copy of the window existed | Drops | Window tokens |
+   |---|---|---|
+   | host pool eviction, internal node, full KV on host (`_evict_host_node`) | 878 | 1.79M |
+   | device window walk, internal node with a full host copy, no backup made (`_evict_device_next_node`) | 560 | 0.85M |
+   | host pool eviction, internal node, full KV on device and host | 155 | 0.32M |
+   | host pool eviction, internal node without a full host copy | 39 | 0.08M |
+
+   In the same 16.8 minutes 39 requests could not use 4.42M tokens of cached full KV. All 39 have `split=0`
+   (the prompt does not diverge inside a node; that alternative is falsified) and 36 have no window on the
+   deepest full-KV node. Matched to the drop lines by node id: 24 requests (2.80M) lost the **parent's** slice
+   to host pool eviction, 11 (1.45M) the node's own slice while it still had a child, 1 (0.15M) the parent's
+   slice to the device walk, 3 (0.02M) have no drop line. The prediction held in its first half (at least 70%
+   in rows with `split=0` and no window: 92% of rows, 99% of tokens) and was wrong about the site: I named the
+   device walk as dominant, it is the host pool (96% of the lost tokens).
+   - *Why it happens, from the code and the tail states.* A prefill inserts each 8,192-token chunk as a
+     6,144-token node without window KV and a 2,048-token node that holds the window, and a final node. A match
+     can end at a node only if the nodes above it that hold window KV add up to one window. The window host pool
+     (0.3 of the host cache, about 1.8M tokens, about 900 windows) takes a 2,048-token slice for every chunk,
+     25% of all new tokens, so at 9K new tokens per second it turns over in about 13 minutes; its LRU is in
+     insertion order and it frees one node's slice at a time. An ancestor's slice is older than its
+     descendant's, so the ancestor goes first: a short last node (a turn of a few hundred tokens) then holds a
+     slice shorter than a window, and a last node without window KV loses the only boundary of its path. The
+     full KV of the whole session stays cached and nothing can end a match on it: the request recomputes from 0.
+   - *Why the earlier switches did nothing.* The team's fixes 1 and 2 save device-only windows of leaves and of
+     copy-ahead victims: the device side. "Superseded windows first" with the session cache off frees exactly
+     the ancestors' slices first. Keeping host duplicates or `write_through` changes the full-KV pool, not the
+     window pool. That is the same 34 to 46 requests an hour under every policy.
+9. **Fix written, both parts behind default-off switches, unit tests first** (branch `musesub2-spep-swafix`,
+   local). One predicate: a node's window slice is *needed* while a child that still has full KV cannot end a
+   match without it (the child is shorter than a window, or holds no window KV).
+   - `SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED=1`: host pool eviction first frees, in LRU order, the slices no
+     boundary needs; then it walks as before but skips needed slices, so pressure takes whole host leaves and
+     each path stays resumable at its parent.
+   - `SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES=1`: the device window walk backs up a needed slice of a node whose
+     full KV already has a host copy before it drops the device copy (today it backs up only nodes without a
+     full host copy), and copy-ahead takes such a node at its window's size.
+   Unit tests (CPU, serving image): the default loss is reproduced in two tests (device walk and host
+   pressure: the path's reusable length is 0 with all full KV cached), and each switch restores it.
+   **Prediction for the 56-lane hour with both switches** (against `j-5cbac7f5-c356-4d56-89f2`: 26,888 tok/s
+   per chip, hit rate 0.9590, 46 requests and 5.6M tokens of unused cached full KV, 8,879 new tokens per
+   second, mean TTFT 15.5 s): unused cached full KV under 1.0M tokens an hour; hit rate 0.966 or more; new
+   tokens per second 7.7K or less; mean TTFT 14 s or less; throughput per chip +2% to +6% (the point is
+   decode-bound for 60% of the hour, so most of the saved prefill time shows as TTFT). Falsifiers: unused
+   cached full KV above 3M (another path loses windows); `get_next_batch_to_run` per batch up by more than
+   40 ms (the window backups of the second switch stall the scheduler: then run the host switch alone); the
+   whole-prefix class up by more than 15% (the kept slices push whole leaves out instead).
