@@ -963,7 +963,7 @@ Unpublished until cdk works again; numbers are from each run's result JSON (tota
 | 3:5 | 3P:5D / 144 | 32 | `j-527f9ff3-fcc2-40c8-ba62` | 19.5K-22.5K / 140-155 | 18,614 at 136.8 | 13.2 s |
 | 1:2 | 2P:4D / 96 | 24 | `j-8a8371ab-24dd-484d-b057` | 19.6K-21.9K / 125-145 | 17,273 at 202.7 | 15.7 s |
 | 3:4 | 6P:8D / 288 | 56 | `j-1b1c302c-e192-4691-a1d0` | 22K-25K / 120-135 | no result: ended in warmup | - |
-| 2:3 | 4P:6D / 192 | 40 | `j-bfae81e3-8470-4345-a31e` | 20.5K-23.5K / 135-150 | still running at 09:30 UTC | - |
+| 2:3 | 4P:6D / 192 | 40 | `j-bfae81e3-8470-4345-a31e` | 20.5K-23.5K / 135-150 | 19,580 at 155.5 (SP+TP, hash, 208 lanes: 19,684 at 157.8) | 15.6 s |
 
 - The model's main claim held: no ratio is above the 1P:1D curve. 1P:1D gives 26.8K at 126 and 30.0K at 105;
   3P:5D gives 18.6K at 137 and 2P:4D 17.3K at 203.

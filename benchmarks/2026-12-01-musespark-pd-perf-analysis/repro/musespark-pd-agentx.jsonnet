@@ -225,7 +225,7 @@ local serverScript = agentx.fill(
       if [ -n "${ROUTER_SESSION_HEADER:-}" ]; then ROUTER_ARGS+=(--mini-lb-session-header "$ROUTER_SESSION_HEADER"); fi
       python3 -m sglang_router.launch_router --pd-disaggregation --mini-lb \
         --mini-lb-policy "${ROUTER_POLICY:?}" "${ROUTER_ARGS[@]}" \
-        --host 0.0.0.0 --port @RPORT@ &
+        --host 0.0.0.0 --port @RPORT@ > >(tee -a "${CDK_OUTPUT_DIR:-/tmp}/router.log") 2>&1 &
     fi
     echo "trace-start-event: name=sglang-$ROLE ts=$(date +'%s.%N') pid=sglang tid=sglang"
     if grep -qE 'MUSE_DIAG_LOG[\\]*":[ ]*[\\]*"1' /tmp/muse_config.json && [ -n "${CDK_OUTPUT_DIR:-}" ]; then
@@ -304,7 +304,7 @@ local ownerServerScript = agentx.fill(
       if [ -n "${ROUTER_SESSION_HEADER:-}" ]; then ROUTER_ARGS+=(--mini-lb-session-header "$ROUTER_SESSION_HEADER"); fi
       python3 -m sglang_router.launch_router --pd-disaggregation --mini-lb \
         --mini-lb-policy "${ROUTER_POLICY:?}" "${ROUTER_ARGS[@]}" \
-        --host 0.0.0.0 --port @RPORT@ &
+        --host 0.0.0.0 --port @RPORT@ > >(tee -a "${CDK_OUTPUT_DIR:-/tmp}/router.log") 2>&1 &
     fi
     ROLE=decode; if [ "${GIDX:?}" -lt "${NUM_PREFILL:?}" ]; then ROLE=prefill; fi
     if printf '%s' "$ROLE_ENV_JSON" | grep -qE 'MUSE_DIAG_LOG[\\]*":[ ]*[\\]*"1' && [ -n "${CDK_OUTPUT_DIR:-}" ]; then
