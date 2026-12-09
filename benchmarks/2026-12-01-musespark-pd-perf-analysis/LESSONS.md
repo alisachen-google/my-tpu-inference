@@ -1082,3 +1082,63 @@ per-iteration scheduler log. "Fix" is the tree with the five commits of branch `
    waits, 21.6% of the hour**, about 60% of the idle time inside `get_next_batch_to_run` (1,263 s; device busy
    49.5%). Fix 4 (keep the write horizon on transfer release) takes 10% off it. What stamps the rest is not
    identified.
+
+## J. Follow-up cache runs and the window class, 2026-12-09 afternoon
+
+Measured, one hour each, 1P:1D, 8 chips, SP+EP prefill with the placement table, 72 GB host cache, fix tree.
+
+| | 40 lanes, duplicates kept `j-1295772e-8d77-473d-9ec1` | 56 lanes, default policy, session cache off `j-1bc24c16-c020-4073-a64c` | For reference: 56 lanes, default, session cache on `j-5cbac7f5-c356-4d56-89f2` |
+|---|---|---|---|
+| tok/s per chip | 28,648 | 26,657 | 26,888 |
+| p90 interactivity | 117.8 | 99.2 | 97.8 |
+| mean TTFT | 2.3 s | 16.1 s | 15.5 s |
+| prefix hit rate | 0.9691 | 0.9574 | 0.9590 |
+| prefill device busy | 47.8% (46.5% of the hour without work) | 54.2% | 54.0% |
+| `get_next_batch_to_run` per batch | 157 ms | 386 ms | 402 ms |
+| recompute, no full-KV hit: requests / M tokens | 117 / 6.19 | 213 / 9.53 | 226 / 10.11 |
+| recompute, full KV cached but not used: requests / M tokens uncached | 36 / 5.28 | 46 / 8.30 | 46 / 6.95 |
+| KV free fence: device syncs / seconds | 752 / 231 | 2,642 / 768 | 2,559 / 702 |
+| decode running (mean) / at the cap | 9.2 / 19% | 12.3 / 60% | n.a. / 64% |
+
+1. **Session cache off (which lets the window host pool evict superseded windows first): the prediction is
+   falsified and the idea is closed for good.** Predicted: tokens lost to missing windows fall from 7.7M to under
+   3M, hit rate 0.964 or more, new tokens per second 7.6K or less. Measured: 46 requests and 8.3M uncached
+   tokens, hit rate 0.9574, 9,097 new tokens per second. The stored job has `enable_session_radix_cache: false`,
+   and the profile sets `SGLANG_HICACHE_SWA_HOST_EVICT_PASSED_FIRST=1` for 16 or more lanes
+   (`agentx.py`, `large`); the startup line that confirms the switch is not in any kept log (the filter now
+   keeps it). The eviction order of the window host pool is not what loses these windows.
+2. **The class was mis-measured: its loss is the cached full KV that could not be used, not the request's whole
+   uncached length.** Re-counted for `j-1bc24c16-c020-4073-a64c`: 46 requests in the hour have 4,096 or more
+   tokens of full KV in the cache beyond the prefix they were given; that unused full KV is 5.56M tokens (the
+   other 2.7M of their 8.3M uncached tokens are new text after the point where the prompt diverges). 17% of all
+   new tokens of the hour (32.7M). By size: 9 requests lose 200K or more each (3.0M together, the largest
+   652,544 of a 686,363-token request), 8 lose 94K to 200K (1.26M), 19 lose 32K to 94K (1.16M). In 41 of the 46
+   the usable prefix is 0: nothing on the whole path can end a match.
+3. **What the line says, from the code** (`unified_tree_core._match_prefix_helper`, `swa.create_match_validator`,
+   `swa.finalize_match_result_in_tree_core`): `full_kv_hit` is how far the full KV matches; a match can only end
+   at a node that holds sliding-window KV (device or host) with at least one window of such nodes above it;
+   `swa_branch` is set to the full-KV hit whenever that is deeper than the usable boundary. So in these rows no
+   node on the path has a usable window. Two ways that can come about, which the log cannot tell apart:
+   (a) the node's window was freed while its full KV stayed (device walk of the window LRU drops the window of an
+   internal node without a backup when the node's full KV is already on host; host pressure on the window pool
+   frees an internal node's host window; a host-leaf eviction takes everything);
+   (b) the new prompt diverges inside the last node, the match splits it, and the part before the split has no
+   whole window; the windows at older turn ends were freed long ago, being the oldest.
+   18 of the 46 diverge within 4K of the end of the request (an ordinary next turn), 28 earlier.
+4. **Diagnostic added, log-only** (`SGLANG_SWA_DROP_DIAG=1`, in the fix tree): one line for every window freed
+   while the node keeps full KV and no other copy of the window exists (node, key length, children, tiers, lock
+   count, call chain), and the deepest full-KV node of every match with its two ancestors
+   (id:key_len:children:full tiers:window tiers(len)), the length cut off by a split, and the usable boundary,
+   appended to the recompute line. **Prediction for the diagnostic run** (56 lanes, default policy, 20 timed
+   minutes): at least 70% of the unused full-KV tokens are in rows with `split=0` whose tail node has no window
+   on either tier, and each such node has a drop line before the request; the dominant call chain is the device
+   window walk on a node whose full KV is backed up. Falsifiers: most of the tokens are in rows with `split>0`
+   (then the trace diverges inside the node and the remedy is a window kept at the previous turn end, not a
+   backup); or the tail node has a window and the match still ends above it (then the validator's window
+   accounting is the loss). System-level check that the diagnostic does not disturb the run: requests completed
+   and new tokens per second in the timed window within 5% of the pro-rated hour of
+   `j-5cbac7f5-c356-4d56-89f2`.
+5. **The 40-lane run, pending its control** (`j-8caf78c4-37da-438f-a115`, default policy, still running): with
+   duplicates kept the prefill is without work 46.5% of the hour at 40 lanes, the hit rate is 0.9691, and the
+   whole-prefix class is 117 requests and 6.2M tokens. The prediction (hit rate within 0.3 points of the
+   default, whole-prefix tokens within 10%) is judged when the control lands.
