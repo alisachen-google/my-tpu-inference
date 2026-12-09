@@ -236,6 +236,33 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    first turns from context 0 (long uncached prompts, where PP would be fine and where SP+EP gains most).
 5. **The megakernel prefill only builds at 8 devices** (`PFConfig.validate`). Any 4-device stage is an inference.
 
+6. **P:D ratios with the SP+EP prefill: predictions written before the runs** (2026-12-09 01:45 UTC; all with
+   the placement table and a 72 GB host cache, see the note at the end).
+
+   | Run | Layout | Lanes | Chips | Predicted tok/s per chip | Predicted p90 interactivity |
+   |---|---|---|---|---|---|
+   | `j-a464b549-82e3-46f6-acf9` | 1P:1D | 40 | 8 | 26.5K to 28K | 125 to 135 |
+   | `j-3dcb2275-91ab-42e0-919b` | 1P:1D | 48 | 8 | 29.3K to 30.3K (SP+TP: 29.8K to 30.0K) | 108 to 113 |
+   | `j-c14c2951-7872-4239-8fcd` | 1P:3D | 48 | 16 | 16.4K to 18.1K | 150 to 165 |
+   | `j-2762c1a7-5d14-434f-8ded` | 2P:4D | 96 | 24 | 19.6K to 21.9K | 125 to 145 |
+
+   Model behind the numbers. Lanes are set by the prefill pods, not by the decodes: one prefill holds every
+   session's KV, its device pool covers 71% of the working set at 56 lanes, and 72 lanes per prefill failed in
+   warmup (journal 79), so 48 per prefill. With decode no longer the limit the prefill runs at its own ceiling:
+   its cycle is 64% load-back, so fuller batches buy about +16% (8,192 tokens in about 810 ms against 6,202 in
+   710), which is 1.9 to 2.1 req/s for one prefill at 48 lanes against 1.73 at 1P:1D. One decode absorbs 1.5 to
+   1.8 req/s. So a prefill feeds about 1.2 decodes: **no ratio should beat 1P:1D per chip on the curve**; the
+   extra decodes buy interactivity that 1P:1D reaches more cheaply with fewer lanes or a decode cap of 12
+   (25.6K at 138, 27.4K at 130 with PP8).
+   System-level falsifiers. 1P:3D: more than 19.7K per chip (one prefill above 2.3 req/s) says the prefill
+   ceiling is higher than modelled and decode-rich ratios pay; fewer requests per second than 1.73 says something
+   other than decode capacity holds the prefill back (router, transfer window of 12 per decode). 2P:4D: errors in
+   warmup as in journal 79 say 48 lanes per prefill is still too many for this layout. 1P:1D 48 lanes outside
+   29.3K to 30.3K says the 72 GB host cache (or SP+EP itself) moves the best point.
+   *Host cache 72 GB, not 76:* two of three hour-long SP+EP runs were OOM-killed at 76 GB (E.13); 4 GB per rank
+   gives back 32 GiB, more than SP+EP's extra 25 GiB. It is a confound against every 76 GB point (the host cache
+   size was worth a few percent between 60 and 76 GB); the 48-lane 1P:1D run is the anchor that measures it.
+
 ## C. Kernel
 
 1. **Global attention is half of the SP+EP step at 172K and three quarters at 580K** (14.35 of 28.55 ms and 47.53
@@ -566,6 +593,37 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     given back (a smaller host cache is a confound, F.12) before any hour-long run; (3) "the job failed late" was
     twice read as an eviction first: read the container's exit reason in `cdkx job desc` (`exit_code`, `reason`),
     an eviction says so in `cdk_events`.
+
+14. **SP+EP with the placement table, 56 lanes, a whole hour: the forward is 25% shorter on the device and the
+    run gains 1.5%, because at 1P:1D the prefill is not what limits** (measured, 2026-12-09;
+    `j-11cec81e-190e-489e-8d5a` against the SP+TP control `j-b150325d-06e8-4934-b70b` and the SP+EP run without the
+    table `j-e24f79b0-b944-403e-86a5`, which was OOM-killed at minute 59 so its end-to-end row is the client's
+    running figure at 55.5 minutes).
+
+    | 56 lanes, 1P:1D | SP+TP | SP+EP | SP+EP + table | table vs SP+TP | table vs SP+EP |
+    |---|---|---|---|---|---|
+    | tok/s per chip | 26,263 | about 26,900 (55.5 min) | 26,668 | +1.5% | about -0.9% |
+    | p90 interactivity | 100.4 | - | 97.7 | -2.7% | - |
+    | mean TTFT | 17.1 s | - | 16.0 s | -6.0% | - |
+    | requests in the hour | 5,535 | - | 5,670 | +2.4% | - |
+    | 8,192-row forward, device, mean / p50 / p90 ms | 487.7 / 399.9 / 813.2 | 439.0 / 363.2 / 733.7 | 363.9 / 321.4 / 534.2 | -25.4% / -19.6% / -34.3% | -17.1% / -11.5% / -27.2% |
+    | 4,096-row forward, device, mean / p50 / p90 ms | 265.1 / 204.4 / 421.4 | 223.5 / 175.3 / 343.6 | 201.3 / 174.9 / 272.8 | -24.1% / -14.4% / -35.3% | -9.9% / -0.2% / -20.6% |
+    | prefill device busy | 57.5% | 56.6% | 46.7% | -10.8 points | -9.9 points |
+    | wall per prefill batch | 774 ms | 699 ms | 710 ms | -8.3% | +1.6% |
+    | `get_next_batch_to_run` per batch | 472 ms | - | 457 ms | -3.2% | - |
+    | new tokens per batch | 6,498 | - | 6,202 | -4.6% | - |
+    | decode running / at the cap of 16 | 11.5 / 48% | - | 12.7 / 62% | +1.2 / +14 points | - |
+    | decode gen tok/s (one pod) | 1,548 | - | 1,621 | +4.7% | - |
+
+    Reading. (1) In serving the table is worth far more than in the microbench (-3% to -8% there, C.26): the
+    means and the p90s move most, so the long forwards are the batches whose routing is most lopsided, which a
+    synthetic skew of 0.1 to 0.15 does not reproduce. (2) None of it reaches the client: the device was already
+    idle 42% of the time, now 53%; the batch cycle is 64% `get_next_batch_to_run` (the load-back, A.0), which the
+    program does not touch, and the decode sits at its cap 62% of the hour. (3) So the faster forward is banked
+    capacity: it shows only where the prefill forward is the limit, which needs the load-back gone and more
+    decode per prefill. (4) This run did not hit the OOM of E.13 (same host cache, 76 GB); one survivor in three
+    is not a fix. *Correction to what I told the owner in chat:* I first quoted 377 -> 321 ms (-15%) for the
+    8,192-row p50; 377 ms is the SP+TP figure at 48 lanes. At 56 lanes, like for like, it is 400 -> 321 (-19.6%).
 
 9. **PR 2655's SP+EP at 48 lanes: serves, no end-to-end change** (measured, journal 85): 29,588 tok/s/chip at 110.6
    against 29,894 at 113.2; forward wait per prefill batch -4.9% (467 to 444 ms) against -14% to -16% in the
