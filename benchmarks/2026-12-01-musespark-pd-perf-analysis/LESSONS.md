@@ -547,6 +547,13 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     their first sentences and then differ in wording, as SP+TP against PP did (journal 77). So the PR program in
     the serving tree and the table-driven placement produce usable KV over a 5K context. Three prompts, not an
     accuracy evaluation; the run without the table is still in flight.
+    *Result without the table* (`j-84bba2d5-7c66-4a58-9ce3`, 0 errors): the same three correct answers. The texts
+    with and without the table agree for the first 68, 90 and 500 characters and then differ in wording; the
+    first prompt forks right after "Capital of France is Paris." into " So answer:" or a new paragraph, the same
+    fork at which two SP+TP builds differed (`j-174f36e9-3d54-464a-bf79`, `j-6802f9f4-132e-4399-a269`). So the
+    placement is bit-identical in the microbench and *not shown* bit-identical in serving: I have never run the
+    same serving configuration twice with real acceptance, so I do not know whether serving repeats itself at
+    temperature 0 at all. Before calling a serving change "exact", run the unchanged configuration twice.
 
 13. **The SP+EP prefill is OOM-killed on long runs: the pod runs 25 GiB closer to its limit** (measured).
     `j-98aff632-15ab-4bb9-b02c` (52 lanes): container `sglang-server` exit code 137, reason `OOMKilled`, after

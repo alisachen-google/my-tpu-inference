@@ -1177,8 +1177,12 @@ the load-back. End to end nothing moved at 48 lanes because the prefill device i
 - *Outputs:* the first fixed-prompt comparison used the benchmark's simulated acceptance, under which the decode
   emits placeholder text for any prefill, and showed nothing. With real acceptance, SP+EP with the placement
   table answers the three fixed prompts correctly, the 5,216-token retrieval prompt word for word like SP+TP
-  (`j-e2e1c0f9-178c-402c-bdd2` against `j-6802f9f4-132e-4399-a269`; measured). That is a three-prompt check, not
-  an accuracy evaluation; the run without the table (`j-84bba2d5-7c66-4a58-9ce3`) is in flight.
+  (`j-e2e1c0f9-178c-402c-bdd2` against `j-6802f9f4-132e-4399-a269`; measured). SP+EP without the table
+  (`j-84bba2d5-7c66-4a58-9ce3`) gives the same three correct answers; its texts and the table run's agree for the
+  first 68, 90 and 500 characters and then differ in wording, at the same fork where two SP+TP builds differed.
+  That is a three-prompt check, not an accuracy evaluation, and it does not show the placement to be
+  bit-identical in serving (the microbench does): the same serving configuration has never been run twice with
+  real acceptance.
 
 ### 15.5 Revised order of work
 
