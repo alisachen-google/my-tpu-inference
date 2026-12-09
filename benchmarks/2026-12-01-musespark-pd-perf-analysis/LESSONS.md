@@ -949,3 +949,36 @@ delete a wrong lesson, mark it corrected and say what replaced it.
 - Run the microbench before the e2e, and same-tree same-image controls beside every variant.
 - One change per run; keep a full-hour control per concurrency; tag only non-dominated points onto the sheet.
 - After every result: read the trace, say why, write the conclusion, derive the next idea.
+
+## H. Results of 2026-12-09 (ratio sweep with SP+EP, diagnostic pair), read from the bucket while the ADC was expired
+
+Unpublished until cdk works again; numbers are from each run's result JSON (total tok/s over chips).
+
+| Ratio | Layout / lanes | Chips | Run | Predicted tok/s per chip / p90 | Measured | TTFT |
+|---|---|---|---|---|---|---|
+| 1:1 | 1P:1D / 32 | 8 | `j-4df5b01d-7697-4eb9-84b6` | 23.5K-25.5K / 145-155 | 26,814 at 125.8 | 1.9 s |
+| 1:1 | 1P:1D / 48 | 8 | `j-3dcb2275-91ab-42e0-919b` | 29.3K-30.3K / 108-113 | 29,984 at 105.3 | 6.0 s |
+| 1:1 | 2P:2D / 96, pins per trajectory | 16 | `j-53793fe8-643c-47c1-9679` | - | 24,483 at 104.5 | 14.7 s |
+| 1:1 | 2P:2D / 96, hash of the conversation | 16 | `j-13195069-7222-4128-83ea` | 22.0K-24.5K / 105-112 | no result: 0 profiled records, ended in warmup | - |
+| 3:5 | 3P:5D / 144 | 32 | `j-527f9ff3-fcc2-40c8-ba62` | 19.5K-22.5K / 140-155 | 18,614 at 136.8 | 13.2 s |
+| 1:2 | 2P:4D / 96 | 24 | `j-8a8371ab-24dd-484d-b057` | 19.6K-21.9K / 125-145 | 17,273 at 202.7 | 15.7 s |
+| 3:4 | 6P:8D / 288 | 56 | `j-1b1c302c-e192-4691-a1d0` | 22K-25K / 120-135 | no result: ended in warmup | - |
+| 2:3 | 4P:6D / 192 | 40 | `j-bfae81e3-8470-4345-a31e` | 20.5K-23.5K / 135-150 | still running at 09:30 UTC | - |
+
+- The model's main claim held: no ratio is above the 1P:1D curve. 1P:1D gives 26.8K at 126 and 30.0K at 105;
+  3P:5D gives 18.6K at 137 and 2P:4D 17.3K at 203.
+- Where the predictions missed: 1P:1D at 32 lanes is higher in throughput and lower in interactivity than
+  predicted (the decode runs fuller than I assumed); 2P:4D and 3P:5D are 5% to 12% under their ranges, so two or
+  three prefills still do not reach their single-pod rate.
+- 2P:2D with trajectory pins, 24,483 at 104.5, is the best two-prefill point so far (SP+TP with the conversation
+  hash: 22,020 at 104.4, +11.2%; SP+TP with conversation pins: 19,701). Its matched SP+EP hash baseline did not
+  finish, so the share of the routing change in that +11% is not separated from SP+EP's.
+- **Diagnostic pair** (SP+TP, 56 lanes; default `j-65848e58-48f2-4e2d-b3c2` 26,006 at 99.0; duplicates kept
+  `j-6a63cc68-d78d-4281-a8e9` 26,708 at 98.3, +2.7%; the first pair was -0.6%, so the end-to-end sign is inside
+  the run-to-run spread). The hit rate repeats: 0.9591 -> 0.9463, new tokens 31.0M -> 41.6M. **My prediction was
+  wrong**: requests whose full-KV hit exceeds the final prefix (window missing) are 49 -> 39 (7.15M -> 8.08M
+  tokens), not more. The increase is in requests with no full-KV hit at all: 209 -> 264 requests, 9.39M -> 18.02M
+  uncached tokens. So with the switch whole prefixes are missing for about 55 more requests of about 157K
+  tokens each (falsifier (b)); whether those are lost prefixes or more trajectory starts is not separated yet.
+  Fence: the default run waits 774 s in 2,456 device syncs, the switch run 533 s in 1,559: the fence wait is
+  larger in the default, the opposite of what I first claimed (F.22).
