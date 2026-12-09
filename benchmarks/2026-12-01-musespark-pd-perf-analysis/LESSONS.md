@@ -396,6 +396,22 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     chunk 64 +0.7% / +2.1% (`j-edb6574c-26f8-431d-b929`), untiled program up to 48 rows +1.0% at 12
     (`j-5f1aa173-739a-4dde-878a`), VMEM budget 58 MiB -0.4% / -0.7% (`j-d544dbbb-7855-4f34-8477`), 16 attention
     streams +7.8% / +8.5% (`j-f41c8fc6-fb91-438b-8a50`), KV group 16 -0.2% / +1.4% (`j-e6a16d1d-3e1a-4f98-990c`).
+13b. **Expert parallelism on the decode is not a speed lever** (read in the tree and its README by an Explore
+    agent, 2026-12-09; not measured by me, no job). The owner asked whether the decode can be made faster while
+    it sits at its cap 62% of the hour. An EP decode step exists (`muse_megakernel_v2/decode/spep`, arms `gather`
+    up to 128 rows and `a2a` above; built whenever `SGLANG_TPU_MUSE_MOE_MODE=ep`), and it shares its weight layout
+    with the SP+EP prefill. But: (1) the decode is bound by weight bytes, and EP does not lower them. Under TP a
+    rank streams its 1/8 slice (3.05 MiB) of every distinct expert the step touches, perfectly balanced; under EP
+    the owning rank streams each touched expert whole (24.4 MiB), so the busiest rank sets the step: 1.19x TP's
+    bytes at 32 rows, 1.09x at 64 (the README's simulation; 15.5 experts on the busiest rank against a mean of
+    11.2). (2) The tuned 4-token plan is TP-only (`_q4_tuned` requires `moe_mode == "tp"`), so EP also loses that.
+    (3) The README's own sweep: gather is 1.3x to 1.5x slower than TP at one request and about level at 64 rows;
+    its stated goal is "EP decode only has to match TP, with the weight layout SP prefill reads". (4) The EP path
+    has not been built since the row-tiled TP code under it changed (four commits, 11-29 to 11-30) and has no
+    numerics check. A placement table would take the imbalance from 1.09 towards 1.0, which is level with TP, not
+    ahead. Not pursued. What is left on the decode: the 11% of device time that is idle (half in gaps of about 3
+    ms between steps, half in gaps of about 167 ms when requests join), bytes per accepted token, and decode
+    chips per prefill (B.6).
 14. **A random-weight multi-layer bench cannot compare plans that differ numerically** (their outputs are
     uncorrelated even at buckets served today), but it is a strong test for an exact change: bit-identity on all
     ranks. Size a non-exact difference with 1 to 3 layers.
