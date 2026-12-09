@@ -1340,3 +1340,17 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
 4. **The three-switch run** (`j-670f21fc-50f4-4ac5-89f5`, first predicate): in its first 5 minutes the walk
    dropped 624 superseded slices of nodes without a host copy, 2 a second, each of which is a synchronous
    backup in the control. Whether that shows in the scheduler's wait is read from its hour.
+5. **48 lanes with the second predicate: a new best P/D point** (`j-b60c6f3f-8ed8-43b9-ba0c`, two switches, one
+   hour): **31,082 tok/s per chip at 109.0** (median 123.2, mean TTFT 4.7 s), hit rate 0.9688, cached full KV
+   not used 43 requests / 0.87M tokens (6 from token 0), scheduler wait per batch 260 ms, prefill busy 49.7%,
+   decode at its cap 45% of the hour. Against the earlier 48-lane point on the tree without the five fixes
+   (`j-3dcb2275-91ab-42e0-919b`, 29,984 at 105.3, hit rate 0.965): +3.7% tokens and +3.5% interactivity, both
+   axes. The prediction "under 1.0M unused" held; the same-tree control `j-abadce22-1d2e-4729-8dba` decides how
+   much of the gain is this fix and how much the five fixes.
+6. **Next question, run submitted: what one prefill delivers when the decode is not the limit.** 1P:3D at 80
+   lanes (16 chips, two switches, routing by conversation tree). Two decode hosts carry 80 lanes at the
+   aggregated interactivity, so the total of this run divided by 12 chips is what 1P:2D would give.
+   **Prediction**: the prefill delivers 250K to 290K tokens per second (hit rate about 0.955: the working set is
+   twice its device pool), which is 15.6K to 18.1K per chip on these 16 chips at a p90 interactivity of 125 or
+   more, and 20.8K to 24.2K per chip for 1P:2D: under the 1P:1D curve. Falsifier of "one prefill cannot feed
+   two decodes": a total of 340K or more (then 1P:2D beats 1P:1D at this interactivity).
