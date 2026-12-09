@@ -1363,7 +1363,10 @@ back up a needed slice before dropping it.
 More requests from fewer computed tokens, with no cost elsewhere. The prediction held on throughput (+2% to +6%)
 and missed on the size of the removal (predicted under 1.0M tokens left and a hit rate of 0.966): over the hour a
 second shape of the same loss matters, which the first version of the rule did not cover. The rule is refined
-(`33d40ff8bc`) and under test at 48 lanes (`j-abadce22-1d2e-4729-8dba` control, `j-b60c6f3f-8ed8-43b9-ba0c`).
+(`33d40ff8bc`). With it, 48 lanes give **31,082 tok/s per chip at 109.0** (`j-b60c6f3f-8ed8-43b9-ba0c`: hit rate
+0.9688, 0.87M tokens of cached full KV not used, mean TTFT 4.7 s), the best P/D point so far on both axes (the
+earlier 48-lane point, on the tree without the team's five fixes, was 29,984 at 105.3); the same-tree control
+`j-abadce22-1d2e-4729-8dba` is running.
 A third switch that removes the synchronous backups of the same walk (`SGLANG_HICACHE_SWA_SKIP_SUPERSEDED_BACKUP`)
 is in its first run (`j-670f21fc-50f4-4ac5-89f5`).
 
