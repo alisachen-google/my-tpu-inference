@@ -1404,3 +1404,53 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
    because at 48 lanes the decode is at its cap 41% of the hour instead of 64%, so more of the saved prefill
    time reaches the client.
    The curve now: 31.1K at 109.0 (48 lanes, with the fix), against 29.9K at 106.0 without.
+9. **The third switch at 48 lanes with the second predicate: closed as a throughput lever**
+   (`j-c25dc8f6-17ec-4c39-9cb3`, one hour):
+
+   | 48 lanes | Control `j-abadce22-1d2e-4729-8dba` | Two switches `j-b60c6f3f-8ed8-43b9-ba0c` | Three switches `j-c25dc8f6-17ec-4c39-9cb3` | Three against two |
+   |---|---|---|---|---|
+   | tok/s per chip | 29,893 | 31,082 | 30,721 | -1.2% |
+   | p90 interactivity | 106.0 | 109.0 | 107.5 | -1.4% |
+   | mean TTFT | 5.88 s | 4.71 s | 4.99 s | +5.9% |
+   | prefix hit rate | 0.9656 | 0.9688 | 0.9710 | +0.22 points |
+   | cached full KV not used, M tokens | 3.43 | 0.87 | 0.71 | -18% |
+   | `get_next_batch_to_run` per batch | 275 ms | 260 ms | 287 ms | +10% |
+   | KV free fence: device syncs / seconds | 1,727 / 496 | 1,533 / 424 | 1,334 / 373 | -13% / -12% |
+   | decode at the cap | 41% | 45% | 55% | +10 points |
+
+   Against the prediction (L.3): hit rate at least 0.5 points above the control, held (+0.54); throughput +2% to
+   +5% on the control, held (+2.8%), but that is the two-switch gain, not the third switch's: against the
+   two-switch run it is -1.2% on tokens and -1.4% on interactivity, the same sign and size as at 56 lanes (L.7).
+   The counter this run was the first to carry says why: with the switch on, the walk still made 169
+   synchronous internal backups in the hour, 21.8 s in all, **0.6% of the hour**; without it (live line of the
+   56-lane run `j-87ab057e-102f-426c-aacf`) 89 backups and 0.85 s a minute, 1.4%. The synchronous backups of the
+   window walk were never more than 1.4% of the prefill's time, so skipping them cannot move a 260 to 400 ms wait.
+   My suspicion "about two a second, the main stall" (J.9) was wrong by a factor of thirty in time.
+   *Final switch set: `SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED=1` and `SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES=1`.
+   `SGLANG_HICACHE_SWA_SKIP_SUPERSEDED_BACKUP` stays off and is not retried.*
+
+10. **Where the 48-lane fix run stands against the aggregated engine** (chip-seconds per completed request,
+    measured from requests, duration and the device launch log of each run; the aggregated engine's
+    prefill/decode split is inferred from its forward times):
+
+    | | Aggregated, 32 lanes, 4 chips `j-34ab7828-8c77-454d-aa22` | P/D 1P:1D, 48 lanes, 8 chips `j-b60c6f3f-8ed8-43b9-ba0c` | Difference |
+    |---|---|---|---|
+    | all | 3.79 | 4.87 | +1.07 (+28%) |
+    | decode computing | about 2.8 | 2.23 (host busy 91.8%) | -0.57 |
+    | prefill computing | about 0.8 | 1.21 (host busy 49.7%) | +0.41 |
+    | idle | 0.18 (busy 95.3%) | 1.22 prefill + 0.20 decode | +1.24 |
+    | tokens per request | 165K | 151K | -8% (workload at more lanes, not engine cost) |
+
+    The prefill host is idle 50.3% of the hour, a quarter of the pair's chip time, and that alone is larger
+    than the whole gap. 31,082 / 43,399 = 72% = (3.79 / 4.87 = 78%) x (151K / 165K = 92%).
+    Not yet split for this run: how much of the idle half is "no request to serve" and how much is the scheduler
+    inside the cache. The timers of `SGLANG_CACHE_WAIT_DIAG` are for that.
+
+11. **A log-only hook that reads its switch at install time may never switch on** (`j-87ab057e-102f-426c-aacf`,
+    deleted after 55 minutes with no timer line). `sglang_tpu/cache_wait_diag.py` checked
+    `SGLANG_CACHE_WAIT_DIAG` inside `install()`, which `apply_tpu_patches()` runs; every other diagnostic of the
+    run printed, this one did not. I did not establish which process applied the patches before the engine's
+    environment was in place; the module now wraps unconditionally and reads the switch on the first call, and I
+    exercised it offline with a fake cache class before resubmitting (`j-c795035b-25b9-4ad6-8e5a`).
+    *Rule: a new diagnostic gets an offline run of its own code path before it costs a cluster run; a switch is
+    read where the other switches of the same subsystem are read (at use, not at import).*
