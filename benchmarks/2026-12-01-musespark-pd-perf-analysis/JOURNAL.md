@@ -3576,3 +3576,49 @@ five long cdk runs at least once, including a cdk-p0 job after 82 minutes; cdk r
 find the remaining wait with `repro/dev_gaps.py` before trying anything else. (2) With the prefill unblocked, the
 measured work says the matching ratio is near 1P:2D: run 2P:4D with the balanced router and 1P:3D for the
 high-interactivity end. (3) SP+EP with the placement table on top.
+
+## 87. 2026-12-09 02:20 UTC — copy-ahead and host-duplicate experiments both confirm the mechanism and gain nothing; SP+EP with placement: forward -25%, run +1.5%; sub-agents split across prefills; ratio sweep submitted and preempted
+
+**Prefill idle time, two experiments** (56 lanes, one hour each, control `j-b150325d-06e8-4934-b70b` 26,263 tok/s
+per chip at 100.4). Details and tables: LESSONS A.
+- Copy-ahead window 262,144 tokens (`j-32fda4cf-804a-4bc7-a074`): 18,609 at 109.2 (-29.1%). Nodes with a copy in
+  flight are locked, the evictable pool shrinks, batches fall to 4,994 tokens. Closed.
+- Host duplicates kept (`SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`, `j-f2a6273f-9144-48eb-8d8c`): 26,106 at
+  97.0 (-0.6%). `get_next_batch_to_run` 472 -> 195 ms per batch, device busy 57.5% -> 79.8%, so reclaiming
+  duplicates first is what makes every device eviction a synchronous full write-back. The time was spent again:
+  hit rate 0.9600 -> 0.9424 (+45% new tokens per request) and 552 s of KV free fence syncs that did not exist
+  before. An Explore agent is reading which nodes host pressure takes under the switch and why the fence waits.
+- Along the way: `#transfer-req` on the decode is every request from its PullReq to KV arrival, not requests in
+  transfer; the pool sizes (5.1M tokens on device, about 20M on host per rank at 3.8 KB per token and rank)
+  correct an earlier "87 KB per token".
+
+**SP+EP in serving.** Output check with real acceptance passes with and without the placement table (three
+prompts; texts agree for 68 / 90 / 500 characters, then differ: bit-identity in serving is not shown, the same
+configuration was never run twice). Two hour-long runs without the table were OOM-killed (prefill pod 847 GiB of
+900). With the table, 56 lanes, a whole hour (`j-11cec81e-190e-489e-8d5a`): 26,668 at 97.7 (+1.5% / -2.7%), the
+8,192-row forward 488 -> 364 ms mean on the device (-25%), device busy 46.7%. The decode sits at its cap 62% of
+the hour: the faster forward is capacity that 1P:1D cannot use. LESSONS E.14.
+
+**Why two prefills lose** (LESSONS B.7). 58% of the requests are sub-agent conversations with their own
+`X-Correlation-ID`; the router keyed on it, so a sub-agent reached its trajectory's prefill by chance. 2P:2D:
+hit rate 0.925 to 0.951 against 0.959, new tokens per request +8% (hash) to +46% (my count-balanced pins, which
+also lost 10.5% throughput: `j-8ec1e6fe-0790-49ba-a7e8` 19,701 at 110.3 against 22,020). Fix: the client sends the
+parent's id (`CLIENT_ENV` hook in the recipe), the router routes by the root of the conversation tree
+(`SGLANG_MINI_LB_SESSION_PARENT_HEADER`, serving tree `d3e51e712c`, SP+EP branch `583a1182d8`, unit tests).
+
+**Decode.** The owner asked whether the decode can be made faster. EP on the decode exists in the tree and is not
+a speed lever (weight bytes, busiest rank 1.09x to 1.19x TP, tuned plan is TP-only; read, not measured; LESSONS
+C.13b). What is left: 11% idle device time, bytes per accepted token, decode chips per prefill.
+
+**Ratio sweep with SP+EP** (owner's request: more ratios, fewer lane counts per ratio; predictions in LESSONS
+B.6). In the queue after trimming: 1P:1D 32 and 48 lanes, 2P:2D (old and new routing), 2P:4D, 3P:5D, 4P:6D, 6P:8D,
+48 lanes per prefill, 72 GB host cache. Ten of the runs were preempted at 02:06 UTC when a 1,472-chip booking took
+back the capacity the cdk queue was borrowing (LESSONS D.12); only 1P:1D 48 lanes kept running. The owner was told
+the large layouts need a booking.
+
+**Dashboard.** `d-026c5a6c-5efd-439d-86ef` now carries four sheets for the megakernel-prefill work: SP+TP 1P:1D,
+SP+TP ratios, SP+EP, closed levers. The ADC expired at about 00:55 UTC and was replaced at 01:31 (LESSONS D.13).
+
+**Next.** (1) Agent's reading of the host eviction order and the fence wait, then one change that keeps the
+duplicates of live sessions without losing live prefixes. (2) First multi-pod run to reach warmup: check
+`with-parent` in the router's log. (3) Collect the ratio runs against their predictions as they finish.
