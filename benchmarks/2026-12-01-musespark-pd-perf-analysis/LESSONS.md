@@ -940,6 +940,14 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     instead of 0; before comparing a log-derived quantity across two runs, check that both runs were rendered
     with the same log filter (`cdk job cmp-recipe`).
 
+23. **Running a bench or a test file without reading its header, again.** Two in one round: the decode step
+    bench on the submission line was started without `SGLANG_TPU_MUSE_MK_QBLOCK=256` (the env file's third line
+    says it does not set it and that the tuned 4-token plan needs it), so the "same-day reference" measured the
+    untuned plan; and the decode numerics test was given block-256 experts without `--qblock-ref` (documented at
+    the top of the test), so it reported a failure that was the reference reading different weights. The bench
+    prints `q4_tuned` and `qblock_env` in every result line: read those two fields before reading the time.
+    Same family as F.10 and F.17.
+
 ## G. How to work on this (what paid off)
 
 - Write the expectation and the falsifier before the run; the `write_through` test was cheap to close because the

@@ -34,6 +34,35 @@ env knobs.
   megakernel and does not start through this recipe (prefill: "Pipeline parallelism on TPU requires ..."; decode:
   hierarchical cache with radix cache disabled). Item 6 is therefore a precondition for any P/D number on main.
 
+## Kernel-level checks of the branch (minutes each; `repro/mainbench.sh`)
+
+Tree: branch `muse-main-combined` (pushed to the fork, no pull request), image `main-1f9d9f683c`, one gsc host.
+
+Prefill step, 4,096 rows, 8 layers of which 2 global, ms (measured 2026-12-09):
+
+| Program | Context 0 | Context 128K | On PR 2655's own tree earlier |
+|---|---|---|---|
+| SP+TP (`j-3df66187-c13e-4a79-9dbe`) | 18.66 | 29.69 | 18.87 / 29.56 |
+| SP+EP (`j-3826d7e9-115e-423a-80ca`) | 14.12 | 25.25 | 14.33 / 25.20 |
+| SP+EP against SP+TP | -24.3% | -15.0% | -24.1% / -14.8% |
+
+Decode step, 4 verify tokens, 150K context, 8 layers, ms median (measured; spread between jobs about 3%):
+
+| Requests | main (`j-81e2cc68-9ce5-4aac-b31f`) | main, no bounds checks (`j-6bc1fec8-b8d3-4972-84b3`) | Change | Submission line, tuned plan (earlier runs, journal 84) | main behind by |
+|---|---|---|---|---|---|
+| 4 | 2.338 | 2.309 | -1.2% | 2.26 | 2% |
+| 8 | 3.248 | 3.243 | -0.2% | 3.02 | 7% |
+| 12 | 4.003 | 3.945 | -1.4% | 3.71 (exact rows) | 6% |
+| 16 | 4.699 | 4.687 | -0.3% | 4.12 to 4.14 | 13% to 14% |
+
+- Prediction before the runs: main 10% to 25% slower at 16 requests (it lacks the 4-token decode stack): 13% to 14%.
+  That is what items 3 and 4 are worth at the kernel.
+- Turning the bounds checks off alone is inside the spread; kept because the submission line has it.
+- Harness mistakes in this round (LESSONS F.23): the same-day submission reference `j-c5950f88-3b61-480d-ab71` ran
+  without `SGLANG_TPU_MUSE_MK_QBLOCK=256` and so without the tuned plan (4.851 ms at 16); the decode numerics
+  test ran with block-256 experts but without `--qblock-ref`, so its reference read other weights and every fp4
+  layer was 10% off (final outputs matched, ranks identical). Both rerun.
+
 ## Open questions
 
 1. Does a TP8 -> TP8 P/D pair on main ship the DFlash draft KV correctly without the SAL draft writer?
