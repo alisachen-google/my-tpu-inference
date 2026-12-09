@@ -1219,3 +1219,21 @@ Measured, one hour each, 1P:1D, 8 chips, SP+EP prefill with the placement table,
    cached full KV above 3M (another path loses windows); `get_next_batch_to_run` per batch up by more than
    40 ms (the window backups of the second switch stall the scheduler: then run the host switch alone); the
    whole-prefix class up by more than 15% (the kept slices push whole leaves out instead).
+10. **The same diagnostic over the whole run** (41 minutes of traffic, rank 0, `j-f2eb8f6c-241f-4237-a227`;
+    20 timed minutes: 25,613 tok/s per chip at 106.6, hit rate 0.9596, as the controls). Window slices freed
+    while the node kept full KV and no other copy existed: host pool, internal node, full KV on host 3,365
+    (5.94M window tokens); host pool, internal node, full KV on device only 663 (1.12M); device walk, internal
+    node with a full host copy 560 (0.85M); host pool, internal, full KV on both 357 (0.65M). Requests that could
+    not use cached full KV: 62, 6.2M tokens. By the drop that broke them: host pool 48 requests / 5.64M (91%),
+    device walk 7 / 0.51M (8%), no drop line 7 / 0.04M. A prompt diverging inside a node (`split` above 0): 4
+    requests / 0.25M (4%).
+11. **A mistake of mine in the fix, caught before the run served.** The first version of "needed" looked one
+    level down: a slice is needed if a child is short or holds no window KV. On the real node chain (each chunk
+    a 6,144-token node without window KV followed by the 2,048-token window node) that marks every chunk
+    checkpoint as needed, because its child is the next chunk's node without window KV; the first pass would
+    then free nothing and the second would take whole host leaves, which is worse than the default. The unit
+    cache builds other chains and passed. I had the real chains in front of me (the `tail=` field) and only
+    compared the predicate against them after submitting; the run was withdrawn in the queue. The predicate now
+    searches below a node (bounded depth) for a boundary that does not need the slice, and has its own tests on
+    the real chain shapes. *Lesson: a predicate over the cache tree is tested on node chains copied from a
+    production log, not on what the unit builder happens to produce.*
