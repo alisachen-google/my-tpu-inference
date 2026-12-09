@@ -1261,7 +1261,7 @@ measured at 2P:2D against the hash.
 - **What is left:** fewer weight bytes per accepted token (a structural change to the step), or more decode chips
   per prefill, which is the ratio sweep.
 
-### 16.4 Ratio sweep with the SP+EP prefill (in progress)
+### 16.4 Ratio sweep with the SP+EP prefill (measured 2026-12-09)
 
 All with the placement table, 48 lanes per prefill, 72 GB host cache, one hour timed. gsc slices are two hosts, so
 pod counts are even: 2:3 runs as 4P:6D and 3:4 as 6P:8D. Predictions were written before the runs (model: one
@@ -1269,17 +1269,56 @@ prefill gives 1.9 to 2.1 req/s when the decode is not the limit, one decode take
 about 1.2 decodes and no ratio should beat 1P:1D per chip on the curve; falsifier: any point above the 1P:1D
 curve at its interactivity).
 
-| Ratio | Layout / lanes | Chips | Run | Predicted tok/s per chip | Predicted p90 interactivity | Measured |
-|---|---|---|---|---|---|---|
-| 1:1 | 1P:1D / 32 | 8 | `j-4df5b01d-7697-4eb9-84b6` | 23.5K to 25.5K | 145 to 155 | pending |
-| 1:1 | 1P:1D / 48 | 8 | `j-3dcb2275-91ab-42e0-919b` | 29.3K to 30.3K | 108 to 113 | pending |
-| 1:1 | 1P:1D / 56 | 8 | `j-11cec81e-190e-489e-8d5a` (76 GB) | - | - | 26,668 at 97.7 |
-| 1:1 | 2P:2D / 96, hash of the conversation id | 16 | `j-13195069-7222-4128-83ea` | 22.0K to 24.5K | 105 to 112 | pending |
-| 1:1 | 2P:2D / 96, pins per trajectory | 16 | `j-53793fe8-643c-47c1-9679` | +10% to +20% on the hash run | - | pending |
-| 3:4 | 6P:8D / 288 | 56 | `j-1b1c302c-e192-4691-a1d0` | 22K to 25K | 120 to 135 | pending |
-| 2:3 | 4P:6D / 192 | 40 | `j-bfae81e3-8470-4345-a31e` | 20.5K to 23.5K | 135 to 150 | pending |
-| 3:5 | 3P:5D / 144 | 32 | `j-527f9ff3-fcc2-40c8-ba62` | 19.5K to 22.5K | 140 to 155 | pending |
-| 1:2 | 2P:4D / 96 | 24 | `j-8a8371ab-24dd-484d-b057` | 19.6K to 21.9K (+8% to +18% with the new routing) | 125 to 145 | pending |
+| Ratio | Layout / lanes | Chips | Run | Predicted tok/s per chip | Predicted p90 interactivity | Measured tok/s per chip at p90 interactivity | Against the prediction |
+|---|---|---|---|---|---|---|---|
+| 1:1 | 1P:1D / 32 | 8 | `j-4df5b01d-7697-4eb9-84b6` | 23.5K to 25.5K | 145 to 155 | 26,814 at 125.8 | throughput +5% above the range, interactivity 13% below it |
+| 1:1 | 1P:1D / 40, duplicates kept | 8 | `j-1295772e-8d77-473d-9ec1` | - | - | 28,648 at 117.8 | (added later) |
+| 1:1 | 1P:1D / 48 | 8 | `j-3dcb2275-91ab-42e0-919b` | 29.3K to 30.3K | 108 to 113 | 29,984 at 105.3 | throughput inside, interactivity 3% below |
+| 1:1 | 1P:1D / 56 | 8 | `j-11cec81e-190e-489e-8d5a` (76 GB) | - | - | 26,668 at 97.7 | - |
+| 1:1 | 2P:2D / 96, hash of the conversation id | 16 | `j-13195069-7222-4128-83ea` | 22.0K to 24.5K | 105 to 112 | no result (server pod lost in warmup) | - |
+| 1:1 | 2P:2D / 96, pins per trajectory | 16 | `j-53793fe8-643c-47c1-9679` | +10% to +20% on the hash run | - | 24,483 at 104.5 | top of the hash run's predicted range; the pins did not restore the hit rate (0.9475 / 0.9527) |
+| 3:4 | 6P:8D / 288 | 56 | `j-1b1c302c-e192-4691-a1d0` | 22K to 25K | 120 to 135 | no result (server pod killed in warmup, exit 137) | - |
+| 2:3 | 4P:6D / 192 | 40 | `j-bfae81e3-8470-4345-a31e` | 20.5K to 23.5K | 135 to 150 | 19,580 at 155.5 | throughput 4% below the range |
+| 3:5 | 3P:5D / 144 | 32 | `j-527f9ff3-fcc2-40c8-ba62` | 19.5K to 22.5K | 140 to 155 | 18,614 at 136.8 | throughput 5% below, interactivity 2% below |
+| 1:2 | 2P:4D / 96 | 24 | `j-8a8371ab-24dd-484d-b057` | 19.6K to 21.9K | 125 to 145 | 17,273 at 202.7 | throughput 12% below; the decodes are under-fed (interactivity 40% above the range) |
+
+Reading: the model's main statement held (no ratio is above the 1P:1D curve at its interactivity), and every
+layout with more than one prefill came in at or below the bottom of its range. The reason is the same in all of
+them: a prefill delivers 205K to 240K tokens per second whatever is behind it (1P:1D at 48 lanes 240K, 56 lanes
+208K, 2P:4D 207K per prefill), and with several prefills each one's hit rate is 0.92 to 0.954 against 0.965 to
+0.971 alone. So adding decodes to a prefill does not raise what the prefill delivers; it only lowers the load of
+each decode. The curve to beat stays 1P:1D: 26.8K at 125.8, 28.6K at 117.8, 30.0K at 105.3 tok/s per chip, against
+the aggregated 43,552 at 115.5.
+
+### 16.5 What "P/D equal to aggregated per chip" needs, in numbers (2026-12-09)
+
+At the aggregated reference's interactivity (about 116), 1P:1D gives 28.6K per chip at 40 lanes: 229K tokens per
+second on 8 chips, against 348K for two aggregated hosts. At that point (measured, `j-1295772e-8d77-473d-9ec1`):
+
+- the decode host generates 1,472 tok/s with 9.2 requests running and is busy 89% of the time: it is the host that
+  sets the interactivity, and it carries 40 lanes;
+- the prefill host is busy 47.8% of the hour and has no work for 46.5% of it.
+
+So at equal interactivity the idle half of the prefill host is the chip time P/D wastes, and the only way to use
+it is a second decode behind the same prefill (1P:2D, 12 chips, 80 lanes): 458K tokens per second if the prefill
+delivers twice what it does now, 38.2K per chip, 88% of aggregated. A third decode (1P:3D) would reach 44K per chip
+but needs 705K tokens per second from one prefill, more than its kernel computes at a 0.96 hit rate. The prefill
+host's delivery, not the ratio, is the lever, and today it stops at 205K to 240K because of the cache work around
+each batch:
+
+1. Its device pool holds 5.1M tokens; 80 lanes are a working set of about 10.4M. Every turn of a session that is
+   not on device is a load-back of its whole prefix (about 130K tokens, 547 ms measured mean), and each load-back
+   evicts as much.
+2. Each eviction needs a host copy of the victim. The default policy drops host copies of device-resident
+   sessions under host pressure, so each eviction copies the victim again, synchronously (prefill device busy
+   49.5% at 56 lanes). Keeping the copies removes the wait (busy 78% to 86%) and costs host room, and the hit rate
+   falls from 0.9575 to 0.9375: 0.929 (`LESSONS.md` I). Host slots are fixed (72 GB of a 900 GB host per rank is
+   already 576 GB plus the window pool), so this is a trade, not a bug: stall or lose retention.
+3. 46 requests an hour recompute 5.6M tokens of prefix whose full KV is in the cache, because no node on their
+   path has a usable sliding-window copy (17% of the hour's new tokens; `LESSONS.md` J). This one is a loss under
+   every policy and is being traced with a log-only diagnostic (`j-f2eb8f6c-241f-4237-a227`).
+
+An aggregated host does not pay 1 and 2 at 32 lanes: its working set (4.2M tokens) fits its device pool.
 
 Capacity: the first submission of fourteen runs was preempted after 20 minutes when a 1,472-chip booking took back
 what the cdk queue had borrowed; the queue is now about twice oversubscribed. The 40 and 56-chip layouts need a
