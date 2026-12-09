@@ -1130,7 +1130,7 @@ time in the first loaded ten minutes, 40% in the last.
   *Result (measured, one hour, control `j-b150325d-06e8-4934-b70b`):* the mechanism holds and the switch is not a
   gain. `get_next_batch_to_run` 472 -> 195 ms per batch (-59%), wall per batch 774 -> 570 ms (-26%), prefill device
   busy 57.5% -> 79.8%; but the prefix hit rate falls 0.9600 -> 0.9424 (new tokens per client request 5,460 ->
-  7,935, +45%) and the KV free fence, silent before, waits 552 s in 1,550 device syncs. End to end 26,263 -> 26,106
+  7,935, +45%; the loss is in tails of 8K to 64K tokens, whole prefixes are kept). End to end 26,263 -> 26,106
   tok/s per chip (-0.6%), p90 interactivity 100.4 -> 97.0 (-3.4%), requests 5,535 -> 5,431 (-1.9%). Full table in
   `LESSONS.md` section A. The shorter cycle is worth about a third more prefill capacity if the hit rate can be
   kept; that is the next change to find, and it matters for the decode-rich ratios more than for 1P:1D.
@@ -1223,7 +1223,7 @@ Measured unless marked. Details, tables with every run and the predictions writt
 
 | Lever (15.5) | Result | Reading |
 |---|---|---|
-| 1. Keep host copies of device-resident sessions (`j-f2a6273f-9144-48eb-8d8c`) | 26,263 -> 26,106 tok/s per chip (-0.6%), p90 interactivity 100.4 -> 97.0 (-3.4%) | The mechanism is confirmed: the blocking wait in `get_next_batch_to_run` falls 472 -> 195 ms per batch and the prefill device goes from 57.5% to 79.8% busy. The gain is spent again: hit rate 0.9600 -> 0.9424 (+45% new tokens per request, host pressure now takes live prefixes) and 552 s of KV free fence syncs. Open: keep the duplicates of live sessions without losing live prefixes |
+| 1. Keep host copies of device-resident sessions (`j-f2a6273f-9144-48eb-8d8c`) | 26,263 -> 26,106 tok/s per chip (-0.6%), p90 interactivity 100.4 -> 97.0 (-3.4%) | The mechanism is confirmed: the blocking wait in `get_next_batch_to_run` falls 472 -> 195 ms per batch and the prefill device goes from 57.5% to 79.8% busy. The gain is spent again: hit rate 0.9600 -> 0.9424 (+45% new tokens per request, in tails of 8K to 64K tokens; whole prefixes are kept). The KV free fence waited 552 s in that run; the control did not log the fence, so that is not a comparison. Open: find the path that drops live tails |
 | 3. SP+EP with the placement table, 56 lanes (`j-11cec81e-190e-489e-8d5a`) | 26,263 -> 26,668 (+1.5%), 100.4 -> 97.7 (-2.7%), TTFT 17.1 -> 16.0 s | The 8,192-row forward is 488 -> 364 ms on the device (-25%; without the table 439), the device 46.7% busy. The decode is at its cap 62% of the hour, so the faster forward is capacity 1P:1D cannot use. Served a whole hour without the OOM of the earlier runs; one survivor in three, so the ratio runs use a 72 GB host cache |
 | 2. Ratios | in progress, 16.4 | A cause of the multi-pod loss was found first, 16.2 |
 | 5. Decode | 16.3 | Not materially improvable by tuning or by removing idle time |

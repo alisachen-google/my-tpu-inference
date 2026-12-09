@@ -237,7 +237,7 @@ delete a wrong lesson, mark it corrected and say what replaced it.
   | prefix hit rate | 0.9600 | 0.9424 | -1.8 points (misses +44%) |
   | new tokens per client request | 5,460 | 7,935 | +45% |
   | new tokens per second on the prefill | 8,394 | 11,973 | +42.6% |
-  | KV free fence device syncs (rank 0) | 0 | 1,550, 552 s in total | 15% of the hour |
+  | KV free fence device syncs (rank 0) | not logged | 1,550, 552 s in total | no comparison (see the correction) |
   | decode running / at the cap | 11.5 / 48% | 11.5 / 53% | 0 / +5 points |
 
   Against the prediction: the blocking wait fell as predicted (wall per forward 570 ms against "600 or less",
@@ -246,8 +246,18 @@ delete a wrong lesson, mark it corrected and say what replaced it.
   the hit rate fell to 0.942, and the request count, level at minute 30, ended 1.9% short (new tokens per second
   per quarter of the hour: 10.6K, 12.1K, 11.8K, 13.6K against the control's 8.9K, 9.2K, 7.6K, 8.0K). The freed
   scheduler time was spent twice over: recomputing prefixes that host pressure, now taking victims by age,
-  removed while their sessions were alive (+45% new tokens per request), and waiting in a place that was silent
-  before, the KV free fence (552 s of device syncs, visible as +107 ms per batch in `process_batch_result`).
+  removed while their sessions were alive (+45% new tokens per request); `process_batch_result` also grew by
+  107 ms per batch. *Correction, same day:* I first wrote that the KV free fence "was silent before" and had 0
+  syncs in the control. The control's log has no fence line at all: its diag filter was rendered before that
+  pattern was added, and my per-minute tool prints 0 for a line that is not there. The experiment's 552 s of
+  fence syncs therefore has no baseline; a default-policy run with the larger copy-ahead window
+  (`j-32fda4cf-804a-4bc7-a074`) logged 292 s in 102 minutes, so the fence waits in other configurations too.
+  What the extra recompute is, counted from the batch lines: +460 uncached stretches of 8K to 64K tokens
+  (+7.5M tokens over the hour); whole-prefix recomputes (128K and more) are unchanged (6 against 7), and the
+  tokens served from cache are about the same (device 288M -> 272M, host 438M -> 433M). So live sessions lose
+  their tails, not their prefixes. The code reading (Explore agent) says host order for full KV is plain LRU by
+  last match, which should not reach anything live at this inflow; the path that drops the tails is not found
+  yet.
   Lessons. (1) *A switch that moves a cost shows the mechanism, not the gain*: before the run I asked what the
   host would evict instead and wrote the right falsifier, and still expected +5% to +10%. (2) The quantity that
   matters is new tokens per client request; a rising prefill "new tok/s" at a flat request rate is recompute, not
@@ -902,6 +912,14 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     diag logs are uploaded continuously and the client prints running statistics every 45 s; throughput, TTFT and
     interactivity medians and the whole server-side breakdown were recoverable (E.11). Read them before
     resubmitting; only the final percentiles need the rerun.
+
+22. **A zero from a tool that found no lines.** In the table of the host-duplicate experiment I put "0 KV free
+    fence syncs" for the control and built a sentence on it ("a wait that did not exist before"), told to the
+    owner. The control's recipe had been rendered before the fence line was added to the diag filter, so the
+    line was absent, not zero. An agent reading the code pointed out that the default path should sync too.
+    Rules: a counter column needs the count of matched lines next to it, and a tool must print "no such lines"
+    instead of 0; before comparing a log-derived quantity across two runs, check that both runs were rendered
+    with the same log filter (`cdk job cmp-recipe`).
 
 ## G. How to work on this (what paid off)
 

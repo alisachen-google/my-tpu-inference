@@ -3622,3 +3622,8 @@ SP+TP ratios, SP+EP, closed levers. The ADC expired at about 00:55 UTC and was r
 **Next.** (1) Agent's reading of the host eviction order and the fence wait, then one change that keeps the
 duplicates of live sessions without losing live prefixes. (2) First multi-pod run to reach warmup: check
 `with-parent` in the router's log. (3) Collect the ratio runs against their predictions as they finish.
+
+*Correction to entry 87 (02:55 UTC):* "552 s of KV free fence syncs that did not exist before" is not supported.
+The control's log does not contain the fence line (its diag filter predates the pattern); the comparison column
+was a zero printed for a missing line (LESSONS F.22). The extra recompute under the switch is +460 uncached
+stretches of 8K to 64K tokens, not whole prefixes; the path that drops those tails is still being read.
