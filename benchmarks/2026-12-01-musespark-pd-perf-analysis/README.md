@@ -1322,6 +1322,36 @@ An aggregated host should not pay 1 and 2 at 32 lanes, because its working set (
 device pool. That is inferred from pool sizes, not measured: the reference run kept no device or scheduler log.
 `j-34ab7828-8c77-454d-aa22` repeats it on gsc with the device log to measure its busy share and host-hit share.
 
+### 16.6 A cache loss found and fixed: prefixes whose full KV is cached and cannot be used (2026-12-09)
+
+**What was lost.** At 56 lanes, 46 requests an hour recompute 5.6M tokens of prefix whose full KV is in the
+prefill's cache: 17% of all tokens the prefill computes in the hour. In 41 of the 46 the usable prefix is 0, so a
+session of 100K to 650K tokens is computed again from its first token (the largest: 652,544 cached tokens of a
+686,363-token request). The loss is the same under every eviction policy tried (34 to 46 requests an hour), and
+each of these requests occupies the prefill for 10 to 80 batches, which is also what starves the decode behind
+single-request chunk trains.
+
+**Why** (measured with a log-only diagnostic, `j-f2eb8f6c-241f-4237-a227`; `LESSONS.md` J.8). The model has
+sliding-window layers, so a cached prefix can be resumed only at a point where the last 2,048 tokens of
+sliding-window KV are also cached. The prefill stores that window per chunk (a 2,048-token slice per 8,192
+tokens, 25% of everything it computes) in a host pool of about 900 windows, which therefore turns over in about
+13 minutes, and the pool frees one slice at a time in insertion order: the slice of an earlier point on a
+session's path before the slice of a later one. When the last node of a session is shorter than a window, or
+holds no window KV, it depends on the slice before it; that slice is freed first, and nothing on the path can end
+a match any more although all of the full KV is still there. In the first 17 minutes of traffic 39 requests lost
+4.42M tokens this way; 35 of them (96% of the tokens) trace to a slice freed by this pool, 1 to the device-side
+window walk dropping a slice without a backup, and none to a prompt that diverges inside a cached node.
+
+**Fix** (branch `musesub2-spep-swafix`, two default-off switches, unit tests reproduce the loss and its
+removal; ported with its tests to the `main`-based branch):
+`SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED=1` makes host pressure free first the slices that no resume point needs any
+more and skip the ones that are still needed; `SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES=1` makes the device-side walk
+back up a needed slice before dropping it.
+
+**End to end** (56 lanes, one hour, same tree and diagnostics; control `j-17ff2577-9b8b-418a-9660`, both switches
+`j-c1d979e8-2e2d-4ed4-9912`): running. Predicted: unused cached full KV under 1.0M tokens an hour, hit rate 0.966 or
+more (0.959), mean TTFT 14 s or less (15.5 s), throughput per chip +2% to +6%.
+
 Capacity: the first submission of fourteen runs was preempted after 20 minutes when a 1,472-chip booking took back
 what the cdk queue had borrowed; the queue is now about twice oversubscribed. The 40 and 56-chip layouts need a
 booking to finish (`LESSONS.md` D.12).
