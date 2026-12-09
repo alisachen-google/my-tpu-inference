@@ -14,7 +14,7 @@ means read in code, not run). Path rewrite for megakernel commits: `sglang_tpu/m
 | 3 | Faster decode TP attention for 4-token verify | `227f8db574` (#2420) | hand-merge `kernel.py` KV refill with main's unified SWA KV (#2314), `ops.py`, `config.py`, `scratch.py`, `envs.py` | high | ported (`1da8b41327`), kernel checks and unit tests pass |
 | 4 | q4 plan: paired expert arms, depth-5 ring, fp8 QK, pipelined attention tail; then exact-rows switch | `fb181a30d6` (#2519), `c39fb3e9c0` (#2528), local `8fb8a184e3`, `0c587edb2b` | rewrite + merge `ops.py`, `config.py` | medium | ported (`cbdd9bf934`, `87be49d3b6`); decode step within 1.5% of the submission line |
 | 5 | Cache: keep write horizon on transfer release; copy-ahead of device-only SWA on backed-up victims | `ba3f241ca0`, `e39e1e1c63` | manual (main moved release into `request_retirer`; keep main's `skips_host_backup`) | medium | ported (`4436751c22`, `05982df96a`); unit tests pass |
-| 6 | P/D recipe: TP8 megakernel prefill role (SP+TP, SP+EP), q4 decode role, `MUSE_PD_*` overrides | local `05ef523958`, `bae77fb4ff`, submission `agentx.py` profile table | manual edit of main's `configs/muse_spark/agentic.py` | medium | todo |
+| 6 | P/D recipe: TP8 megakernel prefill role (SP+TP, SP+EP), q4 decode role, `MUSE_PD_*` overrides | local `05ef523958`, `bae77fb4ff`, submission `agentx.py` profile table | manual edit of main's `configs/muse_spark/agentic.py` | medium | first version (`ef1cb9a90f`), config test passes, bring-up running |
 | 7 | Small serving items | `37727f2c12`, `e0e7ff6fa2`, `30c3d5866d`, `2fdf7b52e7`, mini-lb `efefa98898` `f95650aee5` `583a1182d8` | fuzz or small manual ports | low | todo |
 | 8 | Real-draft-token acceptance fused into warmed programs | `fd30f88e01` (worker part) | port over main's eager version | medium | todo |
 | 9 | Diagnostics (stage / iteration logs, step delay, route histogram, step bench) | local | fuzz; `60a4969d91` conflicts with #2258 | low | todo |
@@ -172,6 +172,19 @@ plan of items 3 and 4), each setting only names `main` reads. Two cache knobs th
 exist on `main` and need a port or an equivalent first: the window host pool's share
 (`SGLANG_HICACHE_SWA_HOST_FRACTION`) and the per-step ack poll interval.
 The expert placement table (the commit of draft PR 2730) is now on the branch (`cherry-pick` of `66d73bb630`).
+
+### Item 6, first version (2026-12-09)
+
+`ef1cb9a90f` on `muse-main-combined`: `MUSE_PD_PREFILL_TP8=1` makes `agentic.py`'s `prefill` and `decode` modes TP8
+megakernel engines over plain Raiden (prefill/spep by default, `MUSE_PD_PREFILL=sptp` for prefill/sptp; profile
+`MUSE_PD_PROFILE=running:verify:interval`, default 16:4:64 with the 4-token golden acceptance length 3.06;
+`MUSE_PD_ARGS_JSON` / `MUSE_PD_ENV_JSON` merge tuning in `main()`). Every setting is a name `main` reads (the
+arguments and Raiden envs the submission profile uses all exist on `main`; checked by grep). A config-level test
+is in `benchmark/tpu/test_launch_server.py` (passes locally, CPU).
+Not validated beyond the rendered config: the first bring-up is `j-6f4ef734-8744-4b4e-9f75` (main image
+`main-1f9d9f683c`, 8 lanes, 600 s, fixed prompts with real acceptance). Open, and what that run is for: whether
+the draft's KV crosses a TP8 to TP8 pair on `main` (open question 1), and whether both engines accept the
+arguments.
 
 ## Open questions
 
