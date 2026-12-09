@@ -101,6 +101,31 @@ line's same-day 2.196 / 2.968 / 3.744 / 4.092 ms (plain main: 2.338 / 3.248 / 4.
 true in every MK_BENCH line; the numerics test keeps final outputs matching and ranks identical; the three unit
 test files pass. Falsifiers: the 16-request step above 4.3 ms; `q4_tuned` false; a final-output mismatch.
 
+### Items 3 and 4, measured (kernel checks of 2026-12-09, image `main-1f9d9f683c`, one gsc host)
+
+Decode step, 4 verify tokens, 150K context, 8 layers, ms median:
+
+| Requests | Plain main `j-81e2cc68-9ce5-4aac-b31f` | + item 3 `j-e46f334b-4dbb-4891-8147` | Change | + items 3 and 4, exact rows 24,48 `j-027e8cdc-517a-40a4-b36c` | Change on plain main | Submission line, same day | Branch against submission |
+|---|---|---|---|---|---|---|---|
+| 4 | 2.338 | 2.234 | -4.4% | 2.172 | -7.1% | 2.196 | -1.1% |
+| 8 | 3.248 | 3.056 | -5.9% | 2.995 | -7.8% | 2.968 | +0.9% |
+| 12 | 4.003 | 3.714 | -7.2% | 3.686 | -7.9% | 3.744 | -1.5% |
+| 16 | 4.699 | 4.520 | -3.8% | 4.130 | -12.1% | 4.092 | +0.9% |
+
+- Against the predictions: item 3 alone gives 3.8% to 7.2% (predicted 3% to 8%; the 16-request step is 4.52,
+  not the 4.45 or less I wrote). The full stack is within 1.5% of the submission line at every size (predicted
+  within 3%), `q4_tuned` true in every line, the 12-request step on the exact-rows plan (no fp8 QK, no tail).
+  The kernel gap between main and the submission line's decode is closed by these three commits.
+- Numerics: block-256 experts with `--qblock-ref` pass after item 3 (`j-81c125f1-5392-4ecb-9627`); natural
+  blocks fail the same two layer checks with the same values as plain main (`sal_c2q8_s` and `salfp8_c2q8_l`,
+  layer 4, 0.2706 and 0.2527; `j-a5354c37-d3e2-4f89-b9ac` against the control `j-4013dbe7-5e06-4ff9-a73a`), final
+  outputs matching and ranks identical. The numerics run of the full stack (`j-df5e8434-80c6-4e61-a5b2`) is
+  not in yet.
+- Unit tests: the two ported test files pass (`test_muse_megakernel_swa_prefetch.py` 2, `..._q4_defaults.py`
+  3). **Main's own `test_muse_megakernel_config.py` now has 8 failing tests of 18** (it passed before): one
+  reads `attn_skip_idle_streams`, a field the ported commit removes; the others are being read
+  (`j-c27547a0-75cb-4dc2-ad0c`). The branch is not pushed until that file is green or each change is explained.
+
 ## Open questions
 
 1. Does a TP8 -> TP8 P/D pair on main ship the DFlash draft KV correctly without the SAL draft writer?

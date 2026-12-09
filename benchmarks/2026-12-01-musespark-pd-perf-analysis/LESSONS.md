@@ -1138,7 +1138,33 @@ Measured, one hour each, 1P:1D, 8 chips, SP+EP prefill with the placement table,
    accounting is the loss). System-level check that the diagnostic does not disturb the run: requests completed
    and new tokens per second in the timed window within 5% of the pro-rated hour of
    `j-5cbac7f5-c356-4d56-89f2`.
-5. **The 40-lane run, pending its control** (`j-8caf78c4-37da-438f-a115`, default policy, still running): with
-   duplicates kept the prefill is without work 46.5% of the hour at 40 lanes, the hit rate is 0.9691, and the
-   whole-prefix class is 117 requests and 6.2M tokens. The prediction (hit rate within 0.3 points of the
-   default, whole-prefix tokens within 10%) is judged when the control lands.
+5. **The 40-lane pair: keeping host duplicates costs no hit rate when the working set is small, so the loss at
+   56 lanes is host room** (measured, one hour each):
+
+   | 40 lanes | Default `j-8caf78c4-37da-438f-a115` | Duplicates kept `j-1295772e-8d77-473d-9ec1` | Change |
+   |---|---|---|---|
+   | tok/s per chip | 28,381 | 28,648 | +0.9% |
+   | p90 interactivity | 117.6 | 117.8 | +0.2% |
+   | mean TTFT | 2.61 s | 2.32 s | -11.4% |
+   | prefix hit rate | 0.9685 | 0.9691 | +0.06 points |
+   | recompute, no full-KV hit: requests / M tokens | 108 / 5.12 | 117 / 6.19 | +9 / +21% |
+   | `get_next_batch_to_run` per batch | 211 ms | 157 ms | -25.6% |
+   | KV free fence: device syncs / seconds | 1,174 / 374 | 752 / 231 | -36% / -38% |
+   | prefill device busy / without work | 47.2% / 42.7% | 47.8% / 46.5% | +0.6 points |
+   | decode running (mean) / at the cap | 9.0 / 19% | 9.2 / 19% | - |
+
+   Against the prediction: hit rate within 0.3 points, held (at 56 lanes the same switch costs 2.0 points);
+   whole-prefix tokens within 10%, missed (+21%, 9 requests); device busy at least 15 points higher, wrong: at
+   40 lanes the prefill is without work 43% to 47% of the hour under either policy, so there is no stall to
+   remove. My prediction carried a 56-lane assumption into a 40-lane run. What stands: the retention loss under
+   kept duplicates appears only when live sessions plus duplicates approach the host pool.
+6. **Session cache off together with duplicates kept** (`j-5aef2b75-b8a8-4db4-b8d9`, 56 lanes): 26,703 at 97.4,
+   hit rate 0.9368, whole-prefix class 301 requests / 26.6M tokens, window class 35 / 7.1M, device busy 75.5%:
+   the same as duplicates kept with the session cache on (26,464 to 26,715, 0.9366 to 0.9375). Both
+   session-off runs change nothing; closed.
+7. **Where this leaves the two policies.** At the interactivity of the aggregated reference (40 lanes, about 118)
+   they are equal end to end and neither is short of prefill time. Above 48 lanes the default stalls and keeps
+   retention, duplicates-kept runs and loses retention, and the end-to-end number is the same within 3%. A policy
+   change alone cannot move the curve; what can is (a) the window class, a loss under every policy (item 2),
+   and (b) more work per prefill host at the same interactivity, which needs a second decode behind one prefill
+   and therefore the cache to stay ahead at twice the lanes (README 16.5).
