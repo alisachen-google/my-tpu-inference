@@ -237,7 +237,7 @@ local serverScript = agentx.fill(
       ( while :; do sleep 240; diag_copy; done ) &
       trap diag_copy TERM EXIT
       python3 -m benchmark.tpu.launch_server --config @/tmp/muse_config.json 2>&1 \
-        | tee >(grep --line-buffered -aE 'Executables|SCHEDITER|SCHEDSTAGE|ROUTEHIST|PPTICK|PPBOOT|Decode batch|Prefill batch|KV free fence|copy-ahead|Blocking on a KV backup|Recompute diag' > "$DIAG")
+        | tee >(grep --line-buffered -aE 'Executables|SCHEDITER|SCHEDSTAGE|ROUTEHIST|PPTICK|PPBOOT|Decode batch|Prefill batch|KV free fence|copy-ahead|Blocking on a KV backup|Recompute diag|SWA drop diag|SWA host eviction' > "$DIAG")
       SERVER_EXIT_CODE=${PIPESTATUS[0]}
       diag_copy
     else
@@ -317,7 +317,7 @@ local ownerServerScript = agentx.fill(
       ( while :; do sleep 240; diag_copy; done ) &
       trap diag_copy TERM EXIT
       bash "$LAUNCHER" "$ROLE" @CONC@ 2>&1 \
-        | tee >(grep --line-buffered -aE 'Executables|SCHEDITER|SCHEDSTAGE|ROUTEHIST|PPTICK|PPBOOT|Decode batch|Prefill batch|KV free fence|copy-ahead|Blocking on a KV backup|Recompute diag' > "$DIAG")
+        | tee >(grep --line-buffered -aE 'Executables|SCHEDITER|SCHEDSTAGE|ROUTEHIST|PPTICK|PPBOOT|Decode batch|Prefill batch|KV free fence|copy-ahead|Blocking on a KV backup|Recompute diag|SWA drop diag|SWA host eviction' > "$DIAG")
       RC=${PIPESTATUS[0]}
       diag_copy
       exit $RC

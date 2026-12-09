@@ -1,0 +1,216 @@
+# AgentX replay of Muse Spark Open, aggregated serving on one tpu7x 2x2x1 host (4 chips): the server and AIPerf in
+# one container, driven by the tree's own benchmark/tpu/recipe/configs/muse_spark/run_agentx.sh. Rebuilt from the
+# stored JobSet of j-efba50e6-8112-4bd1-8628 (recipe junyanxu-muse-spark-agentx-v11-repro, not in this checkout).
+# Changes: DIAG=1 turns on the device launch log and keeps a filtered copy ($CDK_OUTPUT_DIR/diag-agg.txt.gz) while
+# dropping the raw server log; no ephemeral-storage requests and a dynamic-rwo volume, so it runs on
+# bodaborg-tpu7x-gsc; result-updater failure does not fail the run (replay the "Publishing:" payload from the VM).
+# Parameters: CONC (required, one integer), IMAGE, DURATION, FAST, MK_PREFILL, MK_DECODE, MK_QBLOCK, DIAG,
+# PIN_TEST (0 when CODE_DIR is a mapped tree that differs from the image), CODE_DIR, BENCH_NAME.
+apiVersion: jobset.x-k8s.io/v1alpha2
+kind: JobSet
+metadata:
+  name: muse-agg-agentx-alisachen
+spec:
+  replicatedJobs:
+    - name: agentx
+      replicas: 1
+      template:
+        spec:
+          ttlSecondsAfterFinished: 900
+          backoffLimit: 0
+          activeDeadlineSeconds: 21600
+          template:
+            metadata:
+              annotations:
+                gke-gcsfuse/volumes: "true"
+              labels:
+                app: muse-agg-agentx-alisachen
+            spec:
+              restartPolicy: Never
+              terminationGracePeriodSeconds: 180
+              nodeSelector:
+                cloud.google.com/gke-tpu-topology: "2x2x1"
+                cloud.google.com/gke-tpu-accelerator: "tpu7x"
+              initContainers:
+              - name: fetch-result-updater
+                image: us-central1-docker.pkg.dev/cloud-tpu-inference-test/inferencex/inferencex-agentx:inferencex_bench_sep22
+                command: ["/bin/bash", "-c", "cp /usr/bin/result-updater /tools/"]
+                volumeMounts:
+                - {name: tools, mountPath: /tools}
+              - name: fetch-weights
+                image: google/cloud-sdk:slim
+                command: ["/bin/bash", "-c"]
+                args:
+                  - |
+                    set -euxo pipefail
+                    M=/models/meta-models/Muse-Spark-Open-816B-A42B-NVFP4
+                    mkdir -p "$M"
+                    gcloud storage rsync -r gs://cloud-devkit/ckpt/hf/meta-models/Muse-Spark-Open-816B-A42B-NVFP4 "$M"
+                    test -f "$M/config.json"
+                    du -sh "$M"
+                resources:
+                  requests: {cpu: "16", memory: 32Gi}
+                volumeMounts:
+                - {name: model-storage, mountPath: /models}
+              containers:
+              - name: agentx
+                image: {{ .IMAGE | default "us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:muse-submission-dcc5fd2f60" }}
+                imagePullPolicy: Always
+                env:
+                - {name: CONCS, value: '{{ .CONC | default "" }}'}
+                - {name: DURATION, value: '{{ .DURATION | default "3600" }}'}
+                - {name: FAST, value: '{{ .FAST | default "0" }}'}
+                - {name: MK_PREFILL, value: '{{ .MK_PREFILL | default "1" }}'}
+                - {name: MK_DECODE, value: '{{ .MK_DECODE | default "0" }}'}
+                - {name: MK_QBLOCK, value: '{{ .MK_QBLOCK | default "256" }}'}
+                - {name: XPROF, value: "0"}
+                - {name: DIAG, value: '{{ .DIAG | default "0" }}'}
+                - {name: PIN_TEST, value: '{{ .PIN_TEST | default "1" }}'}
+                - {name: CODE_DIR, value: '{{ .CODE_DIR | default "/sgl-workspace/sglang" }}'}
+                - {name: BENCH_NAME, value: '{{ .BENCH_NAME | default "muse-agg-agentx-alisachen" }}'}
+                - {name: MODEL, value: /models/meta-models/Muse-Spark-Open-816B-A42B-NVFP4}
+                - {name: HF_HOME, value: /models/hf_home}
+                - {name: MUSE_WINDOWED_DRAFT_DIR, value: /models/muse-spark-open-dflash2-windowed}
+                - {name: AIPERF_HOME, value: /models/agentx-aiperf}
+                - {name: RUN_DIR, value: "/models/agentx_runs/run"}
+                - {name: PJRT_DEVICE, value: TPU}
+                command: ["/bin/bash", "-c"]
+                args:
+                  - |
+                    set -euo pipefail
+                    [[ "$CONCS" =~ ^[0-9]+$ ]] || { echo "set CONC=<N> when creating the job" >&2; exit 2; }
+                    cd "${CODE_DIR:-/sgl-workspace/sglang}"
+                    rm -rf "$RUN_DIR"
+                    OUT="${CDK_OUTPUT_DIR:-/models/out}"
+                    DIAG_PAT='Executables|SCHEDITER|SCHEDSTAGE|Decode batch|Prefill batch|KV free fence|copy-ahead|Blocking on a KV backup|Recompute diag'
+                    diag_copy() { [ -f /models/diag-agg.txt ] && gzip -c /models/diag-agg.txt > /models/diag-agg.txt.gz 2>/dev/null && cp /models/diag-agg.txt.gz "$OUT/diag-agg.txt.gz"; }
+                    save() {
+                      mkdir -p "$OUT"
+                      if [ "${DIAG:-0}" = 1 ]; then
+                        diag_copy || true
+                        rm -f "$RUN_DIR"/c*/server.log
+                        tail -n 20000 /models/server.filtered.log > "$RUN_DIR/server.filtered.log" 2>/dev/null || true
+                      fi
+                      cp -r "$RUN_DIR" "$OUT/" || true
+                    }
+                    trap save EXIT
+                    if [ "${DIAG:-0}" = 1 ]; then
+                      # The device launch log and the scheduler's batch lines, complete, filtered as they are written.
+                      export TPU_VMODULE=tpu_pjrt_client=1,pjrt_stream_executor_client=1,tpu_pjrt_compiler_utils=1 TPU_STDERR_LOG_LEVEL=0
+                      rm -f /models/diag-agg.txt
+                      # The raw launch log never reaches the disk: the server writes into a FIFO, and
+                      # only the filtered lines and the ordinary server lines are kept. (With the log
+                      # written to a file and read back, the kubelet terminated the first attempt of
+                      # j-34ab7828-8c77-454d-aa22 as traffic started; the second stood at 889 GiB of
+                      # the node's 918 before traffic. The log's page cache is the inferred cause.)
+                      mkdir -p "$RUN_DIR/c$CONCS"
+                      rm -f "$RUN_DIR/c$CONCS/server.log"
+                      mkfifo "$RUN_DIR/c$CONCS/server.log"
+                      ( while :; do
+                          tee >(grep --line-buffered -aE "$DIAG_PAT" >> /models/diag-agg.txt) < "$RUN_DIR/c$CONCS/server.log" \
+                            | grep --line-buffered -a -v -E 'tpu_pjrt|pjrt_stream|Executables' | cut -c1-2000 >> /models/server.filtered.log
+                        done ) &
+                      ( while :; do sleep 240; diag_copy || true; done ) &
+                    fi
+
+                    command -v uv >/dev/null || pip install -q uv
+                    grep -E "MemTotal|MemAvailable" /proc/meminfo
+                    du -sh /dev/shm/torch_tpu_cache 2>/dev/null || echo "no /dev/shm/torch_tpu_cache"
+                    rm -f /tmp/libtpu* /dev/shm/libtpu* 2>/dev/null || true
+
+                    # Pins every swept point's flags and env to the submission's.
+                    if [ "${PIN_TEST:-1}" = 1 ]; then PYTHONPATH=$PWD/python:$PWD python3 -m pytest test/registered/unit/test_muse_spark_agentx_recipe.py -q; fi
+
+                    echo "trace-start-event: name=agentx ts=$(date +'%s.%N') pid=agentx tid=agentx"
+                    set +e
+                    # ms-v11's driver serves the draft by Hub id with HF_HUB_OFFLINE=1 and no longer
+                    # stages it; put it in the HF cache first.
+                    python3 -c "from huggingface_hub import snapshot_download; print(snapshot_download('RadixArk/Muse-Spark-Open-DFlash2'))" || exit 1
+                    if [ "$XPROF" = "1" ]; then
+                      export SGLANG_TORCH_PROFILER_DIR="$OUT/xprof"
+                      mkdir -p "$SGLANG_TORCH_PROFILER_DIR"
+                      (
+                        log="$RUN_DIR/c$CONCS/benchmark.log"
+                        until [ -f "$log" ] && grep -q "Phase profiling (profiling) started" "$log"; do sleep 2; done
+                        echo "[xprof] steady state started"
+                        for d in 180 330 120; do
+                          sleep $d
+                          echo "trace-start-event: name=xprof ts=$(date +'%s.%N') pid=agentx tid=xprof"
+                          curl -sf -X POST http://127.0.0.1:30000/start_profile || echo "[xprof] start_profile failed"
+                          sleep 10
+                          curl -sf -X POST http://127.0.0.1:30000/stop_profile || echo "[xprof] stop_profile failed"
+                          echo "trace-end-event: name=xprof ts=$(date +'%s.%N') pid=agentx tid=xprof"
+                        done
+                      ) &
+                    fi
+                    bash benchmark/tpu/recipe/configs/muse_spark/run_agentx.sh
+                    rc=$?
+                    set -e
+                    echo "trace-end-event: name=agentx ts=$(date +'%s.%N') pid=agentx tid=agentx"
+                    cat "$RUN_DIR"/c*/summary.txt || true
+
+                    PAYLOAD=$(python3 - "$RUN_DIR/c$CONCS" "$CONCS" "$rc" <<'PY'
+                    import json, os, sys
+                    sys.path.insert(0, "benchmark/tpu/recipe/configs/muse_spark")
+                    from agentx_summary import LATENCIES, artifact_dir, seconds
+                    out, conc, rc = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+                    s = json.load(open(f"{out}/summary.json"))
+                    records = []
+                    for line in open(artifact_dir(f"{out}/aiperf_artifacts") / "profile_export.jsonl"):
+                        r = json.loads(line) if line.strip() else None
+                        if r and r.get("metadata", {}).get("benchmark_phase", "profiling") == "profiling" and not r.get("error"):
+                            records.append(r)
+                    ttft = seconds(records, LATENCIES[1])
+                    ms = lambda v: None if v is None else v * 1000
+                    metrics = {
+                        "max_concurrency": conc,
+                        "conc": conc,
+                        "num_chips": 4,
+                        "token_throughput_per_chip": s["tok_per_s_per_chip"],
+                        "total_token_throughput": s["tok_per_s_per_chip"] * 4,
+                        "output_throughput_per_chip": s["output_tok_per_s_per_chip"],
+                        "p90_interactivity_tok_s": s["p90_interactivity"],
+                        "median_interactivity_tok_s": s["p50_interactivity"],
+                        "p90_e2el_ms": ms(s["p90_e2e_s"]),
+                        "median_e2el_ms": ms(s["p50_e2e_s"]),
+                        "p90_ttft_ms": ms(s["p90_ttft_s"]),
+                        "mean_ttft_ms": ms(sum(ttft) / len(ttft)) if ttft else None,
+                        "num_requests_successful": s["requests"],
+                        "records_error_dropped": s["failed_requests"],
+                        "benchmark_duration_s": s["window_s"],
+                        "submission_valid": int(bool(s.get("submission_valid"))),
+                    }
+                    print(json.dumps({"exit_code": rc, "bench": f"{os.environ['BENCH_NAME']}-c{conc}", "metrics": metrics}))
+                    PY
+                    )
+                    echo "Publishing: $PAYLOAD"
+                    /tools/result-updater "$PAYLOAD" || echo "result-updater failed (expected on gsc); replay the payload from the VM"
+                    exit $rc
+
+                resources:
+                  limits:
+                    cpu: "200"
+                    google.com/tpu: 4
+                  requests:
+                    cpu: "200"
+                    memory: 900Gi
+                    google.com/tpu: 4
+                volumeMounts:
+                - {name: model-storage, mountPath: /models}
+                - {name: dshm, mountPath: /dev/shm}
+                - {name: tools, mountPath: /tools}
+              volumes:
+              - name: model-storage
+                ephemeral:
+                  volumeClaimTemplate:
+                    spec:
+                      accessModes: ["ReadWriteOnce"]
+                      storageClassName: {{ .MODEL_STORAGE_CLASS | default "dynamic-rwo" }}
+                      resources:
+                        requests:
+                          storage: 1Ti
+              - name: dshm
+                emptyDir:
+                  medium: Memory
+              - name: tools
+                emptyDir: {}
