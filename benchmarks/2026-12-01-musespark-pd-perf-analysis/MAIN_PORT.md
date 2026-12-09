@@ -10,10 +10,10 @@ means read in code, not run). Path rewrite for megakernel commits: `sglang_tpu/m
 | # | Item | Commits | How | Risk | State |
 |---|---|---|---|---|---|
 | 1 | Decode: send every y block when no expert closes it (hang fix) | `b67dbeb894` | path rewrite, applies clean | low | applied (`d8d07c0be7`), not validated |
-| 2 | Megakernels without Pallas bounds checks (TP via #2420, EP #2626) | part of `227f8db574`, `bfddba472a` | two-line edit in `decode/tp/kernel.py` | low | todo |
+| 2 | Megakernels without Pallas bounds checks (TP via #2420, EP #2626) | part of `227f8db574`, `bfddba472a` | two-line edit in `decode/tp/kernel.py` | low | applied (`a7005fb176`); step time within the spread |
 | 3 | Faster decode TP attention for 4-token verify | `227f8db574` (#2420) | hand-merge `kernel.py` KV refill with main's unified SWA KV (#2314), `ops.py`, `config.py`, `scratch.py`, `envs.py` | high | todo |
 | 4 | q4 plan: paired expert arms, depth-5 ring, fp8 QK, pipelined attention tail; then exact-rows switch | `fb181a30d6` (#2519), `c39fb3e9c0` (#2528), local `8fb8a184e3`, `0c587edb2b` | rewrite + merge `ops.py`, `config.py` | medium | todo |
-| 5 | Cache: keep write horizon on transfer release; copy-ahead of device-only SWA on backed-up victims | `ba3f241ca0`, `e39e1e1c63` | manual (main moved release into `request_retirer`; keep main's `skips_host_backup`) | medium | todo |
+| 5 | Cache: keep write horizon on transfer release; copy-ahead of device-only SWA on backed-up victims | `ba3f241ca0`, `e39e1e1c63` | manual (main moved release into `request_retirer`; keep main's `skips_host_backup`) | medium | ported (`4436751c22`, `05982df96a`); unit tests pass |
 | 6 | P/D recipe: TP8 megakernel prefill role (SP+TP, SP+EP), q4 decode role, `MUSE_PD_*` overrides | local `05ef523958`, `bae77fb4ff`, submission `agentx.py` profile table | manual edit of main's `configs/muse_spark/agentic.py` | medium | todo |
 | 7 | Small serving items | `37727f2c12`, `e0e7ff6fa2`, `30c3d5866d`, `2fdf7b52e7`, mini-lb `efefa98898` `f95650aee5` `583a1182d8` | fuzz or small manual ports | low | todo |
 | 8 | Real-draft-token acceptance fused into warmed programs | `fd30f88e01` (worker part) | port over main's eager version | medium | todo |
@@ -62,6 +62,12 @@ Decode step, 4 verify tokens, 150K context, 8 layers, ms median (measured; sprea
   without `SGLANG_TPU_MUSE_MK_QBLOCK=256` and so without the tuned plan (4.851 ms at 16); the decode numerics
   test ran with block-256 experts but without `--qblock-ref`, so its reference read other weights and every fp4
   layer was 10% off (final outputs matched, ranks identical). Both rerun.
+
+Unit tests on the image (CPU), plain main -> branch with both cache fixes (`j-c8af6b02-8875-452d-96cf`,
+`j-13d90604-503b-4661-9e41`): `test_tpu_kv_free_fence.py` 25 passed / 1 failed -> 27 passed / 1 failed (the two new
+tests pass; the one failure is the same on plain main: `test_pages_freed_by_a_result_wait_for_the_next_forward`,
+disagg-prefill subtest, a Mock where a tensor is expected); `test_hicache_write_back_copy_ahead.py` 22 -> 24
+passed; `test_muse_megakernel_config.py` 12 passed.
 
 ## Open questions
 
