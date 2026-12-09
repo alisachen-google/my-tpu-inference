@@ -1253,3 +1253,34 @@ Measured, one hour each, 1P:1D, 8 chips, SP+EP prefill with the placement table,
     hit rate not below the two-switch run's by more than 0.3 points. Falsifiers: the wait within 30 ms of the
     two-switch run (then these backups are not the stall; the counter says how many there were); a hit rate
     more than 0.3 points lower; more requests in the whole-prefix class.
+
+## K. The aggregated engine, measured with the same tools (2026-12-09)
+
+`j-34ab7828-8c77-454d-aa22`: the submission image and its own driver (`run_agentx.sh`, 32 lanes, 4 chips, one hour),
+on gsc, with the device launch log. Recipe `muse-agg-agentx-alisachen` (rebuilt from the stored JobSet of the
+reference `j-efba50e6-8112-4bd1-8628`; `repro/muse-agg-agentx.yaml`).
+
+| | Aggregated, 32 lanes, 4 chips (`j-34ab7828-8c77-454d-aa22`) | P/D 1P:1D, 40 lanes, 8 chips, default policy (`j-8caf78c4-37da-438f-a115`) |
+|---|---|---|
+| tok/s per chip at p90 interactivity | 43,399 at 113.7 (reference: 43,552 at 115.5) | 28,381 at 117.6 |
+| median interactivity / mean TTFT | 145.0 / 6.0 s | 142.5 / 2.6 s |
+| requests completed per second, per chip | 1.05, 0.264 | about 1.39, 0.174 |
+| device busy | 95.3% (one engine) | prefill 47.2%, decode 92.8% |
+| prefill: new tokens per second / per batch | 4,725 / 6,217 | 7,068 / 4,387 |
+| prefix hit rate / share of hits served from host | 0.9728 / 0.14 | 0.9685 / 0.17 |
+| decode: running requests (mean) / generated tok/s | 7.7 / 1,191 | 9.0 / 1,452 |
+
+1. **The aggregated engine has almost no idle time: 95.3% busy**, 43 s of gaps of 100 ms or more in the hour. The
+   reference is reproduced on gsc within 0.4% with the device log on, so the log is not what costs the P/D runs.
+2. **Its working set fits its device pool**: 86% of cached tokens are served from device, and the hit rate is
+   0.9728, 0.4 points above the P/D prefill at 40 lanes and 1.4 above it at 56 lanes.
+3. **Where the P/D pair spends more chips per request** (chip-seconds per completed request, from the rows
+   above): aggregated 3.81 in all, of which about 2.9 decoding and 0.8 prefilling (shares inferred from 4,725
+   new tokens per second at the measured forward times). P/D at 40 lanes: 5.76 in all: decode host 2.67 busy
+   (slightly better than aggregated), prefill host 1.36 busy and 1.52 idle. So at equal interactivity P/D is
+   behind by the prefill host's idle half (1.5) and by a less efficient prefill (0.6: smaller batches, 4,387
+   against 6,217 new tokens, and 15% more tokens to compute per request).
+4. **Operational: the aggregated profile needs nearly the whole host's memory** (915 GiB of 918 allocatable at the
+   end). The first attempt was terminated by the kubelet as traffic started (reason not retained); the second
+   survived. The recipe now filters the server log through a FIFO so the raw device log never reaches the page
+   cache (not yet exercised by a run).
