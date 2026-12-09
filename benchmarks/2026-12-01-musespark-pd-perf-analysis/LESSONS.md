@@ -1354,3 +1354,28 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
    twice its device pool), which is 15.6K to 18.1K per chip on these 16 chips at a p90 interactivity of 125 or
    more, and 20.8K to 24.2K per chip for 1P:2D: under the 1P:1D curve. Falsifier of "one prefill cannot feed
    two decodes": a total of 340K or more (then 1P:2D beats 1P:1D at this interactivity).
+7. **The third switch at 56 lanes: prediction falsified** (`j-670f21fc-50f4-4ac5-89f5`, three switches, first
+   predicate, one hour; rerun after the eviction of F.24):
+
+   | 56 lanes | Control `j-17ff2577-9b8b-418a-9660` | Two switches `j-c1d979e8-2e2d-4ed4-9912` | Three switches `j-670f21fc-50f4-4ac5-89f5` | Three against two |
+   |---|---|---|---|---|
+   | tok/s per chip | 27,210 | 28,105 | 27,712 | -1.4% |
+   | p90 interactivity | 102.8 | 101.6 | 95.8 | -5.7% |
+   | mean TTFT | 15.03 s | 14.34 s | 14.78 s | +3.1% |
+   | prefix hit rate | 0.9586 | 0.9626 | 0.9627 | 0 |
+   | `get_next_batch_to_run` per batch | 401 ms | 385 ms | 368 ms | -4.5% |
+   | prefill device busy | 56.5% | 51.6% | 47.9% | -3.7 points |
+   | cached full KV not used, M tokens | 4.90 | 2.21 | 2.20 | 0 |
+   | KV free fence: device syncs / seconds | 2,656 / 733 | 2,317 / 611 | 2,288 / 616 | -1% / +1% |
+   | decode at the cap | 64% | 68% | 71% | +3 points |
+
+   Predicted: the scheduler's wait per batch 280 ms or less. Measured: 368 ms, 17 ms under the two-switch run,
+   inside the 30 ms I had named as the falsifier. In its first 10 minutes the walk skipped 1,132 synchronous
+   backups (1.85 a second), so the mechanism ran; those backups are simply not where the wait is. Each one
+   either lands when no forward is in flight, or its full-KV copy moves to the node's own eviction later. End to
+   end it is inside the spread of the two-switch run on tokens and lower on p90 interactivity (95.8 against
+   97.4 to 102.8 in today's other 56-lane runs). The 48-lane run with the second predicate
+   (`j-c25dc8f6-17ec-4c39-9cb3`) is the second and last reading; flat there closes the switch.
+   *What the scheduler's wait is made of is still not measured as a breakdown*: the fence's device syncs are
+   616 to 733 s of the hour (115 to 140 ms per batch); the rest is load-back and the leaf write-backs, and the
+   counter added for the walk's backups was not in this run's log filter.
