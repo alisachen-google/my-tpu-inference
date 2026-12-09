@@ -614,6 +614,22 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     diag logs up to the stop are in the bucket and were enough to confirm a mechanism (A, copy-ahead): design a
     run so that what it is meant to show is visible in its logs before the timed phase.
 
+12. **"Free chips" on gsc are mostly borrowed, and a booking takes them back in one stroke** (measured,
+    2026-12-09). At 01:36 UTC `cdk usage` showed 936 free chips and the cdk queue had no pending workload; I
+    submitted fourteen ratio runs on that. At 02:06 a 1,472-chip booking (`r-5264b`) started: ten of my runs,
+    15 to 25 minutes into loading weights, were preempted ("reclamation within the cohort") and went back to the
+    queue, and the cdk queue went to 780 chips used of a 768 quota (528 + 176 + 64 over three flavors) with 96
+    workloads (832 chips) pending. What to read before sizing a batch: the queue's own nominal quota
+    (`kubectl get clusterqueue cdk-cluster-queue -o json`, `nominalQuota` per flavor) against its usage, and the
+    `r-*` queues with quota but nothing admitted yet (a booking about to start); free nodes say nothing about
+    either. A job that needs 40 or 56 chips for 95 minutes does not belong in a queue that is twice oversubscribed:
+    it needs a booking. The fair-share class of a queued job follows the chips of my jobs created before it, so
+    deleting earlier low-value jobs is what moves the ones that matter forward (p4 -> p1 to p3 here).
+13. **An expired credential stops more than submissions** (2026-12-09, about 00:55 to 01:31 UTC): every waiter
+    that polled `cdk job list` printed an empty status and kept sleeping, so a finished run and two running ones
+    went unwatched for half an hour. GCS reads go through the VM's service account and kept working: a waiter
+    should watch the job's files in the bucket (result JSON present, age of the client log), not only the API.
+
 ## E. Bringing a new program into serving (SP+EP, PR 2655)
 
 1. **It did not compile on our image because of one attribute.** `Side-effect HLO must have sharding`: the SPMD
