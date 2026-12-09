@@ -69,6 +69,40 @@ and the decode runs at its cap 32% of the time (PLAN.md, sections 5 and 6). "The
 `PREFILL_PD_OPTIMIZATION.md` predate entry 46. Three of their statements are out of date: that one, "every
 configuration lever is null", and the dropped item "a larger host pool at concurrency 48" (it is item 4 above).
 
+## 2b. State on 2026-12-09 (read this before sections 2 to 6, which stop at 2026-12-03)
+
+The running record is `benchmarks/2026-12-01-musespark-pd-perf-analysis/LESSONS.md`; its sections H to L are the
+week of 2026-12-08. In short:
+
+- **Engines.** Prefill is the TP8 megakernel SP+EP program with a fixed expert placement table; decode is the TP8
+  megakernel with 4 verify tokens at 16 running requests. 1P:1D curve (tok/s per chip at p90 interactivity):
+  26.8K at 125.8 (32 lanes), 28.4K at 117.6 (40), 30.0K at 105.3 (48), 27.2K at 102.8 (56). Aggregated: 43.4K at
+  113.7 (`j-34ab7828-8c77-454d-aa22`, measured on gsc with the device log: 95.3% busy, hit rate 0.9728).
+- **No ratio beats 1P:1D per chip** (2P:2D, 2P:4D, 3P:5D, 4P:6D measured): a prefill host delivers 205K to 240K
+  tokens per second whatever is behind it, and several prefills lose hit rate (0.92 to 0.954 against 0.965 to
+  0.971). At the aggregated interactivity the prefill host is without work 43% to 47% of the hour.
+- **Cache management is where the measured gains are now.** Tools and switches, all in branch
+  `musesub2-spep-swafix` of the fork (and ported to `muse-main-combined`):
+
+  | Switch (prefill env) | What it does | Evidence |
+  |---|---|---|
+  | `SGLANG_RECOMPUTE_DIAG_MIN_TOKENS=4096` | one line per admitted request that computes that many tokens: full-KV hit, usable prefix, host load-back | classes of recompute; `full_kv_hit - prefix` is cached KV that could not be used |
+  | `SGLANG_SWA_DROP_DIAG=1` | one line per sliding-window slice freed while its node keeps full KV; the tail of every match on the recompute line; a counter of the window walk's synchronous backups | found the loss below |
+  | `SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED=1` | window host pool frees superseded slices first and keeps the ones a resume point needs | with the next: +3.3% tokens, +3.7% requests, hit rate +0.4 points at 56 lanes |
+  | `SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES=1` | the device window walk backs up a needed device-only slice of a backed-up node | 8% of the loss |
+  | `SGLANG_HICACHE_SWA_SKIP_SUPERSEDED_BACKUP=1` | no synchronous backup for a superseded slice of a node without a host copy | under test (`j-670f21fc-50f4-4ac5-89f5`) |
+
+- **How to read a cache run**: `bash /dev/shm/tools/cachefix_collect.sh <job>` (kept in `repro/` as
+  `cachefix_collect.sh`): result, stage waits, device busy, recompute classes, "cached full KV not used", fence.
+  `repro/swadiag.py` attributes each unusable prefix to the drop that broke it.
+- **Rules added this week** (LESSONS F.22 to F.25, J.11): a counter that finds no lines is not a zero; read a
+  bench's env file for what it does not set; test a predicate over the cache tree on node chains copied from a
+  production log; a waiter watches every job in flight; nothing is created in a booked namespace while your own
+  cdk runs are past start-up.
+- **Closed this week**: decode EP as a speed lever; count-balanced routing; forwarding the conversation id to the
+  prefill engine; session cache off (with or without kept duplicates); a 262K copy-ahead window; keeping host
+  duplicates and `write_through` as end-to-end levers (they trade stall for retention, same result within 3%).
+
 ## 3. Where the time goes
 
 A prefill tick is one 4,096-token chunk through one stage (7 or 8 layers on one device). At the timed hour's

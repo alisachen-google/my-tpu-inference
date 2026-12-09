@@ -166,6 +166,36 @@ Verified on 2026-12-01 with `musespark-pd-agentx-alisachen` (prefill and decode 
 
 Also verified on 2026-12-01: a kubectl JobSet in a "normal" booking namespace (`r-2a049`, section 3).
 
-Not yet verified: a full P/D serving run inside a "normal" booking namespace.
+A full P/D serving run inside a "normal" booking namespace **cannot start** (probed again on 2026-12-09 in
+`r-6fc7c`): pods there run as the namespace's Kubernetes service account through workload identity, can *list*
+`gs://cloud-devkit` and get 403 on `storage.objects.get`, so the weights (`ckpt/hf/...`), a `--map-dir` tree and
+the job outputs are all out of reach. Hugging Face is reachable, but the model is a gated repo. To use such a
+booking for serving, someone has to grant that identity read access to the bucket, or the booking has to be of
+the "cdk" kind. Kernel microbenchmarks (no weights) do run there.
+
+**Creating anything in a booked namespace takes nodes from borrowed cdk jobs, possibly your own.** The booking's
+queue has no chips of its own: it borrows up to its size from the pool, and the slice controller makes room by
+evicting pods (`EvictionByEvictionAPI`). On 2026-12-09 a 4-chip probe JobSet in `r-6fc7c` evicted my own 8-chip
+cdk run 88 minutes into a 115-minute run; cdk restarted it from the beginning. Before `kubectl create` in a
+booked namespace: list your cdk jobs that are past start-up, and wait for them or accept the loss.
+
+## 7. Operating rules learned the hard way (2026-12-09)
+
+- **A waiter watches every job in flight.** A run that dies in start-up (`START_SESSION failed`) is otherwise found
+  an hour later. Add each new submission to the waiter when it is made; break on `Failed` and `Deleted` of any of
+  them; test for the result line in the bench log (`{"exit_code`), not for the log file, which exists (truncated)
+  before the run ends.
+- **`cdkx job retry <id>` prints the old id as well as the new one.** Read the new id from `cdkx job list`, not
+  from the command's output, before deleting anything.
+- **cdk's nominal quota moves with the bookings** (768 chips on 2026-12-08, 708 at 15:00 and 644 at 19:30 UTC on
+  2026-12-09, with 120 to 212 borrowed). An 8-chip job is still admitted within minutes; a job submitted while a
+  booking starts can sit `InQueue` for 10 to 15 minutes.
+- **A pod without an `ephemeral-storage` request that uses nearly all of the host's memory is the kubelet's first
+  victim** (`TerminationByKubelet`, retried by cdk). The aggregated Muse Spark profile stands at 890 to 915 GiB of
+  a 918 GiB host; do not add anything that fills the page cache next to it (write logs through a FIFO and a
+  filter, never raw to disk and back).
+- **A second pass over a GCS log for a different pattern costs minutes; keep the extracted lines.** The device
+  log of an hour is 1 to 1.4 GB unpacked: stream it through `grep` once into the few files the analysis needs,
+  on scratch, and delete them after (`/dev/shm` is RAM and filled up at 7.9 GB on 2026-12-09).
 
 Update this section when one of them is settled.
