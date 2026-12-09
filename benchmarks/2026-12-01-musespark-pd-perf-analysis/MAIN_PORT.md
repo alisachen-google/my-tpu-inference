@@ -186,6 +186,28 @@ Not validated beyond the rendered config: the first bring-up is `j-6f4ef734-8744
 the draft's KV crosses a TP8 to TP8 pair on `main` (open question 1), and whether both engines accept the
 arguments.
 
+### Item 6, serving bring-up on gsc (2026-12-09, in progress)
+
+Two branches on the fork, both on main `252f89ec5d` (upstream main is 5 commits further, `94eb03b715`; not rebased
+yet), neither with a pull request:
+
+| Branch | What it is | Tree on the VM |
+|---|---|---|
+| `muse-main-combined` | main + the two cache fixes of the team + the three decode kernel ports (#2420, #2519, #2528) + the window fix + the placement table + the P/D profile + diagnostics. **The branch to keep** (user, 2026-12-09). | `/mnt/disks/scratch/alisachen/sglang-main-tip` |
+| `muse-main-pd` | the same without the three decode kernel ports and with main's own bounds checks: the control that says whether a failure comes from the ports | `/mnt/disks/scratch/alisachen/tmp/wt-main-lean` |
+
+| Run | Branch | Result |
+|---|---|---|
+| `j-6f4ef734-8744-4b4e-9f75` (8 lanes, 600 s) | combined | decode engine started and built its 4-token megakernels; the prefill engine died in `init_disaggregation`: `'TpuSeqAlongLaneKVPool' object has no attribute 'kv_cache_layout'` (`static_kv_storage.py`, the window pool's layout read for the transfer). main's own P/D prefill is PP2 x TP4 on another pool, so the megakernel prefill had not met this path. Fixed in `2731062c4a`. |
+| `j-69b7ceb2-66df-4143-992a` (8 lanes, 600 s) | combined | both engines up (decode start-up 35 minutes: 13 megakernel shapes), sanity and warm-up passed (87 requests), 140 requests of the timed phase served. Then the decode engine hit a device `UserFatal` 8 minutes in: `Node 3 halted unexpectedly at tag:pc SparseCoreSequencer:0:0x5 ... HLO module: unquant_L921_split9_fwd`, 3 requests running, one arriving. 16 requests failed, the run aborted on the failed-request threshold. Partial numbers (not a data point): 3,913 tok/s per chip at 8 lanes. |
+| `j-b2869ac9-c256-4c8f-b61a` (48 lanes, 3600 s, window fix on) | lean | in flight |
+
+The halt has no message because the ported kernel runs without Pallas bounds checks. The step bench had only ever
+run requests of one length at 150K tokens; serving mixes lengths inside one page-table geometry. Three kernel jobs
+on mixed-length cases (the bench now takes `3x4@150000,500,70000`) look for it: `j-8be4fc98-11c1-4da1-a14c`
+(combined, checks back on through `SGLANG_TPU_MUSE_MK_BOUNDS_CHECKS=1`), `j-c4de8e40-ffad-4307-8d39` (combined, as
+served) and `j-c1d8ae61-76d9-46cb-9f6d` (plain main kernel).
+
 ## Open questions
 
 1. Does a TP8 -> TP8 P/D pair on main ship the DFlash draft KV correctly without the SAL draft writer?

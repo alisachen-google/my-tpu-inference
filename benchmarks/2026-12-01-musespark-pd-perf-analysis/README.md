@@ -358,7 +358,7 @@ per s; both are kernel-level work (decode attention and experts at batch 12 to 1
 | [miss.py](miss.py) | Prefill hit rate, large recomputes and host share from `Prefill batch` log lines |
 | [local-profile-hooks.diff](local-profile-hooks.diff) | Local changes to the write-back tree (base `be53364f9d`): running cap, config overrides, profile capture hooks |
 
-Dashboards: `d-026c5a6c-5efd-439d-86ef` (TPU P/D arms), `d-c48f8e92-e88b-460e-9b93` (against VR200 and GB300). Jobs on
+Dashboards: `d-026c5a6c-5efd-439d-86ef` (TPU P/D arms), `d-c48f8e92-e88b-460e-9b93` (against VR200 and GB300), `d-b463005e-9465-47a7-91b2` (per dollar, 2026-12-09: SP+EP P/D with the window fix on and off, TPU aggregated, VR200; http://go/cdk-portal/dash/d-b463005e-9465-47a7-91b2). Jobs on
 gsc were run as described in [../../skills/cdk-gsc/SKILL.md](../../skills/cdk-gsc/SKILL.md).
 
 ## 9. Gap to the latest VR200 curve and what closes it (2026-12-02)
