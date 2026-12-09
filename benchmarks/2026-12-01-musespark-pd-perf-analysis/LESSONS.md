@@ -258,6 +258,25 @@ delete a wrong lesson, mark it corrected and say what replaced it.
   their tails, not their prefixes. The code reading (Explore agent) says host order for full KV is plain LRU by
   last match, which should not reach anything live at this inflow; the path that drops the tails is not found
   yet.
+- **Candidate for the lost tails, and the runs that test it** (second code reading, Explore agent; the code
+  lines below I read myself). The cache-level config of the P/D prefill is agentx's "large" one with my overrides
+  (`write_back`, 76 GB); no session id reaches the engine at 1P:1D, so host order is plain LRU. A node whose
+  sliding-window (SWA) slice is on neither tier cannot end a prefix match even if its full KV is on host
+  (`components/swa.py:350-361`): the match falls back to the last node with a whole window and everything after
+  it is recomputed. `evict_device_leaf` (`unified_tree_core.py:1849-1880`) demotes a node that already has a
+  full host copy at once, and the cascade frees its SWA device slice whether or not that slice was ever copied
+  to host; only the write-back path collects unsaved SWA slices (`_build_backup_spec`). By default the host
+  copy has been reclaimed, so the victim goes through the write-back and its SWA slice is saved with it. With
+  the switch most victims are duplicates: cheap demote, SWA slice gone. Stretches of 8K to 64K are what a
+  missing window at a resume or branch point costs.
+  **Prediction** (`j-6a63cc68-d78d-4281-a8e9`, switch on, against `j-65848e58-48f2-4e2d-b3c2`, default; both with
+  `SGLANG_RECOMPUTE_DIAG_MIN_TOKENS=8192`, which logs for every admitted request with 8,192 or more uncached
+  tokens its full-KV hit, the hit after the SWA check, host tokens promised and loaded, and the final prefix):
+  in the switch run the additional recomputes are requests whose full-KV hit exceeds the final prefix by 8K to
+  64K with host promised equal to host loaded (window missing). Falsifiers: (a) host promised above host loaded
+  in most of them (a refused load-back, e.g. a node pinned by another request's load: fix the retry, not the
+  demote); (b) full-KV hit about equal to the prefix (the full KV itself was deleted from host: the LRU reading
+  is wrong). The control's distribution is the baseline for all three classes; both runs log the fence.
   Lessons. (1) *A switch that moves a cost shows the mechanism, not the gain*: before the run I asked what the
   host would evict instead and wrote the right falsifier, and still expected +5% to +10%. (2) The quantity that
   matters is new tokens per client request; a rising prefill "new tok/s" at a flat request rate is recompute, not
