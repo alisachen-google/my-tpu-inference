@@ -1237,3 +1237,19 @@ Measured, one hour each, 1P:1D, 8 chips, SP+EP prefill with the placement table,
     searches below a node (bounded depth) for a boundary that does not need the slice, and has its own tests on
     the real chain shapes. *Lesson: a predicate over the cache tree is tested on node chains copied from a
     production log, not on what the unit builder happens to produce.*
+12. **A second use of the same predicate: the walk's synchronous backups** (hypothesis, run submitted). When the
+    device window pool (319K tokens, 156 windows) needs room, the walk takes the oldest slice; if its node has no
+    full host copy the cache backs the node up synchronously (full KV and window) before dropping the slice, on
+    the scheduler thread and behind the forward in flight. Under the default policy nodes have no host copy
+    until they are evicted, so most victims of the walk take that path, and most of them are chunk checkpoints
+    that a later checkpoint has superseded. Circumstantial support, not a measurement: the scheduler's wait per
+    batch follows how many victims lack a host copy (default 386 to 478 ms, duplicates kept 157 to 186 ms,
+    `write_through` 97 ms), and the fence syncs follow it too (2,559 to 2,674, 1,734 to 1,844, 325 an hour).
+    Switch `SGLANG_HICACHE_SWA_SKIP_SUPERSEDED_BACKUP=1`: a superseded slice of such a node is dropped without the
+    backup; a needed one is backed up as before (unit tests for both). A counter line now logs the walk's
+    synchronous backups per minute. **Prediction for 56 lanes with all three switches**
+    (against the two-switch run `j-c1d979e8-2e2d-4ed4-9912` and the control `j-17ff2577-9b8b-418a-9660`):
+    `get_next_batch_to_run` per batch 280 ms or less (control about 390), prefill device busy 62% or more (54%),
+    hit rate not below the two-switch run's by more than 0.3 points. Falsifiers: the wait within 30 ms of the
+    two-switch run (then these backups are not the stall; the counter says how many there were); a hit rate
+    more than 0.3 points lower; more requests in the whole-prefix class.
