@@ -995,3 +995,16 @@ Unpublished until cdk works again; numbers are from each run's result JSON (tota
 - The two runs without a result (`j-13195069-7222-4128-83ea` 2P:2D hash, `j-1b1c302c-e192-4691-a1d0` 6P:8D)
   ended with `ServerDisconnectedError` in warmup and `ProfileAborted`: a server pod went away. Exit reasons to
   be read from `cdkx job desc` once cdk works.
+- **Aggregated against P/D prefill, read in code** (Explore agent, 2026-12-09; nothing here is a measurement of
+  the aggregated engine). (1) "The aggregated prefill has no bubble" is an assumption of that run's report: it
+  has no device trace and derives prefill time by difference with all chips busy. (2) Both layouts run the same
+  prefill program and the same admission and load-back code. (3) What differs: the P/D prefill runs `write_back`
+  by my override (the profile's default is `write_through`, where a device eviction frees pages and never
+  waits); the aggregated loop interleaves decode steps, so a host-side stall is covered by queued decode work,
+  while every host millisecond between two prefill batches is idle device in P/D; P/D admission waits for the
+  decode (a request is not admitted before the decode reserved its KV, `optimistic_prefill_attempts` defaults to
+  0, and a finished request keeps its slot until the decode pulls). (4) My earlier `write_through` run on the
+  prefill was judged on end-to-end numbers only ("no change") at a decode-bound point; device busy and the
+  blocking wait were not read. Reopened as a measurement, not as a lever claim: `write_through` on the fix tree
+  at 56 lanes, next to the four-way run. (5) New, unmeasured: how much of the prefill's idle time is "requests
+  queued, none admissible" because the decode has not reserved or pulled.
