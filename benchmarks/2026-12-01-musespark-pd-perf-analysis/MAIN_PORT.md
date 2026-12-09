@@ -226,6 +226,29 @@ window ring of a real pool). Next evidence, in flight: `j-b2869ac9-c256-4c8f-b61
 one hour: does it halt without the ports?) and `j-67936e63-c6c2-41a1-a92e` (combined with the bounds checks on,
 16 lanes, 20 minutes: a checked DMA names its source line if that is what halts).
 
+**Both follow-up runs failed the same way; the ports are not the cause.**
+
+| Run | Tree | Lanes | Failure |
+|---|---|---|---|
+| `j-69b7ceb2-66df-4143-992a` | combined, no bounds checks | 8 | decode engine, 480 s into the timed phase (device `UserFatal`, above) |
+| `j-67936e63-c6c2-41a1-a92e` | combined, bounds checks on | 16 | decode engine, 310 s into the timed phase (106 requests served, 12 failed) |
+| `j-b2869ac9-c256-4c8f-b61a` | plain main kernel, bounds checks on, window fix on | 48 | decode engine, 35 s into the timed phase (35 served, 13 failed) |
+
+The plain main kernel fails too, and sooner at more lanes, so the fault is in what main runs around the decode
+megakernel in this P/D profile, not in #2420 / #2519 / #2528. The error text of the last two is lost: the decode
+pod's log archive is empty when its container dies (20 bytes), the diagnostics filter did not keep error lines,
+and the VM's credentials expired at 22:49 UTC, so there was no `kubectl logs` while the pods lived. What the one
+captured traceback shows: the failure surfaces in `block_spec_worker.commit` (`padded_h2d`, the first device call
+after the verify forward) of main's `sglang_tpu/experimental/speculative` worker, on a SparseCore, with a request
+arriving (`#transfer-req` 1 or 2) in all three.
+
+Prepared for when credentials are back (nothing submitted): the recipe's diagnostics filter now keeps
+`Detailed error`, `UserFatal`, `halted`, `RuntimeError`, tracebacks and `megakernel built` lines, so the error
+lands in `diag-decode.txt.gz` whatever happens to the pod. Then, one 16-lane run each on the combined tree:
+(1) main's default 8 draft tokens instead of 4 (main's own gate never serves 4); (2) the decode without its radix
+cache and host tier (this profile turns them on; the decode logged copy-ahead backups before each failure);
+(3) main's own decode role settings unchanged behind the megakernel prefill.
+
 The combined branch rebases onto upstream main `94eb03b715` without conflicts (18 commits, tried in a throwaway
 worktree `tmp/wt-rebase-check`, branch `rebase-check`, not pushed); not switched to while the halt is open.
 
