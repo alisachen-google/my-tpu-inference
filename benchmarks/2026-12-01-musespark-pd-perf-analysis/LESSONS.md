@@ -174,6 +174,24 @@ delete a wrong lesson, mark it corrected and say what replaced it.
   - what stays true: a third of the control's hour is `init_load_back` with the device idle (A.0). The fix is
     not this knob; it has to keep the pool evictable (evict ahead of need, not only copy ahead) or shrink the
     load-back volume at its source.
+  - *Final, full timed hour* (measured, control `j-b150325d-06e8-4934-b70b` -> `j-32fda4cf-804a-4bc7-a074`):
+
+    | | Control | Window 262,144 | Change |
+    |---|---|---|---|
+    | Throughput per chip | 26,263 | 18,609 | -29.1% |
+    | p90 interactivity | 100.4 | 109.2 | +8.7% |
+    | Mean TTFT | 17.1 s | 30.9 s | +81% |
+    | Requests completed / errors | 5,535 / 15 | 3,772 / 48 | -31.9% / +33 |
+    | Prefill device busy | 57.5% | 63.4% | +5.9 points |
+    | Prefill forwards | 4,648 | 5,905 | +27.0% |
+    | New tokens per batch | 6,498 | 4,994 | -23.1% |
+    | New tokens per second at the prefill | 8,394 | 8,195 | -2.4% |
+    | Prefix hit rate at the prefill | 0.9600 | 0.9456 | -1.4 points |
+    | Decode running requests (mean) / device busy | 11.5 / 87.4% | 6.6 / 75.3% | -4.9 / -12.1 points |
+
+    The prefill computes the same number of new tokens per second in more, smaller forwards, and the hit rate
+    falls: 1.4 points of hit rate at a 96% hit rate is 36% more tokens to compute per request, so a third fewer
+    requests come out. The cache lost sessions as well as chunk size.
 
 - **Pool sizes, read from the servers' startup lines at last** (measured, `j-84bba2d5-7c66-4a58-9ce3`, fp8 KV):
   prefill device pool 5,138,432 full-context tokens (K 9.80 + V 9.80 GB per rank, 3.8 KB per token and rank),

@@ -1109,6 +1109,10 @@ time in the first loaded ten minutes, 40% in the last.
   | Batches of 2,560 new tokens or fewer | 17% | 51% | +34 points |
   | Batches with the device pool 98% or more unevictable | 0% | 58% | +58 points |
   | Requests completed at minute 30 of the timed hour | 2,810 | 2,145 | -23.7% |
+  | Full hour: throughput per chip | 26,263 | 18,609 | -29.1% |
+  | Full hour: p90 interactivity | 100.4 | 109.2 | +8.7% |
+  | Full hour: mean TTFT | 17.1 s | 30.9 s | +81% |
+  | Full hour: prefix hit rate at the prefill | 0.9600 | 0.9456 | -1.4 points |
 
   The synchronous wait goes, as predicted, but nodes whose copy is in flight stay locked, the pool is unevictable
   most of the time and the admission cuts chunks to what it can get. A busy device running quarter-size batches

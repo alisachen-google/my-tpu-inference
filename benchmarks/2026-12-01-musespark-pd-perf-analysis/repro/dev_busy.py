@@ -9,8 +9,13 @@ max(its Start, the previous Complete) to its Complete. Window: the last WIN seco
 """
 import sys, collections, os
 WIN = int(os.environ.get("WIN", "2700"))
+_day = [0, None]
 def tsec(s):
-    h, m, r = s.split(":"); return int(h) * 3600 + int(m) * 60 + float(r)
+    """Seconds from the log's time of day; a jump back of more than 12 h is midnight (the log has no date)."""
+    h, m, r = s.split(":"); t = int(h) * 3600 + int(m) * 60 + float(r)
+    if _day[1] is not None and t < _day[1] - 43200: _day[0] += 86400
+    _day[1] = t
+    return t + _day[0]
 def load(path):
     starts = collections.deque(); prev_c = None; out = []
     for line in open(path, errors="ignore"):
@@ -30,6 +35,7 @@ def load(path):
 def pct(xs, q):
     xs = sorted(xs); return xs[min(len(xs) - 1, int(q * len(xs)))]
 for path in sys.argv[1:]:
+    _day[0], _day[1] = 0, None
     ev = load(path)
     fw = [e[0] for e in ev if e[1].startswith("unquant_") and e[2] > 50]
     t_end = fw[-1]; win = [e for e in ev if t_end - WIN - 30 <= e[0] <= t_end - 30]

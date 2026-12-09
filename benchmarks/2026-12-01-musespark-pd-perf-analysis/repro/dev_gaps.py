@@ -3,8 +3,13 @@ Device idle gaps come from the per-device Executables log (FIFO pairing of Start
 lines (top-level spans in order, ending at end_ms; sub-span totals after '|')."""
 import sys, collections, re, bisect
 WIN = int(sys.argv[3]) if len(sys.argv) > 3 else 3600
+_day = [0, None]
 def tsec(s):
-    h, m, r = s.split(":"); return int(h) * 3600 + int(m) * 60 + float(r)
+    """Seconds from the log's time of day; a jump back of more than 12 h is midnight (the log has no date)."""
+    h, m, r = s.split(":"); t = int(h) * 3600 + int(m) * 60 + float(r)
+    if _day[1] is not None and t < _day[1] - 43200: _day[0] += 86400
+    _day[1] = t
+    return t + _day[0]
 starts = collections.deque(); prev = None; ev = []
 for line in open(sys.argv[1], errors="ignore"):
     p = line.split()
