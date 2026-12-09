@@ -263,6 +263,58 @@ delete a wrong lesson, mark it corrected and say what replaced it.
    gives back 32 GiB, more than SP+EP's extra 25 GiB. It is a confound against every 76 GB point (the host cache
    size was worth a few percent between 60 and 76 GB); the 48-lane 1P:1D run is the anchor that measures it.
 
+   *Second batch, same day 01:50 UTC* (the owner asked for more ratios; same settings, session hash by
+   conversation id):
+
+   | Run | Layout | Lanes | Chips | Predicted tok/s per chip | Predicted p90 interactivity |
+   |---|---|---|---|---|---|
+   | `j-4df5b01d-7697-4eb9-84b6` | 1P:1D | 32 | 8 | 23.5K to 25.5K | 145 to 155 |
+   | `j-241053f1-7d0f-483c-b75c` | 1P:1D | 52 | 8 | 28.0K to 29.5K | 104 to 110 |
+   | `j-5e60a8ac-74c8-414a-a823` | 1P:3D | 40 | 16 | 14.5K to 16.5K | 160 to 175 |
+   | `j-a7707944-d96f-44b0-81c7` | 1P:3D | 56 | 16 | 16.5K to 18.5K | 145 to 160 |
+   | `j-13195069-7222-4128-83ea` | 2P:2D | 96 | 16 | 22.0K to 24.5K | 105 to 112 |
+   | `j-1a6534d2-48bf-458c-acb2` | 2P:4D | 80 | 24 | 17.0K to 19.5K | 135 to 150 |
+
+7. **In multi-prefill layouts the session key split every trajectory: sub-agents were routed by their own id**
+   (measured in the client's export of `j-8ec1e6fe-0790-49ba-a7e8`, 2P:2D, 10,926 records). The replay has 204
+   trajectories but 1,846 conversations: 186 main agents (4,565 requests, 24.5 per conversation, mean input
+   165K tokens) and 1,660 sub-agents (6,361 requests, 58% of all, 3.8 per conversation, mean input 92K). Every
+   conversation carries its own `X-Correlation-ID`; the router hashes or pins on it, so a sub-agent lands on the
+   prefill of its trajectory only by chance (1 in 2 with two prefills, 1 in 4 with four), and the client busts the
+   cache per trajectory (`--cache-bust=first_turn_prefix`), so the prefix a sub-agent shares exists on one
+   prefill only. What it costs, per prefill pod (measured):
+
+   | Run | Routing | Prefill hit rate | New tokens per client request | tok/s per chip |
+   |---|---|---|---|---|
+   | 1P:1D 56 lanes `j-11cec81e-190e-489e-8d5a` | - | 0.9594 | 5,546 | 26,668 |
+   | 2P:2D 104 lanes `j-b53fb9d3-3e5b-4747-bdf7` | hash of the conversation id | 0.9513 / 0.9422 | 5,980 (+7.8%) | 22,020 |
+   | 2P:2D 104 lanes `j-8ec1e6fe-0790-49ba-a7e8` | count-balanced pins per conversation | 0.9357 / 0.9251 | 8,116 (+46%) | 19,701 |
+
+   The balanced pins made it worse than the hash (-10.5% throughput, +5.6% interactivity, TTFT 22.2 -> 29.2 s):
+   they even out conversations, and each new sub-agent goes to the emptier engine, away from its parent, more
+   systematically than a hash does. The hash run's two prefills were uneven instead (queue 1.9 against 11.8
+   requests). So the 24% multi-pod loss (A, README 14.3) has two parts that pull against each other with a
+   per-conversation key: balance and prefix locality. *This is also why "balanced routing" looked like a
+   prerequisite and then lost: the unit it balanced was wrong, and I had not looked at what one key covers.*
+   **Fix** (serving tree `d3e51e712c`, SP+EP branch `583a1182d8`, 6 unit tests): the client sends the parent's
+   id on sub-agent conversations (`AIPERF_HTTP_X_DYNAMO_SESSION_ID_FROM_CORRELATION_ID=true` adds
+   `X-Dynamo-Parent-Session-ID`; checked in the bench image's source, `j-b9ad4939-d4fe-4053-ba0b`; recipe hook
+   `CLIENT_ENV`), and the router maps a conversation to the root of its tree
+   (`SGLANG_MINI_LB_SESSION_PARENT_HEADER`), for the hash and for the pins, which then count trajectories.
+   **Predictions written before the runs** (SP+EP + table, 72 GB host cache):
+
+   | Run | Layout / lanes | Routing | Baseline | Predicted |
+   |---|---|---|---|---|
+   | `j-4dc44389-7e11-4942-b6d8` | 2P:2D / 96 | hash of the root | `j-13195069-7222-4128-83ea` | hit rate 0.955 or more on both prefills; +5% to +12% tok/s per chip |
+   | `j-53793fe8-643c-47c1-9679` | 2P:2D / 96 | balanced pins per trajectory | same | the same hit rate with even queues; +10% to +20%, lowest TTFT of the three |
+   | `j-8a8371ab-24dd-484d-b057` | 2P:4D / 96 | balanced pins per trajectory | `j-2762c1a7-5d14-434f-8ded` | +8% to +18% |
+   | `j-87836d70-9089-441e-b6f4` | 1P:3D / 48 | hash of the root | `j-c14c2951-7872-4239-8fcd` | one prefill, so only the decode side changes (a sub-agent reuses its trajectory's prefix on the decode): 0% to +5% |
+
+   System-level falsifiers: a prefill hit rate under 0.955 with the root key (then the sub-agents were not the
+   loss); new tokens per client request above 5,800; fewer requests completed in the hour than the baseline. The
+   router prints `with-parent=N` on its first 20 requests and every 500th: N staying 0 means the header never
+   arrived and the run is the baseline again.
+
 ## C. Kernel
 
 1. **Global attention is half of the SP+EP step at 172K and three quarters at 580K** (14.35 of 28.55 ms and 47.53

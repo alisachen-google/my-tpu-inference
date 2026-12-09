@@ -99,6 +99,11 @@ local duration =
   else 3600;
 local concurrencies = agentx.parseConcurrencies(cdk.var('CLIENT_CONCURRENCIES', '1'));
 local benchName = cdk.var('BENCH_NAME', 'musespark-pd-agentx-alisachen');
+// CLIENT_ENV: a JSON object of extra environment for the bench container, e.g.
+// {"AIPERF_HTTP_X_DYNAMO_SESSION_ID_FROM_CORRELATION_ID":"true"} (aiperf then sends X-Dynamo-Session-ID and, on
+// sub-agent conversations, X-Dynamo-Parent-Session-ID; the mini-lb reads the latter under
+// SGLANG_MINI_LB_SESSION_PARENT_HEADER).
+local clientEnv = std.parseJson(cdk.var('CLIENT_ENV', '{}'));
 // DEBUG_IDLE=true stages weights and /tmp/muse_config.json, then idles without a bench so
 // servers can be relaunched in place (cdk_ssh); SGLANG_CACHE_DIR on the weight disk keeps
 // compiled executables across relaunches.
@@ -563,7 +568,7 @@ local benchJob = agentx.benchJob(
     CLIENT_CONCURRENCIES: std.join(' ', [std.toString(c) for c in concurrencies]),
     AIPERF_EXPERIMENTAL_FAST: if fastMode then '1' else '0',
     DURATION: duration,
-  },
+  } + clientEnv,
   resources=dropEphemeral({
     local disk = { 'ephemeral-storage': '64Gi' },
     // The client and its tmpfs /tmp reached ~27Gi on the full trace; with no request,
