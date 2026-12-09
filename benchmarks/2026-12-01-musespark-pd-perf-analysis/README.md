@@ -1425,8 +1425,26 @@ What separates the best P/D point from the aggregated engine (chip-seconds per c
 
 The prefill host is idle 50.3% of the hour, a quarter of the pair's chip time and more than the whole gap. A
 second decode host behind the same prefill would use it, and at today's prefill cost (1.21 per request) that
-loads the prefill to 99.5%: it only works with a cheaper prefill per request. The 1P:3D run
-`j-45d7ab18-e11a-4543-acd4` measures what one prefill host delivers at 80 lanes with the fix.
+loads the prefill to 99.5%: it only works with a cheaper prefill per request.
+
+**Measured next (1P:3D, 80 lanes on one prefill host, `j-45d7ab18-e11a-4543-acd4`): the idle half is not usable
+capacity.** The prefill delivered 158K tokens per second against 249K at 48 lanes: 9,854 tok/s per chip at p90
+297.8 on 16 chips, mean TTFT 60.8 s. The hit rate fell from 0.9688 to 0.9222, and 60% of everything the prefill
+computed (26.0M of 43.2M tokens) was requests with no cached KV at all: whole conversations had left the cache.
+82% of the remaining hits came back from host through the scheduler (522 ms per batch waiting, device busy 63%).
+
+What follows for the comparison with the aggregated engine:
+
+- Tokens per lane are set by the trace (about 5.2K per second per lane while the engines keep up), so throughput
+  per chip is lanes per chip: aggregated 8.0 (32 lanes on 4 chips), P/D 1P:1D 6.0 (48 on 8).
+- Decode hosts added behind a prefill add chips, not lanes (2P:4D: 4.0 lanes per chip). Lanes added to a prefill
+  run out of cache between 56 and 80.
+- **The deciding number is how many lanes one prefill host's cache carries at a hit rate of 0.965 or more: 48
+  today.** At 64, a 3P:4D layout (192 lanes on 28 chips) would be at about 86% of aggregated per chip; equal to
+  aggregated needs 64 lanes per prefill *and* per decode, which the decode cannot give at this interactivity.
+- So on this workload P/D on TPU7x does not reach the aggregated engine per chip by cache management alone; the
+  cache work is worth what it measures (+4.0% tokens, -20% TTFT at 48 lanes) and the next step that can move the
+  ceiling is cache capacity per prefill host (`LESSONS.md` L.12).
 
 ### 16.9 The same stack on main (2026-12-09, in progress)
 

@@ -1454,3 +1454,45 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
     exercised it offline with a fake cache class before resubmitting (`j-c795035b-25b9-4ad6-8e5a`).
     *Rule: a new diagnostic gets an offline run of its own code path before it costs a cluster run; a switch is
     read where the other switches of the same subsystem are read (at use, not at import).*
+12. **One prefill host behind 80 lanes: prediction falsified, on the low side** (`j-45d7ab18-e11a-4543-acd4`,
+    1P:3D, 16 chips, the two switches on, one hour; not yet published or deleted: the VM's credentials expired at
+    22:49 UTC):
+
+    | One prefill host | 48 lanes, 1P:1D `j-b60c6f3f-8ed8-43b9-ba0c` | 80 lanes, 1P:3D `j-45d7ab18-e11a-4543-acd4` | Change |
+    |---|---|---|---|
+    | tokens per second through the prefill | 248,655 | 157,668 | -36.6% |
+    | tok/s per chip at p90 interactivity | 31,082 at 109.0 (8 chips) | 9,854 at 297.8 (16 chips) | |
+    | mean / p90 TTFT | 4.7 s / 10.1 s | 60.8 s / 130.4 s | x12.9 / x13.0 |
+    | requests completed | 5,945 | 4,514 | -24.1% |
+    | prefix hit rate | 0.9688 | 0.9222 | -4.66 points (misses x2.5) |
+    | share of hits loaded from host | 0.32 | 0.82 | +0.50 |
+    | new tokens computed per second | 7,769 | 12,036 | +54.9% |
+    | recomputed with no full-KV hit at all: requests / M tokens | 192 / 8.01 | 283 / 26.01 | tokens x3.2 |
+    | cached full KV not used, M tokens | 0.87 | 0.72 | -17% |
+    | prefill device busy | 49.7% | 63.4% | +13.7 points |
+    | `get_next_batch_to_run` per batch | 260 ms (43% of the cycle) | 522 ms (80%) | x2.0 |
+    | KV free fence: device syncs / seconds | 1,533 / 424 | 4,012 / 1,239 | x2.6 / x2.9 |
+    | prefill queue (mean) | 0.9 | 26.1 | |
+
+    Predicted (L.6): the prefill delivers 250K to 290K tokens per second. Measured: 158K, 37% under the bottom of
+    the range and below what the same host delivers at 48 lanes. I had named only an upper falsifier (340K); the
+    range itself is what failed.
+    **Why (from the logs, not a model):** 26.0M of the 43.2M tokens the prefill computed in the hour (60%) were
+    requests that found *no* full KV for their prompt: whole conversations had left both tiers. The window fix
+    does its part (cached-but-unusable KV is 0.72M, smaller than at 48 lanes); what is missing at 80 lanes is
+    capacity. 82% of the remaining hits come back from host, each through the scheduler, which is where the
+    522 ms per batch and the 1,239 s behind the fence go. The device is busy only 63%: the prefill is not out of
+    compute, it is out of cache and waiting on its own host tier.
+    **What this says about ratios** (with the measured 2P:4D of 16.4): tokens per lane are set by the trace, about
+    5.2K per second per lane whenever the engines keep up (aggregated 32 lanes: 5.4K; 1P:1D 48 lanes: 5.2K; here
+    2.0K because they do not). Throughput per chip is therefore lanes per chip: aggregated 8.0, 1P:1D 6.0. More
+    decode hosts behind a prefill add chips without adding lanes (2P:4D: 4.0 lanes per chip, 17.3K at 202.7), and
+    more lanes per prefill run out of cache between 56 and 80. So **the number that decides P/D against aggregated
+    is how many lanes one prefill host's cache carries at a hit rate of 0.965 or more**: 48 today; 64 would put
+    3P:4D (192 lanes on 28 chips, 6.9 lanes per chip) at about 86% of aggregated, if the decode hosts stay at 48.
+    *Lesson: I predicted from device busy (50% idle, so room for more). The idle half was never usable capacity:
+    the constraint is bytes of cache per conversation, and it only shows when the lanes go up.*
+    *Next idea: measure the prefill host's cache in conversations, not percent: tokens held in each tier at 48,
+    56 and 80 lanes from the pool-usage lines already in these logs, the bytes per cached token of each tier,
+    and what the 918 GiB host could hold; then the cheapest way to hold 64 lanes (host pool size, the window
+    pool's share, the decode host's idle memory).*
