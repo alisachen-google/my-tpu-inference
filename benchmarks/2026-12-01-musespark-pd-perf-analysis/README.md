@@ -1213,3 +1213,74 @@ before that, so the prefill never sees more than `SGLANG_DECODE_MAX_TRANSFER_REQ
 A perfect prefill at 1P:1D therefore buys at most the 27.3% state back, about +7% decode output; the rest of the
 prefill's spare capacity needs a second decode to be used.
 
+
+## 16. Update 2026-12-09: SP+EP with placement serves a whole hour; why the prefill and the multi-pod layouts lose; the decode's idle time; the ratio sweep
+
+Measured unless marked. Details, tables with every run and the predictions written before each run are in
+`LESSONS.md` (A, B.6, B.7, C.13b, C.13c, D.12, E.14).
+
+### 16.1 Where each lever stands after tonight
+
+| Lever (15.5) | Result | Reading |
+|---|---|---|
+| 1. Keep host copies of device-resident sessions (`j-f2a6273f-9144-48eb-8d8c`) | 26,263 -> 26,106 tok/s per chip (-0.6%), p90 interactivity 100.4 -> 97.0 (-3.4%) | The mechanism is confirmed: the blocking wait in `get_next_batch_to_run` falls 472 -> 195 ms per batch and the prefill device goes from 57.5% to 79.8% busy. The gain is spent again: hit rate 0.9600 -> 0.9424 (+45% new tokens per request, host pressure now takes live prefixes) and 552 s of KV free fence syncs. Open: keep the duplicates of live sessions without losing live prefixes |
+| 3. SP+EP with the placement table, 56 lanes (`j-11cec81e-190e-489e-8d5a`) | 26,263 -> 26,668 (+1.5%), 100.4 -> 97.7 (-2.7%), TTFT 17.1 -> 16.0 s | The 8,192-row forward is 488 -> 364 ms on the device (-25%; without the table 439), the device 46.7% busy. The decode is at its cap 62% of the hour, so the faster forward is capacity 1P:1D cannot use. Served a whole hour without the OOM of the earlier runs; one survivor in three, so the ratio runs use a 72 GB host cache |
+| 2. Ratios | in progress, 16.4 | A cause of the multi-pod loss was found first, 16.2 |
+| 5. Decode | 16.3 | Not materially improvable by tuning or by removing idle time |
+
+### 16.2 Two prefills lose because sub-agents were routed by their own id
+
+The replay has 204 trajectories and 1,846 conversations: 58% of the requests come from sub-agent conversations
+(3.8 requests each, mean input 92K tokens) that carry their own `X-Correlation-ID` and share a prefix with their
+trajectory; the client busts the cache per trajectory. The router keyed on the conversation id, so with two
+prefills a sub-agent reached the prefill that holds its prefix half of the time.
+
+| Run | Routing | Prefill hit rate | New tokens per client request | tok/s per chip |
+|---|---|---|---|---|
+| 1P:1D, 56 lanes | - | 0.959 | 5,546 | 26,668 |
+| 2P:2D, 104 lanes `j-b53fb9d3-3e5b-4747-bdf7` | hash of the conversation id | 0.951 / 0.942 | 5,980 (+7.8%) | 22,020 |
+| 2P:2D, 104 lanes `j-8ec1e6fe-0790-49ba-a7e8` | count-balanced pins per conversation | 0.936 / 0.925 | 8,116 (+46%) | 19,701 (-10.5%) |
+
+The balanced pins of section 14.3 made it worse: they even out conversations, which sends each new sub-agent to
+the emptier engine. Fix, in the serving trees (`d3e51e712c`, `583a1182d8`) with unit tests: the client sends the
+parent's id on sub-agent conversations (recipe hook `CLIENT_ENV`), the router routes by the root of the
+conversation tree (`SGLANG_MINI_LB_SESSION_PARENT_HEADER`), and the pins count trajectories. Its effect is being
+measured at 2P:2D against the hash.
+
+### 16.3 Can the decode be made faster?
+
+- **Tuning:** no. Cap sweeps move along the curve; seven kernel knobs at 12 and 16 requests lose or tie; the one
+  exact gain (-1.6% to -4.7% at 5 to 12 requests) is in (14.8).
+- **Expert parallelism on the decode:** exists in the tree, not a speed lever (read, not measured). The decode is
+  bound by weight bytes; under EP the busiest rank reads 1.09x to 1.19x what a TP rank reads, and the tuned
+  4-token plan is TP-only. The tree's own sweep puts it level with TP at 64 rows.
+- **Idle time:** the device is 89.1% busy. Of the idle 10.9%, 3.0 points are host gaps inside steps, 5.0 are the
+  admission of joining requests, 2.9 are starvation while the prefill serves one long uncached request alone
+  (30 to 60 consecutive single-request batches with 11 requests waiting). None of the three is a lever of more
+  than a few percent, and the last one is a TTFT lever, not a curve lever, at 1P:1D.
+- **What is left:** fewer weight bytes per accepted token (a structural change to the step), or more decode chips
+  per prefill, which is the ratio sweep.
+
+### 16.4 Ratio sweep with the SP+EP prefill (in progress)
+
+All with the placement table, 48 lanes per prefill, 72 GB host cache, one hour timed. gsc slices are two hosts, so
+pod counts are even: 2:3 runs as 4P:6D and 3:4 as 6P:8D. Predictions were written before the runs (model: one
+prefill gives 1.9 to 2.1 req/s when the decode is not the limit, one decode takes 1.5 to 1.8, so a prefill feeds
+about 1.2 decodes and no ratio should beat 1P:1D per chip on the curve; falsifier: any point above the 1P:1D
+curve at its interactivity).
+
+| Ratio | Layout / lanes | Chips | Run | Predicted tok/s per chip | Predicted p90 interactivity | Measured |
+|---|---|---|---|---|---|---|
+| 1:1 | 1P:1D / 32 | 8 | `j-4df5b01d-7697-4eb9-84b6` | 23.5K to 25.5K | 145 to 155 | pending |
+| 1:1 | 1P:1D / 48 | 8 | `j-3dcb2275-91ab-42e0-919b` | 29.3K to 30.3K | 108 to 113 | pending |
+| 1:1 | 1P:1D / 56 | 8 | `j-11cec81e-190e-489e-8d5a` (76 GB) | - | - | 26,668 at 97.7 |
+| 1:1 | 2P:2D / 96, hash of the conversation id | 16 | `j-13195069-7222-4128-83ea` | 22.0K to 24.5K | 105 to 112 | pending |
+| 1:1 | 2P:2D / 96, pins per trajectory | 16 | `j-53793fe8-643c-47c1-9679` | +10% to +20% on the hash run | - | pending |
+| 3:4 | 6P:8D / 288 | 56 | `j-1b1c302c-e192-4691-a1d0` | 22K to 25K | 120 to 135 | pending |
+| 2:3 | 4P:6D / 192 | 40 | `j-bfae81e3-8470-4345-a31e` | 20.5K to 23.5K | 135 to 150 | pending |
+| 3:5 | 3P:5D / 144 | 32 | `j-527f9ff3-fcc2-40c8-ba62` | 19.5K to 22.5K | 140 to 155 | pending |
+| 1:2 | 2P:4D / 96 | 24 | `j-8a8371ab-24dd-484d-b057` | 19.6K to 21.9K (+8% to +18% with the new routing) | 125 to 145 | pending |
+
+Capacity: the first submission of fourteen runs was preempted after 20 minutes when a 1,472-chip booking took back
+what the cdk queue had borrowed; the queue is now about twice oversubscribed. The 40 and 56-chip layouts need a
+booking to finish (`LESSONS.md` D.12).
