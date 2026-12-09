@@ -69,6 +69,24 @@ tests pass; the one failure is the same on plain main: `test_pages_freed_by_a_re
 disagg-prefill subtest, a Mock where a tensor is expected); `test_hicache_write_back_copy_ahead.py` 22 -> 24
 passed; `test_muse_megakernel_config.py` 12 passed.
 
+### Item 3, the 4-token decode attention (#2420 on the submission line), ported 2026-12-09
+
+Local commit `1da8b41327` on `muse-main-combined` (not pushed until the checks are in). The submission commit
+with the path rewrite applies with a three-way merge except two hunks in `decode/tp/kernel.py`: the chunk issue
+loop (main's unified sliding-window KV gave `chunk_pages_of` a window-group argument; resolved as main's argument
+list with the commit's `start_page` helper) and the bounds-check flag (kept off for both programs, as in
+`a7005fb176`). The test is renamed `test_muse_megakernel_swa_prefetch.py`.
+
+**Prediction written before the checks** (`j-e46f334b-4dbb-4891-8147` step bench, `j-81c125f1-5392-4ecb-9627`
+numerics with block-256 experts and `--qblock-ref`, `j-a5354c37-d3e2-4f89-b9ac` numerics with natural blocks,
+`j-64d1e5e1-7465-4adc-b5f0` unit tests): the 16-request step falls from 4.70 ms to 4.45 ms or less (3% to 8%
+at every request count; the rest of the gap to the submission line's 4.09 to 4.14 ms is the q4 plan, item 4);
+the numerics tests fail exactly the layer checks they fail on plain main (controls
+`j-4013dbe7-5e06-4ff9-a73a`, `j-b06c3830-f3b2-4737-9bff`) with final outputs matching and ranks identical; the
+new unit test passes. Falsifiers: a step time inside the 3% spread of plain main (then the merged refill path is
+not the one running: read `q4_tuned` and the plan fields of the MK_BENCH line); any layer check that passes on
+plain main and fails here; a final-output mismatch.
+
 ## Open questions
 
 1. Does a TP8 -> TP8 P/D pair on main ship the DFlash draft KV correctly without the SAL draft writer?
