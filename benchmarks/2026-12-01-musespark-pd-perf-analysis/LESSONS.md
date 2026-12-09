@@ -1284,3 +1284,45 @@ reference `j-efba50e6-8112-4bd1-8628`; `repro/muse-agg-agentx.yaml`).
    end). The first attempt was terminated by the kubelet as traffic started (reason not retained); the second
    survived. The recipe now filters the server log through a FIFO so the raw device log never reaches the page
    cache (not yet exercised by a run).
+
+## L. The window-slice fix end to end (56 lanes, 2026-12-09)
+
+Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 chips.
+
+| | Control `j-17ff2577-9b8b-418a-9660` | Two switches, first predicate `j-c1d979e8-2e2d-4ed4-9912` | Change |
+|---|---|---|---|
+| tok/s per chip | 27,210 | 28,105 | +3.3% |
+| p90 interactivity | 102.8 | 101.6 | -1.2% |
+| median interactivity | 117.5 | 116.4 | -0.9% |
+| mean TTFT | 15.03 s | 14.34 s | -4.6% |
+| requests completed | 5,749 | 5,960 | +3.7% |
+| prefix hit rate | 0.9586 | 0.9626 | +0.40 points (misses -9.7%) |
+| new tokens per second at the prefill | 9,213 | 8,469 | -8.1% |
+| cached full KV not used: requests / M tokens | 56 / 4.90 | 73 / 2.21 | tokens -54.9% |
+| of those recomputed from token 0 | 36 | 12 | -66.7% |
+| recompute, no full-KV hit: requests / M tokens | 228 / 10.24 | 240 / 10.72 | +4.7% |
+| `get_next_batch_to_run` per batch | 401 ms | 385 ms | -3.8% |
+| prefill device busy | 56.5% | 51.6% | -4.9 points |
+| KV free fence: device syncs / seconds | 2,656 / 733 | 2,317 / 611 | -12.8% / -16.6% |
+| decode running (mean) / at the cap | 12.9 / 64% | 13.1 / 68% | +0.2 / +4 points |
+
+1. **A measured end-to-end gain from cache management with no trade: +3.3% tokens, +3.7% requests, -4.6% TTFT,
+   hit rate up.** The prefill computes 8% fewer tokens for more requests and is busy 5 points less; the decode
+   is at its cap 68% of the hour, which is where the rest of the saved prefill time goes unused.
+2. **Against the prediction**: throughput +2% to +6%, held (+3.3%); `get_next_batch_to_run` not up by 40 ms,
+   held (-16 ms); whole-prefix class not up by 15%, held (+4.7%); unused cached full KV under 1.0M, missed
+   (2.21M, -55% instead of -80%); hit rate 0.966, missed (0.9626); TTFT 14 s, missed (14.3 s). I predicted from
+   the first 17 minutes of the diagnostic run, where 96% of the loss was the shapes the first predicate covers;
+   over the hour another shape matters.
+3. **What is left, and the second predicate.** Of the 89 rows of the whole run (3.05M tokens), 40 (1.68M) lost
+   the slice two levels up: a node without window KV, then a node with 1,280 to 1,792 tokens of it, then the
+   last page. The first predicate counted the leaf's page and called the checkpoint above superseded; the next
+   turn's match ends one page before the leaf's end, where the window is one page short. The predicate now
+   leaves a leaf's last page out and keeps a slice whose direct child is too short alone (`33d40ff8bc`, unit
+   tests on these shapes). The 48-lane pair runs with it: control `j-2f208bcb-c20e-4dc5-a263`, two switches
+   `j-b60c6f3f-8ed8-43b9-ba0c`. **Prediction**: unused cached full KV under 1.0M tokens for the hour at 48 lanes
+   (the control's value is read first), hit rate at least 0.5 points above the control, throughput +2% to +5%
+   on the control. Falsifier: unused full KV above half of the control's.
+4. **The three-switch run** (`j-670f21fc-50f4-4ac5-89f5`, first predicate): in its first 5 minutes the walk
+   dropped 624 superseded slices of nodes without a host copy, 2 a second, each of which is a synchronous
+   backup in the control. Whether that shows in the scheduler's wait is read from its hour.
