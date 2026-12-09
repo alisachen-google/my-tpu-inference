@@ -982,3 +982,16 @@ Unpublished until cdk works again; numbers are from each run's result JSON (tota
   tokens each (falsifier (b)); whether those are lost prefixes or more trajectory starts is not separated yet.
   Fence: the default run waits 774 s in 2,456 device syncs, the switch run 533 s in 1,559: the fence wait is
   larger in the default, the opposite of what I first claimed (F.22).
+- **Trajectory routing did not bring the hit rate back: the prediction of B.7 is falsified** (per-pod traces,
+  timed hour). 2P:2D with pins per trajectory (`j-53793fe8-643c-47c1-9679`): prefill hit rate 0.9475 / 0.9527,
+  queue 4.8 / 2.4, device busy 59.9% / 52.5%, `get_next_batch_to_run` 345 / 286 ms per batch. 3P:5D
+  (`j-527f9ff3-fcc2-40c8-ba62`): 0.9397 / 0.9278 / 0.9397, queues 6.3 / 13.4 / 12.4. The prediction was 0.955 or
+  more on every prefill (a single prefill has 0.959). Two readings, not separated: the parent header never
+  reached the router (its log lines could not be captured under the device log flood, and I submitted five runs
+  on an unverified switch), or sub-agent placement is not what lowers the hit rate with several prefills. The
+  pods are at least evenly loaded at 2P:2D, which the conversation hash was not (queue 1.9 against 11.8). Next:
+  verify the header with a run whose router log is kept (router stderr to its own file in the job outputs)
+  before any further multi-prefill run depends on it.
+- The two runs without a result (`j-13195069-7222-4128-83ea` 2P:2D hash, `j-1b1c302c-e192-4691-a1d0` 6P:8D)
+  ended with `ServerDisconnectedError` in warmup and `ProfileAborted`: a server pod went away. Exit reasons to
+  be read from `cdkx job desc` once cdk works.
