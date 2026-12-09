@@ -11,8 +11,8 @@ means read in code, not run). Path rewrite for megakernel commits: `sglang_tpu/m
 |---|---|---|---|---|---|
 | 1 | Decode: send every y block when no expert closes it (hang fix) | `b67dbeb894` | path rewrite, applies clean | low | applied (`d8d07c0be7`), not validated |
 | 2 | Megakernels without Pallas bounds checks (TP via #2420, EP #2626) | part of `227f8db574`, `bfddba472a` | two-line edit in `decode/tp/kernel.py` | low | applied (`a7005fb176`); step time within the spread |
-| 3 | Faster decode TP attention for 4-token verify | `227f8db574` (#2420) | hand-merge `kernel.py` KV refill with main's unified SWA KV (#2314), `ops.py`, `config.py`, `scratch.py`, `envs.py` | high | todo |
-| 4 | q4 plan: paired expert arms, depth-5 ring, fp8 QK, pipelined attention tail; then exact-rows switch | `fb181a30d6` (#2519), `c39fb3e9c0` (#2528), local `8fb8a184e3`, `0c587edb2b` | rewrite + merge `ops.py`, `config.py` | medium | todo |
+| 3 | Faster decode TP attention for 4-token verify | `227f8db574` (#2420) | hand-merge `kernel.py` KV refill with main's unified SWA KV (#2314), `ops.py`, `config.py`, `scratch.py`, `envs.py` | high | ported (`1da8b41327`), kernel checks and unit tests pass |
+| 4 | q4 plan: paired expert arms, depth-5 ring, fp8 QK, pipelined attention tail; then exact-rows switch | `fb181a30d6` (#2519), `c39fb3e9c0` (#2528), local `8fb8a184e3`, `0c587edb2b` | rewrite + merge `ops.py`, `config.py` | medium | ported (`cbdd9bf934`, `87be49d3b6`); decode step within 1.5% of the submission line |
 | 5 | Cache: keep write horizon on transfer release; copy-ahead of device-only SWA on backed-up victims | `ba3f241ca0`, `e39e1e1c63` | manual (main moved release into `request_retirer`; keep main's `skips_host_backup`) | medium | ported (`4436751c22`, `05982df96a`); unit tests pass |
 | 6 | P/D recipe: TP8 megakernel prefill role (SP+TP, SP+EP), q4 decode role, `MUSE_PD_*` overrides | local `05ef523958`, `bae77fb4ff`, submission `agentx.py` profile table | manual edit of main's `configs/muse_spark/agentic.py` | medium | todo |
 | 7 | Small serving items | `37727f2c12`, `e0e7ff6fa2`, `30c3d5866d`, `2fdf7b52e7`, mini-lb `efefa98898` `f95650aee5` `583a1182d8` | fuzz or small manual ports | low | todo |
@@ -121,10 +121,35 @@ Decode step, 4 verify tokens, 150K context, 8 layers, ms median:
   layer 4, 0.2706 and 0.2527; `j-a5354c37-d3e2-4f89-b9ac` against the control `j-4013dbe7-5e06-4ff9-a73a`), final
   outputs matching and ranks identical. The numerics run of the full stack (`j-df5e8434-80c6-4e61-a5b2`) is
   not in yet.
+- The numerics run of the full stack with block-256 experts (`j-df5e8434-80c6-4e61-a5b2`): 60 checks, none
+  failing, 10 final outputs matching, ranks identical.
 - Unit tests: the two ported test files pass (`test_muse_megakernel_swa_prefetch.py` 2, `..._q4_defaults.py`
-  3). **Main's own `test_muse_megakernel_config.py` now has 8 failing tests of 18** (it passed before): one
-  reads `attn_skip_idle_streams`, a field the ported commit removes; the others are being read
-  (`j-c27547a0-75cb-4dc2-ad0c`). The branch is not pushed until that file is green or each change is explained.
+  3). Main's own `test_muse_megakernel_config.py` failed 8 of its checks after item 3: one read
+  `attn_skip_idle_streams`, a field the commit removes; the others asserted the old plans of 8-token steps
+  (ring of 10 slots up to 32 rows; folds and a 48 MiB scratch budget at 80, 96 and 128 rows). The commit gives
+  the global-layer chunks their own fp8 ring, which changes those plans. Before changing the test I measured
+  the shapes it covers, plain main -> branch, ms median (`j-9c76536c-513b-43d7-8024` and
+  `j-6c8a2762-a1c2-4430-b895` against `j-19a64858-e3b5-4ead-95c5` and `j-3ac81a0b-9d46-4d23-a8ba`):
+
+  | Requests x verify tokens (rows) | Plain main | Branch | Change | Plan change |
+  |---|---|---|---|---|
+  | 1 x 8 (8) | 1.629 | 1.622 | -0.4% | ring 10 -> 6 |
+  | 2 x 8 (16) | 2.167 | 2.188 | +1.0% | ring 10 -> 6 |
+  | 4 x 8 (32) | 3.094 | 3.065 | -0.9% | ring 10 -> 6 |
+  | 6 x 8 (48) | 3.722 | 3.659 | -1.7% | none |
+  | 9 x 8 (80) | 4.719 | 4.443 | -5.8% | folds off, ring 6 -> 3 |
+  | 12 x 8 (96) | 5.325 | 4.890 | -8.2% | folds off |
+  | 16 x 8 (128) | 5.655 | 5.469 | -3.3% | none in the bench env |
+  | 6 x 4 (24), no exact rows | 2.782 | 2.721 | -2.2% | ring 10 -> 6 |
+
+  No shape main serves or tests is slower (the first four are inside the 3% spread, the large ones are
+  faster), so the test now states the new plans (`997bd1b7cd`); at 96 and 128 rows the last plan is 0.4 to
+  1.1 MiB over the 48 MiB planning budget and inside the kernel's 62 MiB VMEM limit, which the test says.
+  All megakernel unit files, the fence file and the copy-ahead file: 68 passed, 1 failed, the same failure as
+  on plain main (`test_pages_freed_by_a_result_wait_for_the_next_forward`, a Mock where a tensor is expected).
+- Pushed: `muse-main-combined` at `997bd1b7cd` (4-token decode stack), then `5d6a9c537e` (the sliding-window
+  slice fix of `LESSONS.md` J.9 with its tests: 64 passed, the same 1 pre-existing failure; main's
+  `EvictParams` and `MatchResult` differ from the submission line's, the tests are adapted).
 
 ## Open questions
 
