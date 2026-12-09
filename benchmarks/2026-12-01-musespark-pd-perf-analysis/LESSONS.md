@@ -948,6 +948,20 @@ delete a wrong lesson, mark it corrected and say what replaced it.
     prints `q4_tuned` and `qblock_env` in every result line: read those two fields before reading the time.
     Same family as F.10 and F.17.
 
+24. **A probe in a booked namespace evicted my own run (2026-12-09 19:03 UTC).** `r-6fc7c` is a "normal" booking:
+    its namespace can borrow 128 chips from the pool, and the slice controller frees nodes for it by evicting
+    whatever runs there on borrowed capacity. I created a 4-chip probe JobSet in it to test bucket access; its
+    slice came from the nodes of my three-switch run `j-670f21fc-50f4-4ac5-89f5`, 88 minutes into a 115-minute
+    run (`EvictionByEvictionAPI`; cdk restarted it from the beginning). I had written, four hours earlier, that
+    a workload in the booked queue reclaims borrowed nodes "possibly my own", and did not look at what I had
+    running before creating one. *Before creating anything in a booked namespace, list your own cdk jobs that
+    are past start-up and either wait for them or accept the loss in writing.* The probe's answer, for the
+    record: pods there can list `gs://cloud-devkit` and are denied `storage.objects.get`, so the weights cannot
+    be read and a serving run cannot start in a "normal" booking (unchanged since 2026-12-01).
+25. **A failed run went unnoticed for 95 minutes.** The 48-lane control `j-2f208bcb-c20e-4dc5-a263` died 8 minutes
+    after start with `START_SESSION failed` (a bad slice); my waiter listed only the three 56-lane runs.
+    *A waiter watches every job in flight, and a new submission is added to it when it is made.*
+
 ## G. How to work on this (what paid off)
 
 - Write the expectation and the falsifier before the run; the `write_through` test was cheap to close because the
