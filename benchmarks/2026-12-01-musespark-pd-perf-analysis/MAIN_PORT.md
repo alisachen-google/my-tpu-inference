@@ -87,6 +87,20 @@ new unit test passes. Falsifiers: a step time inside the 3% spread of plain main
 not the one running: read `q4_tuned` and the plan fields of the MK_BENCH line); any layer check that passes on
 plain main and fails here; a final-output mismatch.
 
+### Item 4, the q4 plan (#2519, #2528, the row-set knob and the exact-rows switch), ported 2026-12-09
+
+Local commits `cbdd9bf934` and `87be49d3b6` on top of `1da8b41327`. Applied hunk by hunk (`git apply --reject`);
+four hunks were placed by hand: the dev env declarations (main has one block of megakernel dev envs where the
+submission line had two) and the plan lines next to main's unified-KV maps. Every `tpu_envs` name the megakernel
+reads is declared (checked by grep).
+
+**Prediction written before the checks** (`j-027e8cdc-517a-40a4-b36c` step bench with block-256 experts and
+`SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS=24,48`, `j-df5e8434-80c6-4e61-a5b2` numerics with `--qblock-ref`,
+`j-27ea40bf-4fae-4dc5-9a13` unit tests): the step at 4 / 8 / 12 / 16 requests lands within 3% of the submission
+line's same-day 2.196 / 2.968 / 3.744 / 4.092 ms (plain main: 2.338 / 3.248 / 4.003 / 4.699), with `q4_tuned`
+true in every MK_BENCH line; the numerics test keeps final outputs matching and ranks identical; the three unit
+test files pass. Falsifiers: the 16-request step above 4.3 ms; `q4_tuned` false; a final-output mismatch.
+
 ## Open questions
 
 1. Does a TP8 -> TP8 P/D pair on main ship the DFlash draft KV correctly without the SAL draft writer?
