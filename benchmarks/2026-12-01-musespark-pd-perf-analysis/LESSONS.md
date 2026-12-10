@@ -1833,3 +1833,9 @@ With 28 points lost to cache management it can give about 72%, so the pair would
 request rate on 1.5 times the chips: no gain per chip. With those stalls removed it could reach 2 times on 12
 chips, 0.269 requests per second per chip against the aggregated 0.264. So 1P:2D and the prefill cache fixes
 (PR 2767, load-back) only pay together. Not yet run: 1P:2D with one prefill.*
+
+Correction to the closing arithmetic of this section (same day, session 56a8): the "1P:2D not yet run" note is
+wrong as a next step. One prefill behind more decode hosts was measured (L.12, `j-45d7ab18-e11a-4543-acd4`,
+1P:3D at 80 lanes): the prefill ran out of cache, not compute. The projection above assumed today's hit rate
+at twice the lanes, which that run falsified. See README 16.11 for the ordered list of what is left.
+*Before proposing an experiment, search the record for it.*

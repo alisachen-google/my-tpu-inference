@@ -1505,3 +1505,32 @@ out by experiment: the three decode kernel ports, 4 against 8 draft tokens, the 
 bounds checks, commit #2708, request length, two requests arriving together, and disagreement between ranks.
 Open: whether it needs a step in flight (overlap scheduling), under test in `j-41374c29-3c06-46c2-bab4`.
 Details and the mistakes made on the way: `MAIN_PORT.md`.
+
+### 16.11 Update 2026-12-10 evening: where the 48-lane point stands against aggregated, step by step
+
+Full tables in LESSONS M (the second section of that letter). `j-6a1f19f6-c6b7-4c4b-bb55` (1P:1D, 48 lanes,
+30,342 tok/s per chip at p90 105.5) against the aggregated `j-34ab7828-8c77-454d-aa22` (43,399 at 113.7):
+
+| Chip-seconds per completed request | P/D | Aggregated | Difference |
+|---|---|---|---|
+| prefill compute | 1.23 | 1.11 | +0.12 |
+| decode compute | 2.28 | 2.50 | -0.22 |
+| idle devices | 1.45 (prefill 1.24, decode 0.20) | 0.18 | +1.27 |
+| total | 4.96 | 3.79 | +1.16 (+31%) |
+
+- The pair's compute per request is now below the aggregated engine's. The whole gap is the prefill device
+  standing idle 50.2% of the hour; the decode device is 91.9% busy and at its cap of 16 on 44% of samples.
+- **What does not close it** (all measured): a second or third decode host behind one prefill (16.4, LESSONS
+  L.12: at 80 lanes one prefill runs out of cache, hit rate 0.922, TTFT 61 s, 9,854 per chip); two prefills
+  (the cache splits); removing the prefill's backup waits alone (PR 2767: TTFT -10%, tokens within the spread,
+  because the decode is the limit at 48 lanes).
+- **What is left that can**, in order of expected size:
+  1. A faster decode step on the same 4 chips: the pair is decode-bound, so decode speed converts one to one
+     until the prefill becomes the limit near 1.5 times today's rate. This is the megakernel decode on main; it
+     is blocked by the device halt at busy joins (16.10, MAIN_PORT), which is why that bug has the priority.
+  2. More cache per prefill host, so one prefill can carry 64 to 72 lanes: the 80-lane run failed on capacity,
+     not on compute (device 63% busy). Host tier size and the load-back path (14.8% of the prefill's hour at 48
+     lanes) are the levers; PR 2767 becomes worth its 12 points of scheduler time only in that regime.
+  3. With both, a layout with more decode chips per prefill starts to pay; without them it does not.
+- VR200 (137,647 per chip at 106.8) stays 4.5 times above the best P/D point per chip and 1.5 times per dollar
+  at the list prices used here (16.8); nothing in this list reaches it.
