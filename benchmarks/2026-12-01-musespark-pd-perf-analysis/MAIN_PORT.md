@@ -466,7 +466,8 @@ creates these two tensors on the device synchronously (`torch.tensor(..., device
 host `seq_lens` at the seed. This is a reading of the code, not yet a result. (The read-only code map that
 pointed here also found no other place where a new row reads a device value before it is written.)
 
-Three runs on the combined branch (`0`-suffix commit above adds the switches; all with overlap on, 48 lanes):
+Three runs on the combined branch (commit `c9eed2e946` adds the switches; all with overlap on, 48 lanes):
+keep `j-9d8fa2d7-fb4b-4c8e-aef6`, sync `j-f5f59b5c-26cb-4314-8267`, read-back `j-e80eda51-c737-4f28-8a0a`.
 
 | Run | Change | Prediction | Falsifier |
 |---|---|---|---|
