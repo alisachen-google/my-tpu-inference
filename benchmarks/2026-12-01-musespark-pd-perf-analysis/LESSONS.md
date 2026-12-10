@@ -1599,3 +1599,37 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
     victims as soon as their copy is acknowledged; starting a request's load-back while it waits for its
     bootstrap with the decode (1 to 2 s today); a larger device pool on the prefill host, which runs no decode.
     Not retried: keeping host duplicates (closed, net zero).*
+16. **Backups past the write horizon at 56 lanes: the stall goes, the throughput does not move**
+    (PR 2767; `j-e9b81aa9-7633-4627-af4a` switch on against `j-c795035b-25b9-4ad6-8e5a` switch off, both 20 timed
+    minutes with the cache timers, compared over the same timed window, rank TP0; `repro/ab_compare.py`):
+
+    | Timed 1,200 s, 56 lanes | Switch off | Switch on | Change |
+    |---|---|---|---|
+    | tok/s per chip | 26,291 | 26,437 | +0.6% |
+    | p90 interactivity | 106.3 | 107.1 | +0.8% |
+    | mean / p90 TTFT | 10.52 s / 21.21 s | 10.33 s / 21.07 s | -1.8% / -0.7% |
+    | requests completed | 2,004 | 2,003 | 0 |
+    | prefix hit rate | 96.25% | 96.22% | -0.03 points |
+    | prefill device running a forward | 38.8% | 39.3% | +0.5 points |
+    | prefill forwards per second | 1.71 | 2.13 | +24.8% |
+    | scheduler blocked on device-to-host copies | 30.9% of wall | 13.4% | -17.5 points |
+    | per synchronous backup wait | 8.4 ms | 3.8 ms | -55% |
+    | per internal-node backup | 47.0 ms | 14.9 ms | -68% |
+    | host load-back | 20.5% of wall, 272 ms each | 15.2%, 212 ms | -5.4 points, -22% |
+    | fence device syncs / seconds | 789 / 228 s | 69 / 9 s | -91% / -96% |
+    | backups issued past the write horizon | 0 | 46,383 | |
+
+    Against the prediction (L.15): blocked on copies under 15% of wall, held (13.4%); `get_next_batch_to_run`
+    under 200 ms per batch, held (182 ms over the whole run against 372); throughput +8% to +15%, **falsified**
+    (+0.6%, inside the run-to-run spread). The hit rate did not move, so neither falsifier on the cache side
+    fired.
+    **Why the freed time buys nothing here:** the same number of requests completed. At 56 lanes the decode is
+    at its cap 43% to 49% of the time and arrivals are set by the lanes, so a prefill that stalls less forms its
+    batches sooner and smaller (25% more forwards for 2% more tokens) and then waits for requests instead of for
+    copies. The device ran a forward 39% of the time before and after.
+    *Lesson: I predicted an end-to-end gain from a stage timer, the same mistake as L.12 from the other side. A
+    wait removed from a stage that is not the bottleneck moves the wait, not the result. The mechanism numbers
+    are what this change is worth: it matters where the prefill is the limit (more decode capacity behind it, or
+    main's smaller pool where these waits were 35% to 77% of wall in warm-up).*
+    *Also corrected: the control's blocked share over its timed 20 minutes is 30.9%, not the 50.9% of L.13, which
+    took the last 20 timer lines and ran into the cool-down.*
