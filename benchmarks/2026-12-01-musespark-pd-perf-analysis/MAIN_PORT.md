@@ -693,3 +693,42 @@ at step 34: two new requests joining a request that had arrived one step earlier
 `unquant_L921_split7_fwd`, the same cores. That is the first busy arrival, as in every run without a device
 wait: eight of eight. The falsifier I wrote is met. For the pair with `j-36c132f9-eaa4-4481-b617` (same tree plus
 `SGLANG_TPU_PD_JOIN_NO_OVERLAP`): if that run survives, the join switch is what does it, not #2421. Job deleted.
+
+**`j-36c132f9-eaa4-4481-b617` (#2421 plus `SGLANG_TPU_PD_JOIN_NO_OVERLAP=1`): falsifier met, and a sharper
+pattern** (2026-12-10 21:10 UTC, session of 00:22).
+
+- Warm-up passed (the #2421-only run `j-bf6bdc84-1352-4dcc-9b2c` halted there at step 34), 21 timed requests
+  completed (mean time per output token 4.64 ms), 15 joins went through the early path with the same
+  `forward_ct` on all eight ranks. Halt at the 15th: step 953, one new request (88,433 tokens) joining four
+  running, `unquant_L921_split11_fwd`, same cores. So processing the previous result before a join is not a
+  complete workaround either.
+- **The three runs with a wait of any kind halt at the same event of the replayed trace.**
+
+  | Run | Wait | Halting step | Row common to all three (origin about 61,290 tokens) | New row |
+  |---|---|---|---|---|
+  | `j-e80eda51-c737-4f28-8a0a` | read-back at batch changes | 954, 3 running + 1 | host length 61,436, device 61,439 | 88,434 |
+  | `j-4c2d4ba5-0955-4eb4-8170` | drain before admission | 968, 4 running + 1 | host length 61,439 | 63,087 |
+  | `j-36c132f9-eaa4-4481-b617` | previous result processed first | 953, 4 running + 1 | host length 61,439 | 88,433 |
+
+  61,440 is 240 x 256: that row is writing the last slot of page 239 and the first slots of page 240, a page it
+  has not written before (its eight candidate slots span two pages in each step record). In
+  `j-e80eda51-c737-4f28-8a0a` a second running row is in the same position (host 89,342, device 89,345: host on
+  page 348, device on 349). The "one in fifteen" I reported was this one event reached after 15 to 17 joins, not
+  a rate.
+- Not sufficient on its own: the same run served a join at step 379 with a running row at device length 45,823
+  (last slot of its page). And rows cross page boundaries at steps without a join all the time.
+- The read-back plus draft-check run (`j-5bace87e-133f-4810-96b0`, halt at step 881) is the other class: no row
+  near a boundary, but a request joining one step after another request's first step. The unwaited runs all halt
+  in that class at the first such arrival (8 of 8 with `j-bf6bdc84-1352-4dcc-9b2c` and `j-1e2484fb-f25d-4af9-b408`).
+
+Where an invalid page would turn into this fault (read from `megakernels/muse_megakernel/decode/tp/kernel.py`,
+`kv_write_call`): each verify token row is written with one HBM copy to `page * 256 + pos % 256`, where `page`
+is read from the full or the sliding-window page table at entry `request * pages_per_seq + pos // 256` and used
+without a range check, and `pos` is the device's own length. An entry that is unmapped (-1) or stale for the page
+being crossed onto is an out-of-bounds HBM write, which is the class the XLA error page gives for a `UserFatal`
+without a check message. Not yet shown: that such an entry exists at the halting step.
+
+Next, when credentials are back (the VM's ADC expired about 20:55 UTC; cdk and kubectl fail,
+`j-36c132f9-eaa4-4481-b617` is failed and not yet deleted): a host-only check, every step, of the two page
+tables at the entries the write kernel will read for each live row (positions host length to host length + 7),
+logged before the launch. It adds no device wait, so it does not move the halt.
