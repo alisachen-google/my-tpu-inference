@@ -440,3 +440,39 @@ overlap.
 Falsifier: the same halt with the stack in `event_loop_normal_disagg_decode`.
 Not a result either way: a start-up or first-step failure of another kind (the megakernel decode may not
 support running without overlap), or a stack that again shows the overlap loop.
+
+**A candidate cause found by reading the arrival path: host tensors released while their upload is still
+queued.** On main, a request that arrives at the decode gets its rows seeded like this
+(`sglang_tpu/hooks/experimental_spec.py`, `_relay_disagg_seed`; `decode_schedule_batch_mixin.py`):
+
+1. `req_pool_indices` and `seq_lens` are created as host tensors ("keep them on CPU here to avoid dead H2D
+   copies").
+2. The seed uploads them with `.to(device, non_blocking=True)`: `req_pool_indices` directly, `seq_lens` inside
+   `FutureMap._store`, and writes the request's rows of the future map with them.
+3. In the same scheduler iteration every host reference goes: `prepare_for_decode` rebinds `seq_lens_cpu`, the
+   forward entry rebinds `batch.seq_lens`, a merge discards the arriving batch object (and with it
+   `req_pool_indices_cpu` and the seed's draft input).
+
+The device has one queue. With a forward in flight the upload waits behind it, and by the time it runs the host
+memory may have been reused. The length or pool row the megakernel then gets for the new request is whatever is
+there. With an idle engine the upload runs at once. This fits what is measured: only arrivals that find the
+engine busy halt, the indices the host logs are all in range, and some joins are served (the memory was not yet
+reused, or holds a harmless value, in which case that request decodes from a wrong position silently).
+
+The code base states the rule elsewhere: `host_metadata_cache.py` ("Keep the CPU source alive for the
+non-blocking copy"), `mm_schedule_tpu.py` ("Keep the host sources of the non_blocking uploads alive until they
+complete"), and `spec_utils.padded_h2d` uploads non-blocking only from pinned memory. The submission tree
+creates these two tensors on the device synchronously (`torch.tensor(..., device=...)`) and never uploads a
+host `seq_lens` at the seed. This is a reading of the code, not yet a result. (The read-only code map that
+pointed here also found no other place where a new row reads a device value before it is written.)
+
+Three runs on the combined branch (`0`-suffix commit above adds the switches; all with overlap on, 48 lanes):
+
+| Run | Change | Prediction | Falsifier |
+|---|---|---|---|
+| keep | `SGLANG_TPU_PD_SEED_H2D=keep`: same non-blocking uploads, host tensors held in a 512-entry ring | no halt; busy joins served through the timed phase | the same halt at a join |
+| sync | `SGLANG_TPU_PD_SEED_H2D=sync`: the two uploads made blocking | no halt | the same halt at a join |
+| read-back | `SGLANG_SPEC_STEP_READBACK=1`: at each batch change, read the step's device rows (pool row, length, root token) and compare with the host | a new row whose device length, token or pool row differs from the host's at a busy join; or, since the read-back waits for the device before the host tensors go, joins served with every read-back OK | a halt at a join whose read-back was OK for every row |
+
+If keep halts and sync does not, the cause is in these uploads but is not the lifetime of these two tensors. If
+both halt and the read-back is OK at the halting join, this candidate is dead.
