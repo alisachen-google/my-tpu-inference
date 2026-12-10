@@ -1458,3 +1458,50 @@ the runs looking for the cause: `MAIN_PORT.md`, "Item 6, serving bring-up on gsc
 Capacity: the first submission of fourteen runs was preempted after 20 minutes when a 1,472-chip booking took back
 what the cdk queue had borrowed; the queue is now about twice oversubscribed. The 40 and 56-chip layouts need a
 booking to finish (`LESSONS.md` D.12).
+
+### 16.10 Update 2026-12-10: backups that overlap the running forward (PR 2767), and the main decode halt
+
+**Backups past the write horizon (draft PR `sgl-project/sglang-torchtpu#2767`, switch
+`SGLANG_TPU_HICACHE_BACKUP_PAST_WRITE_HORIZON`, default off).** The prefill scheduler's largest stall was the
+device-to-host backup of evicted prefixes: every backup was held by the KV free fence until the forwards in
+flight had finished, then copied with nothing running. A backup whose nodes were last written before the oldest
+running forward was formed cannot be touched by any running forward, so it is now issued at once and overlaps
+the forward.
+
+| 1P:1D, same tree, same day, timed window | Lanes | Switch off | Switch on | Change |
+|---|---|---|---|---|
+| Scheduler blocked on device-to-host copies | 56 | 30.9% of wall | 13.4% | -17.5 points |
+| | 48 | 23.3% | 10.6% | -12.8 points |
+| Per synchronous backup wait | 56 | 8.4 ms | 3.8 ms | -55% |
+| | 48 | 8.4 ms | 4.1 ms | -51% |
+| KV free fence device syncs | 56 | 789 | 69 | -91% |
+| | 48 | 1,604 | 136 | -92% |
+| Host load-back, share of wall | 56 | 20.5% | 15.2% | -5.3 points |
+| | 48 | 14.8% | 11.1% | -3.7 points |
+| Prefix hit rate | 48 | 96.90% | 96.86% | -0.03 points |
+| tok/s per chip | 56 | 26,291 | 26,437 | +0.6% |
+| | 48 | 30,342 | 30,940 | +2.0% |
+| p90 interactivity | 56 | 106.3 | 107.1 | +0.8% |
+| | 48 | 105.5 | 107.3 | +1.7% |
+| Mean TTFT | 48 | 5.33 s | 4.77 s | -10.4% |
+
+Jobs: 56 lanes `j-c795035b-25b9-4ad6-8e5a` / `j-e9b81aa9-7633-4627-af4a`; 48 lanes, one hour each,
+`j-6a1f19f6-c6b7-4c4b-bb55` / `j-7551f550-7752-47e3-be42`. Safety: 62 unit tests including three that compare
+the copied KV with the written KV; an audit run with 503,568 unfenced backups and none copying a slot a running
+forward writes (`j-bb156840-4a42-46cd-8ee2`); a known-answer validation whose right and wrong answers are the
+same with the switch off and on (`j-b0e11817-af4c-4751-8cd8` / `j-2de9d578-4bb0-4fb7-a418`).
+
+Reading: the mechanism is measured at both loads and is not in doubt. The end-to-end numbers move the right way
+by about the spread between runs (a run of the 48-lane control's settings a day earlier gave 31,082 at 109.0),
+so **no end-to-end gain is claimed on 1P:1D**: the decode sets the pace there, and prefill time that is freed
+turns into prefill idle time. The change is worth having where the prefill is the limit (more decode per
+prefill, or a faster decode), and it removes the largest single item from the list of prefill stalls. What is
+left on that list, in order: host load-back of a cached prefix (11 to 15% of wall, bandwidth-bound at about
+275K tokens/s), then the copies still made synchronously.
+
+**Main.** Still no end-to-end point. The megakernel decode on main halts on device at the first step in which
+newly arrived requests run while the engine is busy; arrivals into an idle engine are served (34 of 34). Ruled
+out by experiment: the three decode kernel ports, 4 against 8 draft tokens, the decode radix cache, megakernel
+bounds checks, commit #2708, request length, two requests arriving together, and disagreement between ranks.
+Open: whether it needs a step in flight (overlap scheduling), under test in `j-41374c29-3c06-46c2-bab4`.
+Details and the mistakes made on the way: `MAIN_PORT.md`.
