@@ -323,3 +323,37 @@ fused bucket ops", `252f89ec5d`): it gathers the bonus tokens and lengths of a p
 by request pool row in one compiled op. Test: the combined branch with that commit reverted
 (`muse-main-combined-no2708`), same load. If it runs through, #2708 is the regression for two or more requests
 joining in one step; if it halts too, the cause is older.
+
+### The halting decode on main against the serving decode on the submission line (2026-12-10)
+
+Logs (decode diagnostics of `j-a53d62fd-683b-483a-a56b` on main, `j-625a2a9f-14bd-41e3-b1db` on the submission
+line): both show the same start-up (2,872 recompile messages, 104 megakernels built, none after serving starts)
+and ordinary `Decode batch` lines; main shows nothing unusual before the fatal line, at 2 to 7 running requests
+and 4% to 10% of the pool. The submission decode runs 16 requests and takes arrivals all hour.
+
+**The halt comes at the first step with two arrivals.** Expected seconds to such a step is 1 / (arrival rate^2 x
+step time), with 1.64 arrivals a second at 48 lanes and an 18 ms step:
+
+| Lanes | Expected | Observed, seconds into the timed phase |
+|---|---|---|
+| 8 | about 740 | 480 |
+| 16 | about 190 | 51, 110, 307, 310 |
+| 48 | about 21 | 22, 35 |
+
+and the three captured halting steps each have two new requests (above). So it is not a rare race: a step in
+which two requests join fails, every time, on main; one joining is fine.
+
+What differs on the decode (rendered configurations, `agentic.py` of each tree, same recipe inputs):
+
+| | Submission line (serves) | Main (halts) |
+|---|---|---|
+| draft attention backend | `pallas_tpu_rpa_batched` (set by `MUSE_PD_SAL_DRAFT=1`, which main does not know) | `pallas_tpu_rpa_v3` |
+| window KV pool (from the log) | its own pool (`#swa token`) | the unified pool's window (`#window_2047 token`) |
+| how a transferred request's batch is built | lengths and pool rows uploaded to device | #2708: kept on host and relayed through the future map |
+| decode host tier | `write_through`, 56 GB | `write_back` (ruled out: the halt is unchanged with the decode radix cache off) |
+| verify tokens | 4 | 4 (and 8 halts too) |
+
+Two tests in flight, same load (32 lanes): `j-a1279ab6-93cf-44d4-8e55` (main with #2708 reverted) and
+`j-3a3f18d2-258a-4f6b-8327` (main with the draft on `pallas_tpu_rpa_batched` on both engines). My own start-up
+fix (`kv_cache_layout` defaulting to None for the window state) was checked and is not on the Raiden path: the
+value feeds a layout digest and a non-Raiden connector only.
