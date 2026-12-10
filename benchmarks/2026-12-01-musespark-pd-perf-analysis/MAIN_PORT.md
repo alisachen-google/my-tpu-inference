@@ -268,3 +268,47 @@ main kernel, by bounds checks) this puts the fault in what a transferred request
 likely the draft model's state for the transferred context, which an aggregated engine writes itself during
 prefill and a P/D decode has to receive. Not established yet: which index is bad. The record now also prints each
 row's verify candidates and draft window slots (`j-` of the rerun below).
+
+### The prefill on main, by stage (`j-38f71ae9-358f-4651-a666`, combined branch, 48 lanes, 2026-12-10)
+
+The run died 22 s into the timed phase (decode halt, below), so this is its warm-up traffic (12.7 minutes), read
+from the scheduler's own exclusive stage clock (`scheduler_stage_metrics`, now also printed on the
+`Cache wait diag` line) and the cache timers. Rank TP0.
+
+| | Minutes 3 to 10 | Minutes 10 to 12 |
+|---|---|---|
+| hit rate / share of hits loaded from host | 0.713 / 0.98 | 0.945 / 0.96 |
+| scheduler in `get_next_batch_to_run` | 85.0% | 73.4% |
+| scheduler in `process_batch_result` (waits for the forward) | 11.1% | 16.2% |
+| `run_batch`, `process_queue`, `recv_requests`, other | 3.9% | 10.4% |
+| inside it: `evict_for_alloc` | 78.3% of wall | 50.4% |
+| of which synchronous backups of internal nodes (`backup_for_write_back`) | 76.5% (917 calls, 352 ms each) | 34.9% (192 calls, 218 ms) |
+| of which leaf backups through the synchronous path (`sync_wait`) | 1.4% | 14.2% |
+| host load-back (`init_load_back`) | 3.1% (80 calls, 162 ms) | 26.9% (162 calls, 199 ms) |
+
+- **On main the dominant wait is the synchronous backup of internal nodes** (the window component's device walk
+  calling `backup_node_for_write_back`, `unified_radix_cache.py:2374`, from `components/swa.py:825`): two a
+  second at 352 ms each, which is one in-flight forward (the fence's device sync) plus the copy. On the
+  submission line the same call is 2% of wall in steady state and 12% in warm-up.
+- **The prefill's device pool on main is 3.40M tokens** (`max_total_num_tokens=3397888`, 11.3 GB left free),
+  against 5.1M on the submission line; host pools: 14.9M tokens of full KV (61 GB), 0.93M of window KV (10.9 GB)
+  and 0.93M of draft window KV (2.4 GB). At 48 lanes that pool holds under half of the working set, which is
+  why 96% of the hits come back from host. Why it is a third smaller is not looked at yet (the draft's own pools
+  are one candidate).
+- Both are warm-up readings; the steady state needs a run that survives the timed phase.
+
+### The decode halt: two requests joining in the same step (2026-12-10)
+
+Both black-box captures show the same thing: the step that halts is the first one in which **two** newly
+transferred requests enter the batch together.
+
+| Run | Batch before | Halting step |
+|---|---|---|
+| `j-88129f1d-01fa-4ccb-aa65` (32 lanes) | 2 requests, 7 steps recorded | 4 requests, `out_lens=[510, 203, 1, 1]` |
+| `j-38f71ae9-358f-4651-a666` (48 lanes) | 5 requests, 7 steps recorded | 7 requests, `out_lens=[915, 552, 425, 321, 275, 1, 1]` |
+
+Requests join one at a time all through these runs without a halt. On main a P/D decode gets a request's draft
+state from the prefill (`SGLANG_TPU_PD_DECODE_DRAFT_PREFILL` is off in every profile, so the prefill runs the
+draft over the prompt and ships its KV; `hooks/experimental_spec.py:222`), and the first step writes the draft's
+KV for the new rows through `full_to_swa` (`block_spec_worker.py:296`). Which index is wrong when two rows are
+new is what `j-3ec8340c-c2c0-425e-8962` prints (each row's verify candidates and draft window slots).
