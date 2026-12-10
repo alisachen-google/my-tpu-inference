@@ -483,3 +483,49 @@ stack is `event_loop_normal_disagg_decode`) and the first request raised
 `ValueError: The experimental TPU spec worker requires overlap scheduling outside --disaggregation-mode prefill`.
 That is the third outcome written down before the run: not a result either way. The question it was meant to
 answer (does the halt need a step in flight) is carried by the three upload tests instead.
+
+**The upload candidate is refuted, three ways** (2026-12-10 16:15 UTC).
+
+| Run | Change | Outcome |
+|---|---|---|
+| `j-9d8fa2d7-fb4b-4c8e-aef6` | host tensors of the arrival-time uploads held alive | halt in warm-up at the first arrival that found the engine busy (3 new requests right after a request's last step) |
+| `j-f5f59b5c-26cb-4314-8267` | those uploads made blocking | halt in warm-up at the first join (2 new into 2 running) |
+| `j-e80eda51-c737-4f28-8a0a` | device rows read back at each of 52 batch changes | every read-back OK (pool row, length, root token of every row, new rows included), 16 joins into a busy engine served, halt at the 17th, whose read-back was also OK |
+
+All three falsifiers written before the runs were met. The lengths, pool rows and root tokens the step gets on
+the device are right at the halting join; the arrival-time uploads are not the cause. *Mistake to keep: I
+presented this candidate to the user with the supporting evidence listed and the missing evidence (no
+measurement yet) only as a caveat. The code comments about keeping host sources alive were real, and they said
+nothing about whether these two tensors were the ones that mattered.*
+
+What the three runs add that is measured:
+
+- **The halting step runs the same programs as the joins that are served.** On one rank of the read-back run,
+  the two served joins into four requests and the halting join into four requests ran the same 21 programs in
+  the same order before the verify program (`unquant_L921_split9_fwd`, the forward that begins with the
+  embedding at `unquant.py:921`); only the verify program differs in outcome. So it is the verify program's data,
+  not a different code path.
+- **Where it halts is fixed.** In every capture, on four different machines, the cores reported are
+  `0x0x0_SC3`, `0x1x0_SC3`, `1x0x0_SC2` and `1x1x0_SC3`: one SparseCore per chip, and the executables named are
+  on `TC1` of each chip. The engine's eight ranks are the two TensorCores of four chips, so these are the odd
+  ranks, which is why only TP1, TP3, TP5 and TP7 raise. The even ranks' cores report nothing.
+- **Nothing on the verify path calls a SparseCore kernel** (megakernel, head, sampling: no use of the
+  SparseCore Pallas API), and every XLA SparseCore offload flag in `LIBTPU_INIT_ARGS` is off (all-reduce,
+  reduce-scatter, all-gather, gather). What the verify program runs on a SparseCore is therefore something XLA
+  places there on its own (sort or top-k for sampling, a scatter, or a layout conversion); not identified.
+- **Waiting for the device at batch changes makes joins survive more often.** With the read-back (which waits
+  for the device once per batch change, before the step's forwards) 16 of 17 busy joins were served, including
+  the warm-up joins of the kind that halted first in the six captures without it. That is a rate, not a cure:
+  the 17th halted with the queue drained.
+- The halting join in the read-back run again had running requests whose verify window had just moved onto a
+  newly allocated page (two of three rows, pages 2256 and 2257, at the step before), as in
+  `j-a1279ab6-93cf-44d4-8e55`. The warm-up halts have no such crossing, so this is a note, not a pattern.
+- The second program in the error text (`tt_jit_distributed.barrier_ones`) is a barrier issued 300 ms after the
+  scheduler exception, during shutdown; a consequence.
+
+Two runs in flight:
+
+| Run | Change | Prediction | Falsifier |
+|---|---|---|---|
+| `j-51f8c61f-8979-49c8-ab56` | `SGLANG_TPU_PD_DRAIN_BEFORE_ADMIT=1`: when a forward is unprocessed, wait for the device before the arriving requests are seeded (the single-queue counterpart of the stream wait upstream does at this point and TPU skips) | no halt through 15 timed minutes; if so it is a workaround and the first end-to-end number on main | a halt at a join. Given the 17th join above halted with the queue drained later in the step, I put this at about even |
+| `j-5bace87e-133f-4810-96b0` | at batch changes, also read the draft's outputs back between the draft and the verify step: draft token and candidate id ranges against the vocabulary, non-finite draft logits, the verify rows' slots and positions | at the halting join, an out-of-range id or non-finite logits on some row, which would put the bad data upstream of the verify program (the draft, or the state it reads for that row) | the halting join's draft outputs all in range and finite: then the bad data is in what the verify program reads itself (KV, page tables) |
