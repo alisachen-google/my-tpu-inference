@@ -259,6 +259,12 @@ local ownerLauncher = cdk.boolVar('OWNER_LAUNCHER', false);
 // SANITY_PROMPTS=true: before each replay the bench sends three fixed prompts at temperature 0 and prints the
 // answers as SANITY_OUT lines, so two server builds can be compared on real weights from the bench log.
 local sanityPrompts = cdk.boolVar('SANITY_PROMPTS', false);
+// KV_VALIDATE=true: before the replay the bench sends KVVAL_PROMPTS (default 24) long fixed prompts one at a
+// time at temperature 0, twice. With a prefill pool smaller than one round (PREFILL_ARGS max_total_tokens) the
+// second round's prefixes come back from host, so its answers test the KV that was backed up and loaded back
+// against the first round's fresh compute. Prints KVVAL lines and a KVVAL_SUMMARY in the bench log. Needs real
+// acceptance on the decode (SGLANG_SIMULATE_ACC_LEN=-1).
+local kvValidate = cdk.boolVar('KV_VALIDATE', false);
 local ownerServerScript = agentx.fill(
   |||
     set -x
@@ -493,6 +499,41 @@ local sglangScrape = |||
         '
         VLLM_URL="${VLLM_URL:-}" SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-${MODEL_NAME:-}}" python3 -c "$(printf "%s" "$SANITY_CODE" | sed "s/^ *|//")" || true
       fi
+      if [ "@KVVAL@" = "1" ]; then
+        KVVAL_CODE='
+          |import json, os, random, time, urllib.request
+          |url = os.environ["VLLM_URL"].rstrip("/") + "/v1/chat/completions"
+          |model = os.environ.get("SERVED_MODEL_NAME", "")
+          |N = int(os.environ.get("KVVAL_PROMPTS", "24"))
+          |PAIRS = int(os.environ.get("KVVAL_PAIRS", "6000"))
+          |def prompt(i):
+          |    rng = random.Random(1000 + i)
+          |    body = " ".join("item%d=%d" % (k, rng.randrange(100000)) for k in range(PAIRS))
+          |    q = " Question: what value does item7 have, and what value does item%d have? Answer with the two numbers only." % (PAIRS - 3)
+          |    return "Document %d. " % i + body + q
+          |def ask(i, tag):
+          |    body = {"model": model, "messages": [{"role": "user", "content": prompt(i)}], "max_tokens": 64, "temperature": 0}
+          |    t = time.time()
+          |    try:
+          |        req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+          |        r = json.load(urllib.request.urlopen(req, timeout=3600))
+          |        m = r["choices"][0]["message"]
+          |        u = r.get("usage", {})
+          |        text = (m.get("reasoning_content") or "") + " || " + (m.get("content") or "")
+          |        cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens")
+          |        print("KVVAL %s %d prompt_tokens=%s cached=%s secs=%.1f out=%s" % (tag, i, u.get("prompt_tokens"), cached, time.time() - t, json.dumps(text[:300])), flush=True)
+          |        return text
+          |    except Exception as e:
+          |        print("KVVAL %s %d ERROR %r" % (tag, i, e), flush=True)
+          |        return None
+          |first = [ask(i, "round1") for i in range(N)]
+          |second = [ask(i, "round2") for i in range(N)]
+          |same = [i for i in range(N) if first[i] is not None and first[i] == second[i]]
+          |bad = [i for i in range(N) if i not in same]
+          |print("KVVAL_SUMMARY prompts=%d round2_equals_round1=%d differing=%s errors=%d" % (N, len(same), bad, sum(x is None for x in first + second)), flush=True)
+        '
+        VLLM_URL="${VLLM_URL:-}" SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-${MODEL_NAME:-}}" python3 -c "$(printf "%s" "$KVVAL_CODE" | sed "s/^ *|//")" || true
+      fi
       _orig_run_agentic_replay "$@"
       rc=$?
       local dv=$(( $(sglang_metric spec_verify_calls_total) - v0 ))
@@ -560,7 +601,7 @@ local benchJob = agentx.benchJob(
     PP_SIZE: '8',
     PCP_SIZE: '1',
   },
-  replayRewrites=[agentx.fill(sglangScrape, { SPEC_STEPS: specDraftTokens, SANITY: if sanityPrompts then '1' else '0' })] + durationRewrites + thresholdRewrites,
+  replayRewrites=[agentx.fill(sglangScrape, { SPEC_STEPS: specDraftTokens, SANITY: if sanityPrompts then '1' else '0', KVVAL: if kvValidate then '1' else '0' })] + durationRewrites + thresholdRewrites,
   // 533 GB rsync plus the cold compile of target, draft and megakernel.
   waitTimeoutSeconds=10800,
   env={
