@@ -477,3 +477,9 @@ keep `j-9d8fa2d7-fb4b-4c8e-aef6`, sync `j-f5f59b5c-26cb-4314-8267`, read-back `j
 
 If keep halts and sync does not, the cause is in these uploads but is not the lifetime of these two tensors. If
 both halt and the read-back is OK at the halting join, this candidate is dead.
+
+**Overlap off is not a runnable configuration** (`j-41374c29-3c06-46c2-bab4`). The switch took this time (the
+stack is `event_loop_normal_disagg_decode`) and the first request raised
+`ValueError: The experimental TPU spec worker requires overlap scheduling outside --disaggregation-mode prefill`.
+That is the third outcome written down before the run: not a result either way. The question it was meant to
+answer (does the halt need a step in flight) is carried by the three upload tests instead.
