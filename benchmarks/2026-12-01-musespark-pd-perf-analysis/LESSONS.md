@@ -1692,12 +1692,16 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
     | per synchronous backup wait | 8.4 ms | 4.1 ms | -51% |
     | host load-back | 14.8% of wall, 282 ms | 11.1%, 223 ms | -3.7 points, -21% |
     | fence device syncs / seconds | 1,604 / 438 s | 136 / 27 s | -92% / -94% |
-    | prefill device running a forward | 38.1% | 38.8% | +0.7 points |
+    | prefill device running a forward | 48.1% | 49.5% | +1.4 points |
 
     All end-to-end numbers move the right way (+2.0% tokens, +1.7% p90 interactivity, TTFT -10%), and all by
     about the spread between runs: yesterday's run of the control's settings gave 31,082 at 109.0 with TTFT
     4.71 s (`j-b60c6f3f-8ed8-43b9-ba0c`). I report the pair as measured and do not claim an end-to-end gain from
     it. The mechanism is the same as at 56 lanes and is not in doubt.
+    *Correction (2026-12-10 evening): the forward share in this table first read 38.1% and 38.8%. That script
+    paired each program's end with the most recent launch, which undercounts when a small program is launched
+    while a forward runs. Pairing launches and ends in queue order (`repro/pfhour.py`, as `dev_busy.py` does)
+    gives 48.1% and 49.5%. The other rows do not use that pairing.*
     *What a control on the same day is worth: against yesterday's control this run read -0.5%; against today's,
     +2.0%. Neither sign is established. Two more pairs would be needed to say which, and at 8 chips and two
     hours a pair, with a result this small, the chips are better spent on a layout where the prefill is the
@@ -1712,12 +1716,72 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
     helper `/mnt/disks/scratch/alisachen/tmp/wl_state.py`) and treats `spec.active == false` as terminal. A job
     that shows `InQueue` after it was once `Pending` has been evicted: look at once.*
 
-21. **A check that covers two call sites does not test a class of bug (2026-12-10).** I tested "host buffer
-    released before a queued upload reads it" by holding the buffers at the two arrival-time uploads, saw the
-    halt again and called the candidate refuted. The speculative worker has dozens of such uploads at a batch
-    change (padded state rows, sampling parameters, pool-row indices, the accept plan), all from temporaries,
-    and the tree itself says the source must be kept alive (`host_metadata_cache.py`, `mm_schedule_tpu.py`).
-    The second test wraps `Tensor.to` and `Tensor.copy_` for the whole decode process
-    (`SGLANG_TPU_H2D_KEEP`, `j-1e2484fb-f25d-4af9-b408`); result in `MAIN_PORT.md`.
-    *When a hypothesis is about a pattern, test the pattern at the place every instance passes through, not at
-    the instances I happened to be reading.*
+21. **I built a candidate on a code comment and a grep, and the tree contradicts both (2026-12-10).** Candidate:
+    "a non-blocking upload reads its host buffer late, and the worker uploads from temporaries at every batch
+    change". I took the premise from two comments ("keep the CPU source alive") and the list of sites from a
+    grep, told the user it was "a bit better than even", and submitted `j-1e2484fb-f25d-4af9-b408` to test it.
+    A read-only inventory of the decode path then found: (a) `sglang_tpu/host_upload.py` states the contract,
+    "torch_tpu copies the host bytes during the call, so the source may be changed or freed afterwards", and
+    names the unit test that pins it; (b) most of the sites I listed (sampling parameters, the padding relay,
+    the accept plan) are not reachable in this configuration; (c) the reachable ones at admission and at a
+    batch change are the two my earlier keep and sync tests already covered. The candidate is now unlikely
+    before its run has started; the run stays as the direct check.
+    *Before proposing a mechanism that rests on what a backend does, look for where the tree states and tests
+    that contract. A grep hit is a call site, not a reachable one: check reachability for the configuration
+    before counting it as evidence. And an inventory costs ten minutes; it goes before the cluster run, not
+    alongside it.*
+
+## M. P/D at 48 lanes against the aggregated engine, step by step (2026-12-10)
+
+`j-6a1f19f6-c6b7-4c4b-bb55` (1P:1D, 48 lanes, 8 chips, PR 2767 switch off, timed hour 12:22:52 to 13:22:52 UTC)
+against `j-34ab7828-8c77-454d-aa22` (aggregated, 32 lanes, 4 chips, timed hour 17:25:17 to 18:25:17 UTC the day
+before). Device shares from each engine's launch log on its first core, programs paired in queue order
+(`repro/pfhour.py`, `repro/dechour.py`, `repro/agghour.py`, `repro/agghist.py`). The aggregated image names both
+its prefill and its decode forwards after the same call site, so they are split by duration: 2,718 programs of
+100 ms or more against 2,719 prefill batch lines.
+
+| Client side | P/D 48 lanes | Aggregated 32 lanes | P/D against aggregated |
+|---|---|---|---|
+| tok/s per chip | 30,342 | 43,399 | -30.1% |
+| p90 / median interactivity | 105.5 / 122.7 | 113.7 / 145.0 | -7.2% / -15.4% |
+| TTFT mean / median / p90 | 5.33 / 3.55 / 13.05 s | 5.98 / 1.73 / 5.04 s | -11% / +105% / +159% |
+| requests per second, per chip | 1.614, 0.202 | 1.055, 0.264 | -23.5% per chip |
+| mean prompt / output tokens | 149,381 / 1,028 | 163,606 / 1,007 | -8.7% / +2.1% |
+
+| Device hour | P/D prefill engine | P/D decode engine | Aggregated engine |
+|---|---|---|---|
+| prefill forwards | 48.1% (5,853 of 296 ms) | - | 29.3% (2,718 of 388 ms) |
+| decode forwards | - | 87.8% (19.2 ms per step) | 59.9% (13.2 ms per step) |
+| other programs | 1.7% | 4.0% | 6.0% |
+| idle | 50.2% | 8.1% | 4.7% |
+| new tokens per batch / per forward-second | 4,664 / 15,777 | - | 6,223 / 16,053 |
+| requests running in decode (mean) | - | 11.9, at the cap of 16 for 44% | 7.8 |
+| prefix hit rate / hits loaded from host | 96.90% / 31.6% | - | 97.29% / 14.0% |
+
+| Chip-seconds per completed request | P/D | Aggregated | Difference |
+|---|---|---|---|
+| prefill compute | 1.23 | 1.11 | +0.12 |
+| decode compute | 2.28 | 2.50 | -0.22 |
+| idle | 1.45 (prefill 1.24, decode 0.20) | 0.18 | +1.27 |
+| total | 4.96 | 3.79 | +1.16 (+31%) |
+
+Prefill scheduler thread over the hour (60 s stage totals of rank 0): `get_next_batch_to_run` 41.8% (eviction
+25.1%, of which 23.3% is waiting for device-to-host backup copies and 438 s of that is the free fence waiting
+for the running forward; load-back from host 14.8%, 282 ms a call on 32% of batches), `process_batch_result`
+27.7% (the wait for the forward), `process_queue` 11.6% (polling transfers to the decode), idle 6.9%,
+`recv_requests` 4.6%, `run_batch` 2.7%, `sanity_check_cache` 2.5%, other 2.4%.
+
+1. **The whole gap is idle chips, and 86% of the idle is the prefill engine.** P/D computes a request slightly
+   cheaper than the aggregated engine (3.51 against 3.61 chip-seconds busy): its decode runs fuller batches
+   (-0.22), its prefill computes 5% more new tokens per request at the same rate per forward-second (+0.12).
+2. **The decode engine is the limit**: 91.9% busy, at its cap 44% of the hour with 3.8 requests waiting, while
+   the prefill's queue is empty after 76% of its batches.
+3. **Of the prefill device's idle half, roughly 28 points are cache work with requests waiting** (backup waits
+   outside a running forward about 13, load-back 15) **and roughly 22 are no batch to form** (idle, polling,
+   receiving). This split is an estimate: the stage totals are 60 s sums and are not aligned with the device's
+   gaps one by one.
+4. **What follows.** A second decode behind this prefill is not available today: at 80 lanes one prefill runs out
+   of cache (L.12, hit rate 0.922, 9,854 per chip). At 1P:1D the pair needs +31% requests to match the
+   aggregated engine per chip, and the decode is at 92%. So the order is: a faster decode step (main's megakernel
+   decode, blocked by the halt in `MAIN_PORT.md`), then the prefill's cache capacity and its waits, which decide
+   how many lanes one prefill can carry.

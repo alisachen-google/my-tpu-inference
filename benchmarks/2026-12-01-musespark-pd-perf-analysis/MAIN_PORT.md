@@ -585,3 +585,24 @@ switch the rewritten values arrive, with either mode the original ones; dtype ch
 | Run | Change | Prediction | Falsifier |
 |---|---|---|---|
 | (next) 48 lanes, 600 s | `SGLANG_TPU_H2D_KEEP=1`, join log only, no device wait anywhere | `h2d-keep` lines on all eight ranks; warm-up joins served (six of six halted there before); no halt through the timed phase. I put this at a bit better than even. | a halt at a busy join with the switch active: sources up to 4 MiB are not the cause |
+
+**Evidence against the upload candidate, found before its run started** (2026-12-10 19:40 UTC).
+
+- `sglang_tpu/host_upload.py` (commit `3c49741c0a`, #2136) states the backend's contract: "A non-blocking upload
+  still runs in queue order, so later programs read the uploaded values; torch_tpu copies the host bytes during
+  the call, so the source may be changed or freed afterwards. test/registered/tpu/unit/test_host_upload.py pins
+  both properties." The two "keep the source alive" comments I relied on are defensive, not the contract.
+- A read-only inventory of the decode path for this configuration (DFLASH block worker, overlap on, megakernel,
+  SWA pool, no context or pipeline parallelism): the uploads I listed from `sampler.py`, `host_padding_relay.py`
+  and `dflash_utils_tpu.py` are not reachable here. Reachable uploads from temporaries are five: the pool rows
+  and lengths seeded at admission (`experimental_spec.py:108`, `overlap_utils.py:703`), the pool rows rebuilt at
+  a batch change (`experimental_spec.py:114`), `schedule_batch.py:3613` (result unused here) and
+  `allocator_tpu.py:260` (device result unused). The first three are exactly the sites the earlier keep and sync
+  tests covered, and those runs halted.
+- Also from that file: a blocking upload "returns only after every program already queued on the TPU has
+  finished", which is why the exception surfaces in `padded_h2d` at commit.
+
+So I now expect `j-1e2484fb-f25d-4af9-b408` to halt at the first busy join, as before. Revised estimate that it
+survives: about one in ten. It stays in the queue as the direct check of the contract in this engine. What still
+stands from today: the halting join's device rows and draft outputs are correct, the device was drained when the
+verify step started, and the halt comes 6 ms into the verify program.
