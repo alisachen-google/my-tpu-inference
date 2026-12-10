@@ -644,3 +644,26 @@ step.
 | Run | Change | Prediction | Falsifier |
 |---|---|---|---|
 | (next) 48 lanes, 600 s | upstream #2421 picked (`94eb03b715`): the decode preallocation keeps page indices on the host; at our base every request joining a busy decode read the new full-attention indices back from the device to fill the host full-to-SWA mapping. Join log only, no test switches. | That read-back is on exactly the path that fails and feeds the table the verify step's `swa_page_indices` come from. I put a clean run at about one in four. | a halt at the first busy arrival in warm-up |
+
+**A device wait before admission is not a workaround either** (2026-12-10 19:25 UTC).
+`j-4c2d4ba5-0955-4eb4-8170` (`SGLANG_TPU_PD_DRAIN_BEFORE_ADMIT=1`): through warm-up and into the timed phase, 53
+batch changes, 16 mixed joins served, halt at the 17th (step 968: one new request, 63,087 tokens, pool row 47,
+joining four running; program `unquant_L921_split11_fwd`; same four cores). 23 requests completed, mean time per
+output token 4.96 ms. Same rate as the read-back runs (16 of 17, 12 of 13). Job deleted.
+
+Read from the device log of `j-5bace87e-133f-4810-96b0` at the halting step: all eight ranks launched the verify
+program within 1.4 ms of each other (the usual skew: p90 1.1 ms, p99 3.5 ms), the fault came 7 ms later, the four
+odd ranks logged the program's end with the error and the four even ranks never logged it. The step's two
+earlier programs ended on all ranks together. So the ranks were in step. The decode's KV free fence made two
+device syncs in that run, neither next to the halting join.
+
+Read from the code: the host scheduler is parked in `commit` (`padded_h2d` is a blocking upload here) until the
+verify program ends, so by the time the loop forms the next batch the device has finished the previous forward
+and only its *result* is unprocessed on the host. "Busy" therefore means "previous result not yet processed",
+more than "device still computing". Two device waits in two places changed the rate from six of six to about one
+in sixteen, which says timing matters, but neither reproduces the condition that has never halted (about 100
+arrivals): previous result processed, then the batch formed.
+
+| Run | Change | Prediction | Falsifier |
+|---|---|---|---|
+| (next) 48 lanes, 900 s | `SGLANG_TPU_PD_JOIN_NO_OVERLAP=1` (commit `a7560425e2`): an iteration that is about to admit a waiting request into a batch with room processes the previous result first, through the loop's existing early path; every other step keeps overlap | no halt through warm-up and the timed phase; the switch logs the same decisions on all eight ranks. About even: it reproduces the idle condition for the host and the device, but a mixed batch (running rows plus new rows) is still not what an idle arrival runs. If it holds it is a workaround that costs one step without overlap per join. | a halt at a join whose iteration logged the early processing: an unprocessed result is not the trigger, and what is left is the mixed batch itself |
