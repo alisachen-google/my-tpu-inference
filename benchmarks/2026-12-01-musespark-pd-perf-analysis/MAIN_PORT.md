@@ -622,3 +622,25 @@ unprocessed halt; arrivals into an idle engine never do; a device wait at the ba
 forwards lets 28 of 30 busy joins through; at a halting join the device rows and the draft's outputs are
 correct, the device is drained when the verify step starts, and the halt comes 6 ms into the verify program.
 `j-4c2d4ba5-0955-4eb4-8170` (device wait before admission) is in warm-up with no halt yet.
+
+**Both tests met their falsifiers** (2026-12-10 19:20 UTC).
+
+| Run | Change | Outcome |
+|---|---|---|
+| `j-1e2484fb-f25d-4af9-b408` | `SGLANG_TPU_H2D_KEEP=1`, installed on all eight ranks | halt in warm-up at step 40: three new requests right after a request's last step, `unquant_L921_split7_fwd`. The first busy arrival, as in the six captures before: seven of seven. |
+| `j-4c2d4ba5-0955-4eb4-8170` | drain the device before arriving requests are seeded into a busy engine | warm-up passed, 23 timed requests served, halt at step 968: one new request joining four running, `unquant_L921_split11_fwd`. 53 batch changes logged before it. A lower rate, as with the read-back; not a workaround. |
+
+The host-buffer candidate is refuted, and the tree said so before I ran it: `sglang_tpu/host_upload.py` states
+that torch_tpu copies the host bytes during the call and that a unit test pins this. I found that note only
+after submitting (the code inventory surfaced it). The inventory also showed that most of the upload sites I
+listed are not reachable in this configuration, and that the reachable ones were the ones my first keep test
+already covered. *Read the module that documents a behaviour before building a test on the opposite assumption.*
+
+What stands: halts only at steps where the batch changes while a forward is unprocessed; a device wait anywhere
+before that step's forwards (read-back, draft check, drain at admission) lowers the rate from every time to
+about one in 15 to 50, and none removes it; rows, lengths, tokens and draft outputs are correct at the halting
+step.
+
+| Run | Change | Prediction | Falsifier |
+|---|---|---|---|
+| (next) 48 lanes, 600 s | upstream #2421 picked (`94eb03b715`): the decode preallocation keeps page indices on the host; at our base every request joining a busy decode read the new full-attention indices back from the device to fill the host full-to-SWA mapping. Join log only, no test switches. | That read-back is on exactly the path that fails and feeds the table the verify step's `swa_page_indices` come from. I put a clean run at about one in four. | a halt at the first busy arrival in warm-up |
