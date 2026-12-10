@@ -686,3 +686,10 @@ two write-ups of the keep and drain results; `j-4c2d4ba5-0955-4eb4-8170` was del
 both had read it. Nothing was lost. The sessions now use: jobs touched only by the session that submitted them,
 one job each (16 chips at the top priority), append-only edits here, `git log` read before any commit to the
 tree.
+
+**Upstream #2421 alone does not remove the halt** (2026-12-10 20:20 UTC, session 56a8).
+`j-bf6bdc84-1352-4dcc-9b2c` (tree `5bffb24562`: #2421 picked, join log only, no test switches) halted in warm-up
+at step 34: two new requests joining a request that had arrived one step earlier, 3 rows,
+`unquant_L921_split7_fwd`, the same cores. That is the first busy arrival, as in every run without a device
+wait: eight of eight. The falsifier I wrote is met. For the pair with `j-36c132f9-eaa4-4481-b617` (same tree plus
+`SGLANG_TPU_PD_JOIN_NO_OVERLAP`): if that run survives, the join switch is what does it, not #2421. Job deleted.
