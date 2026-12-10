@@ -1633,3 +1633,19 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
     main's smaller pool where these waits were 35% to 77% of wall in warm-up).*
     *Also corrected: the control's blocked share over its timed 20 minutes is 30.9%, not the 50.9% of L.13, which
     took the last 20 timer lines and ran into the cool-down.*
+17. **Checking the KV behind PR 2767** (2026-12-10):
+    - Slot audit under load (`j-bb156840-4a42-46cd-8ee2`, 56 lanes, all 8 ranks): 503,568 backups past the write
+      horizon, none copying a slot a running forward writes; the 184 deferred ones did not overlap either, so
+      the audit met no conflict in live traffic (the unit tests show one would be caught).
+    - Output validation, first version (recipe `KV_VALIDATE=true`; 24 fixed prompts of 35K tokens of
+      `itemN=value` pairs, twice, prefill pool capped at 400K tokens so round 2 reloads every prefix from host):
+      `j-86bc337e-167f-4fb7-a26f` (off) and `j-7176d054-1f2a-4f14-83d9` (on). Every stated value of `item7` is
+      right in both rounds of both runs (19/0 and 14/0 off, 19/0 and 16/0 on); answers identical between the two
+      runs in 22 of 24 prompts in round 1 and 22 of 24 in round 2.
+    - **A criterion that could not discriminate, caught by the baseline:** "round-2 text equals round-1 text"
+      holds for only 5 of 24 prompts with the switch off. A fresh compute and a cached prefix are different
+      numeric paths and free-form reasoning drifts within a sentence. Had I run only the treatment I would have
+      read 4 of 24 as a failure of the change.
+      *Rule: a correctness check gets its control first; the pass criterion is fixed from what the control does.*
+    - Second version in flight (six known values per prompt, 500 output tokens): `j-b0e11817-af4c-4751-8cd8`
+      (off), `j-2de9d578-4bb0-4fb7-a418` (on).
