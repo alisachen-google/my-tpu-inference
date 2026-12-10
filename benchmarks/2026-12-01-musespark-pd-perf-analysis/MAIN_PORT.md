@@ -257,3 +257,14 @@ worktree `tmp/wt-rebase-check`, branch `rebase-check`, not pushed); not switched
 1. Does a TP8 -> TP8 P/D pair on main ship the DFlash draft KV correctly without the SAL draft writer?
 2. Does the megakernel prefill on main produce the draft's captured hidden states in a P/D prefill role?
 3. No image exists at the main tip; the dependency lock changed after the newest one (`main-1f9d9f683c`).
+
+**The decode halt is on the first decode step of requests that have just arrived** (`j-88129f1d-01fa-4ccb-aa65`,
+combined branch, 32 lanes, `SGLANG_SPEC_STEP_DIAG=1`: the last eight steps' host-side inputs, printed when a step
+raises). Seven steps with two running requests (54K and 63K tokens of context, 488 to 507 tokens generated) ran;
+the eighth is the first with two new requests in the batch (`out_lens=[510, 203, 1, 1]`, contexts 24,706 and
+22,005 tokens, pool slots 15 and 12) and it is the one that halts. Together with the earlier runs (every recorded
+halt had one or two requests arriving; unchanged by 8 draft tokens, by the decode radix cache off, by the plain
+main kernel, by bounds checks) this puts the fault in what a transferred request brings to its first step, most
+likely the draft model's state for the transferred context, which an aggregated engine writes itself during
+prefill and a P/D decode has to receive. Not established yet: which index is bad. The record now also prints each
+row's verify candidates and draft window slots (`j-` of the rerun below).
