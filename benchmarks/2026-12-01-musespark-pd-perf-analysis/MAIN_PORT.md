@@ -399,3 +399,44 @@ such arrivals were served before the one that halted. Still only the odd ranks r
 Next test, `j-f0185fe7-7bfd-45a6-a497`: the decode without overlap scheduling (`disable_overlap_schedule`), so no forward is in
 flight when a batch is formed. If the halt goes, it is an ordering problem between an arrival and the step in
 flight, and the run doubles as a way to get a first end-to-end number on main.
+
+**The overlap-off test did not run as intended; its capture is still useful** (`j-f0185fe7-7bfd-45a6-a497`).
+The recipe's `DECODE_ARGS` is only read by the config-file launch path; these runs use `OWNER_LAUNCHER=true`,
+which takes server arguments from `MUSE_PD_ARGS_JSON` inside `DECODE_ENV`. The switch never reached the engine
+(the crash stack is `event_loop_overlap_disagg_decode`), so the run was one more capture of the same halt with
+overlap on. `repro/submkep.sh` now has a `DAX` hook that passes decode server arguments the way the launcher
+reads them. *Mistake to keep: I checked that the string was in the stored recipe, not that anything reads it.
+The check for a switch is the engine's own printed configuration or a code path that only exists with the
+switch on. Two more submissions were then lost to shell quoting (deleted within a minute each); the stored
+environment is now parsed as JSON, inner JSON included, before a run is left to queue.*
+
+What the capture adds (all eight ranks, each batch change):
+
+| Decode steps | Batch change | Outcome |
+|---|---|---|
+| 1 to 33 (sixteen times) | new requests into an idle engine, one to four at a time | served |
+| 35 | two new requests into an idle engine | served |
+| 39 | two new requests join those two, which are at 10 output tokens | halt |
+
+- With `j-2201d7b7-c84e-4eec-8ff9` that is two runs in which **the first arrival that finds the engine busy
+  halts it**, and 34 of 34 arrivals into an idle engine are served.
+- The program named in the error is the forward for the halting step's batch size: `unquant_L921_split<2n+1>_fwd`
+  for n requests in five of five captures (3 requests: split7; 4: split9; 5: split11). The same programs run
+  without error when the same number of requests arrive into an idle engine, so the program itself is sound; its
+  inputs at a join are not.
+- In the long captures the running requests have different output lengths (for example 672, 393, 173 and 27 in
+  `j-a1279ab6-93cf-44d4-8e55`), so some joins were served before the one that halted. The two warm-up captures
+  halt at the first join; they are the ones with short prompts (about 500 tokens) and requests a few steps old.
+- Correction to an earlier note: main serves the windowed draft too. The launcher on the combined branch sets
+  `speculative_draft_model_path` to `...-DFlash2-swa` and writes that checkpoint (`_write_swa_draft`); the
+  dry-run config confirms it. The draft difference between the trees is the attention backend only.
+
+**Overlap off, passed the way the launcher reads it** (`j-41374c29-3c06-46c2-bab4`, 48 lanes, stored
+`DECODE_ENV` parsed: `MUSE_PD_ARGS_JSON = {"disable_overlap_schedule": true}`).
+Prediction: if the halt needs a step in flight when an arriving request's first step is formed, the run gets
+through warm-up and into the timed phase with no SparseCore halt, and the decode stack, if anything is logged,
+is `event_loop_normal_disagg_decode`. That would also be the first end-to-end number on main, at the cost of
+overlap.
+Falsifier: the same halt with the stack in `event_loop_normal_disagg_decode`.
+Not a result either way: a start-up or first-step failure of another kind (the megakernel decode may not
+support running without overlap), or a stack that again shows the overlap loop.
