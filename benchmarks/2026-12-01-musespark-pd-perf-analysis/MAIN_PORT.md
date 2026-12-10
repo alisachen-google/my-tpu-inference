@@ -312,3 +312,14 @@ state from the prefill (`SGLANG_TPU_PD_DECODE_DRAFT_PREFILL` is off in every pro
 draft over the prompt and ships its KV; `hooks/experimental_spec.py:222`), and the first step writes the draft's
 KV for the new rows through `full_to_swa` (`block_spec_worker.py:296`). Which index is wrong when two rows are
 new is what `j-3ec8340c-c2c0-425e-8962` prints (each row's verify candidates and draft window slots).
+
+**Third capture, same pattern, and a suspect** (`j-3ec8340c-c2c0-425e-8962`, combined branch, 32 lanes, the
+record now with each row's verify candidates and draft window slots): the halting step goes from one request to
+three, two of them new (`out_lens=[1, 1, 1]`, contexts 540, 1,179 and 603 tokens; earlier captures had new
+requests of 22K to 66K tokens, so length is not it). Every row's verify candidates and draft slots are in range
+with no negative entry, so the bad index is not in what the record prints. The path a new request takes into a
+decode batch was changed by the newest commit of the base, #2708 ("Host live_mask, CPU prepare_for_prebuilt, and
+fused bucket ops", `252f89ec5d`): it gathers the bonus tokens and lengths of a padded batch from the future map
+by request pool row in one compiled op. Test: the combined branch with that commit reverted
+(`muse-main-combined-no2708`), same load. If it runs through, #2708 is the regression for two or more requests
+joining in one step; if it halts too, the cause is older.

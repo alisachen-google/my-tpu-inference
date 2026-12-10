@@ -506,13 +506,14 @@ local sglangScrape = |||
           |model = os.environ.get("SERVED_MODEL_NAME", "")
           |N = int(os.environ.get("KVVAL_PROMPTS", "24"))
           |PAIRS = int(os.environ.get("KVVAL_PAIRS", "6000"))
+          |ASK = [7, PAIRS // 6, PAIRS // 3, PAIRS // 2, 2 * PAIRS // 3, PAIRS - 3]
           |def prompt(i):
           |    rng = random.Random(1000 + i)
           |    body = " ".join("item%d=%d" % (k, rng.randrange(100000)) for k in range(PAIRS))
-          |    q = " Question: what value does item7 have, and what value does item%d have? Answer with the two numbers only." % (PAIRS - 3)
+          |    q = " Question: list the values of " + ", ".join("item%d" % k for k in ASK) + ". Write one line per item in the form itemN=value and nothing else."
           |    return "Document %d. " % i + body + q
           |def ask(i, tag):
-          |    body = {"model": model, "messages": [{"role": "user", "content": prompt(i)}], "max_tokens": 64, "temperature": 0}
+          |    body = {"model": model, "messages": [{"role": "user", "content": prompt(i)}], "max_tokens": int(os.environ.get("KVVAL_MAX_TOKENS", "500")), "temperature": 0}
           |    t = time.time()
           |    try:
           |        req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
@@ -521,7 +522,7 @@ local sglangScrape = |||
           |        u = r.get("usage", {})
           |        text = (m.get("reasoning_content") or "") + " || " + (m.get("content") or "")
           |        cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens")
-          |        print("KVVAL %s %d prompt_tokens=%s cached=%s secs=%.1f out=%s" % (tag, i, u.get("prompt_tokens"), cached, time.time() - t, json.dumps(text[:300])), flush=True)
+          |        print("KVVAL %s %d prompt_tokens=%s cached=%s secs=%.1f out=%s" % (tag, i, u.get("prompt_tokens"), cached, time.time() - t, json.dumps(text[-1200:])), flush=True)
           |        return text
           |    except Exception as e:
           |        print("KVVAL %s %d ERROR %r" % (tag, i, e), flush=True)
