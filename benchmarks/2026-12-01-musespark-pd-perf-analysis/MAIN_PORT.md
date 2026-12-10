@@ -379,3 +379,23 @@ the log.
 *Mistake to keep: I reported "two requests joining in one step" as the trigger after three captures and built a
 timing argument on it. Three of three is not a pattern when the alternative (one joins, and at these loads a
 second often does too) was never excluded.*
+
+**The ranks agree; the halt is not a divergence** (`j-2201d7b7-c84e-4eec-8ff9`, combined branch, 48 lanes, every
+rank logging each step whose requests changed). All eight ranks logged the same 18 changes with the same request
+ids, in the same order, including the last one. The run halted in the bench's warm-up, which makes the sequence
+short enough to read whole:
+
+| Decode steps | Batch change | Outcome |
+|---|---|---|
+| 1 to 11 (five times) | one new request into an idle engine | served |
+| 13 | **five** new requests into an idle engine at once | served |
+| 15 to 35 (eleven times) | one new request into an idle engine, two of them on a reused pool row | served |
+| 42 | three new requests (rows 10, 20, 7; two reused) at the step where the one running request left | halt |
+
+So: arrivals into an idle engine are safe however many arrive (17 of 17); every recorded halt (five captures now)
+is at a step where requests arrive while the engine was decoding the step before; and in the longer runs many
+such arrivals were served before the one that halted. Still only the odd ranks raise.
+
+Next test, `j-f0185fe7-7bfd-45a6-a497`: the decode without overlap scheduling (`disable_overlap_schedule`), so no forward is in
+flight when a batch is formed. If the halt goes, it is an ordering problem between an arrival and the step in
+flight, and the run doubles as a way to get a first end-to-end number on main.
