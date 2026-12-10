@@ -1664,3 +1664,16 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
       model's own reading errors. No difference attributable to the change. With 500 output tokens the model
       still spent them all reasoning and never wrote the final lines, so the score is over its statements
       (`repro/kvval2_score.py`), not a parsed answer.
+18. **PR 2767 at 48 lanes, one hour** (`j-7551f550-7752-47e3-be42`, switch on): 30,940 tok/s per chip at p90
+    107.3 (median 122.8), mean TTFT 4.77 s, 5,919 requests. Yesterday's run of the same switches without the
+    change (`j-b60c6f3f-8ed8-43b9-ba0c`): 31,082 at 109.0, TTFT 4.71 s, 5,945 requests: -0.5% and -1.6%, inside
+    the spread. The same-day control `j-6a1f19f6-c6b7-4c4b-bb55` was preempted twice, the second time about
+    40 minutes into its timed hour; it is queued a third time.
+    Mechanism over 20 steady minutes (against the 20-minute run `j-625a2a9f-14bd-41e3-b1db`, not the same
+    window of an hour, so the volumes differ: 41,689 synchronous backups against 22,431): 4.6 ms per wait against
+    10.3 (-55%), fence device syncs 39 against 569 (-93%), blocked on copies 15.4% of wall against 20.3% with
+    86% more backups, internal-node backups 0.1% against 1.9%.
+    *Where this leaves the change: it removes the device syncs and halves each wait at both loads, the outputs
+    and the slot audit show no error, and on 1P:1D it does not move the curve because the decode sets the pace.
+    Its value is as a precondition: any layout that makes the prefill the limit (more decode per prefill, or
+    main's smaller pool) runs into this wait first.*
