@@ -1538,3 +1538,35 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
     forward is in flight or always waits for it. If it can overlap, the copies belong in the background behind a
     free-page reserve; if it cannot, the only lever is moving fewer tokens (a larger device pool on the prefill
     host, or fewer lanes per prefill).*
+14. **The same timers at 48 lanes, now with the tokens behind each copy: the wait is a copy at bandwidth**
+    (`j-625a2a9f-14bd-41e3-b1db`, two switches, 20 timed minutes: 27,959 tok/s per chip at p90 114.3; rank TP0;
+    the job was re-queued once, so its outputs hold two diagnostics files and the newer one is the run):
+
+    | Inside the cache, timed 1,200 s | Calls | Seconds | Share of wall | Tokens | Per call |
+    |---|---|---|---|---|---|
+    | `evict_for_alloc` | 2,123 | 254.2 | 21.2% | | 120 ms |
+    | waiting for device-to-host copies (`ack_wait`) | 21,557 | 240.0 | 20.0% | | 11.1 ms |
+    | synchronous victim backups (`backup_sync` + its wait `sync_wait`) | 21,269 | 216.3 | 18.0% | 59.7M | 2,807 tokens, 10.3 ms |
+    | asynchronous backups (the copy-ahead window, `backup_async`) | 5,669 | 2.2 | 0.2% | 14.1M | 2,480 tokens |
+    | internal-node backups (`backup_for_write_back`) | 288 | 23.9 | 2.0% | | 83 ms |
+    | host load-back (`init_load_back`) | 487 | 124.4 | 10.4% | 86.0M | 177K tokens, 255 ms |
+
+    - 48 against 56 lanes (L.13): blocked on copies 20.0% against 50.9% of wall. So at 48 lanes the prefill's
+      non-busy half (50.3%) is about 30 points of cache copies (20 out, 10 back) and about 20 points without
+      work; at 56 lanes it is nearly all copies.
+    - **The synchronous copy runs at about 275K tokens a second whatever the size** (59.7M tokens in 216 s here;
+      2,807 tokens in 10.3 ms per call; at 56 lanes the estimate was 6.3K tokens in 21.6 ms, 290K a second). A
+      per-call overhead would not scale like that: it is bandwidth. Batching the waits would save little.
+    - **81% of the tokens that leave the device take the synchronous path** (59.7M against 14.1M through the
+      copy-ahead window). The window is 32,768 tokens; one load-back brings 177K tokens and needs that much room
+      at once, so the window is spent on the first fifth of every eviction.
+    - Demand against capacity: 61K tokens a second have to leave the device (73.8M in 1,200 s) through a channel
+      that moves 275K a second, a 22% duty. The channel is not saturated at 48 lanes; the cost is that the
+      scheduler stands still while it runs, and launches no forward.
+    *Next idea (new, not the wider window that was closed): free ahead, not only copy ahead. Keep a reserve of
+    free device pages the size of one or two load-backs (200K to 400K tokens, 4% to 8% of the pool) by demoting
+    window victims as soon as their copy is acknowledged, in the step's own poll, so an allocation finds free
+    pages and never enters the synchronous path. It only pays if a device-to-host copy can run while a forward
+    is in flight; if the device serialises them, the copies move from the scheduler's wait into the forward's
+    queue and nothing is gained. That is the first thing to establish, from the issue and ack times of the
+    asynchronous copies against the forward launches.*
