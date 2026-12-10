@@ -1702,3 +1702,22 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
     +2.0%. Neither sign is established. Two more pairs would be needed to say which, and at 8 chips and two
     hours a pair, with a result this small, the chips are better spent on a layout where the prefill is the
     limit.*
+
+20. **A queued job can be dead (2026-12-10).** `j-51f8c61f-8979-49c8-ab56` was admitted at 16:25 UTC, its two
+    server pods never started (0 bytes of log), the queue evicted it at 17:00 for `PodsReadyTimeout` and
+    deactivated its workload (`spec.active: false`). cdk went on listing it as `InQueue`; my waiter read only
+    that field and waited 80 minutes for a job that could not start. Deleted, resubmitted as
+    `j-4c2d4ba5-0955-4eb4-8170`.
+    *A waiter on this cluster reads the workload too (`kubectl get workloads -n cloud-devkit-jobs -o json`,
+    helper `/mnt/disks/scratch/alisachen/tmp/wl_state.py`) and treats `spec.active == false` as terminal. A job
+    that shows `InQueue` after it was once `Pending` has been evicted: look at once.*
+
+21. **A check that covers two call sites does not test a class of bug (2026-12-10).** I tested "host buffer
+    released before a queued upload reads it" by holding the buffers at the two arrival-time uploads, saw the
+    halt again and called the candidate refuted. The speculative worker has dozens of such uploads at a batch
+    change (padded state rows, sampling parameters, pool-row indices, the accept plan), all from temporaries,
+    and the tree itself says the source must be kept alive (`host_metadata_cache.py`, `mm_schedule_tpu.py`).
+    The second test wraps `Tensor.to` and `Tensor.copy_` for the whole decode process
+    (`SGLANG_TPU_H2D_KEEP`, `j-1e2484fb-f25d-4af9-b408`); result in `MAIN_PORT.md`.
+    *When a hypothesis is about a pattern, test the pattern at the place every instance passes through, not at
+    the instances I happened to be reading.*
