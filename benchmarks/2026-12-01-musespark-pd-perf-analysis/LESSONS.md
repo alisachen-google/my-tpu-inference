@@ -1570,3 +1570,32 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
     is in flight; if the device serialises them, the copies move from the scheduler's wait into the forward's
     queue and nothing is gained. That is the first thing to establish, from the issue and ack times of the
     asynchronous copies against the forward launches.*
+15. **Why the device stands still during an eviction, read from the code, and the change that follows**
+    (2026-12-10; code on `musesub2-spep-swafix` `c561682c78`, default off; nothing measured yet):
+    - Every device-to-host backup goes through `deferred_dma_read` (`sglang_tpu/tpu_dma_hybrid_cache_controller.py`
+      `start_writing`), which holds it until the forwards in flight have finished: the fence's guard against
+      copying a slot a running forward has not written yet. A synchronous eviction wait
+      (`_DeferredDmaEvent.synchronize`, `sglang_tpu/kv_free_fence.py`) therefore first synchronizes the device
+      (forward N ends, the overlap with forming batch N+1 is lost), then issues the copy and waits for it with
+      nothing running. That is the 10 to 22 ms per victim of L.13 and L.14.
+    - The fence's own notes say DMAs are not ordered against device compute, so a copy can run under a forward;
+      and the fence already has the exact test for "no running forward writes this value", used for frees
+      (`hold_tag`): the node's `write_horizon` (stamped at its last insert or unlock) is older than the oldest
+      running forward's batch. Eviction victims are the least recently used nodes; nearly all pass.
+    - Change: `SGLANG_TPU_HICACHE_BACKUP_PAST_WRITE_HORIZON=1` applies that test to backups; a backup whose nodes
+      all pass is issued at once. Two unit tests (old stamp issues under a running forward without a device
+      sync; a newer or unknown stamp waits as before).
+    - **Prediction, written before the run** (`j-e9b81aa9-7633-4627-af4a`, 56 lanes, timers on, 20 timed minutes;
+      control `j-c795035b-25b9-4ad6-8e5a`: 26,291 tok/s per chip at 106.3, `ack_wait` 50.9% of wall,
+      `get_next_batch_to_run` 372 ms per batch, prefill busy 45.9%): `ack_wait` falls under 15% of wall,
+      `get_next_batch_to_run` under 200 ms, throughput +8% to +15%. The fence line gains a counter
+      "backups issued past write horizon"; it must be the large majority of backups.
+      Falsifiers: `ack_wait` still above 40% (the DMA does not run under the forward after all, or the victims'
+      horizons are recent: the counter tells which); or the hit rate falls by more than 0.3 points.
+    - **Not verifiable with this benchmark:** that the copied KV is right. The replay uses simulated acceptance
+      and does not check outputs. The argument for correctness is that the same test already frees and reuses
+      pages, which is the more dangerous act; a check with real outputs is owed before this is called safe.
+    *Other ways to shorten the wait, in the order I would try them: a free-page reserve fed by demoting window
+    victims as soon as their copy is acknowledged; starting a request's load-back while it waits for its
+    bootstrap with the decode (1 to 2 s today); a larger device pool on the prefill host, which runs no decode.
+    Not retried: keeping host duplicates (closed, net zero).*
