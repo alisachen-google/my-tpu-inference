@@ -1649,3 +1649,18 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
       *Rule: a correctness check gets its control first; the pass criterion is fixed from what the control does.*
     - Second version in flight (six known values per prompt, 500 output tokens): `j-b0e11817-af4c-4751-8cd8`
       (off), `j-2de9d578-4bb0-4fb7-a418` (on).
+    - **Second version, done** (`j-b0e11817-af4c-4751-8cd8` off, `j-2de9d578-4bb0-4fb7-a418` on; six known
+      values per prompt, every statement of an asked item in the output scored; round 2 reloads 0.84M tokens
+      from host in both; 1,344 backups past the write horizon with the switch on, audit 0 overlaps):
+
+      | | Switch off | Switch on |
+      |---|---|---|
+      | round 1 (fresh): statements right / wrong | 428 / 4 | 431 / 4 |
+      | round 2 (reloaded from host): right / wrong | 460 / 4 | 466 / 4 |
+      | distinct wrong values | r1: prompt 12 item5997, prompt 14 item2000; r2: prompt 14 item5997 | the same three |
+      | outputs identical between the runs | round 1: 21 of 24 | round 2: 22 of 24 |
+
+      The wrong values are identical with the switch off and on (same prompt, item and number), so they are the
+      model's own reading errors. No difference attributable to the change. With 500 output tokens the model
+      still spent them all reasoning and never wrote the final lines, so the score is over its statements
+      (`repro/kvval2_score.py`), not a parsed answer.
