@@ -1785,3 +1785,51 @@ for the running forward; load-back from host 14.8%, 282 ms a call on 32% of batc
    aggregated engine per chip, and the decode is at 92%. So the order is: a faster decode step (main's megakernel
    decode, blocked by the halt in `MAIN_PORT.md`), then the prefill's cache capacity and its waits, which decide
    how many lanes one prefill can carry.
+
+## M. P/D 1P:1D at 48 lanes against the aggregated engine, step by step (2026-12-10)
+
+`j-6a1f19f6-c6b7-4c4b-bb55` (P/D, 8 chips, submission line, PR 2767 off) against `j-34ab7828-8c77-454d-aa22`
+(aggregated, 4 chips, 32 lanes). Timed hour of each, device time from the launch log of one device with FIFO
+pairing (`repro/pfhour.py`, `repro/dechour.py`, `repro/agghour.py`, `repro/agghist.py`).
+
+| Client side | P/D 48 lanes | Aggregated 32 lanes | P/D against aggregated |
+|---|---|---|---|
+| tok/s per chip | 30,342 | 43,399 | -30.1% |
+| p90 / median interactivity | 105.5 / 122.7 | 113.7 / 145.0 | -7.2% / -15.4% |
+| TTFT mean / median / p90 | 5.33 / 3.55 / 13.05 s | 5.98 / 1.73 / 5.04 s | -11% / +105% / +159% |
+| requests per second, per chip | 1.614, 0.202 | 1.055, 0.264 | -23.5% per chip |
+| chip-seconds per completed request | 4.96 | 3.79 | +1.16 (+31%) |
+
+| Device time, share of the hour and chip-seconds per request | P/D prefill engine | P/D decode engine | Aggregated engine |
+|---|---|---|---|
+| prefill forwards | 48.1%, 1.19 (5,853 of 296 ms, 4,664 new tokens each) | - | 29.3%, 1.11 (2,718 of 388 ms, 6,223 new tokens each) |
+| decode step forwards | - | 87.8%, 2.18 | 59.9%, 2.27 |
+| small programs | 1.7%, 0.04 | 4.0%, 0.10 | 6.0%, 0.23 |
+| idle | **50.2%, 1.24** | 8.1%, 0.20 | 4.7%, 0.18 |
+
+Gap of 1.16 chip-seconds per request = prefill compute +0.12, decode compute -0.22, idle +1.27. The pair does
+each request's work slightly cheaper than the aggregated engine and loses all of it, and more, to idle devices,
+almost all of it on the prefill engine.
+
+Prefill scheduler (rank 0), share of the hour: `get_next_batch_to_run` 41.8% (eviction 25.1%, of which waiting
+for device-to-host backup copies 23.3% and 438 s of that waiting for the running forward; load-back from host
+14.8%, 282 ms per call on 32% of batches), `process_batch_result` 27.7% (waiting for the forward),
+`process_queue` 11.6% (polling the transfers to the decode engine), idle 6.9%, `recv_requests` 4.6%, `run_batch`
+2.7%, `sanity_check_cache` 2.5%, other 2.4%. Estimate (the stage totals are 60 s sums, not aligned gap by gap): of
+the 50.2% device idle, about 28 points are cache management with a request waiting and about 22 points have no
+batch to form.
+
+Decode: 91.9% busy; running requests mean 11.9, at the cap of 16 on 44% of batch lines; 3.8 requests waiting for
+a slot on average (max 27); 1,602 generated tok/s, 135 per running request. Aggregated: 7.8 running, 1,192 tok/s,
+154 per running request; every prefill forward pauses all of them for about 0.4 s.
+
+The prefill queue is empty at 76% of batch formations (mean 0.88). The decode engine is the limit.
+
+Correction to L.19: "prefill device running a forward 38.1% -> 38.8%" paired each completion with the latest
+launch and undercounts. With FIFO pairing it is 48.1% -> 49.5% (+1.4 points).
+
+*Arithmetic, not a result: a second decode engine (1P:2D, 12 chips) would ask the prefill for 96% forward time.
+With 28 points lost to cache management it can give about 72%, so the pair would reach about 1.5 times today's
+request rate on 1.5 times the chips: no gain per chip. With those stalls removed it could reach 2 times on 12
+chips, 0.269 requests per second per chip against the aggregated 0.264. So 1P:2D and the prefill cache fixes
+(PR 2767, load-back) only pay together. Not yet run: 1P:2D with one prefill.*
