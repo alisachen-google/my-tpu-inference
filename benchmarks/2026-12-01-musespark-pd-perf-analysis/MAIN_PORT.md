@@ -667,3 +667,22 @@ arrivals): previous result processed, then the batch formed.
 | Run | Change | Prediction | Falsifier |
 |---|---|---|---|
 | (next) 48 lanes, 900 s | `SGLANG_TPU_PD_JOIN_NO_OVERLAP=1` (commit `a7560425e2`): an iteration that is about to admit a waiting request into a batch with room processes the previous result first, through the loop's existing early path; every other step keeps overlap | no halt through warm-up and the timed phase; the switch logs the same decisions on all eight ranks. About even: it reproduces the idle condition for the host and the device, but a mixed batch (running rows plus new rows) is still not what an idle arrival runs. If it holds it is a workaround that costs one step without overlap per join. | a halt at a join whose iteration logged the early processing: an unprocessed result is not the trigger, and what is left is the mixed batch itself |
+
+**Two sessions were working on this at once; what each run in flight carries** (2026-12-10 19:35 UTC, written by
+the session that started at 00:22 UTC). A second session of the same conversation started on this VM at 18:35
+UTC and has been committing to the same tree, branch and files. Neither knew of the other until 19:30.
+
+| Job | Submitted by | Tree | Carries |
+|---|---|---|---|
+| `j-bf6bdc84-1352-4dcc-9b2c` | the 18:35 session, 19:21:28 | `5bffb24562` | upstream #2421 only |
+| `j-36c132f9-eaa4-4481-b617` | the 00:22 session, 19:29:46 | `a7560425e2` | upstream #2421 **and** `SGLANG_TPU_PD_JOIN_NO_OVERLAP=1` |
+
+The row for `SGLANG_TPU_PD_JOIN_NO_OVERLAP` above did not know its tree already had #2421. Read the two jobs as a
+pair: #2421 alone halts and the second survives, then the join switch is what helped; #2421 alone survives, then
+#2421 is the fix and the second run adds nothing; both halt, then neither.
+
+Consequences so far: `LESSONS.md` has two sections M (same run, same numbers, two write-ups) and this file has
+two write-ups of the keep and drain results; `j-4c2d4ba5-0955-4eb4-8170` was deleted by the 18:35 session after
+both had read it. Nothing was lost. The sessions now use: jobs touched only by the session that submitted them,
+one job each (16 chips at the top priority), append-only edits here, `git log` read before any commit to the
+tree.
