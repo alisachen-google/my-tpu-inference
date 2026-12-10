@@ -357,3 +357,25 @@ Two tests in flight, same load (32 lanes): `j-a1279ab6-93cf-44d4-8e55` (main wit
 `j-3a3f18d2-258a-4f6b-8327` (main with the draft on `pallas_tpu_rpa_batched` on both engines). My own start-up
 fix (`kv_cache_layout` defaulting to None for the window state) was checked and is not on the Raiden path: the
 value feeds a layout digest and a non-Raiden connector only.
+
+**#2708 is not the cause, and two requests joining is not required** (`j-a1279ab6-93cf-44d4-8e55`, combined
+branch with #2708 reverted, 32 lanes): the decode halted 19 s into the timed phase with the same error, and the
+halting step has one new request (`out_lens=[672, 393, 173, 27, 1]`). So the three earlier captures with two new
+requests were a coincidence of small numbers, and the agreement of crash times with the expected time to a double
+arrival is not evidence of that mechanism. What holds in all four captures: the halting step is the first step of
+a request that has just arrived; every index the record prints is in range; and **only the odd ranks (TP1, TP3,
+TP5, TP7) raise**, at the same line (`padded_h2d` in `commit`), in every run. The even ranks never log an
+exception, which means they did not reach a device call after the halt: they were waiting on something else.
+
+The draft-backend test could not run: `pallas_tpu_rpa_batched` for the draft does not compile on main's prefill
+(`CompileTimeScopedVmemOom` in warm-up, `j-3a3f18d2-258a-4f6b-8327`). The submission line pairs that backend
+with a windowed draft checkpoint (`...-DFlash2-swa`); main serves the original draft on `pallas_tpu_rpa_v3`.
+
+Hypothesis now: the ranks do not all run the same step when a request arrives (a rank that sees the arrival one
+iteration later runs another program, and the program's collectives halt). The four recorded ranks agree with
+each other in every capture, but the record only prints on the ranks that raise. `j-2201d7b7-c84e-4eec-8ff9`
+(48 lanes) makes every rank log each step whose requests changed, so the even ranks' view of the last step is in
+the log.
+*Mistake to keep: I reported "two requests joining in one step" as the trigger after three captures and built a
+timing argument on it. Three of three is not a pattern when the alternative (one joins, and at these loads a
+second often does too) was never excluded.*
