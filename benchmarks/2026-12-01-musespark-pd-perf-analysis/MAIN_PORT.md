@@ -732,3 +732,27 @@ Next, when credentials are back (the VM's ADC expired about 20:55 UTC; cdk and k
 `j-36c132f9-eaa4-4481-b617` is failed and not yet deleted): a host-only check, every step, of the two page
 tables at the entries the write kernel will read for each live row (positions host length to host length + 7),
 logged before the launch. It adds no device wait, so it does not move the halt.
+
+**Check built, waiting for credentials** (2026-12-10 21:25 UTC, session of 00:22).
+
+- From the other session: in `j-5bace87e-133f-4810-96b0` the halting batch also holds the request of about
+  61,290 tokens (as `a0bb8c`, one step after it arrived, 140 tokens before its page edge). So that request is in
+  the halting batch of all four waited runs; in three of them it is at its **first** page crossing since it
+  arrived (origin 61,291 = 239 pages + 107 tokens, crossing after 149 output tokens; the halts are at 146 to
+  151), each time at a join.
+- Read from `allocator/swa.py`: on TPU an unmapped slot in the full-to-sliding-window mapping is **0** (the
+  padding page), not -1. So an unmapped entry does not send the write kernel out of bounds; it sends the row's
+  KV to the padding page, and later reads of that position return whatever is there. That would be silent
+  corruption (and could be what gave the non-finite draft logits at the warm-up joins of
+  `j-5bace87e-133f-4810-96b0`), with the hardware fault then coming from an operation fed non-finite values. This
+  chain is a reading, not a measurement.
+- `SGLANG_SPEC_STEP_DIAG_PAGES=1` (commits `47de428aa4`, `9ee8683eac`, on top of `a7560425e2`): for every live
+  request of a verify forward, read from the host copies the device tables are uploaded from, the full and the
+  sliding-window page of each slot that positions length to length + 7 fall in, plus six slots before; flagged
+  when a write slot holds page 0, a negative page or a full page beyond the pool. Logged at batch changes, one in
+  twenty crossings, and whenever flagged. No device wait. Offline-tested with stand-in tables.
+
+| Run (to submit) | Switches | Prediction | Falsifier |
+|---|---|---|---|
+| A, 48 lanes, 900 s | pages check + `SGLANG_TPU_PD_JOIN_NO_OVERLAP=1` | reaches the join near step 950 and halts there; the line of that step shows whether a write slot of the 61,290-token request (or of the new request) is unmapped. I expect a flagged slot, at a bit better than even. | every write slot of every row valid at the halting step: the tables are not the cause, and the next check is the verify program's outputs (non-finite hidden states or logits per row) |
+| B, 48 lanes, 600 s | pages check only | halts at the first busy arrival in warm-up (8 of 8 so far); same reading for that class | as above |
