@@ -756,3 +756,23 @@ logged before the launch. It adds no device wait, so it does not move the halt.
 |---|---|---|---|
 | A, 48 lanes, 900 s | pages check + `SGLANG_TPU_PD_JOIN_NO_OVERLAP=1` | reaches the join near step 950 and halts there; the line of that step shows whether a write slot of the 61,290-token request (or of the new request) is unmapped. I expect a flagged slot, at a bit better than even. | every write slot of every row valid at the halting step: the tables are not the cause, and the next check is the verify program's outputs (non-finite hidden states or logits per row) |
 | B, 48 lanes, 600 s | pages check only | halts at the first busy arrival in warm-up (8 of 8 so far); same reading for that class | as above |
+
+**Two more pieces ready while credentials are out** (2026-12-10 21:50 UTC, session of 00:22).
+
+- Revised expectation for the page-table check: the step records already show the halting request's eight
+  candidate slots mapped in both pools on the host (new full page and new sliding-window page present), so I now
+  expect its write slots to read valid, about four in five. The check also reports each request's run of mapped
+  sliding-window slots and the holes in it (commit `ff2b284487`), which is the part I cannot read from the
+  records: whether the oldest window slot is still mapped for the token that needs it.
+- Why the first page crossing of a transferred request is a distinct event: the sliding-window tail received at
+  arrival starts on a page boundary and the window is a whole number of pages, so the first release of a
+  received window page falls exactly on the request's first crossing (61,440 for the 61,291-token request).
+- `SGLANG_TPU_PD_JOIN_AVOID_PAGE_EDGE=1` (commit on top of `ff2b284487`): with the join switch on, hold a join
+  for the step in which a running request's verify block crosses a page boundary and the step after (length
+  modulo 256 above 252 or below 3), eight iterations at most. A test of "join at a crossing" as the trigger, not
+  a fix.
+
+| Run (to submit) | Switches | Prediction | Falsifier |
+|---|---|---|---|
+| A | pages check + join switch | halts at the join near step 950; its line shows the tables and the mapped window of each row at that step | - (diagnostic) |
+| C | pages check + join switch + hold at a page edge | passes the event near step 950 and runs the 900 s; then this is the first end-to-end number on main and the trigger is located. About even. | a halt at a join that was not at a page edge, or at a step with no join |
