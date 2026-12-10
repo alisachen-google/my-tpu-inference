@@ -606,3 +606,19 @@ So I now expect `j-1e2484fb-f25d-4af9-b408` to halt at the first busy join, as b
 survives: about one in ten. It stays in the queue as the direct check of the contract in this engine. What still
 stands from today: the halting join's device rows and draft outputs are correct, the device was drained when the
 verify step started, and the halt comes 6 ms into the verify program.
+
+**The upload candidate is refuted by its run** (2026-12-10 19:20 UTC). `j-1e2484fb-f25d-4af9-b408`
+(`SGLANG_TPU_H2D_KEEP=1`; all eight ranks logged the switch installed and handling uploads): halt at step 40 in
+warm-up, three new requests (539, 475 and 603 tokens, pool rows 15, 35, 47) starting right after another
+request's last step, program `unquant_L921_split7_fwd`, same four cores. That is the falsifier I wrote, and the
+outcome I expected once `host_upload.py` had been read. Host buffers of non-blocking uploads up to 4 MiB are not
+the cause. Job deleted.
+
+Also checked and ruled out: a backend older than the tree expects. The image (`main-1f9d9f683c`, 2026-12-07) and
+the tree's base (`252f89ec5d`, 2026-12-09) pin the same `torch_tpu==0.2.1.dev20261028201649`.
+
+What is established, unchanged: only steps where the batch composition changes while the previous forward is
+unprocessed halt; arrivals into an idle engine never do; a device wait at the batch change before the step's
+forwards lets 28 of 30 busy joins through; at a halting join the device rows and the draft's outputs are
+correct, the device is drained when the verify step starts, and the halt comes 6 ms into the verify program.
+`j-4c2d4ba5-0955-4eb4-8170` (device wait before admission) is in warm-up with no halt yet.
