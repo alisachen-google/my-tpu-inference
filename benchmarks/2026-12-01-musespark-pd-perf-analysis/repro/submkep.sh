@@ -13,6 +13,7 @@ TMO=${TMO:-600}; conc=$1; run=$2; dur=$3; sfx=$4; qb=${5:-256}
 # MB=<pages> sets the decode SGLANG_RAIDEN_MAX_BLOCKS (default 256; a closing pull larger than this fails the request) and DHP=<GB> the decode SGLANG_RAIDEN_HOST_POOL_GB (default 96);
 # WP=<policy> sets the prefill hicache_write_policy (default write_back);
 # NP=<n> prefill and ND=<n> decode pods behind the router (default 1 each; gsc slices are 2 hosts, so the pod count must be even: the 1P:2D ratio is NP=2 ND=4, 24 chips); DIAG=1 keeps the prefill's launch log complete (MUSE_DIAG_LOG); DEX adds decode runtime env, quoted as in submix_fill.sh, e.g. DEX='\"SGLANG_DECODE_MAX_TRANSFER_REQS\":\"12\"'.
+# VQ=<n> sets the verify (draft) token count of the profile (default 4).
 # SANITY=1: fixed-prompt output check that can discriminate: the recipe prints three temperature-0 answers as SANITY_OUT
 # (SANITY_PROMPTS=true) AND the decode runs real acceptance (SGLANG_SIMULATE_ACC_LEN=-1). With the benchmark's simulated
 # acceptance the decode emits placeholder tokens (" toxxxx...") for any prefill, so the check passes vacuously.
@@ -29,6 +30,6 @@ id=$(cdkx job create musespark-pd-agentx-alisachen -t "agent-jobs,alisachen,ws3,
   MODEL_STORAGE_CLASS=dynamic-rwo EPHEMERAL_STORAGE=none TPU_TOPOLOGY=2x2x2 NUM_PREFILL=${NP:-1} NUM_DECODE=${ND:-1} \
   OWNER_LAUNCHER=true SERVER_CONCURRENCY=${SC:-32} DURATION=$dur MAX_RESTARTS=0 SERVER_IMAGE=${IMG:-us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:muse-disagg} \
   ${RX:-} CLIENT_CONCURRENCIES=$conc BENCH_NAME=muse-pd-mkspep-run$run-$sfx-c$conc \
-  "PREFILL_ENV={${PX:+$PX,}\"MUSE_DIAG_LOG\":\"${DIAG:-0}\",\"SGLANG_RAIDEN_CHUNK_TRANSFER_TIMEOUT_S\":\"$TMO\",\"MUSE_PD_PREFILL_TP8\":\"1\",\"MUSE_PD_MK_PREFILL\":\"1\",\"MUSE_PD_PROFILE\":\"$run:4:64\",\"MUSE_PD_QBLOCK\":\"$qb\",\"SGLANG_RAIDEN_MAX_MODEL_LEN\":\"1048576\",\"SGLANG_RAIDEN_HOST_POOL_GB\":\"96\",\"MUSE_PD_ARGS_JSON\":\"$PA\",\"MUSE_PD_ENV_JSON\":\"$PE\"}" \
-  "DECODE_ENV={\"SGLANG_RAIDEN_CHUNK_TRANSFER_TIMEOUT_S\":\"$TMO\",\"MUSE_PD_PREFILL_TP8\":\"1\",\"MUSE_PD_PROFILE\":\"$run:4:64\",\"MUSE_PD_QBLOCK\":\"$qb\",\"MUSE_PD_SAL_DRAFT\":\"1\",\"SGLANG_RAIDEN_MAX_MODEL_LEN\":\"1048576\",\"SGLANG_RAIDEN_HOST_POOL_GB\":\"${DHP:-96}\",\"MUSE_PD_ENV_JSON\":\"$DE\"}" 2>&1 | tee /dev/shm/gsclog/submix.last | grep -o "j-[0-9a-f-]*" | head -1)
+  "PREFILL_ENV={${PX:+$PX,}\"MUSE_DIAG_LOG\":\"${DIAG:-0}\",\"SGLANG_RAIDEN_CHUNK_TRANSFER_TIMEOUT_S\":\"$TMO\",\"MUSE_PD_PREFILL_TP8\":\"1\",\"MUSE_PD_MK_PREFILL\":\"1\",\"MUSE_PD_PROFILE\":\"$run:${VQ:-4}:64\",\"MUSE_PD_QBLOCK\":\"$qb\",\"SGLANG_RAIDEN_MAX_MODEL_LEN\":\"1048576\",\"SGLANG_RAIDEN_HOST_POOL_GB\":\"96\",\"MUSE_PD_ARGS_JSON\":\"$PA\",\"MUSE_PD_ENV_JSON\":\"$PE\"}" \
+  "DECODE_ENV={\"SGLANG_RAIDEN_CHUNK_TRANSFER_TIMEOUT_S\":\"$TMO\",\"MUSE_PD_PREFILL_TP8\":\"1\",\"MUSE_PD_PROFILE\":\"$run:${VQ:-4}:64\",\"MUSE_PD_QBLOCK\":\"$qb\",\"MUSE_PD_SAL_DRAFT\":\"1\",\"SGLANG_RAIDEN_MAX_MODEL_LEN\":\"1048576\",\"SGLANG_RAIDEN_HOST_POOL_GB\":\"${DHP:-96}\",\"MUSE_PD_ENV_JSON\":\"$DE\"}" 2>&1 | tee /dev/shm/gsclog/submix.last | grep -o "j-[0-9a-f-]*" | head -1)
 echo "$id c$conc run$run mkspep-pd $sfx dur$dur qb$qb" | tee -a /dev/shm/gsclog/q4.ids
