@@ -1698,7 +1698,7 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
     about the spread between runs: yesterday's run of the control's settings gave 31,082 at 109.0 with TTFT
     4.71 s (`j-b60c6f3f-8ed8-43b9-ba0c`). I report the pair as measured and do not claim an end-to-end gain from
     it. The mechanism is the same as at 56 lanes and is not in doubt.
-    *Correction (2026-12-10 evening): the forward share in this table first read 38.1% and 38.8%. That script
+    *Correction (2026-12-10, 18:35 UTC): the forward share in this table first read 38.1% and 38.8%. That script
     paired each program's end with the most recent launch, which undercounts when a small program is launched
     while a forward runs. Pairing launches and ends in queue order (`repro/pfhour.py`, as `dev_busy.py` does)
     gives 48.1% and 49.5%. The other rows do not use that pairing.*

@@ -530,7 +530,7 @@ Two runs in flight:
 | `j-51f8c61f-8979-49c8-ab56` | `SGLANG_TPU_PD_DRAIN_BEFORE_ADMIT=1`: when a forward is unprocessed, wait for the device before the arriving requests are seeded (the single-queue counterpart of the stream wait upstream does at this point and TPU skips) | no halt through 15 timed minutes; if so it is a workaround and the first end-to-end number on main | a halt at a join. Given the 17th join above halted with the queue drained later in the step, I put this at about even |
 | `j-5bace87e-133f-4810-96b0` | at batch changes, also read the draft's outputs back between the draft and the verify step: draft token and candidate id ranges against the vocabulary, non-finite draft logits, the verify rows' slots and positions | at the halting join, an out-of-range id or non-finite logits on some row, which would put the bad data upstream of the verify program (the draft, or the state it reads for that row) | the halting join's draft outputs all in range and finite: then the bad data is in what the verify program reads itself (KV, page tables) |
 
-**Draft outputs are not the bad data** (2026-12-10 18:40 UTC). `j-5bace87e-133f-4810-96b0` (read-back plus the
+**Draft outputs are not the bad data** (2026-12-10 18:15 UTC). `j-5bace87e-133f-4810-96b0` (read-back plus the
 draft check between draft and verify) halted at step 881: two new requests joining a request that had itself
 arrived one step earlier, 3 rows, program `unquant_L921_split7_fwd`, same four cores.
 
@@ -586,7 +586,7 @@ switch the rewritten values arrive, with either mode the original ones; dtype ch
 |---|---|---|---|
 | (next) 48 lanes, 600 s | `SGLANG_TPU_H2D_KEEP=1`, join log only, no device wait anywhere | `h2d-keep` lines on all eight ranks; warm-up joins served (six of six halted there before); no halt through the timed phase. I put this at a bit better than even. | a halt at a busy join with the switch active: sources up to 4 MiB are not the cause |
 
-**Evidence against the upload candidate, found before its run started** (2026-12-10 19:40 UTC).
+**Evidence against the upload candidate, found while its run was starting** (2026-12-10 18:35 UTC).
 
 - `sglang_tpu/host_upload.py` (commit `3c49741c0a`, #2136) states the backend's contract: "A non-blocking upload
   still runs in queue order, so later programs read the uploaded values; torch_tpu copies the host bytes during
