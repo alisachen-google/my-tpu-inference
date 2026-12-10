@@ -1677,3 +1677,28 @@ Same tree (`musesub2-spep-swafix`), same diagnostics, one hour each, 1P:1D, 8 ch
     and the slot audit show no error, and on 1P:1D it does not move the curve because the decode sets the pace.
     Its value is as a precondition: any layout that makes the prefill the limit (more decode per prefill, or
     main's smaller pool) runs into this wait first.*
+19. **PR 2767 at 48 lanes with a same-day control** (`j-6a1f19f6-c6b7-4c4b-bb55` off, third attempt after two
+    preemptions; `j-7551f550-7752-47e3-be42` on; one hour each, same tree and diagnostics, timed hour):
+
+    | 48 lanes, one hour | Switch off | Switch on | Change |
+    |---|---|---|---|
+    | tok/s per chip | 30,342 | 30,940 | +2.0% |
+    | p90 / median interactivity | 105.5 / 122.7 | 107.3 / 122.8 | +1.7% / +0.1% |
+    | mean / p90 TTFT | 5.33 s / 13.05 s | 4.77 s / 10.80 s | -10.4% / -17.2% |
+    | requests completed | 5,849 | 5,919 | +1.2% |
+    | prefix hit rate | 96.90% | 96.86% | -0.03 points |
+    | scheduler blocked on device-to-host copies | 23.3% of wall | 10.6% | -12.8 points |
+    | scheduler in `get_next_batch_to_run` | 41.8% | 32.5% | -9.3 points |
+    | per synchronous backup wait | 8.4 ms | 4.1 ms | -51% |
+    | host load-back | 14.8% of wall, 282 ms | 11.1%, 223 ms | -3.7 points, -21% |
+    | fence device syncs / seconds | 1,604 / 438 s | 136 / 27 s | -92% / -94% |
+    | prefill device running a forward | 38.1% | 38.8% | +0.7 points |
+
+    All end-to-end numbers move the right way (+2.0% tokens, +1.7% p90 interactivity, TTFT -10%), and all by
+    about the spread between runs: yesterday's run of the control's settings gave 31,082 at 109.0 with TTFT
+    4.71 s (`j-b60c6f3f-8ed8-43b9-ba0c`). I report the pair as measured and do not claim an end-to-end gain from
+    it. The mechanism is the same as at 56 lanes and is not in doubt.
+    *What a control on the same day is worth: against yesterday's control this run read -0.5%; against today's,
+    +2.0%. Neither sign is established. Two more pairs would be needed to say which, and at 8 chips and two
+    hours a pair, with a result this small, the chips are better spent on a layout where the prefill is the
+    limit.*
