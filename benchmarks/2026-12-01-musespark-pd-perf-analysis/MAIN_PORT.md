@@ -1560,3 +1560,25 @@ build. The recipe now sets it only for a mapped tree. Resubmitted: 8 `j-08b94657
 speculative decoding at all (`scheduler.spec_algorithm.is_none()`, "speculative decoding is not supported"),
 and this layout runs DFlash. The December offload runs were on older trees with local commits for the draft.
 So on main the feature cannot be switched on in this layout; what lifting that needs is being scoped.
+
+### 12:49 UTC: what the decode-DRAM offload needs to run with this layout on main (code read)
+
+- Every start-up requirement of the offload passes for the layout except two that are the same fact: with the
+  Raiden backend the validation accepts no speculative decoding (`startup_validation.py`), and the decode's
+  window-cache hook requires the draft's host plan to be "none" when the offload is on while DFlash's plan is a
+  sidecar (`pd_decode_swa_hicache.py`). Upstream #2086 says why: "the offload does not move it".
+- The windowed draft keeps its window KV in a sidecar host pool (`DRAFT_SWA`) addressed by the target's window
+  host slots. The offload moves the target's full KV and window slice, not the sidecar. With the gates simply
+  lifted, a recalled prefix would load its draft window from host slots nothing wrote: the draft would run on
+  stale bytes for a window after each recall. Outputs stay verified by the target, acceptance would drop, and the
+  benchmark's simulated acceptance would hide it. Rebuilding the draft window is not possible (it is projected
+  from the target's hidden states, and a branch keeps one window).
+- The December offload runs never covered this pairing: on those trees a draft was allowed only behind a pipeline
+  prefill, with about 6,700 lines of local commits that main does not have.
+- Fix being written (branch `muse-main-offload-draft`, worktree `tmp/wt-main-offload`, local): move the draft
+  sidecar as a third page set riding on the window page ids through the channel and the four offload workers,
+  all-or-nothing with the window; validation then accepts exactly "no draft, or a DFlash-family draft whose only
+  sidecar is the window one", and still refuses the rest. Estimated 300 to 500 lines plus tests.
+- Order of proof: unit tests in a container; the fast synthetic check with the prefill's host tier cut to 4 GB
+  per rank so round 2 recalls from decode DRAM (control `j-5de212a2-46fb-4645-81fb` is running), asserting the
+  push and recall counters, answers equal to the control, acceptance after a recall; then AgentX at 1P:2D.
