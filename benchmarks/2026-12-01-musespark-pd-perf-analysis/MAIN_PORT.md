@@ -1464,3 +1464,14 @@ draft sidecars, the Raiden pipeline transfer, data and context parallelism).
 Fast check first (the rule): 128K synthetic prompts, host cache cut to 4 GB per rank so round 1 leaves the
 prefill's host tier and round 2 has to come back from the decode's DRAM: control `j-5de212a2-46fb-4645-81fb` (offload off, round 2 recomputes), offload on with a 96 GB decode host pool `j-8b5f274a-f901-47cd-9b57`.
 Pass: starts, round-2 cached tokens well above the control's, answers scored like the control's. Then AgentX at 1P:2D.
+
+### 11:37 UTC: PR 2767 updated; the offload's interactivity loss is a bug to find (user)
+
+- PR 2767: branch rebuilt on main's tip with the horizon fix (`c5038984ae`, `78d71f8b6b`, `6bb3e90098`), unit
+  tests in a container `j-92343bae-62f5-486d-a24c`: 55 passed, 1 failed, the same subtest that fails on clean
+  main (`j-cd9bf225-5ddc-4acd-87ae`: 47 passed, 1 failed) and on our branch before the cache-wait commits
+  (`j-b1b2ac48-5627-48af-a7e9`: 69 passed, 1 failed). `muse-main-cachewait`: 80 passed, the same 1 failed
+  (`j-b075ab62-8e7c-442c-ba02`). The description of the PR states the gap and the fix.
+- User: a performance drop with the decode-DRAM offload means a bug to fix, not a feature to leave off. The
+  December reading ("not a gain") stops at the symptom. When the offload runs are in: decode and prefill device
+  breakdown with the offload on against off (`rung.sh`), which stage pays for pushes and recalls, then the fix.
