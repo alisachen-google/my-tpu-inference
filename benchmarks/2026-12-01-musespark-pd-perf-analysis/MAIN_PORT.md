@@ -1265,3 +1265,15 @@ engine, which the single decode engine cannot take (cap 16, and it is the limit 
 3. The known risk is L.12: one prefill behind three decode hosts ran out of cache at 80 lanes on the submission
    line (hit rate 0.922). Host cache size is the lever (72 GB today on a 918 GiB host); size it per lane count.
 Target: prefill device busy 80% or more with a hit rate of 0.95 or more, and tok/s per chip above the 1P:1D point.
+
+### Ladder, 10:12 UTC: rung 1 (cache group alone) is in
+
+| Rung | Run | Tree on `41b92ade17` | Tok/s per chip | vs submission | vs rung 0 | p90 / median interactivity | TTFT mean / p90 | Requests |
+|---|---|---|---|---|---|---|---|---|
+| target | `j-6a1f19f6-c6b7-4c4b-bb55` | submission line | 30,342 | | | 105.5 / 122.7 | 5.3 / 13.1 s | 5,849 |
+| 0 | `j-923fbc32-5605-4667-b963` | launch profile only | 4,856 | -84.0% | | 92.2 / 142.0 | 135.4 / 412.6 s | 1,215 |
+| 1 | `j-4abd0b59-76e5-4cdd-9a04` | + cache group (six commits, window switches, placement) | 11,687 | -61.5% | +140.7% | 74.8 / 89.7 | 45.7 / 170.2 s | 2,501 |
+| 3 | `j-fa5d9d27-e867-4106-9ec7` | all 29 commits + transfer cap | 12,626 | -58.4% | +160.0% | 81.3 / 96.9 | 41.3 / 143.2 s | 2,627 |
+
+The cache group carries almost all of our commits' gain on main (x2.41 of the x2.60); the kernel ports, the
+transfer cap and the diagnostics together add 8.0% throughput and 8.7% p90 interactivity on top of it. No halt.
