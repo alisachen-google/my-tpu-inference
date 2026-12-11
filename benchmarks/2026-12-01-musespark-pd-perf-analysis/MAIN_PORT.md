@@ -2209,3 +2209,16 @@ per dollar: P/D main + offload 48 lanes 101.2; P/D main 96.7; P/D submission 90.
 32 lanes 129.1; VR200 public curve of 2026-12-08 (184,472 at p90 124.8) 184.0. The dash's VR200 sheet is still
 the 2026-11-03 curve, which is lower than today's public one. The portal is not readable from the VM: the page
 itself is not checked.
+
+### 23:02 UTC: new dash: P/D best curve against devjain-tp-best, per dollar
+
+Dash `d-129506ba-dd8c-47b5-9db9` (go/cdk-portal/dash/d-129506ba-dd8c-47b5-9db9), dynamic. Sheets:
+`alisachen-muse-tpu7x-pd-tp8mkspep-tp8-agentx-mkv2dec-q4-run16-best-offload` (main + offload, 1P:1D) and
+`devjain-tp-best` (devjain's aggregated TP curve, sheet of his dash `d-0f9e9880-db54-486f-9bfd`). Chart:
+`million_token_per_dollar` against `metrics.p90_interactivity_tok_s`, with the transform
+`metrics.token_throughput_per_chip / (1.21 * 1000000 / 3600)` on every sheet (devjain's own dash uses $1.03
+per chip-hour; both sheets are TPU7x so the ratio between the curves does not depend on it).
+Finding on the way: `million_token_per_dollar` is a per-dash transform, not something the portal derives; the
+older dash `d-b463005e-9465-47a7-91b2` has no transform. To be checked on the page.
+To extend the P/D curve to high interactivity: offload runs at 16, 24, 32, 40 lanes submitted with the same
+sheet tag (they need `gsc_publish.sh` when done).
