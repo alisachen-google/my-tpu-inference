@@ -2102,3 +2102,34 @@ cached KV loads back from host (about 17% of wall once lanes exceed the device p
 ideas (start the load early while the forward runs; a reserve of free pages; order loads against evictions; a
 stage timer for the three parts of the wait). Branch `muse-main-loadahead` (tree `wt-main-loadahead`, from
 `muse-main-best`) opened for idea 1 and the timer.
+
+### 22:02 UTC: load-back wait: timer and a first early-load switch on `muse-main-loadahead` (nothing run yet)
+
+Credentials on the VM expired at about 21:40 (invalid_rapt): no cdk or kubectl until a new ADC arrives; results
+of the offload sweep are read from the bucket.
+
+Commits (local, unit tests not run: no torch on the VM, no cluster access):
+- `47988c8483` diag: under `SGLANG_CACHE_WAIT_DIAG=1` a line "Load-back wait diag" on rank 0 splits a load from
+  host into making room (eviction, backup-ack wait, device sync), the allocator's device sync outside an eviction,
+  and the copy (issue, issue-to-ack, time the forward is blocked on it). It also fixes the old
+  `init_load_back` token count (it took `len()` of an int and recorded nothing).
+- `aca656b825` `SGLANG_TPU_HICACHE_LOAD_AHEAD=<tokens>`, default off: on a result-wait pass, load the host
+  prefix of one of the first 8 queued requests into pages that are already free and unheld.
+- `13f6715031` tests.
+
+Control flow as read (replaces the inference in PREFILL_IDLE.md section 7):
+1. `memory_budget.prepare_load_back` reclaims before `init_load_back`; its `available_size()` counts
+   fence-held pages, so it sees room and evicts nothing.
+2. `init_load_back` allocates the destination; a non-forward allocation cannot take held pages and device-syncs
+   (waits for the running forward). After one sync the held pages are released, so it is about one forward per
+   batch formation that loads: consistent with the 282 ms per call.
+3. The copy is issued once per batch after that, and the forward waits for it in `run_batch`.
+So the device idles for the rest of formation plus the copy after the previous forward has ended. A reserve of
+truly free pages at least the size of a load (about 177K tokens) lets step 2 skip the sync; the runs so far had
+a free-ahead target of 262,144 fed 32,768 tokens per refill. The new timer says which part dominates.
+
+**Limit found on review: the early-load switch turns itself off on our prefill** (it excludes speculative
+decoding and pools with a draft sidecar, and the Muse Spark prefill carries the DFlash draft). As built it
+cannot help this workload; it also never evicts and holds the loop while its copy is pending. Next: run the
+timer first, then either a larger free-ahead reserve or draft-sidecar support in the early load, by what the
+split shows.
