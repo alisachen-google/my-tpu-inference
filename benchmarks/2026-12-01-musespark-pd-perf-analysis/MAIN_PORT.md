@@ -1724,3 +1724,5 @@ With rungs 5 (23,135), 7b (22,910), 11 (23,242) and 12 (22,601) this closes the 
 the window share of 0.3 carries the hit rate; the stride (8,192 or 16,384), the session arguments, the
 keep-chunk-windows switch and the guard settings each change nothing measurable at this point, and 0.5 gives
 away full-KV room for no gain. Both runs: 5 request errors (the router keep-alive, before the fix).
+
+- 13:58 UTC: window share 0.3 + unfenced backups (before the horizon fix), 1P:1D 48 lanes `j-296319db-11a1-43f9-b3c0`: 22,765 tok/s per chip, p90 64.9, the same as the runs without it (22,600 to 23,250). As on the submission line, removing the backup wait buys nothing at 1P:1D without the decode fix; its value is to be read at 1P:2D and on rung 6 settings (`j-fe3ecf97-8ca8-4408-815a`, `j-5e5a85ba-73c8-4f69-8fd3`).
