@@ -1384,3 +1384,18 @@ curve has enough points. Submitted, submission line, one hour each:
 | P/D 1P:1D (tree `musesub2-spep-swafix`, the job spec of `j-6a1f19f6-c6b7-4c4b-bb55`) | 16, 24, 32 | `j-b6f088a8-ae1b-40df-88aa`, `j-6cf4c482-f2f9-4855-9e3f`, `j-4060d162-a590-4a64-ad1e` |
 
 A lane count the aggregated profile table does not define fails at start-up (28 and 40 may).
+
+### P/D at the aggregated reference's load: 8 lanes per chip (2026-12-11 11:20 UTC, user's request)
+
+The aggregated reference is 32 lanes on 4 chips, 43,399 tok/s per chip at p90 113.7. The same load per chip on
+the submission-line pair, the job spec of `j-6a1f19f6-c6b7-4c4b-bb55`:
+
+| Run | Layout | Lanes | Lanes per chip |
+|---|---|---|---|
+| `j-eae6c4f6-d7bd-45ff-98a8` | 1P:1D, 8 chips | 64 | 8 |
+| `j-40f8de42-3f86-4fb3-9155` | 1P:2D, 12 chips serving (16 held) | 96 | 8 |
+
+Prediction, from the pair's fall between 48 and 56 lanes and from L.12: 1P:1D at 64 lanes stays under 28K tok/s
+per chip with p90 interactivity under 100 (the decode is at its cap and the queue grows); 1P:2D at 96 lanes does
+better per chip than 1P:1D at 64 if the prefill's cache holds 96 lanes, and falls to about 20K if the hit rate
+drops under 0.93. Falsifier for the first: 30K or more at 64 lanes.
