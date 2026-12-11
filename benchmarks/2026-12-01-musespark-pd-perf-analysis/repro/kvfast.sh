@@ -1,0 +1,13 @@
+#!/bin/bash
+# kvfast.sh <tree> <128k|256k> <suffix>: fast accuracy check of a KV cache change, before any AgentX run.
+# Two rounds of long synthetic prompts with known answers (itemN=value pairs), one at a time, temperature 0, real
+# acceptance; the prefill device pool is capped below one round so round 2 is served from the host cache.
+# No replay (KV_VALIDATE_ONLY). Extra prefill env/args and decode env through PX, PEX, PAX, DEX as in submkep.sh.
+# Score: kvfast_score.py <pairs> <prompts> control=<bench log> change=<bench log>. Run the control first.
+set -e; tree=$1; size=$2; sfx=$3; here=$(dirname "$0")
+case "$size" in 128k) pairs=21900; n=8; pool=524288;; 256k) pairs=43800; n=6; pool=786432;; *) echo "size 128k or 256k"; exit 2;; esac
+export RX="KV_VALIDATE=true KV_VALIDATE_ONLY=true CLIENT_ENV={\"KVVAL_PAIRS\":\"$pairs\",\"KVVAL_PROMPTS\":\"$n\",\"KVVAL_MAX_TOKENS\":\"500\"}"
+export PAX="${PAX:+$PAX,}"'\"max_total_tokens\":'"$pool"
+export DEX="${DEX:+$DEX,}"'\"SGLANG_SIMULATE_ACC_LEN\":\"-1\"'
+MKTREE=$tree bash "$here/submkep.sh" 8 16 900 "kv$size-$sfx"
+echo "pairs=$pairs prompts=$n pool=$pool"

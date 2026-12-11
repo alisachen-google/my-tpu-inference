@@ -1322,3 +1322,27 @@ under 65% busy with requests queued (its own waits).
 
 Tooling: `repro/rung.sh <job>` prints a finished run's result and its prefill and decode device breakdown;
 `repro/waitany.sh` waits on any number of jobs. The recipe copy in `repro/` has the `IDLE_PODS` option.
+
+### Fast accuracy check for KV cache changes (user's rule, 2026-12-11 11:00 UTC)
+
+Before any AgentX run of a KV cache management change: `repro/kvfast.sh <tree> <128k|256k> <suffix>` (recipe
+options `KV_VALIDATE=true KV_VALIDATE_ONLY=true`, no replay). Two rounds of synthetic prompts of about 128K
+(8 prompts, 21,900 pairs) or 256K tokens (6 prompts, 43,800 pairs) with six known answers each, one at a time,
+temperature 0, real acceptance; the prefill device pool is capped at 524,288 or 786,432 tokens, below one round,
+so round 2 is served from the host cache. Scored with `repro/kvfast_score.py`; the control runs first and sets
+the pass criterion.
+
+First use, on `muse-main-combined-r41b` `2c23e74638` (window switches, stride 16,384, window share 0.3):
+
+| Size | Control | Unfenced backups on |
+|---|---|---|
+| 128K | `j-5c959b06-b7fa-4071-a1bb` | `j-748ad853-3f9a-4311-85cd` |
+| 256K | `j-5aeffecc-305c-4ce0-a6e2` | `j-bfe8864c-8b74-4d51-a6c6` |
+
+Pass: the treatment's right / wrong / missing counts in each round within the control's own round-to-round
+spread, and no request error. Unknown until the control is in: whether this model answers six lookups in a 256K
+prompt reliably at all.
+
+Also submitted: unfenced backups on in AgentX, 1P:2D `j-fb6917e5-480f-4586-8bcf` (against
+`j-c02fb9f0-eb32-4e44-bffd`) and 1P:1D `j-296319db-11a1-43f9-b3c0`. These were submitted before the rule was
+given; their numbers are not to be used until the fast check passes.

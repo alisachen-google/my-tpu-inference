@@ -268,6 +268,12 @@ local sanityPrompts = cdk.boolVar('SANITY_PROMPTS', false);
 // against the first round's fresh compute. Prints KVVAL lines and a KVVAL_SUMMARY in the bench log. Needs real
 // acceptance on the decode (SGLANG_SIMULATE_ACC_LEN=-1).
 local kvValidate = cdk.boolVar('KV_VALIDATE', false);
+// KV_VALIDATE_ONLY=true (with KV_VALIDATE=true): stop after the KVVAL rounds, no AgentX replay. The fast accuracy
+// check of a KV cache change: CLIENT_ENV sets KVVAL_PAIRS (about 5.83 tokens a pair: 21900 for 128K-token
+// prompts, 43800 for 256K), KVVAL_PROMPTS and KVVAL_MAX_TOKENS; cap the prefill pool (PREFILL_ARGS
+// max_total_tokens) below one round so round 2 is served from host. The job ends as failed (no result file);
+// the KVVAL lines are in the bench log.
+local kvValidateOnly = cdk.boolVar('KV_VALIDATE_ONLY', false);
 local ownerServerScript = agentx.fill(
   |||
     set -x
@@ -541,6 +547,7 @@ local sglangScrape = |||
         '
         VLLM_URL="${VLLM_URL:-}" SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-${MODEL_NAME:-}}" python3 -c "$(printf "%s" "$KVVAL_CODE" | sed "s/^ *|//")" || true
       fi
+      if [ "@KVONLY@" = "1" ]; then echo "KVVAL_ONLY: validation rounds done, no replay"; exit 0; fi
       _orig_run_agentic_replay "$@"
       rc=$?
       local dv=$(( $(sglang_metric spec_verify_calls_total) - v0 ))
@@ -608,7 +615,7 @@ local benchJob = agentx.benchJob(
     PP_SIZE: '8',
     PCP_SIZE: '1',
   },
-  replayRewrites=[agentx.fill(sglangScrape, { SPEC_STEPS: specDraftTokens, SANITY: if sanityPrompts then '1' else '0', KVVAL: if kvValidate then '1' else '0' })] + durationRewrites + thresholdRewrites,
+  replayRewrites=[agentx.fill(sglangScrape, { SPEC_STEPS: specDraftTokens, SANITY: if sanityPrompts then '1' else '0', KVVAL: if kvValidate then '1' else '0', KVONLY: if kvValidateOnly then '1' else '0' })] + durationRewrites + thresholdRewrites,
   // 533 GB rsync plus the cold compile of target, draft and megakernel.
   waitTimeoutSeconds=10800,
   env={
