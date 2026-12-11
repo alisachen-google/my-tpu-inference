@@ -3,7 +3,7 @@
 export PATH="$HOME/bin:$PATH" CDK_CLUSTER=cloud-tpu-shared-capacity-gsc KUBECONFIG=$HOME/.config/cdk/kubeconfig-gsc
 err=0
 while :; do
-  st=$(cdkx job list -o json 2>/dev/null | python3 -c '
+  st=$(cdkx job list -n 300 -o json 2>/dev/null | python3 -c '
 import json,sys
 try:
     d={j["id"]:j.get("job_status") for j in json.load(sys.stdin)}
