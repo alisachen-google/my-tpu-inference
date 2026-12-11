@@ -1932,3 +1932,27 @@ At equal lanes per chip, P/D on main (best) against aggregated: 5 lanes/chip 30,
 Submission line at 1P:2D, 96 lanes, 12 chips `j-40f8de42-3f86-4fb3-9155`: 8,819 tok/s per chip, p90 211.5, TTFT
 mean 113 s, 152 errors; prefill 77.8% busy (forwards 76.8%), both decodes about half idle. Same picture as main
 at 1P:2D 96 lanes (`j-fb6917e5-480f-4586-8bcf`, 9,680): one prefill cannot hold 96 lanes on either line.
+
+### 16:26 UTC: the decode at the best point is bound by the verify step itself: step time against batch, in serving
+
+From the decode device log of `j-0b94352d-ee35-4c0a-ab51` (rank 0, queue wait excluded; `repro/decstep.py`).
+One verify step is one program per batch size (1 to 12 and 16) plus a small second program (about 1 ms):
+
+| Running requests | 1 | 2 | 4 | 6 | 8 | 10 | 12 | 16 (also serves 13 to 15) |
+|---|---|---|---|---|---|---|---|---|
+| Verify program, ms median | 4.86 | 5.86 | 7.76 | 10.01 | 12.35 | 14.58 | 15.79 | 18.59 |
+| Steps in the hour | 4,938 | 6,661 | 8,189 | 9,749 | 11,848 | 12,431 | 9,374 | 81,307 |
+| Share of verify time | 0.8% | 1.3% | 2.2% | 3.2% | 4.7% | 5.9% | 4.8% | 48.3% |
+
+- p10 to p90 of one batch size is tight (17.1 to 20.0 ms at 16): the "slow tail" I suspected in the previous
+  entry is the mix of batch sizes, not slow forwards. Retracted.
+- Fit in serving: about 4.4 ms fixed + 0.89 ms per request (62 layers, real contexts). The kernel bench (8 layers,
+  150K context) has a larger fixed share, so its +21.6% for a cap of 24 overstates: in serving a cap of 24 gives
+  24 / 25.8 ms = 0.93 requests per ms against 0.86 at 16, **+8%**, at +39% step time per request; a cap of 32 +13%.
+  Prediction for the cap runs corrected to +3% to +8% throughput at clearly lower interactivity.
+- 42% of the steps run full (16). The decode has no slack to find outside the step: small programs 2.6%,
+  accept/commit 2.0%, idle 9%. The 125 ms `copy__as_strided` programs (136 s) are all in weight loading, before
+  the timed hour.
+- So at 1P:1D the levers are the step itself (kernel work) or a second decode engine behind the prefill, and the
+  second needs the prefill's cache to hold more lanes (1P:2D at 96 lanes fell to hit rate 0.872): the decode-DRAM
+  offload and the 64/72-lane 1P:2D runs are the experiments that matter.
