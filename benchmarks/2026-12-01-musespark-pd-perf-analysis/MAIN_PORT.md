@@ -802,3 +802,22 @@ per-group sliding-window table of main's unified pool, which this check does not
 retrievable; deleted and resubmitted as `j-a60ecdf2-0c39-4f8a-841e`, which is queued or starting. The VM's
 credentials failed again about 00:05 UTC, 85 minutes after the last hand-over, so neither job can be watched
 through cdk or deleted until they are renewed.
+
+### `j-a60ecdf2-0c39-4f8a-841e`: join switch + page-edge hold, halted in warm-up (read 2026-12-11 02:11 UTC)
+
+Tree `ec75ea6db4`, `SGLANG_TPU_PD_JOIN_NO_OVERLAP=1`, `SGLANG_TPU_PD_JOIN_AVOID_PAGE_EDGE=1`, page check on.
+
+| Item | Value |
+|---|---|
+| Halt | warm-up, step 42 |
+| Batch at the halt | 3 new requests (pool rows 13, 21, 4), program `unquant_L921_split7_fwd` |
+| Result-first joins before the halt | 1 |
+| Page-edge holds | 0 (no row was near a page edge) |
+
+The hold never fired, so the run does not test the page-edge idea. It is a second warm-up halt with the join
+switch on (with `j-ea1d579c-5361-4e58-830b`; `j-36c132f9-eaa4-4481-b617` passed warm-up), so result-first joins
+do not prevent the halt and a page crossing is not required. Page-edge hold is dropped as a fix.
+
+Not yet checked: KV content of newly admitted rows, the per-group SWA table (`swa_group_page_indices`), which
+pool class main's decode uses. Next run is the aggregated SP+EP profile (`muse_spark_ax/agentx.py`) as a control
+for the join path without transfer. Blocked: the credential file dropped 01:32 UTC cannot mint a token.
