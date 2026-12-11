@@ -1277,3 +1277,14 @@ Target: prefill device busy 80% or more with a hit rate of 0.95 or more, and tok
 
 The cache group carries almost all of our commits' gain on main (x2.41 of the x2.60); the kernel ports, the
 transfer cap and the diagnostics together add 8.0% throughput and 8.7% p90 interactivity on top of it. No halt.
+
+### Ladder, 10:20 UTC: rung K (decode kernel ports alone)
+
+| Rung | Run | Tree on `41b92ade17` | Tok/s per chip | vs rung 0 | p90 / median interactivity | TTFT mean / p90 | Requests |
+|---|---|---|---|---|---|---|---|
+| 0 | `j-923fbc32-5605-4667-b963` | launch profile only | 4,856 | | 92.2 / 142.0 | 135.4 / 412.6 s | 1,215 |
+| K | `j-65792c03-4e8d-4755-bf03` | + decode kernel ports | 4,932 | +1.6% | 97.1 / 144.0 | 135.7 / 419.5 s | 1,250 |
+
+With the prefill as the limit (hit rate about 0.58, decode running 2 to 3 requests) the kernel ports give +1.6%
+throughput and +5.3% p90 interactivity: the decode step is not where this tree loses. No halt. Their value
+shows only once the decode is full; read them again on the rungs with the cache settings.
