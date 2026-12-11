@@ -1851,3 +1851,15 @@ Decode megakernel step, 4 verify tokens, 150K context, 8 layers, ms median (raw:
   Falsifier: throughput not up, or decode busy share falls with the prefill queue empty (then the decode was not
   the bound). Note the profile compiles batch sizes 1 to 12 and the cap only, so 13 to 19 running requests pay
   the cap's step.
+
+### 15:23 UTC: scheduling-only tuned plan at 20, 24, 32 requests (nap, `mk-step-exact`)
+
+| Requests | Untuned plan, ms | Scheduling-only tuned plan, ms | Change |
+|---|---|---|---|
+| 20 | 4.773 | 4.578 | -4.1% |
+| 24 | 5.098 | 4.963 | -2.6% |
+| 32 | 5.651 | 5.677 | +0.5% (inside the spread) |
+
+Small gain at 20 and 24, none at 32. 32 requests take 5.65 ms: 5.66 requests per ms, +46% on a cap of 16 at
++37% step time per request. To add (`SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS=24,48,80,96`) only if the cap runs win;
+its outputs at 80 and 96 rows are unchecked (the numerics test covered 24 and 48).
