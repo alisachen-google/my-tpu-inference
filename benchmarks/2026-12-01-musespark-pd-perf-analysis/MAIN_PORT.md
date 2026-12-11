@@ -1711,3 +1711,4 @@ Check: finished runs with the fix report 0 request errors.
 Resubmitted with it: submission line 64 lanes `j-a1344b31-0cfc-49f5-a857`; host-path + deferred relay stores
 (id below). The base's offload unit-test job `j-1d1a07bf-8e9c-4b34-b648` finished but I deleted it before
 reading its count; the branch's own result (379 passed, 0 failed) stands.
+- 13:45 UTC: host-path + deferred relay stores with the router fix: `j-8187f5a8-479a-4d75-92ad`.
