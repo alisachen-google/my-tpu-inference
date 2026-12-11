@@ -918,3 +918,38 @@ window fix, placement table, superseded-slice change, SAL pool fix), the hicache
 The hicache diagnostics do not apply without the cache group (context conflicts), hence the nested pair.
 Prediction: the old base is the cause (about 60%): `bis-oldbase` halts and the other three run clean. Falsifier:
 `bis-oldbase` passes warm-up and the timed phase.
+
+### Clean main P/D completed without a halt, 70% slower than the submission line (2026-12-11 07:10 UTC)
+
+`j-e4eca0b6-227f-40b3-be5a` (main `41b92ade17` + launch profile only; SP+EP prefill, TP decode, 4 verify tokens,
+cap 16, 48 lanes, 8 chips, timed 1,229 s) against `j-6a1f19f6-c6b7-4c4b-bb55` (submission line, same layout and
+lanes, timed hour). Different durations; no halt in warm-up or the timed phase on clean main.
+
+| | Submission line | Clean main | Change |
+|---|---|---|---|
+| tok/s per chip | 30,342 | 8,962 | -70.5% |
+| requests per second | 1.614 | 0.657 | -59.3% |
+| p90 / median interactivity | 105.5 / 122.7 | 92.1 / 128.0 | -12.7% / +4.3% |
+| TTFT mean / median / p90 | 5.33 / 3.55 / 13.05 s | 45.1 / 2.42 / 190.1 s | +747% / -32% / +1,357% |
+| mean prompt / output tokens | 149,381 / 1,028 | 108,110 / 812 | -27.6% / -21.0% |
+| prefill prefix hit rate (batch lines) | 0.969 | 0.776 | -19.3 points |
+| new tokens computed per completed request | about 4,700 | about 24,600 | +423% |
+| prefill queue (mean requests) | 0.88 | 23.1 | |
+| decode device busy | 91.9% | 47.6% | -44.3 points |
+| decode running requests (mean) / at the cap | 11.9 / 44% | 5.5 / 1% | |
+| decode requests in transfer (mean) | 2.56 | 20.4 | |
+
+Why: the prefill on clean main loses cached prefixes (hit rate 0.776, device pool 11% used) and recomputes
+five times the tokens per request at the same kernel rate (about 16.6K new tokens per second). Its queue grows
+to 23 requests, requests sit pre-allocated on the decode waiting for their KV (31 s each by Little's law), and
+the decode engine is idle half the time. The decode step itself is not the limit here.
+
+Code on the submission line that main lacks and that bears on this (hypotheses until measured on main):
+1. The window-slice fix and its two switches (#2817), write horizon (#2815), copy-ahead (#2816): the hit rate.
+   `j-d0c1a321-c114-4a08-96aa` (`bis-cache`) runs exactly these on main's tip and will measure it.
+2. `SGLANG_DECODE_MAX_TRANSFER_REQS` (`2fdf7b52e7`, never ported; the variable was set in our main runs and read
+   by nothing): caps the requests holding decode memory while in transfer. Clean main: decode pool at 95% or
+   more on 31% of batch lines with 20 requests in transfer.
+3. The decode kernel ports (upstream PR 2748 by another author): 7% to 12% on the step.
+4. Not ported and not yet examined on main: the SAL draft KV writer and windowed block draft, the
+   experimental worker's host-path changes, real-draft acceptance fused into the warmed programs (`fd30f88e01`).
