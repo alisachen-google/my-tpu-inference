@@ -1876,3 +1876,23 @@ control), the prefill logged pushes and recalls. Round 2: 8 of 8 requests HTTP 5
 - Fix on `muse-main-offload-draft`: iterate as requests; the tests use the real list types.
   Unit job `j-f9184b4a-26ac-43c8-b6b3`; fast check resubmitted `j-8e530ca4-183b-4de0-83bc`.
 - A candidate for an upstream fix of its own (not opened).
+
+### 15:56 UTC: aggregated reference at low load (fairness curve); offload unit tests
+
+Aggregated reference profile (image `muse-submission-dcc5fd2f60`, 4 chips, one hour):
+
+| Lanes | Lanes per chip | Run | Tok/s per chip | p90 / median interactivity | TTFT p90 |
+|---|---|---|---|---|---|
+| 8 | 2 | `j-08b94657-711c-4fe1-94c1` | 14,905 | 426.0 / 479.6 | 5.7 s |
+| 10 | 2.5 | `j-e554fab7-cdd0-444e-be48` | 17,984 | 290.6 / 387.2 | 2.0 s |
+| 32 | 8 | reference | 43,399 | 113.7 | |
+
+At 2 lanes per chip: aggregated 14,905 at p90 426.0; P/D (submission line, `j-b6f088a8-ae1b-40df-88aa`)
+14,230 at p90 238.0: throughput -4.5%, p90 interactivity -44%. At low load the two give the same throughput
+(the clients are the limit) and the aggregated engine streams much faster per request: its 4 chips step fewer
+requests each, the P/D decode steps all of them on one engine. The throughput gap opens with load, the
+interactivity gap is there from the start. 16 and 26 lanes still running.
+
+Offload branch: after the request-list fix one test still called `.clear()` on the real list (381 passed, 1
+failed, `j-f9184b4a-26ac-43c8-b6b3`); fixed, the file passes (56 passed, `j-85126a27-2545-4e08-a6be`). Head
+`b13db65fd9`.
