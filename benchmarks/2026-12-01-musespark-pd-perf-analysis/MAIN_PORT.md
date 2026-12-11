@@ -1624,3 +1624,13 @@ mode, which the image's worker refuses. So:
 - Deleted the four. In flight: 8 lanes `j-08b94657-711c-4fe1-94c1`, 16 `j-520a4d80-c95c-4ce3-b8d4`; added
   10 and 26 lanes (ids below).
 - 13:02 UTC: aggregated 10 lanes `j-e554fab7-cdd0-444e-be48`, 26 lanes `j-bb4eec8f-4019-44b7-aeb2`.
+
+### 13:09 UTC: fast checks of the single switches pass; keep-chunk-windows does nothing
+
+- 128K fast check against the control `j-5c959b06-b7fa-4071-a1bb`: fixed unfenced backups alone
+  `j-4fd1aafe-2dac-401d-a9ea` and free ahead alone `j-46fe24a1-d0cb-403e-856a`: 37 / 7 / 4 and 36 / 5 / 7,
+  texts identical to the control for 8 of 8 prompts in both rounds. With `j-97a13c3b-cdfb-4e36-beab` (both,
+  128K) and `j-ae781d3f-a4d9-4b04-b329` (both, 256K) the cache-wait branch has passed every fast check.
+- Window share 0.3 + stride 16,384 + `SGLANG_OPT_SWA_KEEP_PREFILL_CHUNK_WINDOWS=1` `j-0f087bdb-3402-40e7-a98d`:
+  22,601 tok/s per chip, p90 66.7. Same as the other window-share runs without non-blocking uploads (22,910 to
+  23,242): no effect. Closed.
