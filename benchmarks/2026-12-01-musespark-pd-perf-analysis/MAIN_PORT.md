@@ -1288,3 +1288,37 @@ transfer cap and the diagnostics together add 8.0% throughput and 8.7% p90 inter
 With the prefill as the limit (hit rate about 0.58, decode running 2 to 3 requests) the kernel ports give +1.6%
 throughput and +5.3% p90 interactivity: the decode step is not where this tree loses. No halt. Their value
 shows only once the decode is full; read them again on the rungs with the cache settings.
+
+### 10:45 UTC: write-back code comparison, a 1P:2D run, four more cache variants
+
+**Write-back and window-boundary code, submission tree against main + our commits (code read, nothing run).**
+The match rule (`SWAComponent.create_match_validator`), host eviction and load-back are the same code. Differences
+that can lose window slices or change waits:
+
+| Difference | Tree | Affects |
+|---|---|---|
+| a session request publishes a window at every chunk, whatever the stride (same code; the submission profile turns the session radix cache on) | config | hit rate |
+| the chunk containing a pending SWA branch is published to its end (submission); main publishes to the branch and re-inserts the end only on the last chunk | S | hit rate |
+| stale windows leave the device without a host copy, only under `SGLANG_OPT_SWA_EVICT_STALE_WINDOWS_FIRST` (default off, set nowhere) | M | none in our runs |
+| `SGLANG_HICACHE_SWA_HOST_EVICT_PASSED_FIRST` | S | none in the submission run: its own gate disables it when the session radix cache is on. Not worth porting. |
+| batched write-back demote, async ready-count reduce, separate SWA copy-ahead budget | M | prefill wait time |
+| backup issued unfenced past the write horizon (PR 2767) | S | prefill wait time |
+
+So for the hit rate the candidates on main are settings: the session radix cache, the stride, the window share.
+
+**Runs submitted** (tree `muse-main-combined-r41b` `a887d58e30`, submission job spec unless noted):
+
+| Run | Change | Question |
+|---|---|---|
+| `j-c02fb9f0-eb32-4e44-bffd` | 1P:2D (recipe option `IDLE_PODS=1`: 16 chips held, 12 serving and reported), 96 lanes, stride 16,384, window share 0.3 | does a second decode engine make the prefill busy at a high hit rate; per chip against 1P:1D |
+| `j-7008af33-a4b2-45c4-aa14` | host cache 144 GB (stride 16,384, share 0.3) | is host capacity the limit |
+| `j-a8bc0ba2-dae5-4305-9931` | window share 0.5 | more window slices against less full KV on host |
+| `j-8a6e2353-36ce-4733-b1f1` | stride 8,192 | a boundary at every chunk |
+| `j-0f087bdb-3402-40e7-a98d` | `SGLANG_OPT_SWA_KEEP_PREFILL_CHUNK_WINDOWS=1` | main's own switch for keeping chunk windows |
+
+Prediction for 1P:2D if the stride restores the hit rate: prefill forwards 80% or more of the hour, 22K to 28K
+tok/s per chip on 12 chips. Falsifier: hit rate under 0.90 at 96 lanes (cache capacity, as L.12) or the prefill
+under 65% busy with requests queued (its own waits).
+
+Tooling: `repro/rung.sh <job>` prints a finished run's result and its prefill and decode device breakdown;
+`repro/waitany.sh` waits on any number of jobs. The recipe copy in `repro/` has the `IDLE_PODS` option.

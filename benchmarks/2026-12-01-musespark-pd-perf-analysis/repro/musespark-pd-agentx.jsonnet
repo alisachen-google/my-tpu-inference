@@ -79,7 +79,10 @@ local routerPort = 8000;
 // engines' --session-id-header sessions see it (the mini-lb forwards bodies only).
 local numPrefill = cdk.numVar('NUM_PREFILL', 1);
 local numDecode = cdk.numVar('NUM_DECODE', 1);
-local numServerPods = numPrefill + numDecode;
+// IDLE_PODS=<n>: extra server pods that hold their host and serve nothing, so an odd engine count fits whole
+// 2-host slices (1P:2D is NUM_PREFILL=1 NUM_DECODE=2 IDLE_PODS=1: 16 chips held, 12 serving and reported).
+local numIdle = cdk.numVar('IDLE_PODS', 0);
+local numServerPods = numPrefill + numDecode + numIdle;
 // gsc dynamic sub-slicing takes child Jobs of exactly one 2-host slice, so more than two server pods become
 // several 2-pod child Jobs (owner-launcher path only; the pod count must then be even).
 local podsPerServerJob = if numServerPods > 2 then 2 else numServerPods;
@@ -273,6 +276,9 @@ local ownerServerScript = agentx.fill(
     # its completion index. With one child Job this is the completion index.
     _h=$(hostname); _j=${_h%-*}; _j=${_j##*-}; case "$_j" in ''|*[!0-9]*) _j=0;; esac
     GIDX=$(( _j * @SLICE@ + ${JOB_COMPLETION_INDEX:?} ))
+    if [ "${GIDX:?}" -ge "$(( ${NUM_PREFILL:?} + ${NUM_DECODE:?} ))" ]; then
+      echo "IDLE_PODS: pod index $GIDX serves nothing"; exec sleep infinity
+    fi
     # DECODE_CODE=<path>: the decode pods serve another tree, staged with a second --map-dir at that path.
     if [ -n "${DECODE_CODE:-}" ] && [ "${GIDX:?}" -ge "${NUM_PREFILL:?}" ]; then
       test -d "$DECODE_CODE/sglang_tpu" || { echo "no decode tree at $DECODE_CODE"; exit 1; }
@@ -586,7 +592,7 @@ local benchJob = agentx.benchJob(
   concurrencies=concurrencies,
   resultFilePrefix='muse_spark_tpu_v7x_sglang_pd_ix_conc_',
   benchName=benchName,
-  tpuChips=numServerPods * chips,
+  tpuChips=(numPrefill + numDecode) * chips,
   prelude=prelude,
   datasetInit=datasetInit,
   exports={
