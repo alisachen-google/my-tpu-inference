@@ -2159,3 +2159,18 @@ unfenced backups, free-ahead 262,144, decode host pool 96 GB, one hour, 8 chips:
 - At equal p90 interactivity (about 125) P/D is now 14% under aggregated (it was about 24% this morning).
 - The offload helps at 48 lanes too, where the hit rate was already 0.97: interactivity +21.6%. To be explained
   from the breakdown (fewer loads from the prefill's own host tier, shorter batches).
+
+### 22:25 UTC: load-back branch unit tests; timer runs submitted
+
+Unit job `j-c064ce48-727f-4625-b0aa` on `muse-main-loadahead`: 96 passed, 3 failed. The timer's tests pass.
+Failed: two loop tests of the early-load switch (the harness hands a Mock where `prefill_early_send` stacks
+tensors: a test defect, the switch is not used in any run) and the fence loop test that also fails on clean
+main. The early-load switch stays parked (it turns itself off on a prefill with a draft sidecar).
+
+Timer runs on `muse-main-best-offload-diag` (best-offload + the timer commit), offload on:
+64 lanes, free-ahead 262,144 `j-3205792a-fe09-4583-a787`; 64 lanes, free-ahead 1,048,576
+`j-0e14a596-6d66-4ffe-a53b`; 52 lanes, free-ahead 1,048,576 `j-e85f5f97-6d8d-457c-b0c7`.
+Prediction: at 64 lanes the load's time is mostly `load_alloc_sync` (the allocator waiting for the running
+forward) and the copy's blocked time; with the larger reserve `load_alloc_sync` falls and requests per second
+rise above 1.83. Falsifier: the split is dominated by eviction (`load_room`) or the reserve is never filled
+(free-ahead demotes too little), then the reserve size is not the lever.
