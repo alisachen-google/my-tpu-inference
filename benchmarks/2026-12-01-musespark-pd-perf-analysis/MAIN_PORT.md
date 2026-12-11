@@ -1442,3 +1442,12 @@ runs carried the same fault; the five still queued were deleted. The recipe now 
 `j-a93190a7-c7f6-4cc9-bc36`.
 *A recipe default added for one profile changes every other profile that reads the same variable. After editing
 a shared recipe, diff a fresh job of the old use against a job that ran before the edit.*
+
+### 11:10 UTC: host cache 144 GB does not fit
+
+`j-7008af33-a4b2-45c4-aa14` (rung 9, `hicache_size` 144): the prefill fails at start-up, `Not enough host memory
+available. Requesting 100.80 GB but only have 99.58 GB free`. `hicache_size` is per rank: 72 GB is already
+8 x 72 = 576 GB of the 918 GiB host, and the request that failed is one rank's full-KV share (0.7 x 144). Host
+cache size is not a free lever on this host; the earlier runs at 76 and 80 GB on the submission line are the
+range that fits. Deleted. Capacity for more lanes per prefill has to come from the split between pools and from
+not storing what is not needed, not from a larger pool.
