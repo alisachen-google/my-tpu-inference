@@ -980,3 +980,21 @@ Engines up at 07:20; warm-up began about 07:22; at 07:24:49 one root warm-up req
 traceback on either engine; the prefill was still running 8,192-token batches at 07:25:27 with 28 requests
 queued and nothing cached yet. Not a result for the bisection or for the ladder. Deleted; not resubmitted,
 because rung 3 (`j-3a555b24-00ab-4be6-9cd9`) is the same tree plus the transfer cap.
+
+### Bisection and ladder resubmitted with the submission run's job spec (2026-12-11 07:40 UTC, user's request)
+
+The earlier bisection runs (`j-5c0660ea-0a99-467f-85f8`, `j-d0c1a321-c114-4a08-96aa`, `j-a263c35f-7fa5-47cb-87f6`,
+`j-3a555b24-00ab-4be6-9cd9`) used shorter phases and fewer settings; deleted before they produced anything. Every
+run below has the job spec of `j-6a1f19f6-c6b7-4c4b-bb55`: 48 lanes, one timed hour, the same prefill and decode
+environment (window switches, placement table, stage and cache-wait logs, transfer cap 12, exact rows 24,48) and
+the same pool sizes. `cdk job cmp-recipe` against the submission run shows only the image, the mapped tree, the
+bench name, the log filter pattern and an unused block of the recipe. A switch whose code a tree lacks is ignored
+by that tree, which is the point of the comparison.
+
+| Run | Tree | Question |
+|---|---|---|
+| `j-923fbc32-5605-4667-b963` | main tip + launch profile (`muse-main-clean-pdcfg`) | rung 0 again, at the hour |
+| `j-4abd0b59-76e5-4cdd-9a04` | + cache group (`bis-cache`) | rung 1; halt from the cache group? |
+| `j-408ad5df-01c6-473a-b213` | + hicache diagnostics (`bis-cachediag`) | halt from the diagnostics? |
+| `j-fa5d9d27-e867-4106-9ec7` | main tip + all 29 commits + transfer cap (`muse-main-combined-r41b`, `aa18d37294`) | rung 3; halt from our commits at the tip? |
+| `j-0149f1dc-69d9-4b05-b2c2` | old base `252f89ec5d` + launch profile + SAL pool fix (`bis-oldbase`) | does the old base halt alone? |
