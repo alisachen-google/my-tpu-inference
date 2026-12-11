@@ -851,3 +851,16 @@ for the join path without transfer. Blocked: the credential file dropped 01:32 U
 Reading from the first minutes of `j-e4141d35-ffba-432d-8652` and `j-1300f7d8-755c-4886-9d1c`: both log
 `pool=SWAKVPool unified_groups=None`. The decode does not use the unified pool, so the shared-buffer and
 group-table addressing is not in play and is dropped as a candidate.
+
+### 2026-12-11 06:40 UTC status
+
+- `j-e4eca0b6-227f-40b3-be5a` (clean main `41b92ade17` + launch profile only, SP+EP prefill, TP decode): both
+  engines started (decode megakernel built for 16 requests, q=4), warm-up running since 06:20, 42 of 531 returned
+  at 06:28, no error, no halt so far.
+- `j-6a49b273-2b25-4bbe-8d85` (clean main, aggregated SP+EP, 48 lanes): failed at start-up,
+  `decode/spep/config.py` `ep_plan`: `AssertionError: (512, 8)` (rows * k + pad <= 4096). Main's own 48-lane
+  profile of `muse_spark_ax` does not build on main's tip with the default arm. Deleted; resubmitted at 32 lanes
+  as `j-70e84853-7642-4ee4-99f9`.
+- `j-e4141d35-ffba-432d-8652` (patched, page check): first attempt was evicted with its node at 05:52:54
+  (EvictionByEvictionAPI) during warm-up, not a halt; cdk requeued it, second attempt running since 05:59.
+  Page lines of the first attempt: 32 OK, 0 BAD outside the dummy warm-up rows.
