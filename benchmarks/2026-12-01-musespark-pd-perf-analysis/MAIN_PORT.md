@@ -2188,3 +2188,24 @@ median 204.8 / 296.1, TTFT mean 30.6 s, 1.796 requests per second, 5 errors.
 - The prefill still delivers about 1.8 requests per second, as at 1P:1D: the second decode buys interactivity,
   not throughput. The device breakdown was not collected (my breakdown step timed out and the job was deleted
   in the same command): process mistake, the delete now waits for the breakdown.
+
+### 22:40 UTC: per-dollar dash updated
+
+Dash `d-b463005e-9465-47a7-91b2` (go/cdk-portal/dash/d-b463005e-9465-47a7-91b2). Bench pods on gsc cannot
+publish (`result-updater`: PermissionDenied on the Mongo secret), so none of today's runs had a result; the
+payloads were replayed from the VM (`gsc_publish.sh`) for ten runs and three sheets added:
+- `alisachen-muse-tpu7x-pd-tp8mkspep-tp8-agentx-mkv2dec-q4-run16-best-offload`: main + offload, 48, 52, 56, 64
+  lanes (`j-f3907970-07eb-436c-8add`, `j-de5a5696-c8bb-4b21-9c2e`, `j-2ffae662-da21-488a-9213`,
+  `j-fe13d091-c050-4f8a-b892`).
+- `alisachen-muse-tpu7x-pd-main-agentx`: main without offload, 40, 48, 56, 64 lanes
+  (`j-563a69e3-065f-48d8-befb`, `j-0b94352d-ee35-4c0a-ab51`, `j-3d032102-05ff-4174-96f0`,
+  `j-f04590db-5f54-488c-af43`).
+- `...-run16-best-offload-1p2d`: 1P:2D with offload, 72 and 96 lanes (12 chips in the per-chip figure).
+The aggregated sheet gained the four curve points of today (8, 10, 16, 26 lanes), published from each run's
+`summary.json` with the dash's key names.
+
+Per dollar, computed by hand with the portal's prices (TPU7x $1.21, VR200 $3.61 per chip-hour), million tokens
+per dollar: P/D main + offload 48 lanes 101.2; P/D main 96.7; P/D submission 90.3; aggregated 26 lanes 118.2,
+32 lanes 129.1; VR200 public curve of 2026-12-08 (184,472 at p90 124.8) 184.0. The dash's VR200 sheet is still
+the 2026-11-03 curve, which is lower than today's public one. The portal is not readable from the VM: the page
+itself is not checked.
