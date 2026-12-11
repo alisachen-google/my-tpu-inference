@@ -6,6 +6,8 @@
 # bodaborg-tpu7x-gsc; result-updater failure does not fail the run (replay the "Publishing:" payload from the VM).
 # Parameters: CONC (required, one integer), IMAGE, DURATION, FAST, MK_PREFILL, MK_DECODE, MK_QBLOCK, DIAG,
 # PIN_TEST (0 when CODE_DIR is a mapped tree that differs from the image), CODE_DIR, BENCH_NAME.
+# CFG=muse_spark_ax runs the SP+EP megakernel profile (main tree; EP_ARM, MOE_MODE); RUNTIME_ENV_PATCH is a JSON
+# object merged into the server's runtime_env (no single quotes).
 apiVersion: jobset.x-k8s.io/v1alpha2
 kind: JobSet
 metadata:
@@ -64,6 +66,10 @@ spec:
                 - {name: MK_DECODE, value: '{{ .MK_DECODE | default "0" }}'}
                 - {name: MK_QBLOCK, value: '{{ .MK_QBLOCK | default "256" }}'}
                 - {name: XPROF, value: "0"}
+                - {name: CFG, value: '{{ .CFG | default "muse_spark" }}'}
+                - {name: EP_ARM, value: '{{ .EP_ARM | default "mixed" }}'}
+                - {name: MOE_MODE, value: '{{ .MOE_MODE | default "ep" }}'}
+                - {name: RUNTIME_ENV_PATCH, value: '{{ .RUNTIME_ENV_PATCH | default "" }}'}
                 - {name: DIAG, value: '{{ .DIAG | default "0" }}'}
                 - {name: PIN_TEST, value: '{{ .PIN_TEST | default "1" }}'}
                 - {name: CODE_DIR, value: '{{ .CODE_DIR | default "/sgl-workspace/sglang" }}'}
@@ -80,9 +86,10 @@ spec:
                     set -euo pipefail
                     [[ "$CONCS" =~ ^[0-9]+$ ]] || { echo "set CONC=<N> when creating the job" >&2; exit 2; }
                     cd "${CODE_DIR:-/sgl-workspace/sglang}"
+                    export PYTHONPATH="$PWD/python:$PWD${PYTHONPATH:+:$PYTHONPATH}"
                     rm -rf "$RUN_DIR"
                     OUT="${CDK_OUTPUT_DIR:-/models/out}"
-                    DIAG_PAT='Executables|SCHEDITER|SCHEDSTAGE|Decode batch|Prefill batch|KV free fence|copy-ahead|Blocking on a KV backup|Recompute diag'
+                    DIAG_PAT='Executables|SCHEDITER|SCHEDSTAGE|Decode batch|Prefill batch|KV free fence|copy-ahead|Blocking on a KV backup|Recompute diag|Spec step diag|UserFatal|halted at'
                     diag_copy() { [ -f /models/diag-agg.txt ] && gzip -c /models/diag-agg.txt > /models/diag-agg.txt.gz 2>/dev/null && cp /models/diag-agg.txt.gz "$OUT/diag-agg.txt.gz"; }
                     save() {
                       mkdir -p "$OUT"
@@ -143,7 +150,7 @@ spec:
                         done
                       ) &
                     fi
-                    bash benchmark/tpu/recipe/configs/muse_spark/run_agentx.sh
+                    bash "benchmark/tpu/recipe/configs/$CFG/run_agentx.sh"
                     rc=$?
                     set -e
                     echo "trace-end-event: name=agentx ts=$(date +'%s.%N') pid=agentx tid=agentx"
@@ -151,7 +158,7 @@ spec:
 
                     PAYLOAD=$(python3 - "$RUN_DIR/c$CONCS" "$CONCS" "$rc" <<'PY'
                     import json, os, sys
-                    sys.path.insert(0, "benchmark/tpu/recipe/configs/muse_spark")
+                    sys.path.insert(0, "benchmark/tpu/recipe/configs/" + os.environ.get("CFG", "muse_spark"))
                     from agentx_summary import LATENCIES, artifact_dir, seconds
                     out, conc, rc = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
                     s = json.load(open(f"{out}/summary.json"))

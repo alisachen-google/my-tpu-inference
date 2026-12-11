@@ -821,3 +821,18 @@ do not prevent the halt and a page crossing is not required. Page-edge hold is d
 Not yet checked: KV content of newly admitted rows, the per-group SWA table (`swa_group_page_indices`), which
 pool class main's decode uses. Next run is the aggregated SP+EP profile (`muse_spark_ax/agentx.py`) as a control
 for the join path without transfer. Blocked: the credential file dropped 01:32 UTC cannot mint a token.
+
+### Two runs submitted 2026-12-11 05:2x UTC (tree `5d461cd99a`): aggregated SP+EP control, and P/D with the shared-buffer check
+
+1. Aggregated SP+EP (`muse_spark_ax/agentx.py`, recipe `muse-agg-agentx-alisachen CFG=muse_spark_ax`, 48 lanes, 4 chips,
+   main image, mapped tree, page check on). One engine does prefill and decode: requests join a running verify
+   batch all the time, with the same unified pool and megakernel addressing, but without KV transfer.
+   - Prediction: it runs through warm-up and traffic without the SparseCore halt (upstream publishes this profile).
+   - Falsifier: a halt in `unquant_*_fwd` at a join. That would clear the transfer path and put the fault in the
+     join + shared-buffer write on main itself.
+   - If it holds: the fault needs something only the P/D decode has (transferred KV, tpu-sync engines, decode HiCache).
+2. P/D pair as before with `SGLANG_SPEC_STEP_DIAG_PAGES=1` now also checking the group tables and collisions
+   across full / sliding-window / group pages in the shared buffers, and logging the pool class.
+   - Prediction (weak, about one in four): the halting step shows `BAD` with a duplicate or unmapped group page.
+   - Falsifier: the halting step logs `OK` with groups reported. Then host page tables of every kind are cleared
+     and the remaining unchecked input is the KV content of the newly transferred rows.
