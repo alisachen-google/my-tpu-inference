@@ -953,3 +953,22 @@ Code on the submission line that main lacks and that bears on this (hypotheses u
 3. The decode kernel ports (upstream PR 2748 by another author): 7% to 12% on the step.
 4. Not ported and not yet examined on main: the SAL draft KV writer and windowed block draft, the
    experimental worker's host-path changes, real-draft acceptance fused into the warmed programs (`fd30f88e01`).
+
+### Closing the gap to the submission run on main: the ladder (started 2026-12-11 07:25 UTC)
+
+Target: `j-6a1f19f6-c6b7-4c4b-bb55` (submission line, 48 lanes): 30,342 tok/s per chip, p90 interactivity 105.5,
+prefill hit rate 0.969. The two runs' job specs differ: the submission run had the window-fix switches, the
+placement table, the decode transfer cap of 12, exact rows 24,48 and a one-hour timed phase; images differ
+(`muse-disagg`, built 2026-11-05, JAX 0.10.2, no tcmalloc preload; `main-1f9d9f683c`, built 2026-12-07,
+JAX 0.11.2, tcmalloc preloaded; same libtpu 0.0.50 and torch_tpu 0.2.1.dev20261028 on record).
+
+| Rung | Run | Tree on main's tip | Settings | Result |
+|---|---|---|---|---|
+| 0 | `j-e4eca0b6-227f-40b3-be5a` | profile only | none of ours | 8,962 tok/s per chip, hit rate 0.776, no halt |
+| 1 | `j-d0c1a321-c114-4a08-96aa` | + cache group | window switches, placement | in flight |
+| 2 | `j-8f8d1056-c577-4790-a0ca` | + all 29 commits (kernel ports, diagnostics) | as the halting runs | in flight |
+| 3 | `j-3a555b24-00ab-4be6-9cd9` | rung 2 + transfer cap port (`aa18d37294`, branch `muse-main-combined-r41b`) | submission run's: cap 12, exact rows 24,48, window switches, placement | in flight |
+
+Prediction for rung 3, if it does not halt: hit rate 0.95 or more and 26K to 31K tok/s per chip. Falsifier:
+hit rate under 0.90 or under 20K. Each rung that falls short gets its prefill and decode hour read
+(`pfhour.py`, `dechour.py`) and the next missing piece from the submission line ported.
