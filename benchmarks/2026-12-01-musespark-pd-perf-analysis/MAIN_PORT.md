@@ -1863,3 +1863,16 @@ Decode megakernel step, 4 verify tokens, 150K context, 8 layers, ms median (raw:
 Small gain at 20 and 24, none at 32. 32 requests take 5.65 ms: 5.66 requests per ms, +46% on a cap of 16 at
 +37% step time per request. To add (`SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS=24,48,80,96`) only if the cap runs win;
 its outputs at 80 and 96 rows are unchecked (the numerics test covered 24 and 48).
+
+### 15:47 UTC: offload fast check, second start: engines up, pushes ran, the decode then crashed on a bug of main
+
+`j-34f57e46-24d8-4f50-bb2e`: the validation accepted the layout, round 1 ran (8.1 s a prompt, texts as the
+control), the prefill logged pushes and recalls. Round 2: 8 of 8 requests HTTP 500. The decode's scheduler died:
+`AttributeError: 'Req' object has no attribute 'req'` in `decode_dram_prefix_offerer.close_departed_offers`.
+- Cause: core's request-list refactor (`a4bef204c5`, #43910) made the transfer queue and its deferred releases
+  `IndexedReqList`s, whose iteration yields requests; the offerer still unwraps `dr.req` / `entry[0].req`.
+  The same two lines are on the clean tip `41b92ade17`: on main today the offload kills the decode the first
+  time a request with an open offer leaves the queue, for any model. The unit tests use plain lists and pass.
+- Fix on `muse-main-offload-draft`: iterate as requests; the tests use the real list types.
+  Unit job `j-f9184b4a-26ac-43c8-b6b3`; fast check resubmitted `j-8e530ca4-183b-4de0-83bc`.
+- A candidate for an upstream fix of its own (not opened).
