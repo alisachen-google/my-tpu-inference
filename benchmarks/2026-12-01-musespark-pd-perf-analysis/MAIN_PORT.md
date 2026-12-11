@@ -998,3 +998,17 @@ by that tree, which is the point of the comparison.
 | `j-408ad5df-01c6-473a-b213` | + hicache diagnostics (`bis-cachediag`) | halt from the diagnostics? |
 | `j-fa5d9d27-e867-4106-9ec7` | main tip + all 29 commits + transfer cap (`muse-main-combined-r41b`, `aa18d37294`) | rung 3; halt from our commits at the tip? |
 | `j-0149f1dc-69d9-4b05-b2c2` | old base `252f89ec5d` + launch profile + SAL pool fix (`bis-oldbase`) | does the old base halt alone? |
+
+### Capacity bookings for 2026-12-11 (from the user, 07:35 UTC)
+
+| Cluster | Queue | Chips | Window (UTC) |
+|---|---|---|---|
+| nap (`bodaborg-tpu7x-nap`, us-west8) | `r-42a3a` | 16 | 15:00 to 18:00 |
+| gsc | `r-b4a08` | 128 | 17:00 to 20:00 |
+| nap | `r-f3005` | 16 | 18:00 to 21:00 |
+
+nap is reachable (`CDK_CLUSTER=cloud-tpu-shared-capacity`, `~/.config/cdk/kubeconfig-nap`); nothing has run there
+yet. Whether each booking is of the cdk kind (queue in `cloud-devkit-jobs`) or a namespace of its own is checked
+when it opens: serving runs need the cdk kind. Use: by 15:00 the bisection has answered; nap takes two P/D pairs
+of the best tree (the next ladder rung and its off arm); the gsc window takes the lane sweep of the best tree
+(40 to 64 lanes, one hour each) and the 1P:2D and transfer experiments, at most 16 pairs at once.
