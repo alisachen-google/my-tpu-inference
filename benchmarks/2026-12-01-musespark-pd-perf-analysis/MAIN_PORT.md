@@ -1252,3 +1252,16 @@ memory" is withdrawn there: the batch line's usage excludes evictable KV.
   formatted with the repo's ruff and force-pushed (`58042c095f`). #2815's title failed the title check (scope with
   a space); retitled "[Perf] [TPU] disaggregation: ...", check passes. The remaining red checks on all three are
   the gate for draft PRs (`run-ci` label needed), not failures of the change.
+
+### Direction from the user (2026-12-11 10:10 UTC): keep the prefill device busy while raising the hit rate
+
+The clean-main prefill is 90% busy because it recomputes; raising the hit rate removes that work (the full-stack
+run is already 25% idle at 0.868). A busy prefill at a high hit rate therefore needs more requests per prefill
+engine, which the single decode engine cannot take (cap 16, and it is the limit at 1P:1D). Plan:
+1. Take the best cache settings from `j-ff234384-268b-440f-a16c`, `j-d8cd8a9f-4db0-4bfe-b5fa`,
+   `j-6ad0243c-f1c3-41bd-ba07`.
+2. With them, 1P:2D (12 chips) at 80 and 96 lanes and 1P:3D (16 chips) at 112 and 128 lanes, in the gsc booking
+   `r-b4a08` (17:00 to 20:00 UTC) or earlier if chips free up. Measure per chip, prefill device busy, hit rate.
+3. The known risk is L.12: one prefill behind three decode hosts ran out of cache at 80 lanes on the submission
+   line (hit rate 0.922). Host cache size is the lever (72 GB today on a 918 GiB host); size it per lane count.
+Target: prefill device busy 80% or more with a hit rate of 0.95 or more, and tok/s per chip above the 1P:1D point.
