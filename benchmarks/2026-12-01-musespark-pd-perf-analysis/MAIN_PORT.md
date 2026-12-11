@@ -1142,3 +1142,18 @@ The crash-bisection runs that are no longer needed were deleted to free chips: `
 performance ladder: `j-923fbc32-5605-4667-b963` (baseline), `j-4abd0b59-76e5-4cdd-9a04` (cache group),
 `j-65792c03-4e8d-4755-bf03` (kernel ports), `j-f888ad4e-fb1c-4141-a010` (ship set), `j-ff234384-268b-440f-a16c`
 (full stack + cap + window share 0.3).
+
+### Ladder table (same job spec, 48 lanes, one timed hour; updated 2026-12-11 09:40 UTC)
+
+| Rung | Run | Tree on `41b92ade17` | Tok/s per chip | vs submission | p90 / median interactivity | TTFT mean / p90 | Requests |
+|---|---|---|---|---|---|---|---|
+| target | `j-6a1f19f6-c6b7-4c4b-bb55` | submission line | 30,342 | | 105.5 / 122.7 | 5.3 / 13.1 s | 5,849 |
+| 0 | `j-923fbc32-5605-4667-b963` | launch profile only | 4,856 | -84.0% | 92.2 / 142.0 | 135.4 / 412.6 s | 1,215 |
+| 3 | `j-fa5d9d27-e867-4106-9ec7` | all 29 commits + transfer cap | 12,626 | -58.4% | 81.3 / 96.9 | 41.3 / 143.2 s | 2,627 |
+| 1 | `j-4abd0b59-76e5-4cdd-9a04` | cache group | in flight | | | | |
+| K | `j-65792c03-4e8d-4755-bf03` | kernel ports | in flight | | | | |
+| S | `j-f888ad4e-fb1c-4141-a010` | cache + kernel + cap | in flight | | | | |
+| 4 | `j-ff234384-268b-440f-a16c` | rung 3 + `hicache_swa_fraction` 0.3 | in flight | | | | |
+
+Rung 0 at the hour is lower than its 20-minute run (8,962): the hit rate fell to 0.570 as the cache filled.
+No halt in the hour. Our commits give x2.6 over the profile-only tree on main's tip.
