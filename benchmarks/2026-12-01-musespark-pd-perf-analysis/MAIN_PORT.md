@@ -1896,3 +1896,39 @@ interactivity gap is there from the start. 16 and 26 lanes still running.
 Offload branch: after the request-list fix one test still called `.clear()` on the real list (381 passed, 1
 failed, `j-f9184b4a-26ac-43c8-b6b3`); fixed, the file passes (56 passed, `j-85126a27-2545-4e08-a6be`). Head
 `b13db65fd9`.
+
+### 16:20 UTC: host-path ports on rung 6 settings: new best; router fix confirmed; aggregated curve complete; submission line 1P:2D
+
+| Run | Tree, settings (1P:1D, 48 lanes, 8 chips) | Tok/s per chip | p90 / median interactivity | TTFT mean / p90 | Errors | Decode busy, verify fwd/s |
+|---|---|---|---|---|---|---|
+| `j-6daa55ce-ff14-498a-83e5` | rung 6 (`muse-main-combined-r41b`) | 32,301 | 108.9 / 150.9 | | some | 89.4%, 102.7 |
+| `j-0b94352d-ee35-4c0a-ab51` | + host-path ports (`muse-main-hostpath`) + keep-alive | **32,491** | **116.4** / 153.5 | 4.8 / 12.7 s | 0 | 90.9%, 108.1 |
+| `j-8187f5a8-479a-4d75-92ad` | + deferred relay stores | 32,091 | 113.1 / 153.3 | 5.2 / 13.7 s | 0 | 88.0%, 106.4 |
+| `j-6a1f19f6-c6b7-4c4b-bb55` | submission line (target) | 30,342 | 105.5 / 122.7 | 5.3 / 13.1 s | | |
+
+- Host-path ports on rung 6: +0.6% throughput (inside the spread), +6.9% p90 interactivity, small decode programs
+  4.8% -> 2.6% of the hour. Against the submission run: **+7.1% throughput, +10.3% p90 interactivity**, +25% median.
+- Deferred relay stores: no further gain (small programs 1.3% but accept/commit 2.5%; totals equal). Left off.
+- **Router keep-alive fix confirmed: 0 request errors in both runs** (6,153 and 6,054 requests).
+- Hit rate 0.970, prefill 52% idle, decode 88% to 91% busy: the decode is the bound. In it the verify forward is
+  85% of the hour at 7.9 ms mean, median 4.8 ms, p90 18.7 ms: the mean is set by a slow tail, not by the kernel's
+  step (4.1 ms at 16 requests). Next: what the slow verify forwards coincide with (KV receive, long contexts,
+  step shape).
+
+Aggregated reference curve (4 chips, one hour):
+
+| Lanes | Lanes per chip | Run | Tok/s per chip | p90 / median interactivity | TTFT p90 |
+|---|---|---|---|---|---|
+| 8 | 2 | `j-08b94657-711c-4fe1-94c1` | 14,905 | 426.0 / 479.6 | 5.7 s |
+| 10 | 2.5 | `j-e554fab7-cdd0-444e-be48` | 17,984 | 290.6 / 387.2 | 2.0 s |
+| 16 | 4 | `j-520a4d80-c95c-4ce3-b8d4` | 27,345 | 185.1 / 287.4 | 2.4 s |
+| 26 | 6.5 | `j-bb4eec8f-4019-44b7-aeb2` | 39,715 | 124.9 / 160.6 | 4.0 s |
+| 32 | 8 | reference | 43,399 | 113.7 | |
+
+At equal lanes per chip, P/D on main (best) against aggregated: 5 lanes/chip 30,062 @ 139.0 against about
+32,000 @ 160 (interpolated): -6% and -13%; 6 lanes/chip 32,491 @ 116.4 against about 37,300 @ 137 (interpolated):
+-13% and -15%. At equal p90 interactivity (about 116): P/D 32,491 against aggregated about 42,600: -24%.
+
+Submission line at 1P:2D, 96 lanes, 12 chips `j-40f8de42-3f86-4fb3-9155`: 8,819 tok/s per chip, p90 211.5, TTFT
+mean 113 s, 152 errors; prefill 77.8% busy (forwards 76.8%), both decodes about half idle. Same picture as main
+at 1P:2D 96 lanes (`j-fb6917e5-480f-4586-8bcf`, 9,680): one prefill cannot hold 96 lanes on either line.
