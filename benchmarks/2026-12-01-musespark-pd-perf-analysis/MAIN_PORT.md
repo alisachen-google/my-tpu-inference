@@ -1085,3 +1085,30 @@ is read by no code on main's Muse path (0 files under `python`, `sglang_tpu`).
 Rung 4, submitted: `j-ff234384-268b-440f-a16c` = full stack + cap with prefill `hicache_swa_fraction` 0.3 (stored
 `MUSE_PD_ARGS_JSON` checked). Prediction: hit rate 0.93 or more, decode running 10 or more, 24K to 31K tok/s per
 chip. Falsifier: hit rate under 0.88.
+
+### Rung 3 final: all our commits + transfer cap on main's tip ran the full hour without a halt (2026-12-11 09:28 UTC)
+
+`j-fa5d9d27-e867-4106-9ec7` (`muse-main-combined-r41b` `aa18d37294`, submission job spec, 48 lanes, 3,613 s):
+
+| | Submission `j-6a1f19f6-c6b7-4c4b-bb55` | Main tip, full stack + cap | Change |
+|---|---|---|---|
+| tok/s per chip | 30,342 | 12,626 | -58.4% |
+| requests per second | 1.614 | 0.727 | -55.0% |
+| p90 / median interactivity | 105.5 / 122.7 | 81.3 / 96.9 | -22.9% / -21.0% |
+| TTFT mean / median / p90 | 5.33 / 3.55 / 13.05 s | 41.3 / 11.6 / 143.2 s | |
+| mean prompt / output tokens | 149,381 / 1,028 | 137,912 / 1,018 | |
+| decode device busy | 91.9% | 57.6% | |
+| verify forwards per second / mean cycle | 91.4 / 10.94 ms | 70.2 / 14.25 ms | |
+| idle in gaps of 5 to 20 ms | 1.8% of the hour (7,244 gaps) | 12.6% (73,416 gaps) | |
+| small programs (index, copy, pad) per hour | 140,282 | 1,385,372 | x9.9 |
+| idle in gaps over 1 s | 0.0% | 11.1% (52 gaps, the longest 55 s) | |
+
+- **The halt:** 2,627 requests and an hour of joins on main's tip with every one of our commits, the diagnostics
+  and the settings of the halting runs: no halt. The same commits on base `252f89ec5d` halted in warm-up three
+  times. Unless `j-0149f1dc-69d9-4b05-b2c2` (old base, profile only) runs clean, the cause is the old base and
+  the fix is the rebase. Which of the 33 upstream commits fixed it is not established.
+- **Two separate performance gaps remain.** (1) The prefill: hit rate 0.835, the window host pool at half size
+  (rung 4, `j-ff234384-268b-440f-a16c`). (2) The decode's host path: main issues ten times the small device
+  programs per hour and leaves a 5 to 20 ms hole after most steps, so each request streams 21% slower although
+  fewer share a step. That is the submission line's speculative-worker host-path work (item 10 of the port
+  table, never ported), plus the long gaps over 1 s (392 s in 52 gaps), not yet attributed.
