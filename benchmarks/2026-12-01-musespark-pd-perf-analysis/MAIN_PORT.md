@@ -1712,3 +1712,15 @@ Resubmitted with it: submission line 64 lanes `j-a1344b31-0cfc-49f5-a857`; host-
 (id below). The base's offload unit-test job `j-1d1a07bf-8e9c-4b34-b648` finished but I deleted it before
 reading its count; the branch's own result (379 passed, 0 failed) stands.
 - 13:45 UTC: host-path + deferred relay stores with the router fix: `j-8187f5a8-479a-4d75-92ad`.
+
+### 13:53 UTC: window share: 0.3 is the setting, 0.5 is slightly worse
+
+| Run | Prefill cache settings (rung 3 + ...) | Tok/s per chip | p90 / median interactivity | TTFT mean / p90 |
+|---|---|---|---|---|
+| `j-d8cd8a9f-4db0-4bfe-b5fa` | window share 0.3 + stride 16,384 | 23,184 | 68.3 / 90.2 | 10.7 / 22.4 s |
+| `j-a8bc0ba2-dae5-4305-9931` | window share 0.5 + stride 16,384 | 22,127 (-4.6%) | 65.6 / 90.1 | 12.5 / 28.3 s |
+
+With rungs 5 (23,135), 7b (22,910), 11 (23,242) and 12 (22,601) this closes the prefill cache settings on main:
+the window share of 0.3 carries the hit rate; the stride (8,192 or 16,384), the session arguments, the
+keep-chunk-windows switch and the guard settings each change nothing measurable at this point, and 0.5 gives
+away full-KV room for no gain. Both runs: 5 request errors (the router keep-alive, before the fix).
