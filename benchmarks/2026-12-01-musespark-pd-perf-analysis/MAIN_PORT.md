@@ -1607,3 +1607,19 @@ without the switches (`j-01ab0f63-7941-4175-a411`). Falsifier: a hit rate more t
 divergence assert.
 
 - 12:56 UTC: 128K fast check, fixed unfenced backups + free ahead `j-97a13c3b-cdfb-4e36-beab`: round 1 37 / 7 / 4, round 2 36 / 5 / 7, texts identical to the control `j-5c959b06-b7fa-4071-a1bb` for 8 of 8 prompts in both rounds. Passes.
+
+### 13:02 UTC: the aggregated reference image serves only its tuned lane counts; correction
+
+`j-e069afde-b210-496f-9369` (24 lanes), `j-0524682a-0db1-45a7-93bf` (28), `j-817e5f10-3b95-4ff3-9f2a` (40),
+`j-949df105-1a2d-47ee-b747` (48) failed at server start again, with the pin test passing:
+`TpuSpecWorker only supports SGLANG_SIMULATE_ACC_TOKEN_MODE=fixed, got 'real-draft-token'`. In the image's
+profile (`agentx.py` at `dcc5fd2f60`) only the lane counts 1, 4, 7, 8, 9, 10, 16, 22, 26 and 32 have the
+experimental worker's settings (`EXP_WORKER_HICACHE_GB`); every other count renders the old worker's acceptance
+mode, which the image's worker refuses. So:
+- **Correction.** The 12:4x entry blamed these failures on my `PYTHONPATH` line. That line was wrong to add and
+  is now limited to mapped trees, but it was not the cause: the same counts fail without it. My first fault
+  (EP settings leaking in) was real and was caught by the pin test.
+- The aggregated reference cannot be run above 32 lanes on this image. Its curve is 8, 10, 16, 22, 26, 32 lanes;
+  32 lanes (8 per chip) is its top point because nothing higher is defined, not because it peaks there.
+- Deleted the four. In flight: 8 lanes `j-08b94657-711c-4fe1-94c1`, 16 `j-520a4d80-c95c-4ce3-b8d4`; added
+  10 and 26 lanes (ids below).
