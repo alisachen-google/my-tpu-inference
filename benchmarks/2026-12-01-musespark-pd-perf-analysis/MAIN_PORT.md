@@ -1726,3 +1726,34 @@ keep-chunk-windows switch and the guard settings each change nothing measurable 
 away full-KV room for no gain. Both runs: 5 request errors (the router keep-alive, before the fix).
 
 - 13:58 UTC: window share 0.3 + unfenced backups (before the horizon fix), 1P:1D 48 lanes `j-296319db-11a1-43f9-b3c0`: 22,765 tok/s per chip, p90 64.9, the same as the runs without it (22,600 to 23,250). As on the submission line, removing the backup wait buys nothing at 1P:1D without the decode fix; its value is to be read at 1P:2D and on rung 6 settings (`j-fe3ecf97-8ca8-4408-815a`, `j-5e5a85ba-73c8-4f69-8fd3`).
+
+### 14:08 UTC: submission-line curve points; mass preemption at 14:00; offload refused by its own new check
+
+**Submission-line P/D curve** (1P:1D, the job spec of `j-6a1f19f6-c6b7-4c4b-bb55`, one hour):
+
+| Lanes | Lanes per chip | Run | Tok/s per chip | p90 / median interactivity | TTFT mean / p90 | Requests per second |
+|---|---|---|---|---|---|---|
+| 16 | 2 | `j-b6f088a8-ae1b-40df-88aa` | 14,230 | 238.0 / 365.6 | 1.0 / 1.8 s | 0.733 |
+| 24 | 3 | `j-6cf4c482-f2f9-4855-9e3f` | 21,725 | 169.0 / 256.9 | 1.2 / 2.1 s | 1.047 |
+| 40 | 5 | `j-8caf78c4-37da-438f-a115` | 28,381 | 117.6 | | |
+| 48 | 6 | `j-6a1f19f6-c6b7-4c4b-bb55` | 30,342 | 105.5 / 122.7 | 5.3 / 13.1 s | 1.614 |
+| 56 | 7 | `j-c1d979e8-2e2d-4ed4-9912` | 28,105 | 101.6 | | |
+
+**Preemption.** At 14:01 to 14:04 twelve of my running jobs were evicted (`InCohortReclamation`: other owners'
+bookings started and took back capacity the cdk queue had borrowed; cdk queue 728 of 768 used, 75 pending). They
+restart from the beginning when re-admitted. Since they had no progress left and predated the router fix, I
+deleted the eight queued main-tree runs and resubmitted the ones that matter, with the fix:
+1P:2D 96 lanes `j-9b035126-4edc-444a-89ce`; host-path branch 48 lanes `j-0b94352d-ee35-4c0a-ab51`; rung-6
+settings at 64 lanes `j-f04590db-5f54-488c-af43` and 56 lanes `j-3d032102-05ff-4174-96f0`; 1P:2D 96 lanes with
+the cache-wait switches `j-eaec5d28-c779-4c2a-ab4d`. Not resubmitted: 48 lanes again, 1P:2D at 80 lanes, the
+cache-wait switches at 1P:1D. Still running from before: rung 6 at 40 lanes `j-563a69e3-065f-48d8-befb`, the
+two older 1P:2D runs, aggregated 16 lanes.
+My own bookings: nap `r-42a3a` 16 chips from 15:00, gsc `r-b4a08` 128 chips from 17:00.
+
+**Offload fast check, first TPU start of `muse-main-offload-draft`:** `j-ecdccb58-333c-4727-90eb` refused at the
+prefill by the branch's own new validation: "this draft's HiCache sidecar plan has 1 device pool(s) not of that
+kind", although the same engine had just allocated the `draft_swa` host pool (51,456 tokens next to a 51,200
+token window pool). The plan-side test (`follows_target_swa_ids` on the draft worker's pool) disagrees with
+what the cache builds for the TPU draft worker; the unit-test fakes did not model the real worker. Being fixed
+on the branch; the refusal message will name the worker and pool classes. Lesson already on record (L.21): a
+check written from a description of the object, not from the object the runtime builds.
