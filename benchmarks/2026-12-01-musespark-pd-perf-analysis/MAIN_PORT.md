@@ -1686,3 +1686,28 @@ has no number yet.
   round-2 texts identical where the control also served from cache; no request error.
   Expectation for the control: round 2 recomputes part of the prompts (cached well under 130K on average).
   If the control still serves everything from cache, the set-up is again too small and proves nothing.
+
+### 13:45 UTC: the warm-up cancellations: the router closes idle connections after 5 s
+
+A fifth run was cancelled the same way: `j-96c9e04b-a54e-4c62-a876` (best settings on the host-path branch with
+deferred relay stores), 350 of 531 warm-up requests, `Broken pipe` then `Server disconnected`, no traceback, no
+router failure line, and that run already had `SGLANG_TIMEOUT_KEEP_ALIVE=900` on both engines.
+
+Cause, from the code: the mini-lb router starts with `uvicorn.run(app, host=..., port=...)`
+(`sgl-model-gateway/bindings/python/src/sglang_router/mini_lb.py`), so its keep-alive timeout is uvicorn's
+default of 5 s, in main and in the submission tree alike. The engines read `SGLANG_TIMEOUT_KEEP_ALIVE`; the
+router does not. AIPerf pools connections for 300 s; a request sent on a connection the router is closing fails
+with exactly these two errors. This also accounts for the 2 to 7 request errors in every finished run
+(`ServerDisconnectedError`, `ClientOSError`); in warm-up one such error on a root request cancels the run.
+Earlier wrong turns: I blamed the engines' keep-alive (main only), then a rejection under load. The second had
+no evidence; the first was the right mechanism on the wrong process.
+
+Fix: the router passes `timeout_keep_alive` from `SGLANG_TIMEOUT_KEEP_ALIVE` (unset: 5 s as before). Committed
+on every working tree: `muse-main-combined-r41b` `51e7e63e7c` (pushed), `muse-main-hostpath` `114ba0802f`,
+`muse-main-cachewait` `352b77342f`, `muse-main-offload-draft` `8d8fb02040`, submission tree
+`musesub2-spep-swafix` `e5d926d223`. Runs already in flight do not have it and stay exposed.
+Check: finished runs with the fix report 0 request errors.
+
+Resubmitted with it: submission line 64 lanes `j-a1344b31-0cfc-49f5-a857`; host-path + deferred relay stores
+(id below). The base's offload unit-test job `j-1d1a07bf-8e9c-4b34-b648` finished but I deleted it before
+reading its count; the branch's own result (379 passed, 0 failed) stands.
