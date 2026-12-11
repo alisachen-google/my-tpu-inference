@@ -1025,3 +1025,14 @@ of the best tree (the next ladder rung and its off arm); the gsc window takes th
 Nine P/D runs in flight with the five of 07:40. Reading rule: a halt is attributed to the smallest tree that
 halts; performance is read off `bis-product` first, then off whichever of `bis-cache`, `bis-kernel` shows which
 group carries the gain.
+
+### Aggregated SP+EP control on clean main completed without a halt (2026-12-11 08:15 UTC)
+
+`j-70e84853-7642-4ee4-99f9` (main `41b92ade17` unpatched, `muse_spark_ax` profile, 32 lanes, 4 chips, AIPerf short
+mode: 1,223 s, one warm-up request per lane): 311 requests, 0 failed, no halt. 7,339 tok/s per chip, p90
+interactivity 137.5, p90 TTFT 188 s. The short mode starts with an empty cache, so the throughput is not
+comparable with the one-hour aggregated reference (43,399). As a control it agrees with the clean P/D run: joins
+on clean main do not halt. Weak by itself (311 requests).
+
+Queue at 08:16: seven of the nine bisection pairs admitted; `j-be156e83-b331-4923-9a9f` (`bis-cacheA`) and
+`j-4612b3d3-eec6-4497-b429` (`bis-cacheB`) were preempted back to the queue (my own share is the limit) and wait.
