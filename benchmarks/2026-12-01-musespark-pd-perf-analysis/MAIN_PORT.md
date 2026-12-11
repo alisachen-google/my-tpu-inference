@@ -836,3 +836,18 @@ for the join path without transfer. Blocked: the credential file dropped 01:32 U
    - Prediction (weak, about one in four): the halting step shows `BAD` with a duplicate or unmapped group page.
    - Falsifier: the halting step logs `OK` with groups reported. Then host page tables of every kind are cleared
      and the remaining unchecked input is the KV content of the newly transferred rows.
+
+### 2026-12-11 05:30 to 06:00 UTC: clean-main runs requested by the user; the first aggregated control failed at compile
+
+| Job | Tree | Outcome |
+|---|---|---|
+| `j-bdc7f7fe-0a08-4d6c-a02f` | upstream main `41b92ade17`, unpatched, main's AgentX P/D launcher (`agentic.py` prefill/decode roles) | failed in 2 minutes: main's own argument checks reject both roles (prefill: PP needs tp-size 1 or no DP attention, got TP4 + DP attention + PP2; decode: enable-hierarchical-cache with disable-radix-cache). Deleted. |
+| `j-52c205f4-8727-40d0-a457` | same tree, main's nightly PP8 + TP8 config | deleted on the user's request before it started (no PP prefill wanted) |
+| `j-1300f7d8-755c-4886-9d1c` | patched tree `5d461cd99a`, aggregated SP+EP (`muse_spark_ax`, 48 lanes) | failed at start-up: XLA compile ran out of vmem (69.30M of 63.94M) for one program, after device-buffer fragmentation errors. Not a serving result; the prediction is untested. Deleted. |
+| `j-e4eca0b6-227f-40b3-be5a` | upstream main `41b92ade17` + only the P/D launch profile commit (branch `muse-main-clean-pdcfg`, `23dcf57357`): SP+EP prefill, TP decode, 4 verify tokens, cap 16 | in flight |
+| `j-6a49b273-2b25-4bbe-8d85` | upstream main `41b92ade17`, unpatched, aggregated SP+EP, 48 lanes | in flight (replaces the control) |
+| `j-e4141d35-ffba-432d-8652` | patched tree, P/D, extended page check | in flight |
+
+Reading from the first minutes of `j-e4141d35-ffba-432d-8652` and `j-1300f7d8-755c-4886-9d1c`: both log
+`pool=SWAKVPool unified_groups=None`. The decode does not use the unified pool, so the shared-buffer and
+group-table addressing is not in play and is dropped as a candidate.
