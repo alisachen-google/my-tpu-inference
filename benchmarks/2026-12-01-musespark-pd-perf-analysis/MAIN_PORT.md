@@ -1036,3 +1036,15 @@ on clean main do not halt. Weak by itself (311 requests).
 
 Queue at 08:16: seven of the nine bisection pairs admitted; `j-be156e83-b331-4923-9a9f` (`bis-cacheA`) and
 `j-4612b3d3-eec6-4497-b429` (`bis-cacheB`) were preempted back to the queue (my own share is the limit) and wait.
+
+### `bis-product` failed on my own missing import; resubmitted (2026-12-11 08:50 UTC)
+
+`j-3064e625-746d-4f72-9810`: decode scheduler `NameError: name 'os' is not defined` at the first preallocation.
+The transfer-cap commit was written on the rebased branch, where a diagnostics commit had added `import os` to
+`decode.py`; picked onto a tree without the diagnostics it had no import. Fixed on `bis-product` (`217106630b`),
+checked with an AST pass for undefined names in the file, resubmitted as `j-f888ad4e-fb1c-4141-a010`.
+The third time this class of error reached or nearly reached a run (L.21 lists two near-misses): the name check
+has to run on every branch a commit is picked onto, not only where it was written.
+
+Status 08:43: `j-fa5d9d27-e867-4106-9ec7` (all commits + cap on the tip) finished warm-up, 531 of 531, 0 errors,
+898 s (profile-only baseline `j-923fbc32-5605-4667-b963`: 1,665 s); both in the timed hour, no halt.
