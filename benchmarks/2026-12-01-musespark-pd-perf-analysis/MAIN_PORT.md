@@ -1803,3 +1803,22 @@ queue in `cloud-devkit-jobs`. cdk jobs are not routed to such a booking, and pod
 1P:2D runs planned for it cannot use it and stay on the shared queue. Reported to the user.
 Use for the nap window: kernel-only benches without weights (the decode megakernel step against requests per
 step, to replace the two-point fit of the roofline note), if the set-up fits the window.
+
+### 14:51 UTC: offload fast check, the control now overflows the prefill's host tier
+
+`j-2c91797c-6b6e-4d36-b714` (16 prompts of 128K, device pool 524,288 tokens, host cache 2 GB per rank, offload
+off): round 1 78 right / 12 wrong / 6 missing in 8.4 s a prompt; round 2 75 / 13 / 8 in 8.7 s a prompt. The
+prefill recomputed everything in round 2 (batch lines: 4.17M new tokens over both rounds, 0 cached), so this
+set-up does force the eviction that the earlier 4 GB one did not.
+- The response's `cached_tokens` says 128,256 in round 2 although the prefill recomputed all of it: that field
+  is not the prefill's hit (the decode still holds the prefix). The prefill's batch lines and the seconds per
+  prompt are the measure; in the earlier checks both agreed (2.3 s, cached on the prefill).
+- Against the first 128K control (`j-5c959b06-b7fa-4071-a1bb`, first 8 prompts): round-1 texts identical for
+  7 of 8, round 2 for 0 of 8 (recomputed here, served from cache there). So fresh and cached paths do not give
+  the same text, and one fresh prompt differed between two runs: text identity holds between runs taking the
+  same path, not across paths, and not perfectly even then.
+- Criterion for the offload run `j-34f57e46-24d8-4f50-bb2e`: round 2 at about 2 to 3 s a prompt with the prefill
+  reporting host hits and the offload's recall counters non-zero (draft-window tokens equal to window tokens, no
+  mismatch); right / wrong / missing within the spread of these controls (about 75 to 78 right of 96); round-2
+  texts compared with the cached round 2 of `j-5c959b06-b7fa-4071-a1bb` for the first 8 prompts, as a strong
+  signal if identical and not a failure by itself if not.
