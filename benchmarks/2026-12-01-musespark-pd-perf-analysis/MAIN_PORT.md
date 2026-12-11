@@ -972,3 +972,11 @@ JAX 0.11.2, tcmalloc preloaded; same libtpu 0.0.50 and torch_tpu 0.2.1.dev202610
 Prediction for rung 3, if it does not halt: hit rate 0.95 or more and 26K to 31K tok/s per chip. Falsifier:
 hit rate under 0.90 or under 20K. Each rung that falls short gets its prefill and decode hour read
 (`pfhour.py`, `dechour.py`) and the next missing piece from the submission line ported.
+
+### Rung 2 (`j-8f8d1056-c577-4790-a0ca`) aborted by the client, inconclusive (2026-12-11 07:25 UTC)
+
+Engines up at 07:20; warm-up began about 07:22; at 07:24:49 one root warm-up request failed on the client with
+`ClientOSError(32, 'Broken pipe')` and AIPerf cancelled the run (6 of 48 sent requests completed). No halt, no
+traceback on either engine; the prefill was still running 8,192-token batches at 07:25:27 with 28 requests
+queued and nothing cached yet. Not a result for the bisection or for the ladder. Deleted; not resubmitted,
+because rung 3 (`j-3a555b24-00ab-4be6-9cd9`) is the same tree plus the transfer cap.
