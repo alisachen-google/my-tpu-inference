@@ -877,3 +877,20 @@ out; the #2421 pick is already in the base), same settings as the halting runs.
 - Halts: the cause is in our patches or settings; next split them (decode kernel ports, settings, cache fixes).
 - Runs clean: the cause was fixed upstream between `252f89ec5d` and `41b92ade17`; candidates #2761 (decode
   page_indices gather and seeding at a join), #2736 (flat draft hidden), #1526 (scheduler extension).
+
+### 2026-12-11 07:00 UTC: the patched run halted again with every page check passing; clean main finished warm-up
+
+| Job | Tree | Outcome |
+|---|---|---|
+| `j-e4141d35-ffba-432d-8652` (second attempt) | patched `5d461cd99a` on base `252f89ec5d` | halt at 06:50:13 in warm-up (498 of 531 returned): `Node 2 halted ... SparseCoreSequencer:0:0x5`, `unquant_L921_split7_fwd`. The step before it logs a join of three new requests of 549, 546 and 609 tokens (pool rows 46, 25, 4) as `OK`: full pages 15540 to 15548, window pages 131 to 139, all distinct and mapped. 0 `BAD` lines on real requests in the whole run. Pool class `SWAKVPool` (no unified groups). Deleted. |
+| `j-e4eca0b6-227f-40b3-be5a` | clean main `41b92ade17` + launch profile only | warm-up complete at 06:47:46: 531 of 531, 0 errors, no halt. Timed phase running. |
+
+- Falsifier of the 05:2x prediction met: the halting step logs `OK`. Host page tables of every kind are cleared,
+  and the shared-buffer question does not arise (the decode does not use the unified pool).
+- Same signature three times now (`j-ea1d579c-5361-4e58-830b`, `j-a60ecdf2-0c39-4f8a-841e`, this run): three new
+  requests of about 550 to 600 tokens forming a batch together, the 3-request verify program.
+- Clean main served the same warm-up without a halt, so the halt needs something the patched tree has: its older
+  base or our commits and settings. `j-8f8d1056-c577-4790-a0ca` (our commits on main's tip) separates the two.
+
+Draft pull requests opened upstream on the user's request (own commits only): #2815 write horizon, #2816
+copy-ahead of device-only SWA slices, #2817 window-slice fix (stacked on #2816).
