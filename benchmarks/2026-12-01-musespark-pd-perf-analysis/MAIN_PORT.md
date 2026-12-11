@@ -1112,3 +1112,33 @@ chip. Falsifier: hit rate under 0.88.
   programs per hour and leaves a 5 to 20 ms hole after most steps, so each request streams 21% slower although
   fewer share a step. That is the submission line's speculative-worker host-path work (item 10 of the port
   table, never ported), plus the long gaps over 1 s (392 s in 52 gaps), not yet attributed.
+
+### The halt is the old base: `252f89ec5d` halts with the launch profile alone (2026-12-11 09:31 UTC)
+
+`j-0149f1dc-69d9-4b05-b2c2` (`bis-oldbase`: main `252f89ec5d` + launch profile + SAL pool fix, none of our other
+commits, submission job spec): warm-up 531 of 531 at 09:31:16; at 09:31:17 `Node 2 halted unexpectedly at tag:pc
+SparseCoreSequencer:0:0x5 ... HLO module: unquant_L921_split7_fwd`; 46 of the first 48 timed requests failed.
+The same signature as every halting run (three requests, the 3-request verify program).
+
+| Tree | Our commits | Outcome |
+|---|---|---|
+| `252f89ec5d` + profile + SAL pool fix | none of the 29 | halt |
+| `252f89ec5d` + all | 34 | halt (three runs) |
+| `41b92ade17` + profile | none | no halt (20 minutes and, in flight, an hour) |
+| `41b92ade17` + all 29 + transfer cap | all | no halt in the full hour, 2,627 requests |
+
+**Conclusion.** The prediction of 07:15 held: the halt is a defect of main at `252f89ec5d` that main fixed by
+`41b92ade17`; none of our commits causes it or is needed for it. The fix for us is the rebase
+(`muse-main-combined-r41b`). Not established: which of the 33 upstream commits is the fix (candidates touching
+the join path: #2761, #2736, #1526). That bisection is upstream's history, not needed to run.
+
+Three days of host-side hypotheses (uploads, drains, page tables, joins) were tests of our own code against a
+base that was broken underneath. *A control on the unmodified base, at the then-current upstream tip, on day
+one would have answered it in one run. Before debugging a fault in a patched tree, run the tree's base and the
+upstream tip with nothing added.*
+
+The crash-bisection runs that are no longer needed were deleted to free chips: `j-408ad5df-01c6-473a-b213`
+(cache + diagnostics), `j-be156e83-b331-4923-9a9f` and `j-4612b3d3-eec6-4497-b429` (cache halves). Kept for the
+performance ladder: `j-923fbc32-5605-4667-b963` (baseline), `j-4abd0b59-76e5-4cdd-9a04` (cache group),
+`j-65792c03-4e8d-4755-bf03` (kernel ports), `j-f888ad4e-fb1c-4141-a010` (ship set), `j-ff234384-268b-440f-a16c`
+(full stack + cap + window share 0.3).

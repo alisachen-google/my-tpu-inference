@@ -1876,3 +1876,12 @@ Arithmetic from the two measured hours of section M (`j-6a1f19f6-c6b7-4c4b-bb55`
   no idle 1.82 (+13%); always at 16 with today's 8% idle 1.68 (+4%).
 - 56 lanes was measured (L.13, L.16): same completed requests, the decode was the limit.
 *The decode is not short of work on average, it alternates between starved and saturated; filling it is worth at most +13%, the step itself is the limit.*
+
+## P. The main-branch halt was the base, not our code (2026-12-11)
+
+Runs: `j-0149f1dc-69d9-4b05-b2c2` (old base `252f89ec5d` + launch profile only: halt) and
+`j-fa5d9d27-e867-4106-9ec7` (upstream tip `41b92ade17` + all our commits: a clean hour). Details in `MAIN_PORT.md`.
+- Every hypothesis from 2026-12-09 to 2026-12-11 (upload lifetime, drains, page tables, join order, page edges)
+  assumed the fault was in what we added. None of them was tested against the base with nothing added.
+- The "lean" control of 2026-12-09 removed the kernel ports but kept the old base, so it could not separate the two.
+*Before debugging a fault in a patched tree, run its unmodified base and the current upstream tip. One run each.*
