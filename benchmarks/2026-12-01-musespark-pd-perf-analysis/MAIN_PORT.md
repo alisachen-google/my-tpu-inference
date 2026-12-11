@@ -1157,3 +1157,33 @@ performance ladder: `j-923fbc32-5605-4667-b963` (baseline), `j-4abd0b59-76e5-4cd
 
 Rung 0 at the hour is lower than its 20-minute run (8,962): the hit rate fell to 0.570 as the cache filled.
 No halt in the hour. Our commits give x2.6 over the profile-only tree on main's tip.
+
+### The decode's per-step host path on main: what the submission line has that main lacks (code read, 2026-12-11 09:50 UTC)
+
+From a read of both trees (nothing run). A decode step is two `unquant_*_fwd` programs; main issues about 4
+`spec_ops*` and 11 small programs per step, the submission line about 2 and under 1.
+
+| # | Source of extra per-step work on main | Submission-line commit (junyanxu, 2026-11-10) | On main | Kind |
+|---|---|---|---|---|
+| 1 | FutureMap relay stores and gathers: 2 `index_copy_` + 2 `index` per step | `8c7e5ef0e5` (~244 lines) | absent; main's deferral is gated on chain spec | port |
+| 2 | RPA kv lengths derived eagerly: 4 programs per step | `6269e3b825` (~184 lines, needs #3) | absent | port |
+| 3 | three row uploads and three compiled row ops per step where the submission has one of each | `ab0a5db384` (~400 lines) | absent | port |
+| 4 | every per-step upload blocks: `padded_h2d` uses `non_blocking=padded.is_pinned()` (upstream #2438) and TPU has no pinned memory | submission: `non_blocking=True` | present in both the old base and the tip | switch |
+| 5 | Dynamo guard evaluation per step | profile: `SGLANG_TPU_ENABLE_NN_MODULE_GUARD_FILTER=1`, `SGLANG_TPU_ALLOW_SPEC_RECOMPILE=0`, `SGLANG_TPU_DECODE_SKIP_GUARD_EVAL=1` | code reads all three; main's profile sets none (recompile allowed) | config |
+| 6 | SAL draft KV writer (draft programs 0.13 against 0.36 ms) | `ebf9a0224f` (~780 lines) | absent | port, later |
+| 7 | per-step sampling filter reductions | `02aef0e7aa` (10 lines) | absent | port |
+
+Item 4 is the candidate for the 5 to 20 ms holes: main's own `sglang_tpu/host_upload.py` describes the stall
+(a blocking upload returns only after every queued program, so the host waits out the verify and the device then
+idles) and states that torch_tpu copies the host bytes during a non-blocking call.
+
+Submitted on `muse-main-combined-r41b` `a887d58e30` (adds `SGLANG_TPU_SPEC_H2D_NONBLOCKING`, default off), each on
+rung 4's settings (window share 0.3, transfer cap):
+
+| Rung | Run | Added | Prediction | Falsifier |
+|---|---|---|---|---|
+| 5 | `j-b9244633-459f-406e-9b78` | the three guard settings on the decode | per-step host time down about 0.5 ms; median interactivity +3% to +8% on rung 4 | no change, or a recompile error at serve time (`ALLOW_SPEC_RECOMPILE=0`) |
+| 6 | `j-6daa55ce-ff14-498a-83e5` | rung 5 + non-blocking step uploads | the 5 to 20 ms gap share falls from 12.6% to under 4%; verify forwards per second from 70 to 85 or more; median interactivity +15% or more on rung 5 | gap share above 9%; or a halt or wrong outputs (then #2438's guard was needed) |
+
+Ports of items 3, 2, 1 and 7 are being written on branch `muse-main-hostpath` (worktree `tmp/wt-main-hostpath`,
+local); they cannot be unit-tested on this VM and go to a TPU run with a fixed-prompt output check first.
