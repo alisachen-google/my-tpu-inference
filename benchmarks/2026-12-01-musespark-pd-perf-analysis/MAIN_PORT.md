@@ -1994,3 +1994,18 @@ Predictions: combined at 48 lanes equal to the host-path best within 2%; at 56 l
 (22% of the hour) fall and requests per second rise above 1.70. Offload at 1P:2D 96: hit rate above 0.93 and
 throughput above 13,000 per chip if recalls replace recompute; falsifier: push `started` far below evictions,
 or recalls slower than recompute (TTFT up).
+
+### 16:54 UTC: 1P:2D at 64 lanes on main: still prefill-bound
+
+`j-5510e485-f82d-4b8f-b44a` (r41b, rung 6 + keep-alive, 12 chips): 17,125 tok/s per chip (205,500 in total,
+against 259,900 for the best 1P:1D point on 8 chips), p90 / median interactivity 202.0 / 288.7, TTFT mean 27.4 s,
+1.523 requests per second, 1 error.
+- Prefill 68.1% busy (forwards 67.0%, 468 ms each), hit rate 0.947 with 61% of hits from host, queue 16.1;
+  idle with requests queued 25.1% of the hour (17.5% before a load from host). 38.8M new tokens = 7,000 per
+  request (4,400 at 48 lanes 1P:1D). Of the recomputed tokens 21% are "window slice missing at the boundary".
+- Decodes 74% busy at 139 steps per second: fast streaming, under-fed.
+- One prefill delivers 1.5 to 1.7 requests per second whatever sits behind it (1.70 at 48 lanes 1P:1D, 1.58 at
+  56, 1.52 here, 0.92 to 1.03 at 96). More lanes only move its time from idle to host loads and recompute. A second
+  decode cannot pay for its 4 chips until the prefill's rate per chip rises: the 1P:2D idea is closed for this
+  prefill cache; it reopens only if the offload or the cache-wait changes lift the prefill past about 2.5
+  requests per second.
