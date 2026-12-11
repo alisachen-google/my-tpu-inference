@@ -1656,3 +1656,18 @@ Branch `muse-main-offload-draft` (local, worktree `tmp/wt-main-offload`, on `2c2
 Order (unit tests first, as for every offload fix): the seven offload test files in a container on the branch
 `j-0fd80a50-b9b2-45c9-a96f` and on its base `j-d5d55321-8261-4e74-8ad4`; then the fast check sized to overflow
 the prefill's host tier (16 prompts of 128K, host cache 2 GB per rank), control without the offload first.
+
+### 13:19 UTC: the disconnect also hits the submission line at 64 lanes; keep-alive is not the whole story
+
+`j-eae6c4f6-d7bd-45ff-98a8` (submission line, 1P:1D, 64 lanes, the equal-load point): cancelled by AIPerf at
+13:13:22 in warm-up (560 of 707 returned, 58 in flight): `ClientOSError(32, 'Broken pipe')` then
+`Server disconnected` on a root request. No traceback on either engine (the live tail of both server pods is
+empty), no server container exited (the only non-zero exit is the bench's), and the submission profile sets
+keep-alive 900. So the 5 s keep-alive of main cannot be the only cause of these cancellations; a broken pipe
+means the peer closed while the client was still sending a request body, which points at the router or an
+engine rejecting or dropping a request under a long queue. Cases so far: main at 48 lanes with a cold, slow
+prefill (2), main 1P:2D at 96 lanes, submission line at 64 lanes: all with many requests queued.
+Not known: which process closes the connection and why. The outputs of the deleted jobs are gone and this
+recipe path keeps no router log on the submission tree. The live tail now also keeps the router's failure
+lines and non-200 responses for every running prefill pod. Deleted the job; the equal-load point at 64 lanes
+has no number yet.
