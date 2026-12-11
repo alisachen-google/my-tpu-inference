@@ -1187,3 +1187,33 @@ rung 4's settings (window share 0.3, transfer cap):
 
 Ports of items 3, 2, 1 and 7 are being written on branch `muse-main-hostpath` (worktree `tmp/wt-main-hostpath`,
 local); they cannot be unit-tested on this VM and go to a TPU run with a fixed-prompt output check first.
+
+### The prefill engine's hour on main: not idle, recomputing (2026-12-11 10:05 UTC, `repro/pfidle.py`)
+
+Device 0x0x0_TC0 of the prefill, timed hour. The scheduler stage log does not exist on clean main, so idle is
+attributed from the device gaps and the batch line that follows each gap.
+
+| | Submission `j-6a1f19f6-c6b7-4c4b-bb55` | Clean main `j-923fbc32-5605-4667-b963` | Main + all commits + cap `j-fa5d9d27-e867-4106-9ec7` |
+|---|---|---|---|
+| device in prefill forwards | 48.1% | 89.4% | 73.7% |
+| device idle | 50.2% | 9.6% | 25.1% |
+| forwards / ms each / new tokens each | 5,853 / 296 / 4,664 | 7,204 / 439 / 7,956 | 6,420 / 407 / 7,297 |
+| new tokens computed in the hour | 27.3M | 57.3M | 46.8M |
+| new tokens per completed request | about 4,700 | about 47,000 | about 17,800 |
+| hit rate (batch lines) | 0.969 | 0.580 | 0.868 |
+| hits loaded from host | 31.6% | 36% | 35% |
+| batches at the 8,192-token cap | | 85% | 67% |
+| queue (mean) / empty | 0.88 / 76% | 27.8 / 6% | 7.4 / 23% |
+| device pool used (mean) / window pool | | 0.22 / 0.05 | 0.27 / 0.05 |
+
+Clean main's idle 9.6% (341 s): gaps of 20 to 100 ms between batches 3.0% (2,036 gaps, about 52 ms each), gaps
+of 0.5 to 2 s 2.9% (103), 2 to 10 s 0.7% (9), 100 to 500 ms 1.2%, under 20 ms 0.4%. Of the gaps of 100 ms or
+more, 3.7% of the hour is followed by a batch line with an empty queue (no work), 0.6% with requests queued.
+
+- **Clean main's prefill is saturated, not idle.** It runs forwards 89% of the hour at the kernel's rate (16.2K
+  new tokens per second) and still has 28 requests queued, because it computes ten times the tokens per request.
+- **The cache is not short of device memory:** the device pool is 22% used and the window pool 5%, with a hit
+  rate of 0.58. Prefixes are lost or unusable, not crowded out. Not established why; the window host pool at
+  half size and lost window boundaries are the candidates (rung 4 tests the first).
+- With our commits the prefill is idle a quarter of the hour again, and the idle looks like the submission
+  run's: 11.0% with an empty queue, 5.7% before a batch that loads from host.
