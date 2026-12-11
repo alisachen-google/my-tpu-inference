@@ -1048,3 +1048,40 @@ has to run on every branch a commit is picked onto, not only where it was writte
 
 Status 08:43: `j-fa5d9d27-e867-4106-9ec7` (all commits + cap on the tip) finished warm-up, 531 of 531, 0 errors,
 898 s (profile-only baseline `j-923fbc32-5605-4667-b963`: 1,665 s); both in the timed hour, no halt.
+
+### 09:20 UTC: no halt in any of the nine; interim performance; the window host pool is half the submission's
+
+No `halted` line in any decode log. `j-4abd0b59-76e5-4cdd-9a04`, `j-408ad5df-01c6-473a-b213` and
+`j-0149f1dc-69d9-4b05-b2c2` were evicted with their nodes at 08:12 to 08:17 (EvictionByEvictionAPI) and restarted
+by cdk. Warm-up complete with 0 errors: baseline, full stack + cap, kernel only, `bis-cacheA`.
+
+Interim, timed phase from 08:40 to 09:18 (not final numbers):
+
+| | Submission hour | Baseline `j-923fbc32-5605-4667-b963` | Full stack + cap `j-fa5d9d27-e867-4106-9ec7` |
+|---|---|---|---|
+| prefill hit rate | 0.969 | 0.570 | 0.835 |
+| prefill queue (mean) | 0.9 | 29.2 | 8.6 |
+| decode running (mean) / at cap | 11.9 / 44% | 2.6 / 0% | 6.5 / 17% |
+| decode in transfer (mean) | 2.6 | 30.1 | 10.2 |
+| generated tok/s (decode batch lines) | 1,602 | 346 | 698 |
+
+Our commits double the decode's output on main but reach 44% of the submission run. The hit rate is still the gap.
+
+**A resolved-config difference found in the prefill start-up lines** (same `hicache_size` 72 on both):
+
+| Host pool | Submission | Main (every run so far) |
+|---|---|---|
+| full KV | 12.30M tokens, 50.40 GB | 14.91M tokens, 61.06 GB |
+| sliding-window KV | 1.83M tokens, 21.60 GB | 0.93M tokens, 10.94 GB |
+
+The submission profile sets `SGLANG_HICACHE_SWA_HOST_FRACTION=0.3` (commit `a605a37999`, not ours); main has the
+same control as the server argument `hicache_swa_fraction`, which main's `agentic.py` (and so our P/D profile)
+does not set, so the split falls back to device bytes (0.152). Half the window host pool means twice the window
+slices lost, which is what the window fix was written against. Also in the submission profile and absent on
+main as code: `SGLANG_HICACHE_SWA_HOST_EVICT_PASSED_FIRST` (`47c5081aa2`, not ours), `SGLANG_HICACHE_QUIET_SYNC_EVERY`,
+`SGLANG_TPU_HICACHE_TRIM_BEFORE_ALLOC`, `SGLANG_PREFILL_DECODE_INTERVAL_SKIP_IDLE`; `SGLANG_TPU_RAIDEN_COALESCE_PAGES`
+is read by no code on main's Muse path (0 files under `python`, `sglang_tpu`).
+
+Rung 4, submitted: `j-ff234384-268b-440f-a16c` = full stack + cap with prefill `hicache_swa_fraction` 0.3 (stored
+`MUSE_PD_ARGS_JSON` checked). Prediction: hit rate 0.93 or more, decode running 10 or more, 24K to 31K tok/s per
+chip. Falsifier: hit rate under 0.88.
