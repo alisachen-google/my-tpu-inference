@@ -1451,3 +1451,16 @@ available. Requesting 100.80 GB but only have 99.58 GB free`. `hicache_size` is 
 cache size is not a free lever on this host; the earlier runs at 76 and 80 GB on the submission line are the
 range that fits. Deleted. Capacity for more lanes per prefill has to come from the split between pools and from
 not storing what is not needed, not from a larger pool.
+
+### 11:35 UTC: prefill KV offload to decode DRAM (user's question)
+
+Not enabled in any run of this main ladder or in the submission run. On record (README section 10, the PP8
+prefill layout of early December): throughput +4.9% at 64 lanes with interactivity down 6% to 36%, "not a gain
+in any form tried". It was never run with the TP8 megakernel SP+EP prefill, nor where the prefill's cache is the
+limit and decode hosts have spare DRAM (1P:2D, 1P:3D; L.12 ran out of cache at 80 lanes). With the host cache
+unable to grow (`hicache_size` is per rank, 144 GB does not fit) that regime is where it could pay.
+Unknown: whether main accepts it in this layout (its start-up validation refuses speculative decoding with
+draft sidecars, the Raiden pipeline transfer, data and context parallelism).
+Fast check first (the rule): 128K synthetic prompts, host cache cut to 4 GB per rank so round 1 leaves the
+prefill's host tier and round 2 has to come back from the decode's DRAM: control `j-5de212a2-46fb-4645-81fb` (offload off, round 2 recomputes), offload on with a 96 GB decode host pool `j-8b5f274a-f901-47cd-9b57`.
+Pass: starts, round-2 cached tokens well above the control's, answers scored like the control's. Then AgentX at 1P:2D.
