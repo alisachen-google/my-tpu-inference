@@ -2133,3 +2133,29 @@ decoding and pools with a draft sidecar, and the Muse Spark prefill carries the 
 cannot help this workload; it also never evicts and holds the loop while its copy is pending. Next: run the
 timer first, then either a larger free-ahead reserve or draft-sidecar support in the early load, by what the
 split shows.
+
+### 22:14 UTC: offload lane sweep at 1P:1D: new best, 34,004 tok/s per chip at p90 131.0
+
+Credentials restored at about 22:10. `muse-main-best-offload`, offload on, rung 6 settings, keep-alive,
+unfenced backups, free-ahead 262,144, decode host pool 96 GB, one hour, 8 chips:
+
+| Lanes | Run | Tok/s per chip | p90 / median interactivity | TTFT mean / p90 | Req/s | Errors |
+|---|---|---|---|---|---|---|
+| 48 | `j-f3907970-07eb-436c-8add` | **34,004** | **131.0** / 158.9 | 4.0 / 10.3 s | 1.768 | 0 |
+| 52 | `j-de5a5696-c8bb-4b21-9c2e` | **34,004** | 124.9 / 147.3 | 6.3 / 13.8 s | **1.907** | 1 |
+| 56 | `j-2ffae662-da21-488a-9213` | 32,429 | 120.3 / 143.8 | 10.6 / 21.0 s | 1.882 | 4 |
+| 64 | `j-fe13d091-c050-4f8a-b892` | 29,901 | 113.6 / 137.9 | 19.7 / 32.4 s | 1.833 | 7 |
+
+| 48 lanes against | Tok/s per chip | p90 interactivity | Gain in throughput | Gain in p90 interactivity |
+|---|---|---|---|---|
+| same tree line without offload (`j-c5855093-5dac-4243-89fd`) | 32,414 | 107.7 | +4.9% | +21.6% |
+| host-path best (`j-0b94352d-ee35-4c0a-ab51`) | 32,491 | 116.4 | +4.7% | +12.5% |
+| submission run (`j-6a1f19f6-c6b7-4c4b-bb55`) | 30,342 | 105.5 | **+12.1%** | **+24.2%** |
+| aggregated at 26 lanes (`j-bb4eec8f-4019-44b7-aeb2`, p90 124.9) | 39,715 | 124.9 | -14.4% | +4.9% |
+| aggregated reference at 32 lanes | 43,399 | 113.7 | -21.6% | +15.2% |
+
+- With the offload the curve is flat from 48 to 52 lanes and holds 29,901 at 64 lanes at p90 113.6 (22,286 at
+  81.5 without it): the cache capacity behind the prefill moved the knee out.
+- At equal p90 interactivity (about 125) P/D is now 14% under aggregated (it was about 24% this morning).
+- The offload helps at 48 lanes too, where the hit rate was already 0.97: interactivity +21.6%. To be explained
+  from the breakdown (fewer loads from the prefill's own host tier, shorter batches).
