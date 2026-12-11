@@ -1534,3 +1534,124 @@ Full tables in LESSONS M (the second section of that letter). `j-6a1f19f6-c6b7-4
   3. With both, a layout with more decode chips per prefill starts to pay; without them it does not.
 - VR200 (137,647 per chip at 106.8) stays 4.5 times above the best P/D point per chip and 1.5 times per dollar
   at the list prices used here (16.8); nothing in this list reaches it.
+
+## 17. Update 2026-12-11: P/D on main passes the submission run; the decode-DRAM offload works with the draft; where the gap to aggregated and to VR200 stands
+
+Day log with every run, prediction and mistake: `MAIN_PORT.md` (entries of 2026-12-11). Branches on the fork:
+`muse-main-best` and `muse-main-best-offload`.
+
+### 17.1 The best points (1P:1D, 8 chips, one hour, AgentX)
+
+| Step | Run | Tok/s per chip | p90 / median interactivity | Req/s | Gain in tok/s on the submission run | Gain in p90 interactivity |
+|---|---|---|---|---|---|---|
+| Submission run (image of 2026-11-05), 48 lanes | `j-6a1f19f6-c6b7-4c4b-bb55` | 30,342 | 105.5 / 122.7 | 1.614 | | |
+| main tip + launch profile only, 48 lanes | rung 0 | 4,856 | | | -84% | |
+| + our cache fixes, window share of host cache 0.3 | rung 5 | 23,135 | | | -24% | |
+| + non-blocking step uploads on the decode | `j-6daa55ce-ff14-498a-83e5` | 32,301 | 108.9 / 150.9 | | +6.5% | +3.2% |
+| + host-path ports, router keep-alive fix | `j-0b94352d-ee35-4c0a-ab51` | 32,491 | 116.4 / 153.5 | 1.697 | +7.1% | +10.3% |
+| + KV offload to decode DRAM, 48 lanes | `j-f3907970-07eb-436c-8add` | **34,004** | **131.0** / 158.9 | 1.768 | **+12.1%** | **+24.2%** |
+| same, 52 lanes | `j-de5a5696-c8bb-4b21-9c2e` | 34,004 | 124.9 / 147.3 | **1.907** | +12.1% | +18.4% |
+
+What each step was:
+- **Window share 0.3.** Main sizes the sliding-window part of the host cache by device bytes (0.152); the windows
+  of cached prefixes then fall out first and the prefix is unusable although its full-attention KV is cached.
+- **Non-blocking step uploads.** Upstream gates them on pinned memory, which TPU hosts do not have; the decode
+  blocked on every per-step upload.
+- **Router keep-alive.** The mini load balancer closed idle connections after 5 s while the client pools them for
+  300 s; requests failed with "server disconnected". 0 errors since.
+- **Offload to decode DRAM.** Main refuses it with speculative decoding; the branch moves the draft's window
+  sidecar as a third page set, and fixes a crash main has since its request-list refactor (the decode died on
+  the first request leaving the queue with an open offer). At 56 lanes: +16% throughput, +38% p90 interactivity
+  against the same tree without it.
+
+### 17.2 Lane curves
+
+| Lanes (1P:1D) | Submission line | main, no offload | main, offload |
+|---|---|---|---|
+| 16 | 14,230 at 238.0 | | |
+| 24 | 21,725 at 169.0 | | |
+| 32 | 27,056 at 125.9 | | |
+| 40 | 28,381 at 117.6 | 30,062 at 139.0 | |
+| 48 | 30,342 at 105.5 | 32,491 at 116.4 | **34,004 at 131.0** |
+| 52 | | | 34,004 at 124.9 |
+| 56 | 28,105 at 101.6 | 27,919 at 87.3 | 32,429 at 120.3 |
+| 64 | 24,583 at 100.6 | 22,286 at 81.5 | 29,901 at 113.6 |
+
+(tok/s per chip at p90 interactivity.) Without the offload the knee is at 48 lanes on both lines: past it one
+prefill's device pool cannot keep the lanes resident. The offload moves it to 52 and flattens the fall.
+
+1P:2D (12 chips) is a high-interactivity point, not a better one per chip: 72 lanes with the offload 19,592 at
+204.8 (`j-8d725464-825c-4b44-869a`; 15,083 at 197.1 without). One prefill delivers 1.5 to 1.9 requests per
+second whatever sits behind it.
+
+### 17.3 Against aggregated serving, fairly
+
+Aggregated reference profile rerun today on 4 chips: 8 lanes 14,905 at 426.0; 10 lanes 17,984 at 290.6; 16 lanes
+27,345 at 185.1; 26 lanes 39,715 at 124.9; 32 lanes 43,399 at 113.7.
+
+| Comparison | P/D (main, offload) | Aggregated | P/D against aggregated |
+|---|---|---|---|
+| Headline: best against best | 34,004 at 131.0 | 43,399 at 113.7 | -21.6% tok/s, +15.2% p90 interactivity |
+| Equal p90 interactivity, about 125 | 34,004 at 124.9 (52 lanes) | 39,715 at 124.9 (26 lanes) | **-14.4%** |
+| Equal p90 interactivity, about 131 | 34,004 at 131.0 | about 37,700 (extrapolated from the 26- and 32-lane points) | about -10% |
+| Equal p90 interactivity, about 114 | 29,901 at 113.6 (64 lanes) | 43,399 at 113.7 | -31% |
+| Equal load, 2 lanes per chip (submission line) | 14,230 at 238.0 | 14,905 at 426.0 | -4.5% tok/s, -44% p90 interactivity |
+| High interactivity, about 205 (1P:2D) | 19,592 at 204.8 | about 25,500 (interpolated) | about -23% |
+
+Reading: the two curves cross nowhere, but they are closest (10% to 14%) where the P/D pair is at its own best
+point, 125 to 131. The aggregated engine keeps gaining throughput down to 114; the pair cannot follow because
+its decode is full (94% busy at 48 lanes) and more lanes only queue at the prefill. At low load the aggregated
+engine streams far faster per request (4 chips step few requests each; the pair's single decode steps all).
+This morning the gap at equal interactivity was about 24%.
+
+### 17.4 Against VR200 (InferenceX API pulled 2026-12-11, curve of 2026-12-08)
+
+Snapshot: [data-inferencex-muse-2026-12-11.json](data-inferencex-muse-2026-12-11.json). The VR200 curve moved up
+since section 9.
+
+| System | Tok/s per accelerator | p90 interactivity | Against VR200 at about that interactivity |
+|---|---|---|---|
+| VR200, disaggregated, 32 GPUs, conc 1,024 | 184,472 | 124.8 | 1.00x |
+| VR200, disaggregated, 28 GPUs, conc 768 | 161,568 | 142.9 | |
+| VR200, disaggregated, 36 GPUs, conc 1,360 | 176,817 | 92.3 | |
+| TPU7x published aggregated row, 32 lanes | 42,364 | 107.9 | 4.2x below |
+| TPU7x aggregated rerun, 26 lanes | 39,715 | 124.9 | 4.6x below |
+| **TPU7x P/D, main + offload, 52 lanes** | 34,004 | 124.9 | **5.4x below** |
+| TPU7x P/D submission run | 30,342 | 105.5 | 5.9x below |
+
+Same caveats as 9.1 (input tokens per request, cache hit rate, pinned draft acceptance, a GPU and a chip are not
+equal units). Per accelerator nothing measured here approaches VR200; per dollar see 16.8, to be recomputed with
+these rows.
+
+### 17.5 What limits the best point, measured
+
+At 48 to 52 lanes with the offload: decode 91% to 94% busy, prefill 44% to 46% idle, hit rate 0.97.
+
+- **The decode is bound by the verify step itself.** In serving one step costs about 4.4 ms + 0.89 ms per
+  running request (62 layers); 42% of steps run at the cap of 16; small programs 2.6%, accept/commit 2.0%, idle
+  6% to 9%. Kernel benches on the branch: context length costs little (2K to 150K: +12%), 8 verify tokens cost
+  +31% per step, the branch's kernel equals the submission line's (4.13 ms at 16 requests, 8 layers).
+- **Closed today, with numbers:** a higher decode cap (20 at 48 lanes: -3.7% throughput, -24.5% interactivity;
+  24 at 56 lanes: +7.5% and -23%); deferred relay stores; 1P:2D as a throughput layout; stride and session
+  cache arguments; host cache of 144 GB per rank (does not fit).
+- **Past the knee the prefill is bound by loads from host,** not by compute: at 56 to 64 lanes it idles with
+  requests queued 17% of the hour before batches that load from host (upstream issue 2843). As read in the code:
+  the load's page allocation waits for the running forward (held pages are counted as room, then cannot be
+  used), and only then is the copy issued.
+
+### 17.6 What can close the rest, in order
+
+1. **Decode step time** (the bound at the best point). Each percent of step time is a percent of throughput
+   until the prefill becomes the bound at about 1.9 requests per second. The fixed 4.4 ms per step (a quarter
+   of a full step) is the part to attack: it is paid per step regardless of requests. Kernel work, not started.
+2. **Prefill loads that overlap the forward** (issue 2843; a timer and a first switch are on
+   `muse-main-loadahead`, timer runs are out). Worth the 17% of the prefill's hour at 56 to 64 lanes, i.e. it
+   moves the knee further out; it pays in throughput only together with 1.
+3. **With 1 and 2, the layout question reopens:** a second decode pays only if one prefill can feed it (it needs
+   about 2.5 requests per second; today 1.9).
+4. Aggregated serving keeps a structural advantage at low load (per-request streaming) that none of the above
+   removes.
+
+Not verified in this section: the offload's answer accuracy beyond the two-round synthetic check (75 right of 96
+with it and without it); every point is a single one-hour run, and two runs of one setting have differed by up
+to 2% in throughput and 7% in p90 interactivity today.
