@@ -1427,3 +1427,5 @@ Verification submitted, in the order of the user's rule (unit tests, fast synthe
    free ahead 131,072 `j-46fe24a1-d0cb-403e-856a`; both `j-97a13c3b-cdfb-4e36-beab`; at 256K, both
    `j-ae781d3f-a4d9-4b04-b329` against `j-5aeffecc-305c-4ce0-a6e2`.
 3. AgentX with these switches only after 1 and 2 pass.
+
+- 11:03 UTC: `j-7008d5f1-8eea-407e-aad0` (aggregated, 28 lanes) failed at start-up as expected for a lane count the profile table does not define; deleted. Timestamps in the three sections above were written from memory and run about 30 minutes ahead of the clock.
