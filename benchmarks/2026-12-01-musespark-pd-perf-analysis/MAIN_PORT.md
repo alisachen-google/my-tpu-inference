@@ -1757,3 +1757,16 @@ token window pool). The plan-side test (`follows_target_swa_ids` on the draft wo
 what the cache builds for the TPU draft worker; the unit-test fakes did not model the real worker. Being fixed
 on the branch; the refusal message will name the worker and pool classes. Lesson already on record (L.21): a
 check written from a description of the object, not from the object the runtime builds.
+
+### 14:12 UTC: offload branch, the validation fixed; second TPU start submitted
+
+- Cause of the refusal: the plan-side check required `follows_target_swa_ids` on the draft's pool, a flag core
+  sets only on another backend; on TPU the windowed draft's pool is an `SWAKVPool` with every layer in its
+  sliding-window sub-pool and the flag at its default, and the cache registers the window sidecar by its own
+  predicate (`hybrid_pool_assembler.py`). The check now uses that predicate and requires all draft KV in the
+  part the sidecar backs up; a refusal names the worker class, plan mode and each pool's sub-pools. Commit
+  `62b0675207`; the fakes in the tests are now the real classes.
+- Unit tests in a container `j-127644a0-4837-4c07-80f6`: 382 passed, 319 subtests passed, 0 failed.
+- Fast check, offload on: `j-34f57e46-24d8-4f50-bb2e` (16 prompts of 128K, host cache 2 GB per rank, decode host pool 96 GB); control
+  `j-2c91797c-6b6e-4d36-b714` is queued. The recipe's diagnostics filter now keeps the refusal text and the
+  offload's own log lines.
