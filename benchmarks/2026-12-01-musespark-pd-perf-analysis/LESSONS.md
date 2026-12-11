@@ -1860,3 +1860,19 @@ Arithmetic from the two measured hours of section M (`j-6a1f19f6-c6b7-4c4b-bb55`
 - Where P/D wins on paper: interactivity. The aggregated decode stream stops for every prefill forward (29% of
   the hour plus 6% small programs); a P/D decode at the same batch size streams about 1.4 times faster.
 *Same kernels and no idle: throughput per chip is a tie at best (1P:2D) and -21% at 1P:1D; P/D buys interactivity, not throughput.*
+
+## O. Where the P/D decode engine's unused capacity is (`j-6a1f19f6-c6b7-4c4b-bb55`, timed hour; 2026-12-11)
+
+`repro/dechour.py` and `repro/decgap.py` on the decode launch log.
+
+- Device: 91.9% busy (verify forwards 87.8%, accept/commit 2.5%, draft 1.1%, small 0.4%), idle 8.1% = 293 s.
+- Idle by gap: before a verify launch whose batch changed, 1 to 5 ms each, 2.1% of the hour; between small
+  programs (admission of a transferred request), 5 ms and longer, about 2.9%; draft to accept, 0.8%; the rest 2.3%.
+- Fill: at the cap of 16 for 44.1% of batch lines with 8.3 requests queued; below the cap 55.9%, and then the
+  queue is empty 96.8% of the time (a transfer in flight 67%, nothing pending at all 32%).
+- Little's law at 1.614 requests per second: 2.56 requests in transfer = 1.59 s each; 3.79 queued = 2.3 s each.
+- Ceiling arithmetic with the step line of section N (1.8 ms + 1.46 ms per request, 348 steps per request): a
+  decode engine tops out at 1 / (348 x 1.46 ms) = 1.97 requests per second at any batch size; always at 16 with
+  no idle 1.82 (+13%); always at 16 with today's 8% idle 1.68 (+4%).
+- 56 lanes was measured (L.13, L.16): same completed requests, the decode was the limit.
+*The decode is not short of work on average, it alternates between starved and saturated; filling it is worth at most +13%, the step itself is the limit.*
