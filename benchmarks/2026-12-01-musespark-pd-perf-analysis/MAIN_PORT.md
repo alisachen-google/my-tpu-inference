@@ -1956,3 +1956,41 @@ One verify step is one program per batch size (1 to 12 and 16) plus a small seco
 - So at 1P:1D the levers are the step itself (kernel work) or a second decode engine behind the prefill, and the
   second needs the prefill's cache to hold more lanes (1P:2D at 96 lanes fell to hit rate 0.872): the decode-DRAM
   offload and the 64/72-lane 1P:2D runs are the experiments that matter.
+
+### 16:41 UTC: past 48 lanes the prefill waits on loads from host; offload with a draft works end to end; combined branch
+
+| Run | Layout, lanes | Tree, settings | Tok/s per chip | p90 / median interactivity | TTFT mean / p90 | Req/s | Errors |
+|---|---|---|---|---|---|---|---|
+| `j-3d032102-05ff-4174-96f0` | 1P:1D, 56 | r41b, rung 6 + keep-alive | 26,897 | 81.1 / 130.2 | 16.0 / 31.1 s | 1.580 | 2 |
+| `j-a1344b31-0cfc-49f5-a857` | 1P:1D, 64 | submission line + keep-alive | 24,583 | 100.6 / 117.5 | 26.2 / 42.0 s | 1.499 | 6 |
+| `j-9b035126-4edc-444a-89ce` | 1P:2D, 96 | r41b, rung 6 + keep-alive | 9,232 | 203.7 / 256.5 | 109.2 / 208.0 s | 0.915 | 97 |
+| `j-eaec5d28-c779-4c2a-ab4d` | 1P:2D, 96 | cache-wait branch, unfenced backups + free-ahead | 10,542 | 183.6 / 248.7 | 93.0 / 204.1 s | 1.033 | 64 |
+
+- **56 lanes on main: the hit rate holds (0.964) and the prefill is 53% idle, yet requests queue** (TTFT 16 s).
+  58% of the hits now load from host (31% at 48 lanes), and 17.0% of the hour is idle with requests queued
+  before a batch that loads from host (+5.3% other). The prefill is bound by host-to-device loads, not by
+  compute and not by recompute. Throughput per chip falls mostly because requests carry fewer input tokens
+  (135K against 152K at 48 lanes: conversations advance less far); requests per second 1.58 against 1.70.
+- 1P:2D at 96 lanes: the cache-wait switches give +14.2% throughput and +12.9% requests per second over the same
+  settings without them (hit rate 0.878, prefill 82% busy, decodes 55% busy). Still prefill-bound.
+- Both say the same: beyond about 48 lanes one prefill's device pool cannot keep the lanes resident, and the
+  cost shows as load waits (hit rate kept) or recompute (hit rate lost).
+
+**Offload fast check `j-8e530ca4-183b-4de0-83bc` (16 prompts of 128K, host cache 2 GB per rank): works.**
+No errors, no refusal. Prefill pushed 4 victims (`stored=4`, 8,192 draft-window tokens), decode landed 4
+(521,216 tokens = 4 x 130,304). Round 2: 4 prompts served from the recalled KV in 2.7 to 2.8 s with 130,304
+cached tokens, 12 recomputed in 8.1 to 8.6 s. Right / wrong: round 2 75 right of 96 (control 75), round 1 76
+(control 78). Only 4 of 16 were pushed because the 2 GB host tier holds one or two prompts and a push needs
+the whole path in host RAM (at most 4 in flight, one started per bootstrap step): a limit of the test set-up,
+to be watched in the AgentX run (push `started` against evictions). First P/D run of the decode-DRAM offload
+with speculative decoding.
+
+**Combined branch `muse-main-best`** = `muse-main-hostpath` + the cache-wait commits (clean picks);
+`muse-main-best-offload` = that + the offload commits. Runs (rung 6 settings, keep-alive, unfenced backups,
+free-ahead 262,144): 48 lanes `j-c5855093-5dac-4243-89fd`, 56 lanes `j-f0e0b8b0-5a21-42bb-ad5c`, 1P:2D 96 lanes
+`j-115ca6dc-5bd9-4928-ac0e`; with the offload on (decode host pool 96 GB): 1P:2D 96 lanes
+`j-cd8a15e7-d5e9-40d7-a69d`, 1P:1D 56 lanes `j-2ffae662-da21-488a-9213`.
+Predictions: combined at 48 lanes equal to the host-path best within 2%; at 56 lanes the queued load waits
+(22% of the hour) fall and requests per second rise above 1.70. Offload at 1P:2D 96: hit rate above 0.93 and
+throughput above 13,000 per chip if recalls replace recompute; falsifier: push `started` far below evictions,
+or recalls slower than recompute (TTFT up).
