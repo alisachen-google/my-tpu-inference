@@ -1227,3 +1227,28 @@ cache arguments, and switches whose code main lacks. Of 46.7M recomputed tokens 
 and the three prefill runs (`j-ff234384-268b-440f-a16c`, `j-d8cd8a9f-4db0-4bfe-b5fa`,
 `j-6ad0243c-f1c3-41bd-ba07`) in `PREFILL_IDLE.md`. My statement that main's cache "is not short of device
 memory" is withdrawn there: the batch line's usage excludes evictable KV.
+
+### 10:05 UTC: host-path ports written; rung 5 lost to a bad slice; PR housekeeping
+
+- Rung 5 `j-b9244633-459f-406e-9b78`: `START_SESSION failed` at the decode's start (bad slice, infra). Deleted;
+  resubmitted as `j-571cabe0-b367-42ad-8d98`.
+- Branch `muse-main-hostpath` (local, worktree `tmp/wt-main-hostpath`, on `a887d58e30`): hand ports of the four
+  submission-line commits by junyanxu. Nothing was run locally (no torch); compile and undefined-name checks pass.
+
+| Port | Source | Commit | Default | Switch |
+|---|---|---|---|---|
+| skip per-step sampling-filter reductions | `02aef0e7aa` | `0b3c3cd96d` | on | |
+| one packed window upload and one fused op per block step (`select_block_step`) | `ab0a5db384` | `30cfa22893` | on, block worker only | `SGLANG_TPU_SPEC_LEGACY_STEP_ROWS=1` turns it and the next off |
+| RPA verify kv lengths from the fused op | `6269e3b825` | `e4953f1e10` | on | `SGLANG_TPU_SPEC_DERIVE_VERIFY_KV_LENS=1` turns it off |
+| FutureMap relay stores deferred | `8c7e5ef0e5` | `01bb8651c7` | **off** | `SGLANG_TPU_SPEC_DEFER_RELAY_STORES=1` turns it on |
+
+  Runs: output check with real acceptance, three fixed prompts, 8 lanes, 900 s: `j-ee1b66fe-2e1f-4f29-b7e0`
+  (before the ports, `a887d58e30`) against `j-e8fa82d8-310c-4cb1-b633` (ports); benchmark on rung 4's settings:
+  `j-cd151f19-abcb-4e81-941b` (rung 8, ports at their defaults, recompile allowed).
+  Prediction for rung 8: small programs per step from about 11 to about 2 to 6; verify forwards per second up
+  from 70; median interactivity +5% to +15% on rung 4. Falsifiers: the three answers differ from the base run's;
+  a `Handed TARGET_VERIFY kv lengths ... do not match` warning; no change in small programs per step.
+- Upstream drafts: #2817 failed lint (formatter) on its test file and one line of `unified_tree_core.py`;
+  formatted with the repo's ruff and force-pushed (`58042c095f`). #2815's title failed the title check (scope with
+  a space); retitled "[Perf] [TPU] disaggregation: ...", check passes. The remaining red checks on all three are
+  the gate for draft PRs (`run-ci` label needed), not failures of the change.
