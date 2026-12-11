@@ -2222,3 +2222,14 @@ Finding on the way: `million_token_per_dollar` is a per-dash transform, not some
 older dash `d-b463005e-9465-47a7-91b2` has no transform. To be checked on the page.
 To extend the P/D curve to high interactivity: offload runs at 16, 24, 32, 40 lanes submitted with the same
 sheet tag (they need `gsc_publish.sh` when done).
+
+### 23:05 UTC: team dash and the new dash, with the team's price convention
+
+- At the user's request the sheet `alisachen-muse-tpu7x-pd-tp8mkspep-tp8-agentx-mkv2dec-q4-run16-best-offload`
+  was added to the team dash `d-4aaa44ce-fde5-4e63-a01b` (junyanxu's; `add-sheet --force`). Its wildcard
+  transform prices TPU7x at $1.03 per chip-hour.
+- The dash created an hour ago (`d-129506ba-dd8c-47b5-9db9`, $1.21) is deleted and replaced by
+  `d-98daa381-510e-4d1f-8641`: same two sheets plus `musespark-vr200-dec08-curve`, TPU7x $1.03 and VR200
+  $3.61 as on the team's dashes. Correction: the per-dollar figures quoted earlier today used $1.21; at $1.03
+  they are 17.5% higher (best P/D 118.8, aggregated 26 lanes 138.8, 32 lanes 151.7, VR200 184.0 million tokens
+  per dollar).
