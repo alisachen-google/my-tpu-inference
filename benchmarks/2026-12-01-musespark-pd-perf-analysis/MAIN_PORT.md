@@ -1399,3 +1399,31 @@ Prediction, from the pair's fall between 48 and 56 lanes and from L.12: 1P:1D at
 per chip with p90 interactivity under 100 (the decode is at its cap and the queue grows); 1P:2D at 96 lanes does
 better per chip than 1P:1D at 64 if the prefill's cache holds 96 lanes, and falls to about 20K if the hit rate
 drops under 0.93. Falsifier for the first: 30K or more at 64 lanes.
+
+### Prefill cache waits: a real gap in the unfenced backup, and the free-ahead change (2026-12-11 11:35 UTC)
+
+Branch `muse-main-cachewait` (local, worktree `tmp/wt-main-cachewait`, on `2c23e74638`). Nothing run locally.
+
+| Commit | What | Switch | State |
+|---|---|---|---|
+| `5ebb905352` | **Fix of the unfenced backup (PR 2767's change).** The horizon test read only the acked node (`op.node_ids`), but the copy also reads the device-only window slices of ancestors within one window, and an insert can adopt a running request's fresh pages into an existing ancestor (`_recover_from_incoming`, `_unevict_node_on_insert`) while stamping only its own root path. An old leaf could then be copied unfenced with an ancestor slice a running forward is writing. The test now takes the horizon over every node a component transfer of the ack covers; a missing stamp defers. | `SGLANG_TPU_HICACHE_BACKUP_PAST_WRITE_HORIZON` | three new unit tests, not yet run |
+| `d03de3f61c` | Free ahead: a reserve of truly free device pages, fed by demoting copy-ahead victims as soon as their copy has the rank-consistent ack, at the HiCache poll and while the prefill waits for a forward's result (that wait already polls a MIN-reduced readiness, so every rank makes the same passes). Frees only after the ack, nothing locked, eviction's own victim order, stops at the first victim not ready or whose pages the fence would hold. Full pool only. | `SGLANG_TPU_HICACHE_FREE_AHEAD=<tokens>` (unset: off) | unit tests written, not yet run |
+| `631c128a2e` | `Cache wait diag` line gains the reason a victim took the synchronous path (past the window, larger than the window, window copies in flight, no copy-ahead, other) | `SGLANG_CACHE_WAIT_DIAG` | |
+
+Consequences for what is on record:
+- The earlier audit of 503,568 unfenced backups (L.17) looked at the full-attention pool only and would not have
+  seen an ancestor's window slice. The two-round answer check passed, but it reloads little through that path.
+  **The unfenced switch is not to be trusted without `5ebb905352`.** PR 2767 needs this fix; its branch sits on an
+  older main and the commit does not apply there as is (conflict in `kv_free_fence.py`), to be redone.
+- Whether a forward is still running when such an adoption happens in our workload is not established; the fix
+  is conservative either way.
+- The runs submitted with the unfenced switch on the unfixed commit (`j-fb6917e5-480f-4586-8bcf`,
+  `j-296319db-11a1-43f9-b3c0`, `j-748ad853-3f9a-4311-85cd`, `j-bfe8864c-8b74-4d51-a6c6`) measure wait times, not
+  a change that would ship.
+
+Verification submitted, in the order of the user's rule (unit tests, fast synthetic check, then AgentX):
+1. Unit tests in a container: `j-b075ab62-8e7c-442c-ba02` (default cluster, `simple-run-command`, the two test files).
+2. Fast check at 128K against the control `j-5c959b06-b7fa-4071-a1bb`: fixed unfenced `j-4fd1aafe-2dac-401d-a9ea`;
+   free ahead 131,072 `j-46fe24a1-d0cb-403e-856a`; both `j-97a13c3b-cdfb-4e36-beab`; at 256K, both
+   `j-ae781d3f-a4d9-4b04-b329` against `j-5aeffecc-305c-4ce0-a6e2`.
+3. AgentX with these switches only after 1 and 2 pass.
