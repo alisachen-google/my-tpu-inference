@@ -2047,3 +2047,12 @@ Branch `muse-main-combined-r41b`, 8 layers, ms median (raw: `data/gsc-mkstep-ctx
   3.07 tokens per step at 4 verify tokens, 8 verify tokens pay only if they accept more than 4.0 per step (4.4
   at 8 requests). The acceptance at 8 verify tokens on this branch is not measured here; the journal's earlier
   4-against-8 serving comparison chose 4. 3 tokens save 4% of the step and cannot accept more than 3.
+
+### 17:38 UTC: decode cap 24 at 56 lanes
+
+`j-643a6a1a-c5f9-4f44-a3ef` (r41b, rung 6 + keep-alive, cap 24, transfer cap 16, 56 lanes): 28,912 tok/s per chip,
+p90 / median 62.8 / 91.4, TTFT mean 9.7 s, 1.718 requests per second, 0 errors.
+Against cap 16 at 56 lanes (`j-3d032102-05ff-4174-96f0`): +7.5% throughput, +8.7% requests per second, TTFT
+16.0 -> 9.7 s, p90 interactivity -22.6%. As the corrected prediction said (+3% to +8% at clearly lower
+interactivity). Against the best point (48 lanes, cap 16: 32,491 at 116.4) it is worse on both axes: a higher
+cap is not a way forward at this prefill; kept only as a throughput-for-interactivity knob.
