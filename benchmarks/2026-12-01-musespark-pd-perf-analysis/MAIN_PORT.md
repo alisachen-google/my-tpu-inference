@@ -1623,3 +1623,4 @@ mode, which the image's worker refuses. So:
   32 lanes (8 per chip) is its top point because nothing higher is defined, not because it peaks there.
 - Deleted the four. In flight: 8 lanes `j-08b94657-711c-4fe1-94c1`, 16 `j-520a4d80-c95c-4ce3-b8d4`; added
   10 and 26 lanes (ids below).
+- 13:02 UTC: aggregated 10 lanes `j-e554fab7-cdd0-444e-be48`, 26 lanes `j-bb4eec8f-4019-44b7-aeb2`.
