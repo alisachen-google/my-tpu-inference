@@ -1346,3 +1346,41 @@ prompt reliably at all.
 Also submitted: unfenced backups on in AgentX, 1P:2D `j-fb6917e5-480f-4586-8bcf` (against
 `j-c02fb9f0-eb32-4e44-bffd`) and 1P:1D `j-296319db-11a1-43f9-b3c0`. These were submitted before the rule was
 given; their numbers are not to be used until the fast check passes.
+
+### Is the P/D against aggregated comparison fair? (2026-12-11 11:10 UTC)
+
+Points on record, submission line, one timed hour each:
+
+| Layout | Job | Lanes | Lanes per chip | Tok/s per chip | p90 interactivity |
+|---|---|---|---|---|---|
+| aggregated, 4 chips | `j-2ee9b9d0-41d0-45a6-8e80` | 22 | 5.5 | 31,876 | 120.6 |
+| aggregated, 4 chips | `j-34ab7828-8c77-454d-aa22` | 32 | 8.0 | 43,399 | 113.7 |
+| P/D 1P:1D, 8 chips | `j-8caf78c4-37da-438f-a115` | 40 | 5.0 | 28,381 | 117.6 |
+| P/D 1P:1D, 8 chips | `j-6a1f19f6-c6b7-4c4b-bb55` | 48 | 6.0 | 30,342 | 105.5 |
+| P/D 1P:1D, 8 chips | `j-c1d979e8-2e2d-4ed4-9912` | 56 | 7.0 | 28,105 | 101.6 |
+
+The headline "-30%" compares P/D at 6 lanes per chip with aggregated at 8, and at different interactivity.
+
+| Way of matching | Aggregated | P/D | Gap |
+|---|---|---|---|
+| the two runs compared so far (48 against 32 lanes) | 43,399 at 113.7 | 30,342 at 105.5 | -30.1% |
+| same lanes per chip, about 5 to 5.5 | 31,876 (22 lanes) | 28,381 (40 lanes) | -11.0% |
+| same p90 interactivity, about 117.6 (aggregated interpolated between 22 and 32 lanes) | about 36,900 | 28,381 | about -23% |
+| each at its best point on record | 43,399 (32 lanes; higher not run) | 30,342 to 31,082 (48 lanes) | -28% to -30% |
+
+Other differences inside the headline number: the request mix differs with the lane count (mean prompt 149,381
+against 163,606 tokens), and tok/s counts prompt tokens, so 7 of the 30 points are mix (requests per second per
+chip: -23.5%). The aggregated run accepted 3.39 tokens per step, the P/D decode 2.95; the verify width of the
+aggregated profile was not checked.
+
+Reading: at equal load per chip the pair is about 11% behind; the gap opens because the aggregated engine keeps
+scaling to 8 lanes per chip and the pair peaks at 6. The fair presentation is the two curves (tok/s per chip
+against p90 interactivity, lanes per chip marked), with requests per second per chip next to tok/s. Neither
+curve has enough points. Submitted, submission line, one hour each:
+
+| Layout | Lanes | Jobs |
+|---|---|---|
+| aggregated (image `muse-submission-dcc5fd2f60`, the reference's settings) | 8, 16, 24, 28, 40, 48 | `j-10f38710-3d7a-4a9b-b642`, `j-d390e3a6-673d-4b0c-a579`, `j-f1a15cd4-c9c0-4789-8889`, `j-7008d5f1-8eea-407e-aad0`, `j-22d77dc3-5fd9-4d1b-9ea0`, `j-016c8b52-927a-4ccf-9a0d` |
+| P/D 1P:1D (tree `musesub2-spep-swafix`, the job spec of `j-6a1f19f6-c6b7-4c4b-bb55`) | 16, 24, 32 | `j-b6f088a8-ae1b-40df-88aa`, `j-6cf4c482-f2f9-4855-9e3f`, `j-4060d162-a590-4a64-ad1e` |
+
+A lane count the aggregated profile table does not define fails at start-up (28 and 40 may).
