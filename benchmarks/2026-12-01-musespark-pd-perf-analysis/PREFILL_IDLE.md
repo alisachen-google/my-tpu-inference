@@ -120,3 +120,65 @@ the submission picture (idle, decode-bound). Falsifier: hit rate under 0.90 with
 For the submission line's own idle half (section 2) the levers are unchanged: a faster or second decode engine
 moves the 22 points of "no batch to form"; cheaper eviction and load-back move the 28 points of cache
 management (the fence wait and the 282 ms load-backs), and they only pay once the decode can take more.
+
+## 7. The backup and load-back waits, by mechanism (code read of main + our commits, 2026-12-11; nothing run)
+
+Files: `python/sglang/srt/mem_cache/unified_radix_cache.py` (URC), `sglang_tpu/kv_free_fence.py` (fence),
+`sglang_tpu/hicache_write_back_copy_ahead.py` (copy-ahead), `sglang_tpu/tpu_dma_hybrid_cache_controller.py`,
+`sglang_tpu/allocator_tpu.py`.
+
+**Backup wait (23% of wall on the submission line).** An allocation short of pages evicts
+(`evict_for_alloc` -> `evict_pool_shortfalls` -> `evict_with_copy_ahead` -> `_evict_device_walk`). A victim with
+no host copy is backed up through `_execute_and_commit_kv_backup(write_back=True)`, then `_demote_backed_up`
+waits in `wait_for_acks` on the copy's event. That event belongs to a deferred copy: if it has not been issued
+it first waits for every forward in flight (`wait_for_in_flight`, a full device sync), then issues the copy and
+polls it with nothing running. The pages are freed only after that. Issuing copies is cheap (about 250 ms per
+minute in a sample line); waiting for the forward and the ack is the cost (16.8 s per minute).
+
+**Load-back wait (15%).** `init_load_back` runs per request at batch formation; inside the timer it locks the
+path, may evict to make room, and allocates device pages; a non-forward allocation device-syncs when free pages
+are short but held pages exist. The host-to-device copy itself is issued later and the forward waits for it in
+`run_batch`. So the 282 ms per call is not the copy: it is the nested eviction and/or the allocator's wait for
+the running forward (the second is an inference from its size, about one forward).
+
+**Why the copy-ahead window does not prevent it.** The window is 32,768 tokens, refilled once per scheduler step
+at batch formation only; its copies are fenced behind the running forward too, and an ack is reaped one step
+late. A victim past the window, or a node larger than the remaining window, takes the synchronous path. Measured
+earlier: 81% of the tokens leaving the device go that way; one load-back needs about 177K tokens of room at once.
+
+**What the waits protect.** Copies are not ordered against device programs, so:
+
+| Hazard | Guard today |
+|---|---|
+| a copy reads pages a running forward is writing | every backup deferred behind the forwards in flight |
+| pages freed or reused while a running forward uses them | node locks; held pages; only a forward's own writes may borrow held pages |
+| pages reused before their copy ran | the synchronous path blocks before freeing; copy-ahead holds a node lock until the ack |
+| copy against program order | none intrinsic; the two rules above cover it |
+
+**Already measured** (`LESSONS.md` L.15 to L.17, PR 2767): issuing a backup at once when no running forward
+writes its nodes (the node's write horizon is older than the oldest running forward). On the submission line:
+time blocked on copies 30.9% -> 13.4% of wall, batch formation 372 -> 182 ms, throughput +0.6% at 1P:1D because
+the decode was the limit. Correctness checked two ways: an audit of 503,568 such backups found none overlapping
+a running forward's writes, and a two-round fixed-prompt check with known answers scored the same with the
+switch off and on (round 2 reloaded from host: 460 right / 4 wrong against 466 / 4).
+
+**Open correctness question on that change (from this code read, not yet verified):** the horizon test looks at
+the nodes named in the copy, but a backup can also copy an ancestor's sliding-window slice, and the audit only
+looks at the full-attention pool. Being checked; if real, the fix is to take the horizon over every node whose
+pages the copy reads.
+
+**Design, in order:**
+1. Unfenced backups on (with the check above) in runs where the prefill is the limit: 1P:2D
+   `j-fb6917e5-480f-4586-8bcf` against `j-c02fb9f0-eb32-4e44-bffd`; 1P:1D `j-296319db-11a1-43f9-b3c0`.
+2. Free ahead: keep a reserve of truly free pages by demoting copy-ahead victims as soon as their copy is
+   acknowledged, and refill and reap while the forward runs, so an allocation does not find a shortfall. Pages
+   are still freed only after the ack and under the node lock; the decision is taken from all-reduced counts so
+   every rank agrees. Being written on branch `muse-main-cachewait`, default off.
+3. Load-back that does not sync: reserve free pages for it (2 gives this), then start a queued request's
+   load-back while the current forward runs, and let a request whose KV is not ready join the next batch.
+Not to be done: copying a node a running forward may write; freeing before the ack; using held pages as copy
+targets; any rank-local decision. A wider copy-ahead window alone was tried and closed.
+
+**Verification for each step:** unit tests of the fence and copy-ahead; the audit counter; the two-round
+fixed-prompt check with known answers, control first (`KV_VALIDATE=true`); a host-tier page checksum at backup
+ack and after load ack does not exist on main and is worth adding as a debug switch.

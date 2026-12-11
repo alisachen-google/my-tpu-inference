@@ -1,7 +1,7 @@
 #!/bin/bash
 # rung.sh <job id> [chips=8]: result line, then prefill and decode device breakdown over the timed phase.
 J=$1; CH=${2:-8}; R=$HOME/my-tpu-inference/benchmarks/2026-12-01-musespark-pd-perf-analysis/repro; W=/mnt/disks/scratch/alisachen/tmp/lad; cd $W
-LS=$(gsutil ls "gs://cloud-devkit/jobs/$J/outputs/**" 2>/dev/null)
+LS=$(gsutil ls -l "gs://cloud-devkit/jobs/$J/outputs/**" 2>/dev/null | grep -v "/$" | sort -k2 | awk '{print $3}')
 RES=$(echo "$LS" | grep "muse_spark_tpu_v7x_sglang_pd_ix_conc_.*json" | tail -1)
 [ -n "$RES" ] && gsutil cat $RES > res.$J.json && python3 - $J $CH <<'PY'
 import json,sys
@@ -14,7 +14,7 @@ T0=$(echo "$T" | awk '$2=="warmup"{print $1+30}' | tail -1); T1=$(echo "$T" | aw
 [ -z "$T0" ] && { echo "no warm-up end in the bench log"; exit 0; }
 [ -z "$T1" ] && T1=$(( $(date -u +%H)*3600 + $(date -u +%M)*60 - 300 ))
 echo "window $T0..$T1 ($(( (T1-T0)/60 )) min)"
-for D in $(echo "$LS" | grep "diag-prefill.txt.gz"); do P=$D; done
+P=$(echo "$LS" | grep "diag-prefill.txt.gz" | tail -1)
 gsutil cat $P 2>/dev/null | zcat 2>/dev/null | python3 $R/pfidle.py $T0 $T1 2>&1 | grep -v "KV FREE\|small programs by name"
 gsutil cat $P 2>/dev/null | zcat 2>/dev/null | grep -a "TP0" | grep -a "Recompute diag" | python3 -c "
 import sys,re
@@ -25,7 +25,7 @@ for l in sys.stdin:
     t=int(m[1])*3600+int(m[2])*60+int(m[3])
     if t0<=t<=t1: win+=max(int(m[4])-int(m[5]),0); unc+=int(m[6]); n+=1
 print('RECOMPUTE lines %d: uncached %.1fM, window slice missing at the boundary %.1fM (%.0f%%)'%(n,unc/1e6,win/1e6,100*win/max(unc,1)))"
-for D in $(echo "$LS" | grep "diag-decode.txt.gz"); do
+ND=${3:-1}; for D in $(echo "$LS" | grep "diag-decode.txt.gz" | tail -$ND); do
   echo "-- decode $(echo $D | sed 's#.*server-[0-9]*-[0-9]*-##;s#/.*##')"
   gsutil cat $D 2>/dev/null | zcat 2>/dev/null | python3 $R/dechour.py $T0 $T1 2>&1 | head -14 | grep -v "stage/diag"
 done
