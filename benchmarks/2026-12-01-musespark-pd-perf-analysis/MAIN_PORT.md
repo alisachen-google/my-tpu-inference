@@ -1429,3 +1429,16 @@ Verification submitted, in the order of the user's rule (unit tests, fast synthe
 3. AgentX with these switches only after 1 and 2 pass.
 
 - 11:03 UTC: `j-7008d5f1-8eea-407e-aad0` (aggregated, 28 lanes) failed at start-up as expected for a lane count the profile table does not define; deleted. Timestamps in the three sections above were written from memory and run about 30 minutes ahead of the clock.
+
+### 11:04 UTC: the aggregated curve runs were mine to break; resubmitted
+
+`j-7008d5f1-8eea-407e-aad0` did not fail on an undefined lane count. It failed the recipe's pin test: my edit of
+`muse-agg-agentx-alisachen` this morning (for the `muse_spark_ax` profile) exports `MOE_MODE=ep` and `EP_ARM`
+by default, and the submission image's profile reads them, so the engine would have run with EP experts
+(`ep_size` 8 against the reference's 1). The pin test caught it before any serving. All six aggregated curve
+runs carried the same fault; the five still queued were deleted. The recipe now unsets those variables unless
+`CFG=muse_spark_ax`. Resubmitted: 8 lanes `j-c18ce8b3-34f6-4dde-9f57`, 16 `j-b6394b58-9b3c-4b10-ae3a`, 24
+`j-def35087-1044-4b2d-8528`, 28 `j-1d826696-86ca-4433-b333`, 40 `j-d9c4825c-c0ba-4681-a064`, 48
+`j-a93190a7-c7f6-4cc9-bc36`.
+*A recipe default added for one profile changes every other profile that reads the same variable. After editing
+a shared recipe, diff a fresh job of the old use against a job that ran before the edit.*
