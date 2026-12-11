@@ -1012,3 +1012,16 @@ yet. Whether each booking is of the cdk kind (queue in `cloud-devkit-jobs`) or a
 when it opens: serving runs need the cdk kind. Use: by 15:00 the bisection has answered; nap takes two P/D pairs
 of the best tree (the next ladder rung and its off arm); the gsc window takes the lane sweep of the best tree
 (40 to 64 lanes, one hour each) and the 1P:2D and transfer experiments, at most 16 pairs at once.
+
+### Four more parallel bisection runs, same job spec (2026-12-11 07:45 UTC)
+
+| Run | Tree on main's tip (branch in `tmp/wt-bisect`) | Question |
+|---|---|---|
+| `j-65792c03-4e8d-4755-bf03` | profile + decode kernel group (y-block fix, bounds checks off, the three ports, bench, config test): `bis-kernel` | halt from the kernel ports at the tip? step-time gain in serving |
+| `j-3064e625-746d-4f72-9810` | cache group + kernel group + transfer cap, no diagnostics, no test switches: `bis-product` | the set that would ship; expected closest to the submission run |
+| `j-be156e83-b331-4923-9a9f` | profile + write horizon, copy-ahead, window fix: `bis-cacheA` | first half of the cache group |
+| `j-4612b3d3-eec6-4497-b429` | profile + placement table, SAL pool fix: `bis-cacheB` | second half (the superseded-slice change needs the window fix; it is the remainder if both halves are clean and `bis-cache` is not) |
+
+Nine P/D runs in flight with the five of 07:40. Reading rule: a halt is attributed to the smallest tree that
+halts; performance is read off `bis-product` first, then off whichever of `bis-cache`, `bis-kernel` shows which
+group carries the gain.
