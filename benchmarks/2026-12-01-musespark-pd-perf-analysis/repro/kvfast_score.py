@@ -1,6 +1,6 @@
 """kvfast_score.py PAIRS N label=benchlog [label=benchlog ...]
 Scores the KVVAL lines of a KV_VALIDATE run: each prompt asks for six known values; every asked item stated in
-the final answer is right or wrong. Round 1 is a fresh compute, round 2 is served from cache (cached= tokens)."""
+the kept output (reasoning included) is right or wrong. Round 1 is a fresh compute, round 2 is served from cache (cached= tokens)."""
 import re, random, json, sys
 PAIRS = int(sys.argv[1]); N = int(sys.argv[2])
 ASK = [7, PAIRS // 6, PAIRS // 3, PAIRS // 2, 2 * PAIRS // 3, PAIRS - 3]
@@ -20,7 +20,9 @@ def load(path):
             if m: rows[(m.group(1), int(m.group(2)))] = None
     return rows
 def score(text, t):
-    ans = text.split(' || ')[-1]; got = {}
+    # The reasoning usually fills the token budget, so statements anywhere in the kept text count
+    # (the log keeps the last 1,200 characters); the last statement of an item wins.
+    ans = text; got = {}
     for m in re.finditer(r'item(\d+)\s*=\s*(\d+)', ans): got[int(m.group(1))] = int(m.group(2))
     return (sum(1 for k in ASK if got.get(k) == t[k]), sum(1 for k in ASK if k in got and got[k] != t[k]),
             sum(1 for k in ASK if k not in got), got)

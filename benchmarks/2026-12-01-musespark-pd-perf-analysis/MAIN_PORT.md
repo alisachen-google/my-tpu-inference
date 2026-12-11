@@ -1520,3 +1520,43 @@ Next wave, on rung 6's settings + keep-alive 900 ("B6"): lanes 40, 56, 64 `j-563
 host-path branch, and with the deferred relay stores; 1P:2D at 96 and 80 lanes (ids in the next entry).
 
 - 12:40 UTC, ids of the wave above: B6 on the host-path branch `j-f0c2c4c7-55b6-451b-b200`; with `SGLANG_TPU_SPEC_DEFER_RELAY_STORES=1` `j-96c9e04b-a54e-4c62-a876`; 1P:2D on B6 at 96 lanes `j-01ab0f63-7941-4175-a411` and at 80 lanes `j-a4ed8760-97c3-4387-8238`. Stored recipes carry keep-alive 900 on prefill, router and decode.
+
+### 12:46 UTC: fast synthetic check, first results; more ladder points; two recipe faults of mine; the offload refuses
+
+**Fast check (`kvfast.sh`, real acceptance, temperature 0; round 2 served from the host cache).**
+
+| Size | Run | Round 1 (fresh): right / wrong / missing | Round 2 (cached): right / wrong / missing | Cached tokens in round 2 | Seconds, round 1 / 2 |
+|---|---|---|---|---|---|
+| 128K, 8 prompts | control `j-5c959b06-b7fa-4071-a1bb` | 37 / 7 / 4 | 36 / 5 / 7 | 130,304 of 130,375 | 7.8 / 2.3 |
+| 128K, 8 prompts | unfenced backups (before the horizon fix) `j-748ad853-3f9a-4311-85cd` | 37 / 7 / 4 | 36 / 5 / 7 | 130,304 | 7.9 / 2.3 |
+| 256K, 6 prompts | control `j-5aeffecc-305c-4ce0-a6e2` | 25 / 7 / 4 | 25 / 6 / 5 | 261,376 of 261,554 | 16.5 / 2.6 |
+| 256K, 6 prompts | unfenced backups `j-bfe8864c-8b74-4d51-a6c6` | 25 / 7 / 4 | 25 / 6 / 5 | 261,376 | 16.4 / 2.6 |
+
+- The answer texts are identical between control and treatment for every prompt in both rounds at both sizes
+  (8 of 8, 6 of 6): with real acceptance and temperature 0 the engine is deterministic, so text equality across
+  runs is a usable criterion (round 2 against round 1 is not: 36 against 37).
+- The model itself misses 5 to 7 of 48 lookups at these lengths; the pass criterion is the control's counts and
+  texts, not zero wrong.
+- A first scorer read only the final answer and found nothing: the reasoning uses the 500-token budget. The
+  scorer now counts statements anywhere in the kept text (`kvfast_score.py`). Raw lines in `data/kvfast/`.
+- Unfenced backups without the horizon fix: no difference from the control here. That does not clear the gap
+  the fix closes (it needs an insert adopting pages into an ancestor while a backup of an old sibling is issued).
+
+**Ladder points** (48 lanes, same spec): ship set without the window share `j-f888ad4e-fb1c-4141-a010`: 11,831
+tok/s per chip, p90 81.5 (the cache group's 11,687 again: kernel ports and cap do nothing while the prefill is
+the limit). Window share 0.3 + stride 8,192 `j-8a6e2353-36ce-4733-b1f1`: 23,242, p90 71.7: the stride does not
+matter at 8,192 either.
+
+**Aggregated curve, second fault of mine in the same recipe.** `j-1d826696-86ca-4433-b333`,
+`j-d9c4825c-c0ba-4681-a064`, `j-a93190a7-c7f6-4cc9-bc36` (and 24 lanes before) died at server start:
+`TpuSpecWorker only supports SGLANG_SIMULATE_ACC_TOKEN_MODE=fixed, got 'real-draft-token'`. The `PYTHONPATH`
+line I added for mapped trees also put the image's source tree ahead of its installed package, a different
+build. The recipe now sets it only for a mapped tree. Resubmitted: 8 `j-08b94657-711c-4fe1-94c1`, 16
+`j-520a4d80-c95c-4ce3-b8d4`, 24 `j-e069afde-b210-496f-9369`, 28 `j-0524682a-0db1-45a7-93bf`, 40
+`j-817e5f10-3b95-4ff3-9f2a`, 48 `j-949df105-1a2d-47ee-b747`.
+
+**Decode-DRAM offload on main: refused at start-up** (`j-8b5f274a-f901-47cd-9b57`, prefill,
+`startup_validation.py` `validate_engine_args`). With the Raiden backend main's validation requires no
+speculative decoding at all (`scheduler.spec_algorithm.is_none()`, "speculative decoding is not supported"),
+and this layout runs DFlash. The December offload runs were on older trees with local commits for the draft.
+So on main the feature cannot be switched on in this layout; what lifting that needs is being scoped.

@@ -86,7 +86,8 @@ spec:
                     set -euo pipefail
                     [[ "$CONCS" =~ ^[0-9]+$ ]] || { echo "set CONC=<N> when creating the job" >&2; exit 2; }
                     cd "${CODE_DIR:-/sgl-workspace/sglang}"
-                    export PYTHONPATH="$PWD/python:$PWD${PYTHONPATH:+:$PYTHONPATH}"
+                    # A mapped tree goes on the import path; the image's own tree is served as installed.
+                    if [ "$PWD" != /sgl-workspace/sglang ]; then export PYTHONPATH="$PWD/python:$PWD${PYTHONPATH:+:$PYTHONPATH}"; fi
                     # EP_ARM and MOE_MODE belong to the muse_spark_ax profile; the muse_spark profile must not see them.
                     if [ "${CFG:-muse_spark}" != muse_spark_ax ]; then unset MOE_MODE EP_ARM RUNTIME_ENV_PATCH; fi
                     rm -rf "$RUN_DIR"
