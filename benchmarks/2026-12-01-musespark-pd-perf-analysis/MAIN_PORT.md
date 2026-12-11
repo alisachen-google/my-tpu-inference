@@ -1217,3 +1217,13 @@ more, 3.7% of the hour is followed by a batch line with an empty queue (no work)
   half size and lost window boundaries are the candidates (rung 4 tests the first).
 - With our commits the prefill is idle a quarter of the hour again, and the idle looks like the submission
   run's: 11.0% with an empty queue, 5.7% before a batch that loads from host.
+
+### Cache configuration differs between the submission profile and main's (2026-12-11 10:15 UTC)
+
+Both prefill engines use `write_back` with a 72 GB host cache. The submission profile also sets a chunk-insert
+stride of 16,384 (main 131,072), a window host share of 0.30 (main 0.152 by device bytes), the session radix
+cache arguments, and switches whose code main lacks. Of 46.7M recomputed tokens in `j-fa5d9d27-e867-4106-9ec7`,
+65% had their full KV matched past the usable prefix (window slice missing at the boundary). Table, corrections
+and the three prefill runs (`j-ff234384-268b-440f-a16c`, `j-d8cd8a9f-4db0-4bfe-b5fa`,
+`j-6ad0243c-f1c3-41bd-ba07`) in `PREFILL_IDLE.md`. My statement that main's cache "is not short of device
+memory" is withdrawn there: the batch line's usage excludes evictable KV.
