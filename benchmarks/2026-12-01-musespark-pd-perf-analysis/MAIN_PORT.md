@@ -1792,3 +1792,14 @@ check written from a description of the object, not from the object the runtime 
   1P:2D on rung 6 settings at 64 lanes `j-5510e485-f82d-4b8f-b44a` and 72 lanes `j-655822d1-2460-4bc3-a61e`, next
   to 96 lanes `j-9b035126-4edc-444a-89ce`), and more cache behind the prefill: the decode hosts' DRAM (offload
   branch, fast check `j-34f57e46-24d8-4f50-bb2e` out).
+
+### 14:47 UTC: the nap booking is of the "normal" kind
+
+`r-42a3a` on nap appeared at 14:45 as a namespace with LocalQueues `default` and `multislice-queue`, not as a
+queue in `cloud-devkit-jobs`. cdk jobs are not routed to such a booking, and pods in its namespace cannot read
+`gs://cloud-devkit` (weights, mapped tree, outputs): no serving run can start there (cdk-gsc skill, section 3 and
+6, probed on gsc on 2026-12-09). `r-f3005` (nap, 18:00) is presumably the same. Whether the 128-chip gsc booking
+`r-b4a08` (17:00) is of the cdk kind is not visible before it opens; if it is "normal" too, the lane sweeps and
+1P:2D runs planned for it cannot use it and stay on the shared queue. Reported to the user.
+Use for the nap window: kernel-only benches without weights (the decode megakernel step against requests per
+step, to replace the two-point fit of the roofline note), if the set-up fits the window.
