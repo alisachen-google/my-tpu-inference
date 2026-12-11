@@ -1582,3 +1582,26 @@ So on main the feature cannot be switched on in this layout; what lifting that n
 - Order of proof: unit tests in a container; the fast synthetic check with the prefill's host tier cut to 4 GB
   per rank so round 2 recalls from decode DRAM (control `j-5de212a2-46fb-4645-81fb` is running), asserting the
   push and recall counters, answers equal to the control, acceptance after a recall; then AgentX at 1P:2D.
+
+### 12:52 UTC: fast check of the cache-wait branch at 256K passes; AgentX with it submitted
+
+| Size | Run | Round 1 right / wrong / missing | Round 2 | Texts identical to the control |
+|---|---|---|---|---|
+| 256K | control `j-5aeffecc-305c-4ce0-a6e2` | 25 / 7 / 4 | 25 / 6 / 5 | |
+| 256K | fixed unfenced backups + free ahead 131,072 (`muse-main-cachewait`) `j-ae781d3f-a4d9-4b04-b329` | 25 / 7 / 4 | 25 / 6 / 5 | 6 of 6 in both rounds |
+| 128K | host cache 4 GB per rank, no offload `j-5de212a2-46fb-4645-81fb` | 37 / 7 / 4 | 36 / 5 / 7 | 8 of 8 in both rounds (against `j-5c959b06-b7fa-4071-a1bb`) |
+
+- The treatment's fence line shows the path was exercised: "DMA reads deferred 19, immediate 0, past write
+  horizon 33" in one minute of round 2.
+- The 4 GB control still served round 2 entirely from cache (130,304 of 130,375 tokens): 8 prompts of 128K do
+  not overflow a 4 GB-per-rank host tier, so that set-up would not have forced a recall from decode DRAM. The
+  offload's check needs more prompts or a smaller tier; to be fixed before the offload change is tested.
+- The three 128K checks of the branch (`j-4fd1aafe-2dac-401d-a9ea`, `j-46fe24a1-d0cb-403e-856a`,
+  `j-97a13c3b-cdfb-4e36-beab`) are still out.
+
+AgentX on rung 6's settings + keep-alive, with both switches on (free ahead 262,144), tree `muse-main-cachewait`
+`631c128a2e`: 1P:1D 48 lanes `j-fe3ecf97-8ca8-4408-815a`; 1P:2D 96 lanes `j-5e5a85ba-73c8-4f69-8fd3`.
+Prediction: at 1P:1D time blocked on copies (`ack_wait` + `sync_wait`) under 5% of wall and throughput within
+3% of rung 6 (the decode is the limit); at 1P:2D the prefill's forward share at least 10 points above the run
+without the switches (`j-01ab0f63-7941-4175-a411`). Falsifier: a hit rate more than 1 point lower, or a rank
+divergence assert.
