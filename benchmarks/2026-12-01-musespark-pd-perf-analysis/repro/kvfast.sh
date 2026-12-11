@@ -6,6 +6,7 @@
 # Score: kvfast_score.py <pairs> <prompts> control=<bench log> change=<bench log>. Run the control first.
 set -e; tree=$1; size=$2; sfx=$3; here=$(dirname "$0")
 case "$size" in 128k) pairs=21900; n=8; pool=524288;; 256k) pairs=43800; n=6; pool=786432;; *) echo "size 128k or 256k"; exit 2;; esac
+n=${KVN:-$n}; pool=${KVPOOL:-$pool}
 export RX="KV_VALIDATE=true KV_VALIDATE_ONLY=true CLIENT_ENV={\"KVVAL_PAIRS\":\"$pairs\",\"KVVAL_PROMPTS\":\"$n\",\"KVVAL_MAX_TOKENS\":\"500\"}"
 export PAX="${PAX:+$PAX,}"'\"max_total_tokens\":'"$pool"
 export DEX="${DEX:+$DEX,}"'\"SGLANG_SIMULATE_ACC_LEN\":\"-1\"'
