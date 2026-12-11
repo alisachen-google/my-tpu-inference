@@ -2174,3 +2174,17 @@ Prediction: at 64 lanes the load's time is mostly `load_alloc_sync` (the allocat
 forward) and the copy's blocked time; with the larger reserve `load_alloc_sync` falls and requests per second
 rise above 1.83. Falsifier: the split is dominated by eviction (`load_room`) or the reserve is never filled
 (free-ahead demotes too little), then the reserve size is not the lever.
+
+### 22:30 UTC: 1P:2D at 72 lanes with the offload
+
+`j-8d725464-825c-4b44-869a` (`muse-main-best-offload`, 12 chips): 19,592 tok/s per chip (235,100 in total), p90 /
+median 204.8 / 296.1, TTFT mean 30.6 s, 1.796 requests per second, 5 errors.
+- Against 1P:2D at 72 lanes without the offload (`j-655822d1-2460-4bc3-a61e`, 15,083 at 197.1, 1.358 req/s):
+  +29.9% throughput, +32.3% requests per second, TTFT mean 43 -> 31 s.
+- Against the best 1P:1D point (48 lanes, offload: 34,004 per chip, 272,000 in total, p90 131.0): -42% per chip,
+  +56% p90 interactivity. It is a different operating point (high interactivity), not a better one per chip.
+- Against the aggregated curve at the same p90 interactivity (about 205; between its 10- and 16-lane points,
+  about 25,500 per chip): about -23%.
+- The prefill still delivers about 1.8 requests per second, as at 1P:1D: the second decode buys interactivity,
+  not throughput. The device breakdown was not collected (my breakdown step timed out and the job was deleted
+  in the same command): process mistake, the delete now waits for the breakdown.
