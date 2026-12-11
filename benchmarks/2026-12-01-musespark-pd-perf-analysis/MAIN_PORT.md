@@ -2009,3 +2009,19 @@ against 259,900 for the best 1P:1D point on 8 chips), p90 / median interactivity
   decode cannot pay for its 4 chips until the prefill's rate per chip rises: the 1P:2D idea is closed for this
   prefill cache; it reopens only if the offload or the cache-wait changes lift the prefill past about 2.5
   requests per second.
+
+### 17:12 UTC: 64 lanes on main; the gsc booking is a namespace and cannot run serving (rechecked)
+
+`j-f04590db-5f54-488c-af43` (r41b, rung 6 + keep-alive, 1P:1D, 64 lanes): 22,286 tok/s per chip, p90 / median
+81.5 / 120.8, TTFT mean 31.1 s, 1.346 requests per second, 7 errors. Main's lane curve at 1P:1D: 40 lanes 30,062;
+48 lanes 32,491; 56 lanes 26,897; 64 lanes 22,286. The peak is at 48 lanes on both lines.
+
+Booking `r-b4a08` (gsc, 128 chips, 17:00 to 20:00) is a namespace with `multislice-queue`, like the nap ones.
+Rechecked whether a serving run can start there: a stored cdk JobSet converted for the namespace
+(`pd-best-c40`: short name, queue label, slice-topology annotation 2x2x2) was admitted, scheduled and got its
+weight volumes, then failed at the outputs mount: the namespace's pods have no `storage.objects.get` on
+`gs://cloud-devkit` (403 from gcsfuse; the cdk namespace's service account is bound to
+`cloud-devkit-sa`, the booking's is not). Weights, mapped tree and outputs all live there. That is an access
+boundary, not worked around; the JobSet is deleted. Serving runs stay on the shared cdk queue; the booking runs
+weightless kernel benches (`mk-ctx`, `mk-q`). Other JobSets in the namespace (`gcsl3-pd*`) are not mine and
+were left alone.
