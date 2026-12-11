@@ -1634,3 +1634,25 @@ mode, which the image's worker refuses. So:
 - Window share 0.3 + stride 16,384 + `SGLANG_OPT_SWA_KEEP_PREFILL_CHUNK_WINDOWS=1` `j-0f087bdb-3402-40e7-a98d`:
   22,601 tok/s per chip, p90 66.7. Same as the other window-share runs without non-blocking uploads (22,910 to
   23,242): no effect. Closed.
+
+### 13:13 UTC: the offload moves the draft window (written, not run)
+
+Branch `muse-main-offload-draft` (local, worktree `tmp/wt-main-offload`, on `2c23e74638`), four commits:
+`1255be0285` channel and handshake, `28df496358` the four workers and counters, `da5f9e59c5` validation,
+`bcc6caa5fb` tests (+1,032 lines).
+- The windowed draft's host pool (`DRAFT_SWA`) is addressed by the target's window host page ids on both roles,
+  so it moves as a third page set under the same ids, registered and read next to the window in the pusher,
+  receiver, offerer and puller; its read joins each transfer's existing read ids, so a failed draft read fails
+  the push or recall as a failed window read does.
+- Validation on both roles accepts no speculative decoding, or a sidecar plan whose only sidecar is that window
+  pool (untranslated host pages, same page size); it refuses the draft KV ring, fused and packed drafts, a
+  full-attention draft pool, the P/D hidden pool and translated host pages, each with its reason. The pull
+  request carries whether the sender moves a draft window; a mismatch fails the room.
+- Counters: stored, landed and pulled draft-window tokens, and a mismatch counter.
+- Open risks named by the port: the sidecar is a third host pool per rank and only the first two get
+  deterministic control ports (ephemeral ports had bind races before); the decode has never started with a
+  window host tier and a draft sidecar together; extra decode host RAM.
+
+Order (unit tests first, as for every offload fix): the seven offload test files in a container on the branch
+`j-0fd80a50-b9b2-45c9-a96f` and on its base `j-d5d55321-8261-4e74-8ad4`; then the fast check sized to overflow
+the prefill's host tier (16 prompts of 128K, host cache 2 GB per rank), control without the offload first.
