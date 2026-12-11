@@ -864,3 +864,16 @@ group-table addressing is not in play and is dropped as a candidate.
 - `j-e4141d35-ffba-432d-8652` (patched, page check): first attempt was evicted with its node at 05:52:54
   (EvictionByEvictionAPI) during warm-up, not a halt; cdk requeued it, second attempt running since 05:59.
   Page lines of the first attempt: 32 OK, 0 BAD outside the dummy warm-up rows.
+
+### Bisection step 1, submitted 2026-12-11 06:5x UTC: the patched branch rebased onto main's tip
+
+The clean-main P/D run `j-e4eca0b6-227f-40b3-be5a` (main `41b92ade17` + launch profile only) has served about 400
+warm-up requests without a halt; the patched tree (`252f89ec5d` + 34 commits) halts within 40 to 1,000 steps.
+The two differ in the base (33 upstream commits) and in our patches and settings.
+
+Run: branch `muse-main-combined-r41b` (worktree `tmp/wt-main-rebased`, local only) = main `41b92ade17` + 29 of our
+commits (the four page-check commits conflict with upstream #2761 in `attention_pallas_rpa_base.py` and are left
+out; the #2421 pick is already in the base), same settings as the halting runs.
+- Halts: the cause is in our patches or settings; next split them (decode kernel ports, settings, cache fixes).
+- Runs clean: the cause was fixed upstream between `252f89ec5d` and `41b92ade17`; candidates #2761 (decode
+  page_indices gather and seeding at a join), #2736 (flat draft hidden), #1526 (scheduler extension).
