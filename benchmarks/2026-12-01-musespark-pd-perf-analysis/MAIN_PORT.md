@@ -2045,5 +2045,5 @@ Branch `muse-main-combined-r41b`, 8 layers, ms median (raw: `data/gsc-mkstep-ctx
   not read the context (experts, projections, the fixed part): about 1.3 ms with one request.
 - Verify tokens: 4 to 8 tokens costs +31% step time at 16 requests (+42% at 8). With the measured acceptance of
   3.07 tokens per step at 4 verify tokens, 8 verify tokens pay only if they accept more than 4.0 per step (4.4
-  at 8 requests); the earlier 8-token serving runs accepted less than that. 3 tokens save 4% of the step and
-  cannot accept more than 3. Four stays.
+  at 8 requests). The acceptance at 8 verify tokens on this branch is not measured here; the journal's earlier
+  4-against-8 serving comparison chose 4. 3 tokens save 4% of the step and cannot accept more than 3.
