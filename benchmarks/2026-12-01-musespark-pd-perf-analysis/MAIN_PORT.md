@@ -2093,3 +2093,12 @@ profile compiles 1 to 12 and the cap). Falsifier fired (throughput not up). A hi
   worth little at 1P:1D.
 - Decode with the offload on at 56 lanes: 91.8% busy. The decode is the bound again, now at 1.88 requests per
   second.
+
+### 21:35 UTC: upstream issue for the load-back wait
+
+Filed sgl-project/sglang-torchtpu#2843: "HiCache write_back: the prefill idles with requests queued while
+cached KV loads back from host (about 17% of wall once lanes exceed the device pool)". Numbers of the 48, 56,
+64 (1P:2D) and 96 (1P:2D) lane runs, the mechanism as read in the code with what is inferred marked, four
+ideas (start the load early while the forward runs; a reserve of free pages; order loads against evictions; a
+stage timer for the three parts of the wait). Branch `muse-main-loadahead` (tree `wt-main-loadahead`, from
+`muse-main-best`) opened for idea 1 and the timer.
