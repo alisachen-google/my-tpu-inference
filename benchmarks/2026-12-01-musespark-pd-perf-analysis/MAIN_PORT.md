@@ -1770,3 +1770,25 @@ check written from a description of the object, not from the object the runtime 
 - Fast check, offload on: `j-34f57e46-24d8-4f50-bb2e` (16 prompts of 128K, host cache 2 GB per rank, decode host pool 96 GB); control
   `j-2c91797c-6b6e-4d36-b714` is queued. The recipe's diagnostics filter now keeps the refusal text and the
   offload's own log lines.
+
+### 14:39 UTC: main at 40 lanes beats the submission line at 40; first 1P:2D number: the prefill's cache is the limit at 96 lanes
+
+| Run | Layout, lanes | Tree and settings | Tok/s per chip | p90 / median interactivity | TTFT mean / p90 | Requests/s |
+|---|---|---|---|---|---|---|
+| `j-563a69e3-065f-48d8-befb` | 1P:1D, 40 | main, rung 6 settings + keep-alive | 30,062 | 139.0 / 177.4 | 2.1 / 4.3 s | 1.469 |
+| `j-8caf78c4-37da-438f-a115` | 1P:1D, 40 | submission line | 28,381 | 117.6 | | |
+| `j-4060d162-a590-4a64-ad1e` | 1P:1D, 32 | submission line | 27,056 | 125.9 / 194.5 | 1.7 / 2.9 s | 1.241 |
+| `j-fb6917e5-480f-4586-8bcf` | 1P:2D, 96 (12 chips) | main, window share 0.3, stride 16,384, unfenced backups (before the fix); no decode fix | 9,680 | 94.6 / 129.2 | 99.6 / 190.5 s | 0.956 |
+
+- Main at 40 lanes: +5.9% throughput and +18.2% p90 interactivity on the submission line at the same lanes.
+- **1P:2D at 96 lanes is prefill-bound by cache capacity, as L.12 warned.** Prefill device 76.7% busy (forwards
+  75.9%), hit rate 0.872 with 76% of the hits loaded from host (31% at 48 lanes), 53.0M new tokens in the hour
+  (about 15,300 per completed request), queue 19.4, 74 requests in bootstrap; of the idle gaps of 100 ms or more
+  19.2% of the hour is with requests queued (11.2% before a load from host). Both decode engines are idle half
+  the hour (49.0% and 49.4% busy). 86 request errors.
+- Prediction of 10:45 ("prefill forwards 80% or more, 22K to 28K per chip" if the cache held): the falsifier
+  fired (hit rate under 0.90 at 96 lanes). The prefill is busy, as the user wanted, and busy recomputing again.
+- So at 1P:2D the capacity of one prefill's cache decides. Two ways on: fewer lanes per prefill (submitted:
+  1P:2D on rung 6 settings at 64 lanes `j-5510e485-f82d-4b8f-b44a` and 72 lanes `j-655822d1-2460-4bc3-a61e`, next
+  to 96 lanes `j-9b035126-4edc-444a-89ce`), and more cache behind the prefill: the decode hosts' DRAM (offload
+  branch, fast check `j-34f57e46-24d8-4f50-bb2e` out).
