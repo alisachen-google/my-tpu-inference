@@ -776,3 +776,29 @@ logged before the launch. It adds no device wait, so it does not move the halt.
 |---|---|---|---|
 | A | pages check + join switch | halts at the join near step 950; its line shows the tables and the mapped window of each row at that step | - (diagnostic) |
 | C | pages check + join switch + hold at a page edge | passes the event near step 950 and runs the 900 s; then this is the first end-to-end number on main and the trigger is located. About even. | a halt at a join that was not at a page edge, or at a step with no join |
+
+**The page tables are valid at a halting step; the join switch does not reliably pass warm-up** (2026-12-11
+00:15 UTC, session of 00:22).
+
+`j-ea1d579c-5361-4e58-830b` (page-table check + `SGLANG_TPU_PD_JOIN_NO_OVERLAP=1`, tree `ec75ea6db4`) halted in
+warm-up at step 40: three new requests (547, 481, 611 tokens) joining one that arrived at step 39 and had made
+three steps, `unquant_L921_split9_fwd`, same cores. The iteration logged the early processing of the previous
+result. The check's line for that verify forward, on the host copies the device tables are uploaded from:
+
+| Pool row | Length | Full pages (slots 0..2) | Sliding-window pages | Mapped window |
+|---|---|---|---|---|
+| 41 (running) | 549 | 3619, 3620, 3621 | 85, 86, 87 | slots 0..2, no holes |
+| 44 (new) | 547 | 3614, 3615, 3616 | 80, 81, 82 | 0..2 |
+| 47 (new) | 481 | 3617, 3618 | 83, 84 | 0..1 |
+| 4 (new) | 611 | 3622, 3623, 3624 | 88, 89, 90 | 0..2 |
+
+Every entry is mapped, distinct and in range, and no request is near a page edge. So: the page tables are not the
+cause (the falsifier of run A), a page crossing is not required, and processing the previous result first is not
+enough even in warm-up (`j-36c132f9-eaa4-4481-b617` passed the same point with it; this run did not). What the
+verify program reads beyond rows, lengths, tokens, draft outputs and page tables is the KV content itself and the
+per-group sliding-window table of main's unified pool, which this check does not read.
+
+`j-af389c8d-2f30-4ada-9e01` (page-edge hold) failed in start-up before any request, container logs not
+retrievable; deleted and resubmitted as `j-a60ecdf2-0c39-4f8a-841e`, which is queued or starting. The VM's
+credentials failed again about 00:05 UTC, 85 minutes after the last hand-over, so neither job can be watched
+through cdk or deleted until they are renewed.
