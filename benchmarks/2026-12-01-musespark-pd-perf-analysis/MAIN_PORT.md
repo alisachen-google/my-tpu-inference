@@ -2025,3 +2025,25 @@ weight volumes, then failed at the outputs mount: the namespace's pods have no `
 boundary, not worked around; the JobSet is deleted. Serving runs stay on the shared cdk queue; the booking runs
 weightless kernel benches (`mk-ctx`, `mk-q`). Other JobSets in the namespace (`gcsl3-pd*`) are not mine and
 were left alone.
+
+### 17:13 UTC: decode step against context length and verify tokens (gsc booking, kernel only)
+
+Branch `muse-main-combined-r41b`, 8 layers, ms median (raw: `data/gsc-mkstep-ctx-q-1211.txt`).
+
+| Context, tokens | 2,048 | 20,000 | 60,000 | 150,000 | 300,000 | 600,000 |
+|---|---|---|---|---|---|---|
+| 16 requests x 4 tokens | 3.657 | 3.681 | 3.857 | 4.084 | 4.437 | 5.347 |
+| 8 requests x 4 tokens | 2.779 | 2.804 | 2.869 | 2.978 | 3.194 | |
+| 1 request x 4 tokens | 1.352 | | 1.345 | | 1.337 | |
+
+| Verify tokens per request (150K context) | 1 | 2 | 3 | 4 | 6 | 8 |
+|---|---|---|---|---|---|---|
+| 16 requests | 2.672 | 3.445 | 3.996 | 4.174 | 5.171 | 5.459 |
+| 8 requests | | 2.438 | 2.774 | 2.983 | 3.774 | 4.228 |
+
+- Context costs little: 2K to 150K adds 12% at 16 requests, 300K adds 21%. The step is mostly work that does
+  not read the context (experts, projections, the fixed part): about 1.3 ms with one request.
+- Verify tokens: 4 to 8 tokens costs +31% step time at 16 requests (+42% at 8). With the measured acceptance of
+  3.07 tokens per step at 4 verify tokens, 8 verify tokens pay only if they accept more than 4.0 per step (4.4
+  at 8 requests); the earlier 8-token serving runs accepted less than that. 3 tokens save 4% of the step and
+  cannot accept more than 3. Four stays.
