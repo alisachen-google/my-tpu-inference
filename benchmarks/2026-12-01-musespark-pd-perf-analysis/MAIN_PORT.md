@@ -1671,3 +1671,18 @@ Not known: which process closes the connection and why. The outputs of the delet
 recipe path keeps no router log on the submission tree. The live tail now also keeps the router's failure
 lines and non-200 responses for every running prefill pod. Deleted the job; the equal-load point at 64 lanes
 has no number yet.
+
+### 13:30 UTC: offload-with-draft branch: unit tests pass; fast check submitted
+
+- The first unit-test jobs stopped at collection (`ModuleNotFoundError: parameterized`, on the base too: the
+  image lacks a test dependency). Rerun with the package installed, the seven offload test files on
+  `muse-main-offload-draft` `bcc6caa5fb`: `j-45166ac6-1ab1-4f9c-99cf`, 379 passed, 306 subtests passed, 0
+  failed. The base's rerun `j-1d1a07bf-8e9c-4b34-b648` is still out (the count of pre-existing tests).
+- Fast check sized to overflow the prefill's host tier: 16 prompts of 128K (2.1M tokens), device pool 524,288,
+  host cache 2 GB per rank; control without the offload `j-2c91797c-6b6e-4d36-b714`, offload on with a 96 GB
+  decode host pool `j-ecdccb58-333c-4727-90eb`.
+  Pass: both engines start; push and recall counters non-zero with draft-window tokens equal to window tokens
+  and no mismatch; round-2 cached tokens above the control's; round-1 texts identical to the control's and
+  round-2 texts identical where the control also served from cache; no request error.
+  Expectation for the control: round 2 recomputes part of the prompts (cached well under 130K on average).
+  If the control still serves everything from cache, the set-up is again too small and proves nothing.
