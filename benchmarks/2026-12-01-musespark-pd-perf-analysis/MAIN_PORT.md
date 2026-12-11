@@ -1605,3 +1605,5 @@ Prediction: at 1P:1D time blocked on copies (`ack_wait` + `sync_wait`) under 5% 
 3% of rung 6 (the decode is the limit); at 1P:2D the prefill's forward share at least 10 points above the run
 without the switches (`j-01ab0f63-7941-4175-a411`). Falsifier: a hit rate more than 1 point lower, or a rank
 divergence assert.
+
+- 12:56 UTC: 128K fast check, fixed unfenced backups + free ahead `j-97a13c3b-cdfb-4e36-beab`: round 1 37 / 7 / 4, round 2 36 / 5 / 7, texts identical to the control `j-5c959b06-b7fa-4071-a1bb` for 8 of 8 prompts in both rounds. Passes.
