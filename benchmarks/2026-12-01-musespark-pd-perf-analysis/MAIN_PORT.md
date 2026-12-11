@@ -2056,3 +2056,11 @@ Against cap 16 at 56 lanes (`j-3d032102-05ff-4174-96f0`): +7.5% throughput, +8.7
 16.0 -> 9.7 s, p90 interactivity -22.6%. As the corrected prediction said (+3% to +8% at clearly lower
 interactivity). Against the best point (48 lanes, cap 16: 32,491 at 116.4) it is worse on both axes: a higher
 cap is not a way forward at this prefill; kept only as a throughput-for-interactivity knob.
+
+### 17:45 UTC: decode cap 20 at 48 lanes: closed
+
+`j-41859acf-7a42-49f7-8e34` (r41b, rung 6 + keep-alive, cap 20, 48 lanes): 31,108 tok/s per chip, p90 / median
+82.2 / 126.4, TTFT mean 4.4 s, 1.647 requests per second, 0 errors. Against cap 16 on the same tree
+(`j-6daa55ce-ff14-498a-83e5`, 32,301 at 108.9): -3.7% throughput, -24.5% p90 interactivity. At 48 lanes the
+decode is not short of slots; a larger cap only makes 13 to 20 running requests pay the 20-request step (the
+profile compiles 1 to 12 and the cap). Falsifier fired (throughput not up). A higher decode cap is closed.
