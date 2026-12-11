@@ -1,0 +1,66 @@
+apiVersion: jobset.x-k8s.io/v1alpha2
+kind: JobSet
+metadata:
+  name: mk-step-main
+  namespace: r-42a3a
+  labels:
+    kueue.x-k8s.io/queue-name: multislice-queue
+  annotations:
+    cloud.google.com/gke-tpu-slice-topology: 2x2x1
+spec:
+  replicatedJobs:
+  - name: b
+    replicas: 1
+    template:
+      spec:
+        backoffLimit: 0
+        parallelism: 1
+        completions: 1
+        ttlSecondsAfterFinished: 7200
+        template:
+          metadata:
+            annotations:
+              cloud.google.com/gke-tpu-slice-topology: 2x2x1
+          spec:
+            restartPolicy: Never
+            nodeSelector:
+              cloud.google.com/gke-tpu-topology: "2x2x1"
+              cloud.google.com/gke-tpu-accelerator: "tpu7x"
+            containers:
+            - name: bench
+              image: us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:main-1f9d9f683c
+              imagePullPolicy: Always
+              command: ["/bin/bash", "-c"]
+              args:
+              - |
+                cd /sgl-workspace/sglang || exit 3
+                cat /src00/ov.part.00 /src01/ov.part.01 /src02/ov.part.02 /src03/ov.part.03 > /tmp/ov.tgz && tar -xzf /tmp/ov.tgz -C /sgl-workspace/sglang || exit 4
+                export PYTHONPATH=/sgl-workspace/sglang:/sgl-workspace/sglang/python:$PYTHONPATH
+                set -a && . benchmark/tpu/recipe/muse_decode_bench.env && set +a
+                eval $(python3 -m torch.tpu.distributed) && export TORCH_TPU_TOPOLOGY TORCH_TPU_SLICEBUILDER_ADDRESSES WORLD_SIZE
+                python3 -c "import jax;print('MK_ENV jax',jax.__version__)"
+                echo "MK_SET rows64 exact24,48"
+                SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS=24,48 torchrun --nproc_per_node=$WORLD_SIZE test/manual/tpu/bench_muse_megakernel_step.py --cases 1x4@150000 2x4@150000 4x4@150000 8x4@150000 12x4@150000 16x4@150000 2>&1 | grep --line-buffered -a -E "MK_|Traceback|Error|error:|raise |FAIL" | cut -c1-600
+                echo "MK_SET rows96 exact24,48"
+                SGLANG_TPU_MUSE_MK_MAX_ROWS=96 SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS=24,48 torchrun --nproc_per_node=$WORLD_SIZE test/manual/tpu/bench_muse_megakernel_step.py --cases 16x4@150000 20x4@150000 24x4@150000 2>&1 | grep --line-buffered -a -E "MK_|Traceback|Error|error:|raise |FAIL" | cut -c1-600
+                echo MK_DONE; sleep 600
+              resources:
+                limits: {cpu: "64", memory: 400Gi, google.com/tpu: "4"}
+                requests: {cpu: "64", memory: 400Gi, google.com/tpu: "4"}
+              volumeMounts:
+              - {name: dshm, mountPath: /dev/shm}
+              - {name: src00, mountPath: /src00}
+              - {name: src01, mountPath: /src01}
+              - {name: src02, mountPath: /src02}
+              - {name: src03, mountPath: /src03}
+            volumes:
+            - name: dshm
+              emptyDir: {medium: Memory}
+            - name: src00
+              configMap: {name: mkb-src-00}
+            - name: src01
+              configMap: {name: mkb-src-01}
+            - name: src02
+              configMap: {name: mkb-src-02}
+            - name: src03
+              configMap: {name: mkb-src-03}

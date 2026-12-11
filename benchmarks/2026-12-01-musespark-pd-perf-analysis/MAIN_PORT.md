@@ -1822,3 +1822,32 @@ set-up does force the eviction that the earlier 4 GB one did not.
   mismatch); right / wrong / missing within the spread of these controls (about 75 to 78 right of 96); round-2
   texts compared with the cached round 2 of `j-5c959b06-b7fa-4071-a1bb` for the first 8 prompts, as a strong
   signal if identical and not a failure by itself if not.
+
+### 15:12 UTC: nap booking used for the decode step curve; the decode cap is now worth raising
+
+The nap booking `r-42a3a` is a namespace ("normal" kind). ConfigMap creation was refused before the window
+opened and allowed after 15:00. JobSet `mk-step-main` (one 2x2x1 host, image `main-1f9d9f683c` + the diff
+of `muse-main-combined-r41b` as four ConfigMaps, `repro/nap-mkstep.yaml`), admitted in about 2 minutes.
+
+Decode megakernel step, 4 verify tokens, 150K context, 8 layers, ms median (raw: `data/nap-mkstep-main-1211.txt`):
+
+| Requests per step | 1 | 2 | 4 | 8 | 12 | 16 | 20 | 24 |
+|---|---|---|---|---|---|---|---|---|
+| Step, ms | 1.372 | 1.709 | 2.083 | 3.020 | 3.662 | 4.132 (4.078 with 96 rows allowed) | 4.773 | 5.098 |
+| Requests per ms | 0.73 | 1.17 | 1.92 | 2.65 | 3.28 | 3.87 | 4.19 | 4.71 |
+| Gain on 16 | | | | | | | +8.2% | +21.6% |
+| Per-request step time against 16 | | | | | | | +15.5% | +23.4% |
+
+- The branch now equals the submission line at the kernel (16 requests: 4.13 ms against 4.12 to 4.14; it was
+  4.70 on the old main branch on 2026-12-09): the kernel ports are in and working.
+- Fit: about 1.25 ms fixed + 0.165 ms per request. A cap of 24 gives 21.6% more decode output per step than 16.
+  The journal (entry 16) had the same shape and set it aside "while the prefill is the bound". At the rung 6
+  point the decode is the bound (89% busy, prefill 49% idle), so it is worth a run now.
+- 20 and 24 requests run the untuned plan (`q4_tuned` false). Second bench `mk-step-exact` measures the
+  scheduling-only tuned plan (`SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS`) at 80, 96 and 128 rows.
+- Serving runs, rung 6 settings + keep-alive: cap 20 at 48 lanes `j-41859acf-7a42-49f7-8e34`; cap 24 (transfer
+  cap 16) at 56 lanes `j-643a6a1a-c5f9-4f44-a3ef`. Prediction: throughput up 5% to 15% at lower p90
+  interactivity (about -10% to -20%); decode verify forwards per second down, requests per forward up.
+  Falsifier: throughput not up, or decode busy share falls with the prefill queue empty (then the decode was not
+  the bound). Note the profile compiles batch sizes 1 to 12 and the cap only, so 13 to 19 running requests pay
+  the cap's step.
