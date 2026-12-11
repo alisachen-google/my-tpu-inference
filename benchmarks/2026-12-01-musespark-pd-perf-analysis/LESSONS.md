@@ -1839,3 +1839,24 @@ wrong as a next step. One prefill behind more decode hosts was measured (L.12, `
 1P:3D at 80 lanes): the prefill ran out of cache, not compute. The projection above assumed today's hit rate
 at twice the lanes, which that run falsified. See README 16.11 for the ordered list of what is left.
 *Before proposing an experiment, search the record for it.*
+
+## N. Roofline arithmetic: P/D against aggregated with no idle device and the same kernels (2026-12-11)
+
+Arithmetic from the two measured hours of section M (`j-6a1f19f6-c6b7-4c4b-bb55`, `j-34ab7828-8c77-454d-aa22`), not a new run.
+
+- Work per request, measured, nearly equal: prefill 1.11 to 1.23 chip-seconds (about 4,500 new tokens at about
+  16K tokens per forward-second on 4 chips), decode 2.2 to 2.5, small programs 0.1 to 0.2. Total about 3.5 to 3.6.
+- Decode step against batch, two points (7.8 running, 13.2 ms; 11.9 running, 19.2 ms): about 1.8 ms + 1.46 ms per
+  request. Cost per request-step 1.69 ms at 8, 1.61 at 12, 1.57 at 16: batching buys about 5% to 7%.
+- Aggregated roofline: 0.264 / 0.953 = 0.277 requests per second per chip (about 45.5K tok/s per chip).
+- P/D roofline is set by the engine ratio, because the work splits 35:65 and engines come in 4-chip units:
+  1P:1D decode-bound 4 / 2.28 = 1.75 rps on 8 chips = 0.219 per chip (-21%), prefill at most 54% busy;
+  1P:2D prefill-bound 4 / 1.23 = 3.25 rps on 12 chips = 0.271 per chip (-2%); 2P:3D 0.263; 1P:3D 0.203.
+- KV transfer (whole context each turn, about 5 GB, about 2.2 s, measured on the earlier pair) costs no device
+  compute. It adds 2.2 s to TTFT and about 7% to the turn (about 30 s), so about 7% more lanes and cache for the
+  same request rate.
+- The binding P/D limit is cache: at 1P:2D one prefill engine must keep the prefixes of about 3 times the
+  conversations an aggregated engine keeps (measured: out of cache at 80 lanes, L.12).
+- Where P/D wins on paper: interactivity. The aggregated decode stream stops for every prefill forward (29% of
+  the hour plus 6% small programs); a P/D decode at the same batch size streams about 1.4 times faster.
+*Same kernels and no idle: throughput per chip is a tie at best (1P:2D) and -21% at 1P:1D; P/D buys interactivity, not throughput.*
