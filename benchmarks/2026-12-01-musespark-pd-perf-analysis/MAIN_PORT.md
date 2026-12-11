@@ -894,3 +894,27 @@ out; the #2421 pick is already in the base), same settings as the halting runs.
 
 Draft pull requests opened upstream on the user's request (own commits only): #2815 write horizon, #2816
 copy-ahead of device-only SWA slices, #2817 window-slice fix (stacked on #2816).
+
+### Bisection of the halt, started 2026-12-11 07:15 UTC
+
+Evidence already in hand:
+
+| Run | Tree | Outcome | What it rules out |
+|---|---|---|---|
+| `j-e4eca0b6-227f-40b3-be5a` | main tip `41b92ade17` + launch profile | warm-up 531 of 531, no halt (timed phase pending) | the launch profile and the layout itself |
+| `j-b2869ac9-c256-4c8f-b61a` (2026-12-09) | old base `252f89ec5d` + cache group + hicache diagnostics + profile, **no** decode kernel ports, bounds checks on, no speculative diagnostics, no test switches | decode died 35 s into the timed phase (error text lost) | decode kernel ports, bounds checks off, speculative diagnostics, test switches as necessary causes |
+| `j-69b7ceb2-66df-4143-992a` (2026-12-09) | old base + everything committed by then | halt | speculative diagnostics and test switches (they did not exist yet) |
+
+Left: the old base itself (33 upstream commits behind the tip), the cache group (write horizon, copy-ahead,
+window fix, placement table, superseded-slice change, SAL pool fix), the hicache diagnostics.
+
+| Run | Tree (branch in `tmp/wt-bisect`, local) | Halts means | Clean means |
+|---|---|---|---|
+| `j-8f8d1056-c577-4790-a0ca` | tip + all 29 commits | cause is in our commits | cause is the old base |
+| `j-5c0660ea-0a99-467f-85f8` | `bis-oldbase`: `252f89ec5d` + profile + SAL pool fix (the prefill does not start without it there) | the old base halts by itself; fixed upstream | base is fine alone |
+| `j-d0c1a321-c114-4a08-96aa` | `bis-cache`: tip + profile + the six cache-group commits, crashing run's prefill settings | cache group | not the cache group alone |
+| `j-a263c35f-7fa5-47cb-87f6` | `bis-cachediag`: `bis-cache` + the five hicache diagnostics commits | with `bis-cache` clean: hicache diagnostics | neither group at the tip |
+
+The hicache diagnostics do not apply without the cache group (context conflicts), hence the nested pair.
+Prediction: the old base is the cause (about 60%): `bis-oldbase` halts and the other three run clean. Falsifier:
+`bis-oldbase` passes warm-up and the timed phase.
