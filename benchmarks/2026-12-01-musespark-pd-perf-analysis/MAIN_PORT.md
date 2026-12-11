@@ -1475,3 +1475,46 @@ Pass: starts, round-2 cached tokens well above the control's, answers scored lik
 - User: a performance drop with the decode-DRAM offload means a bug to fix, not a feature to leave off. The
   December reading ("not a gain") stops at the symptom. When the offload runs are in: decode and prefill device
   breakdown with the offload on against off (`rung.sh`), which stage pays for pushes and recalls, then the fix.
+
+### 12:39 UTC: main passes the submission run (rung 6)
+
+Same job spec, 48 lanes, 1P:1D, 8 chips, one timed hour each. Tree `muse-main-combined-r41b` unless noted.
+
+| Rung | Run | On top of rung 3 (all commits + transfer cap) | Tok/s per chip | vs submission | p90 / median interactivity | TTFT mean / p90 | Requests |
+|---|---|---|---|---|---|---|---|
+| target | `j-6a1f19f6-c6b7-4c4b-bb55` | submission line | 30,342 | | 105.5 / 122.7 | 5.3 / 13.1 s | 5,849 |
+| 3 | `j-fa5d9d27-e867-4106-9ec7` | | 12,626 | -58.4% | 81.3 / 96.9 | 41.3 / 143.2 s | 2,627 |
+| 5 | `j-571cabe0-b367-42ad-8d98` | window share 0.3 + guard settings | 23,135 | -23.8% | 67.8 / 91.0 | 10.8 / 22.6 s | 4,540 |
+| 7b | `j-6ad0243c-f1c3-41bd-ba07` | window share 0.3 + stride 16,384 + session arguments | 22,910 | -24.5% | 67.9 / 90.2 | 11.1 / 22.9 s | 4,503 |
+| 8 | `j-cd151f19-abcb-4e81-941b` | window share 0.3 + host-path ports (`muse-main-hostpath`) | 27,176 | -10.4% | 83.0 / 115.1 | 7.5 / 19.0 s | 5,215 |
+| **6** | `j-6daa55ce-ff14-498a-83e5` | window share 0.3 + guard settings + non-blocking step uploads | **32,301** | **+6.5%** | **108.9 / 150.9** | 4.7 / 12.3 s | 6,122 |
+
+Rung 6 by device (`rung.sh`): prefill hit rate 0.970 (submission 0.969), 4,940 new tokens per batch, prefill
+forwards 48.8% of the hour and idle 49.3% (23.2% before a batch with an empty queue, 19.4% before a batch that
+loads from host); window slice missing in 5% of recomputed tokens (was 65%). Decode 89.4% busy, 102.7 verify
+forwards a second (submission 91.4; rung 3 70.2).
+
+Against the predictions:
+- Window share 0.3 (rung 4): predicted hit rate 0.93 or more and 24K to 31K. Rungs 5 and 7b, which carry it,
+  give about 23K; the hit rate in rung 6 is 0.970. Held on the hit rate, just under on throughput. Rung 4 itself
+  (`j-ff234384-268b-440f-a16c`) died in warm-up (below).
+- Stride 16,384 and sessions (rung 7b against rung 5): no difference (22,910 against 23,135). My statement that
+  the stride "fits the 65%" was wrong: the window share alone removed it. Falsified as the main cause.
+- Guard settings (rung 5): the effect cannot be separated here (no run with the window share alone finished).
+- Non-blocking step uploads (rung 6 against rung 5): predicted median interactivity +15% or more; measured
+  +66% (91.0 to 150.9), p90 +61%, throughput +39.6%. The blocking upload was the decode's main loss on main.
+- Host-path ports (rung 8, without the non-blocking switch): 27,176, +17% on rung 5 and +22% p90 interactivity.
+  Output check with real acceptance: the three fixed-prompt answers are identical before and after the ports
+  (`j-ee1b66fe-2e1f-4f29-b7e0`, `j-e8fa82d8-310c-4cb1-b633`).
+
+**Failures that were not the engines' fault, probably one cause.** Rung 2 (`j-8f8d1056-c577-4790-a0ca`), rung 4
+(`j-ff234384-268b-440f-a16c`) and the first 1P:2D (`j-c02fb9f0-eb32-4e44-bffd`, 99 of 1,061 warm-up requests)
+were all cancelled by AIPerf after one warm-up request met `Server disconnected` or `Broken pipe`, with no
+traceback on any engine. Main's `SGLANG_TIMEOUT_KEEP_ALIVE` defaults to 5 s; the submission profile sets 900
+("outlast AIPerf's pooled keep-alive connections"). A pooled connection the server has just closed fails the
+next request sent on it. Not proven; every run from now on sets 900 on the router, prefill and decode, and the
+2 to 7 request errors per finished run should go to zero if this is the cause.
+
+Next wave, on rung 6's settings + keep-alive 900 ("B6"): lanes 40, 56, 64 `j-563a69e3-065f-48d8-befb`,
+`j-a2d6652d-2a07-4d51-8dc0`, `j-e2e7d8b5-0f0d-426e-ab55`; 48 lanes again `j-24478f4e-e4e9-41a2-ac2e`; B6 on the
+host-path branch, and with the deferred relay stores; 1P:2D at 96 and 80 lanes (ids in the next entry).
