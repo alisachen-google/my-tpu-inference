@@ -1518,3 +1518,5 @@ next request sent on it. Not proven; every run from now on sets 900 on the route
 Next wave, on rung 6's settings + keep-alive 900 ("B6"): lanes 40, 56, 64 `j-563a69e3-065f-48d8-befb`,
 `j-a2d6652d-2a07-4d51-8dc0`, `j-e2e7d8b5-0f0d-426e-ab55`; 48 lanes again `j-24478f4e-e4e9-41a2-ac2e`; B6 on the
 host-path branch, and with the deferred relay stores; 1P:2D at 96 and 80 lanes (ids in the next entry).
+
+- 12:40 UTC, ids of the wave above: B6 on the host-path branch `j-f0c2c4c7-55b6-451b-b200`; with `SGLANG_TPU_SPEC_DEFER_RELAY_STORES=1` `j-96c9e04b-a54e-4c62-a876`; 1P:2D on B6 at 96 lanes `j-01ab0f63-7941-4175-a411` and at 80 lanes `j-a4ed8760-97c3-4387-8238`. Stored recipes carry keep-alive 900 on prefill, router and decode.
