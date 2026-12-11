@@ -2064,3 +2064,32 @@ cap is not a way forward at this prefill; kept only as a throughput-for-interact
 (`j-6daa55ce-ff14-498a-83e5`, 32,301 at 108.9): -3.7% throughput, -24.5% p90 interactivity. At 48 lanes the
 decode is not short of slots; a larger cap only makes 13 to 20 running requests pay the 20-request step (the
 profile compiles 1 to 12 and the cap). Falsifier fired (throughput not up). A higher decode cap is closed.
+
+### 20:09 UTC: the decode-DRAM offload lifts the prefill: new best requests per second; combined branch
+
+(The session restarted at about 17:50; results read at 20:00.)
+
+| Run | Layout, lanes | Tree | Tok/s per chip | p90 / median interactivity | TTFT mean / p90 | Req/s | Errors |
+|---|---|---|---|---|---|---|---|
+| `j-c5855093-5dac-4243-89fd` | 1P:1D, 48 | `muse-main-best` (host-path + cache-wait) | 32,414 | 107.7 / 150.0 | 4.6 / 12.7 s | 1.690 | 0 |
+| `j-f0e0b8b0-5a21-42bb-ad5c` | 1P:1D, 56 | `muse-main-best` | 27,919 | 87.3 / 127.5 | 15.1 / 29.0 s | 1.634 | 5 |
+| `j-2ffae662-da21-488a-9213` | 1P:1D, 56 | `muse-main-best-offload`, offload on | **32,429** | **120.3** / 143.8 | 10.6 / 21.0 s | **1.882** | 4 |
+| `j-115ca6dc-5bd9-4928-ac0e` | 1P:2D, 96 | `muse-main-best` | 10,541 | 219.4 / 287.5 | 93.2 / 191.6 s | 1.035 | 139 |
+| `j-cd8a15e7-d5e9-40d7-a69d` | 1P:2D, 96 | `muse-main-best-offload`, offload on | 13,355 | 222.4 / 278.9 | 73.6 / 145.4 s | 1.281 | 48 |
+| `j-655822d1-2460-4bc3-a61e` | 1P:2D, 72 | r41b, rung 6 + keep-alive | 15,083 | 197.1 / 279.8 | 43.3 / 94.7 s | 1.358 | 4 |
+
+- **Offload at 56 lanes against the same tree without it: +16.2% throughput, +15.2% requests per second, +37.8%
+  p90 interactivity, TTFT mean 15.1 -> 10.6 s.** Prefill 62.1% busy (forwards 58.5%), hit rate 0.965, idle with
+  requests queued 11.4% of the hour (22.3% without the offload). Counters: 1,528 pushes started, 1,415 stored
+  (109 declined, prefix missing), 2.76M draft-window tokens moved; 234 recalls pulled 60.5M tokens (479K window
+  and 479K draft-window tokens); the decode landed 42.0M tokens and reused 72.3M it already held.
+  It is the highest requests per second of any P/D run (1.882; 1.697 for the best 48-lane point), at the best
+  point's throughput per chip and above its p90 interactivity. First positive result for the offload with
+  speculative decoding.
+- Offload at 1P:2D 96 lanes: +26.7% throughput, +23.8% requests per second, TTFT mean 93 -> 74 s; 1,209 pushes,
+  217 recalls of 39.5M tokens. Prediction (above 13,000 per chip) held. Still prefill-bound and below 1P:1D.
+- Combined branch without the offload: equal to the host-path best at 48 lanes (32,414 against 32,491; p90 107.7
+  against 116.4, inside what two runs of one setting differ by), +3.8% at 56 lanes. The cache-wait switches are
+  worth little at 1P:1D.
+- Decode with the offload on at 56 lanes: 91.8% busy. The decode is the bound again, now at 1.88 requests per
+  second.
