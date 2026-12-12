@@ -2706,3 +2706,48 @@ Rank 0 of the prefill, whole run including warm-up (`repro/kvflow.py` on the sav
   isolated: less contention on the copy channel (55M fewer tokens backed up ahead); a host tier that is not at
   its limit, so a backup does not first have to make host room; shorter forwards to wait for.
 - Hit rate cannot see any of this: it counts tokens recomputed, and both runs recompute about the same.
+
+### 08:13 UTC: 64 lanes: write_through removes the idle-with-queue; the deferral does not pay; results read from the buckets
+
+Credentials still expired; all of this is read with gsutil. 1P:1D, 64 lanes, offload on, 3,600 s on gsc unless
+noted. Controls: 29,901 / 29,878 / 29,747 tok/s per chip, 1.82 to 1.83 requests per second, p90 113.6 to 117.5.
+
+| Run | Change | Tok/s per chip | p90 / median | Req/s | TTFT mean | Hit rate | `evict_for_alloc` | `ack_wait` | Load | Forward blocked on copy |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `j-bbf86929-8847-4de3-a47c` | none (coupled tree, switch off): a fifth control | 30,360 | 121.1 / 143.1 | 1.853 | 19.3 s | 0.946 | 34.5% | 32.9% | 15.1% | 4.1% |
+| `j-04b2a7af-0e00-4ff1-875f` | `write_through` | 30,984 | 107.5 / 133.6 | 1.880 | 18.0 s | 0.939 | **0.4%** | **0** | 2.2% | 4.3% |
+| `j-56f1a4f3-e498-424b-9875` | host duplicates kept | 30,985 | 109.8 / 134.5 | 1.885 | 18.2 s | 0.940 | 12.1% | 11.7% | 2.0% | 4.3% |
+| `j-b89d8755-d4d3-45b5-bd50` | deferred host loads | 28,829 | 115.8 / 141.9 | 1.776 | 21.1 s | 0.944 | 19.4% | 18.6% | 7.1% | 12.1% |
+| `ub-def-c64a` (nap, 2,700 s) | deferred host loads | 28,934 | 123.9 / 145.4 | 1.776 | 17.7 s | | | | | |
+
+(Shares are of the whole run on rank 0; hit rate over the whole run.)
+
+Device view of the timed hour, `write_through` against the control `j-57a85220-c71f-4460-8750`:
+
+| Prefill device | Control | `write_through` |
+|---|---|---|
+| Busy / forwards | 57.7% / 51.9% | 65.1% / 59.9% |
+| **Idle with requests queued** | **20.0%** (15.4% before a host load) | **1.3%** |
+| Idle with the queue empty | 21.2% | 32.3% |
+| Queue, mean / empty on | 3.5 / 38% of batches | 1.2 / 64% |
+| Requests in bootstrap, mean | 15.1 | 11.0 |
+| New tokens in the hour / hit rate | 33.2M / 0.961 | 39.8M / 0.955 |
+| Decode busy, steps per second | 87.2%, 97.0 | 86.4%, 90.0 |
+
+- **`write_through` takes the idle-with-queue from 20% to 1.3% and every eviction wait to zero.** Throughput
+  moves only +4% (and p90 interactivity -8%) because at 64 lanes of 1P:1D the prefill then has nothing queued a
+  third of the time: requests wait in bootstrap for the decode. The stall is gone; the decode is the bound
+  again. Its price: 20% more tokens recomputed (hit rate 0.961 -> 0.955): every node is copied at insert and the
+  host tier turns over faster.
+- This is the lever that was closed on 2026-12-08 at a decode-bound point. It was the right lever judged at
+  the wrong point. Where the prefill is the bound (1P:2D, 2P:3D, 56 to 64 lanes) it is the first thing to run.
+- Host duplicates kept: the same +4%, eviction wait 12%, synchronous backups 31M tokens against about 550M.
+- **Deferred host loads (PR 2851): no gain.** -3% at 64 lanes in two runs (gsc and nap agree: 28,829 and
+  28,934), and at 1P:2D 72 lanes `j-9f6c3d23-ec18-4b3b-9268` 17,035 at 231.4, 1.550 requests per second, hit
+  rate 0.930, against 19,592 / 1.796 without it: **-13%**. The eviction wait falls (31% -> 19%) and the time the
+  forward is blocked on the load copy rises (4% -> 12%): the wait moves to the copy, as with the larger
+  copy-ahead window. Falsifier fired. Per the standing rule a feature that loses is to be diagnosed, not just
+  dropped: first suspects are the early demotions for a deferred request's room (more loads later) and the
+  copies it issues competing with load copies. The PR gets these numbers.
+- Process: I had these two levers (`write_through`, duplicates kept) on the list as closed. The skill's rule
+  "a lever closed at a point bound by something else is not closed" is this case.
