@@ -2316,3 +2316,22 @@ is the bound): at 64 lanes, offload on, a second control `j-57a85220-c71f-4460-8
 of scheduler time in at least one of them and requests per second rise above both controls (1.54, 1.83).
 Falsifier: `ack_wait` falls and requests per second do not move (then the wait is not what binds), or it does
 not fall.
+
+### 01:38 UTC: 2P:3D on main (20 chips), at the user's request
+
+Branch `muse-main-best-offload-scaleout` (tree `wt-main-bos`) = `muse-main-best-offload` + the router's
+session hash on a named header and the root-of-conversation key, carried from the submission tree
+(`efefa98898`, `583a1182d8`; the count-balanced pins were left out, they lost on 2026-12-09, and with them
+the test file that imports them). Main's own `session_affinity` policy pins the prefill only and picks the
+decode by load; the offload needs a conversation on one decode too, so the hash is used.
+Runs: `NP=2 ND=3 IDLE_PODS=1` (24 chips held, 20 serving and reported), offload on, rung 6 settings,
+`SGLANG_MINI_LB_SESSION_HASH_HEADER=X-Correlation-ID`, `SGLANG_MINI_LB_SESSION_PARENT_HEADER=X-Dynamo-Parent-Session-ID`,
+client sends the parent id: 96 lanes `j-30860aec-7c7c-411b-be14`, 112 lanes `j-1e538150-414d-4dba-b8a2`,
+128 lanes `j-f1377dd2-53a0-4a22-9838`.
+Prediction (README 17.7 roofline: 3.6 chip-seconds per request if both sides are fed): two prefills at 1.8 to
+1.9 requests per second each = 3.6 to 3.8 in total, three decodes need 5.6 to stay full, so the layout is
+prefill-bound: 3.4 to 3.8 requests per second, 5.3 to 5.9 chip-seconds per request, 24,000 to 28,000 tok/s per
+chip at p90 interactivity 150 to 190 (decodes at two thirds of their load). Below the 1P:1D best per chip;
+above it in interactivity. Falsifiers: hit rate under 0.95 on either prefill (the routing key does not keep
+trajectories together), the router's `with-parent` count staying 0, or uneven prefill queues (hash imbalance)
+with one prefill idle.
