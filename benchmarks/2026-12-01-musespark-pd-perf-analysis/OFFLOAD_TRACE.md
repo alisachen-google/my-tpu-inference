@@ -194,3 +194,23 @@ Session id on the prefill's recompute line; one line per push; one line per offe
 every exit including the silent ones; decode evictions of landed prefixes in tokens with the reason; prefill host
 and device evictions in tokens with "held by a decode" and "victim-marked" flags; 30 s gauges (tokens also held
 by a decode, duplicates per role, decode pool occupancy); lifetime of the prefill copy after a stored push.
+
+## Code and PRs (2026-12-12)
+
+Local branch `muse-main-offload-fixes` (on `muse-main-best-offload`; unit tests 270 passed): verification log,
+retire a declined push at once, whole push in the same step after `prefix_missing`, recall only what the prefill
+lacks, host-only victim marking + counter of recalls of recent pushes, decode accepts a tail push on a prefix it
+holds on its device. Reading the code confirmed two mechanisms (effect sizes unmeasured): the victim mark ages
+device-resident nodes of the pushed path too (one `last_access_time` orders both tiers), and the decode's own
+duplicate reclaim breaks "prefix whole in host", which declines the next tail push.
+
+Draft PRs on upstream main (each unit-tested, no serving run yet):
+- sgl-project/sglang-torchtpu#2855: retire a declined tail push at once (no switch).
+- sgl-project/sglang-torchtpu#2856: verification log (`SGLANG_DRAM_OFFLOAD_VERIFY_LOG`, diagnostic, off by default).
+
+Architecture note (owner's question, 2026-12-12): if decode DRAM is an extension of the prefill's host tier,
+whole prefixes should not be pushed. One index on the prefill with a location per node (device, prefill host,
+decode RAM); the decode is a page store without decisions; only nodes leaving the prefill host tier are pushed
+(leaf-first, so a prefix moves only when it is cold itself); the prefill owns eviction in the decode's pool;
+recall fetches exactly the remote nodes; push-ahead window with stored-first eviction so eviction never waits
+on the network. Cost: the decode can no longer serve its own request from its pool copy (unmeasured today).
