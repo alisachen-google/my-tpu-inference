@@ -2374,3 +2374,31 @@ Per completed request on the prefill engine (wall seconds = hour / requests):
 ceiling is about 350 to 450 (a lightly loaded decode step), the aggregated engine reaches 426 at two lanes per
 chip. The right end of the curve is where the pair is furthest behind. Published to the dashes.
 40 lanes `j-05c3c1e9-6d49-4e6c-99a1`: 27,617 at 148.8 / 195.8, TTFT mean 5.1 s, 1.373 requests per second.
+
+### 02:15 UTC: correction: the larger free-ahead reserve is inconclusive, not harmful
+
+`j-0e14a596-6d66-4ffe-a53b` (`muse-main-best-offload-diag`, 64 lanes, free-ahead 1,048,576; restarted once after
+a preemption, second attempt read): 29,785 tok/s per chip, p90 / median 115.8 / 141.1, TTFT mean 19.9 s, 1.818
+requests per second, 10 errors, hit rate 0.946, 74% of hits from host.
+
+| 64 lanes, offload on | Free-ahead | Tok/s per chip | p90 | Req/s |
+|---|---|---|---|---|
+| `j-fe13d091-c050-4f8a-b892` | 262,144 | 29,901 | 113.6 | 1.833 |
+| `j-3205792a-fe09-4583-a787` (timer) | 262,144 | 24,004 | 123.6 | 1.535 |
+| `j-0e14a596-6d66-4ffe-a53b` (timer) | 1,048,576 | 29,785 | 115.8 | 1.818 |
+
+Two runs of one setting differ by 20%; the larger reserve sits at the upper one. The 52-lane result of
+00:35 (-20.5% with the larger reserve) is one run against one run and inside that spread. **Retracted: "a
+larger reserve hurts" and "closed as a lever".** What stands: it shows no gain. The timer shares do not move
+with it (64 lanes, 1M: `evict_for_alloc` 30.3%, `ack_wait` 28.9%, load 13.6% of which waiting for a backup ack
+11.3%, allocator sync 0.9%, forward blocked on the copy 4.9%; 262K: 34.1%, 32.7%, 11.7%, 9.8%, 0.8%, 2.1%).
+Process: at 56 lanes and above a single run cannot carry a claim of less than about 20%; comparisons there need
+two runs a side, or a point that is not overloaded. The page's line on the reserve is corrected.
+
+Estimate asked by the user for the coupled eviction (branch `muse-main-coupled-evict`, in progress): the
+"window slice missing at the boundary" recompute is 1.0M to 1.8M tokens an hour with the slice fixes on (2% to
+7% of recompute; 21% in 1P:2D without offload), which bounds the gain at about 0 at 48 to 52 lanes and 3% to 5%
+in requests per second past the knee, and less if the cause is a match ending inside a node (no slice ever
+existed there) and not an evicted slice. Host full pool estimated at about 5M tokens per prefill (inferred from
+the 2 GB fast check holding one to two 130K prompts; not read from the code) against 1.83M window tokens: the
+full pool looks like the tight one. The counter in that branch separates the two causes.
