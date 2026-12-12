@@ -2446,3 +2446,13 @@ these three, with an occasional bad run that carries more request errors. A run 
 7 to 13) is to be repeated before it is used. The larger free-ahead reserve at 64 lanes: level (29,785 against
 29,878 and 29,901). Its 52-lane result (27,017, 23 errors against 1) is suspect for the same reason and still
 unresolved.
+
+### 03:14 UTC: the "write_through" run was a write_back run (my override lost); resubmitted
+
+`j-6dc8194a-1070-4ef7-b1e9` (64 lanes): 29,747 tok/s per chip, p90 117.5, 1.820 requests per second, 6 errors;
+`evict_for_alloc` 33.3%, `ack_wait` 31.8%, load 14.8%. Identical to the controls, and for a reason: the stored
+recipe carries `hicache_write_policy` twice, mine (`write_through`, through PAX) and the script's default
+(`write_back`, later in the same JSON object, so it wins). The run is a fourth control at 64 lanes (29,901,
+29,878, 29,747; the larger reserve 29,785), not a test of `write_through`. Caught by reading the stored recipe
+after the timers did not move; it should have been read before the run (standing rule). Resubmitted with the
+script's own `WP=write_through`: `j-7a5ef5be-af83-4a5c-a039` (stored recipe checked: one policy, `write_through`).
