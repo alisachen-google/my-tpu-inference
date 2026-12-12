@@ -2539,3 +2539,24 @@ requests per second, `ack_wait` 29% to 33%, load 14% to 15%; 1P:2D 72 lanes 19,5
 Prediction: at 64 lanes `load_room` (prepare) falls by half or more and requests per second rise 2% to 5%; less
 if the copy channel is the bound (the copy-ahead run moved the wait to `h2d_blocked`). Falsifier: deferrals
 mostly reach the bound, or requests per second inside the 0.5% spread of the controls.
+
+### 05:19 UTC: seven workloads deactivated by the cluster; retried
+
+At about 05:14 seven of nine queued or starting jobs had their Kueue workloads deactivated (`spec.active:
+false`, "The workload is deactivated"; one pod showed `NetworkNotReady` on a new node before that). cdk keeps
+showing such a job as InQueue; it never starts again. Each was retried with `cdk job retry` (same stored JobSet
+and mapped tree) and the dead job deleted:
+
+| Was | Now | What |
+|---|---|---|
+| `j-bb8d440d-1a8f-4d88-aad8` | `j-b89d8755-d4d3-45b5-bd50` | deferred host loads, 64 lanes |
+| `j-49f3f744-350a-46bd-9c7a` | `j-d08f3bb4-03b2-41cf-ae2d` | deferred host loads, 64 lanes, second run |
+| `j-1e8b1230-9a4b-4e87-941e` | `j-9f6c3d23-ec18-4b3b-9268` | deferred host loads, 1P:2D 72 lanes |
+| `j-79629349-3127-486f-bfe8` | `j-bbf86929-8847-4de3-a47c` | coupled eviction counter, switch off, 64 lanes |
+| `j-7a5ef5be-af83-4a5c-a039` | `j-04b2a7af-0e00-4ff1-875f` | `write_through`, 64 lanes |
+| `j-319421d3-40d5-4844-941e` | `j-56f1a4f3-e498-424b-9875` | host duplicates kept, 64 lanes |
+| `j-f1377dd2-53a0-4a22-9838` | `j-5de848f5-9740-4ec2-8bed` | 2P:3D, 128 lanes |
+
+Still running: 2P:3D at 96 lanes `j-30860aec-7c7c-411b-be14` and 112 lanes `j-1e538150-414d-4dba-b8a2` (both
+preempted once and readmitted). Upstream PR branch for the deferred loads is being ported onto #2767's head
+(`hicache-defer-host-loads`, tree `wt-pr-defer`), at the user's request for a PR.
