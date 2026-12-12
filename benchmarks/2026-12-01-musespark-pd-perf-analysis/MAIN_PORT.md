@@ -3028,3 +3028,22 @@ resident prefix), `ub-of-d-all60` (+ recall missing only, host-only victim mark)
 c; recalled tokens down by a third or more in d; hit rate up by at most 0.3 points at 60 lanes (ceiling from
 OFFLOAD_TRACE: 6% to 11% of uncached at 1P:1D, 24% at 1P:2D 72). Falsifier: evict-verify shows most evicted
 host tokens were already stored on a decode (then the misses are on the recall side, not the push side).
+
+### 22:49 UTC: 2P:3D per-engine breakdown: prefill load imbalance decides the run; 4P:5D submitted
+
+Per prefill over the timed 40 minutes (busy / hit rate / hits from host / queue mean / idle with requests queued):
+- `ub-ax3-base112` (26,959): A 75.6% / 0.953 / 41% / 9.4 / 15.0%; B 62.3% / 0.961 / 24% / 1.6 / 2.2%.
+- `ub-ax4-base112b` (28,356): A 75.9% / 0.953 / 32% / 4.5 / 6.4%; B 69.3% / 0.960 / 35% / 6.8 / 16.9%.
+- `ub-ax3-new112` (29,397): A 74.9% / 0.952 / 33% / 4.3 / 5.3%; B 73.5% / 0.965 / 32% / 2.9 / 7.2%.
+- `ub-ax4-new112c` (26,184): A 74.6% / 0.954 / 55% / 17.4 / 22.0%; B 63.7% / 0.956 / 19% / 1.3 / 1.7%.
+Decodes 88.5% to 91.9% busy, 135 to 157 steps/s in a good and a bad run alike.
+- Hit rate is 0.952 to 0.965 everywhere and does not explain the spread. The spread is balance: the best run
+  has both prefills near 74% busy with queues of 3 to 4; the worst have one prefill with a queue of 9 to 17
+  (idle with requests queued 15% to 22%, mostly before host loads) and the other empty a third of the time.
+  Inferred from queues and loads; per-prefill session counts are not logged.
+- Lever: load-aware placement of new root conversations (affinity kept afterwards): about +5% on the six-run mean
+  and TTFT p90 steady near 11 s. Decodes at 89% leave little throughput headroom at this ratio.
+- Owner asked for 4P:5D and 5P:6D, tuning from each result. `ub-r45-c184` (4P:5D, 184 lanes, base scale-out
+  branch) submitted; 10 hosts, waits for the offload fix runs. Prefill share rises (1 : 1.25) while the decodes
+  are the nearly-full side; four prefills should average the hash better. 3P:5D (1 : 1.67) is the ratio the
+  measured work asks for, to try if the decodes saturate.
