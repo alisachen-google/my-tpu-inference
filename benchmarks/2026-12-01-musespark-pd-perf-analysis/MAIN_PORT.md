@@ -2491,3 +2491,35 @@ Controls at 64 lanes: 29,901, 29,878, 29,747 (1.82 to 1.83 requests per second).
 `j-97b85f0f-8860-4f95-bc4d` failed before serving: `failed to retrieve the PjRt client ... TPU initialization
 failed: GRPC_ERROR ... START_SESSION failed` on rank 6 at engine start. A host fault, not the change (no request
 was served). Retried with `cdk job retry` (same stored JobSet and mapped tree); the failed job is deleted.
+
+### 04:08 UTC: coupled eviction, fast check: harmless, and it never fired; first numbers from the dead-KV counter
+
+16 prompts of 128K, host cache 4 GB per rank (`muse-main-coupled-evict`):
+
+| | Control `j-9bb8effc-0b62-447b-adb2` | Switch on `j-59de9f14-b124-4d7d-ba42` |
+|---|---|---|
+| Round 1 right / wrong / missing | 83 / 10 / 3 | 80 / 8 / 8 |
+| Round 2 right / wrong / missing | 76 / 9 / 11 | 77 / 11 / 8 |
+| Seconds per prompt, round 1 / 2 | 7.7 / 8.1 | 7.6 / 8.1 |
+| Errors, tracebacks, check failures | 0 | 0 |
+| Coupled frees | | 0 nodes |
+
+- Accuracy inside the spread of earlier controls (75 to 83 right of 96); no error. Passes as "does no harm".
+- **It did nothing: `coupled 0 nodes`.** The counter says why: every window eviction was "slice only" (230 and
+  253 slices a minute in the control, 0 "with Full KV"). The window pool drops slices of inner nodes; it does
+  not take whole leaves, which is the only case the safe subset couples. As built, the fix does not reach the
+  way slices are actually lost in this set-up.
+- Counter, control: host Full KV 682K tokens, of which dead 115,712 (17%) and a minute later 38,912 (6%).
+  Dead tails exist and turn over quickly here.
+- Correction of my estimate of the host tier: 4 GB per rank holds 682K tokens of Full KV at a window share of
+  0.3, so about 4.1 KB per token and rank; 72 GB per rank holds about 12M tokens (about 80 prompts of 150K), not
+  the 5M I inferred. The window pool (1.83M tokens, about 890 slices) is the smaller one after all, which fits
+  the slice-only evictions.
+- Round 2 was recomputed in both (8.1 s a prompt): with 4 GB the host tier does not hold the set, so this
+  check exercises host eviction and not the load path.
+- Deferred-load control `j-75260d3e-1f4d-4cfe-9f3e` (same set-up on its tree): round 1 82 right, round 2 82
+  right, 7.3 and 7.4 s a prompt. Its switch-on run was retried after a TPU start failure.
+Next for the coupled eviction: the AgentX counter run `j-79629349-3127-486f-bfe8` (switch off) gives the dead
+share and the split "with Full KV" against "slice only" under the real workload; if it is slice-only there
+too, the useful change is a different one (free the Full KV that a slice-only eviction strands, which the
+user's first rule allows only for Full KV with no usable boundary left).
