@@ -2365,3 +2365,12 @@ Per completed request on the prefill engine (wall seconds = hour / requests):
   already near the floor of a lightly loaded decode (fixed 4.4 ms per step). More decodes cannot go below that.
 - Page with the diagram: https://claude.ai/artifact/FjoU45aKiDCwZvFudP6jHZ (source
   `site/prefill-cache-movement.html`).
+
+### 01:51 UTC: the far right of the P/D curve: 8 lanes
+
+`j-4ae42238-0eb2-4778-a954` (`muse-main-best-offload`, 1P:1D, 8 lanes): 7,793 tok/s per chip, p90 / median
+352.1 / 446.9, TTFT mean 0.7 s, 0.389 requests per second, 0 errors. Aggregated at that p90 (between its 8- and
+10-lane points) is about 16,600 per chip: P/D -53%. One lane per chip on 8 chips: the pair's interactivity
+ceiling is about 350 to 450 (a lightly loaded decode step), the aggregated engine reaches 426 at two lanes per
+chip. The right end of the curve is where the pair is furthest behind. Published to the dashes.
+40 lanes `j-05c3c1e9-6d49-4e6c-99a1`: 27,617 at 148.8 / 195.8, TTFT mean 5.1 s, 1.373 requests per second.
