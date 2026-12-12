@@ -416,6 +416,19 @@ within 1.1%). It is **one run**, and the mechanism is not shown: the prefills co
 while requests per second rose 6.6%, and the base's two prefills were unevenly loaded where the reserve's were
 even. Two repeats of the reserve and one more base are running (`ub-ax4-*`). Not claimed until they agree.
 
+**Repeats (same day): the 2P:3D gain did not hold.**
+
+| 2P:3D, 112 lanes | tok/s per chip | req/s | p90 interactivity | TTFT p90 (s) | Errors |
+|---|---|---|---|---|---|
+| base, three runs | 26,663 / 26,959 / 28,356 | 4.309 / 4.291 / 4.550 | 151.1 / 156.4 / 153.5 | 23.0 / 18.2 / 15.9 | 6 / 0 / 0 |
+| reserve, three runs | 29,397 / 29,010 / 26,184 | 4.575 / 4.510 / 4.153 | 150.2 / 150.6 / 159.0 | 11.4 / 11.6 / 22.0 | 5 / 1 / 5 |
+
+The groups overlap completely; identical 2P:3D runs differ by up to 10% (which prefill gets the heavier
+sessions). One pair cannot show a gain of this size at 2P:3D. **Verdict over all three layouts: the reserve and
+the default-on deferral are correct, leave the hit rate unchanged, and give no demonstrated throughput gain.**
+The earlier `write_through` gains at 1P:2D and 2P:3D were single pairs against single controls and are inside
+the same spread: they are withdrawn until repeated.
+
 ### What it means against the targets
 
 - Against aggregated serving at equal interactivity (p90 about 125): P/D is at 34,004 tok/s per chip against

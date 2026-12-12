@@ -3010,3 +3010,21 @@ moved to waiting for the forward (19 → 27 s, 23 → 32 s); new tokens per seco
   sits about 6% above the 1P:1D curve at that interactivity.
 - Running: 2P:3D pair `ub-ax3-new112` / `ub-ax3-base112` (branch `muse-main-defer-scaleout` = deferral head +
   the two router commits).
+
+### 22:24 UTC: 2P:3D repeats erase the gain; verdict on the write-back wait; offload fix runs submitted
+
+2P:3D 112 lanes, reserve repeats: 29,010 tok/s per chip (4.510 req/s, p90 150.6, TTFT p90 11.6 s) and 26,184
+(4.153, 159.0, 22.0 s); base repeat 28,356 (4.550, 153.5, 15.9 s). Three bases 26,663 to 28,356, three reserve
+runs 26,184 to 29,397: no gain, spread up to 10% between identical runs.
+- Verdict: removing the write-back eviction wait gives no throughput at 1P:1D, 1P:2D or 2P:3D. Closed as a
+  performance lever; the code is correct and stays on the local branch, not proposed upstream as a speed-up.
+- Withdrawn: write_through "+12.8%" (1P:2D) and "+6.5%" (2P:3D): single pairs inside this spread.
+- Process: at 2P:3D and 1P:2D a claim needs at least three runs a side; say the spread with every number.
+Next lever = prompt tokens the prefill must compute. Offload fix runs with the verification log on (tree
+`muse-main-offload-fixes`): 1P:2D 60 lanes `ub-of-a-old60` (old release behaviour), `ub-of-b-rel60` (declined
+push released at once), `ub-of-c-push60` (+ whole push after prefix_missing, decode accepts a tail on a
+resident prefix), `ub-of-d-all60` (+ recall missing only, host-only victim mark); 1P:1D 64 lanes
+`ub-of-a-old64`, `ub-of-d-all64`. Prediction: pusher stall share 22% to 38% → near 0 in b; declines down in
+c; recalled tokens down by a third or more in d; hit rate up by at most 0.3 points at 60 lanes (ceiling from
+OFFLOAD_TRACE: 6% to 11% of uncached at 1P:1D, 24% at 1P:2D 72). Falsifier: evict-verify shows most evicted
+host tokens were already stored on a decode (then the misses are on the recall side, not the push side).
