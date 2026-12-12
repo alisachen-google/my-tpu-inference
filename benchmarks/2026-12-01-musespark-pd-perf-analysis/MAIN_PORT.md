@@ -2945,3 +2945,39 @@ earlier).
 
 Offload: draft PRs sgl-project/sglang-torchtpu#2855 (retire a declined push at once) and #2856 (verification
 log) opened; details in OFFLOAD_TRACE.md. `ub-wt-1p2d-96` hit the 120-minute limit without a result.
+
+### 12:22 UTC: default-on is neutral; the allocation reserve removes the idle but not the round time
+
+Default-on commit `d434894fe8` against its base (static, 16 GB host): base 36.3 / 46.4 / 61.0 and 38.0 / 46.7 /
+54.6 s; default-on 31.9 / 44.9 / 54.7 and 36.3 / 47.6 / 54.6 s; idle 5.6% to 6.4% on all four; hit rate 0.564 to
+0.582; 0 errors. No regression, no gain. Round 4 is bimodal (55 or 61 s) in the base too, so the "deferral alone
+is 12% slower in round 4" reading is not established. Batched window backups halve the number of waits, not
+their length (each is the rest of a forward): the 4.5% idle of `ub-kv4-all` did not repeat.
+
+Allocation reserve (`0511d2c9e1`), `ub-kv7-res1`, `ub-kv7-res2` (prediction: 20-100 ms gaps empty, rounds up
+to 10% faster):
+
+| | base (2 runs) | reserve (2 runs) | write_through |
+|---|---|---|---|
+| idle in 5-500 ms gaps | 5.6%, 6.1% | **1.0%, 0.9%** | 0.2% |
+| device busy | about 90% | 95.8%, 96.1% | 98.6% |
+| get_next_batch_to_run per 60 s | 38 to 51 s | 7 to 12 s | 3 to 4 s |
+| ack waits behind a running forward, per min | about 150 | 1 to 3 | 0 |
+| batches / new tokens per batch | 432, 445 / 5.9K, 6.0K | 571, 563 / 4.5K, 4.7K | |
+| new tokens per second | 18.3K, 18.7K | 17.6K, 18.2K | |
+| rounds 2 / 3 / 4 (s) | 36.3/46.4/61.0, 38.0/46.7/54.6 | 39.5/50.1/55.6, 38.2/47.3/61.8 | |
+| hit rate | 0.564, 0.574 | 0.574, 0.564 | |
+
+- The idle prediction held (6% to 1%); the round prediction failed: rounds are flat (round 2 and 3 a little
+  slower, inside or near noise). The device is busier but runs 30% more, smaller forwards for the same tokens
+  per second. Working explanation (being checked): the ack wait used to delay batch formation until the running
+  forward was nearly done, which merged more requests into each batch; ready early, the scheduler now launches
+  what is queued at that moment.
+- Lesson: device idle was the wrong single target. Busy share is not work done; the metric is new tokens per
+  device second (and rounds). The next lever is batch formation (late binding / filling to the cap), not waits.
+- 73 of 235 batches still evict for room (short copy waits, about 35 ms): the window reserve averages 17K of a
+  33.8K target.
+- 32 GB host (`ub-kv7-r32`): 16.1 / 16.0 / 16.2 s, same as base; 0 errors everywhere; right-answer counts in
+  the control's range.
+- AgentX pairs of this head against the base are running: `ub-ax-new64` / `ub-ax-base64`, `ub-ax-new52` /
+  `ub-ax-base52` (1P:1D, offload on, 2,700 s).
