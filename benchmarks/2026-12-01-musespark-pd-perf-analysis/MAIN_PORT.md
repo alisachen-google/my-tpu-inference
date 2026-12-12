@@ -2751,3 +2751,57 @@ Device view of the timed hour, `write_through` against the control `j-57a85220-c
   copies it issues competing with load copies. The PR gets these numbers.
 - Process: I had these two levers (`write_through`, duplicates kept) on the list as closed. The skill's rule
   "a lever closed at a point bound by something else is not closed" is this case.
+
+### 08:31 UTC: credentials back; nap batch 1 collected; stress pair 2 reproduces the deferral's regression and says why
+
+Credentials restored at about 08:26. All eleven nap runs had finished; JobSets and launcher ConfigMaps deleted;
+the five finished gsc jobs deleted.
+
+nap ubench, timed phase 2,700 s, offload on:
+
+| Run | What | Tok/s per chip | p90 / median | Req/s | TTFT mean | Errors |
+|---|---|---|---|---|---|---|
+| `ub-ctl-c64` | control, 64 lanes | 29,426 | 121.1 / 143.3 | 1.799 | 17.2 s | 5 |
+| `ub-cpl-c64` | control (coupled tree, switch off) | 29,616 | 121.3 / 143.0 | 1.790 | 17.0 s | 8 |
+| `ub-def-c64a` | deferred host loads | 28,934 | 123.9 / 145.4 | 1.776 | 17.7 s | 8 |
+| `ub-def-c64b` | deferred host loads | 28,492 | 122.7 / 146.6 | 1.738 | 18.6 s | 5 |
+| `ub-wt-c64` | `write_through` | 30,735 | 117.9 / 138.6 | 1.851 | 15.5 s | 7 |
+| `ub-kd-c64` | host duplicates kept | 29,737 | 114.8 / 138.8 | 1.778 | 16.3 s | 8 |
+| `ub-ctl-1p2d` | 1P:2D 72 lanes, control | 20,270 | 209.2 / 309.5 | 1.769 | 24.2 s | 5 |
+| `ub-def-1p2d` | 1P:2D 72 lanes, deferred host loads | 19,448 | 205.4 / 294.2 | 1.789 | 24.9 s | 0 |
+
+- Against the two nap controls (29,426, 29,616): `write_through` +4.1%, +3.1% requests per second (gsc said +4%
+  and +3%); duplicates kept +0.7% (gsc +4%: the two places disagree, so no gain is claimed for it); deferral
+  -2.0% and -3.5% (gsc -3%). At 1P:2D the deferral is -4.1% in tokens and +1.1% in requests here (gsc -13%).
+
+**Stress pair 2** (24 conversations of 130K growing 4K a round, 8 at a time, 48 short fresh prompts a round, host
+cache 16 GB per rank, `muse-main-defer-load`):
+
+| | Control `ub-kv2-ctl` | Deferral on `ub-kv2-on` |
+|---|---|---|
+| Round 1 / 2 / 3 / 4, seconds | 142.0 / 35.6 / 43.8 / 53.7 | 141.2 / 55.3 / 101.0 / 115.5 |
+| Long turns, mean in rounds 2 / 3 / 4 | 5.7 / 7.7 / 9.7 s | 10.7 / 22.1 / 29.7 s |
+| Fresh prompts, mean in rounds 2 to 4 | 1.34 to 1.43 s | 1.61 to 2.41 s |
+| Prefill hit rate / new tokens | 0.574 / 5.7M | 0.433 / 7.6M |
+| Host loads / tokens loaded | 57 / 7.7M | 45 / 5.8M |
+| Backups ahead / at eviction | 5.9M / 8.9M tok | 11.7M / 4.6M tok |
+| Deferral counters | | 35 requests deferred in 112 deferrals, 19 reached the bound, 34 admitted after waiting 474 batches in all; 473 batches launched with a deferred request pending |
+
+- The data set does what it was built for: rounds 2 to 4 load from host under pressure and the switch defers.
+- **With the switch the rounds take about twice as long.** The ready requests did run ahead (473 batches), but a
+  deferred request waited about 14 batches, and in the meantime its host prefix was dropped: 12 of 57 loads
+  disappear, the hit rate falls from 0.574 to 0.433 and 33% more tokens are computed new. The copies made for
+  the deferred request's room double the ahead-of-time backup traffic (5.9M -> 11.7M tokens) into a host tier
+  that is already full. The module's own report had named it: the waiting request's host prefix is not pinned.
+- Fix to write: hold the host prefix of a deferred request (host lock on its path) for as long as it is
+  deferred; count the bound in batches launched, not only in formation passes; do not ask for room when the
+  host tier cannot take the victims' backups without dropping the prefix.
+- This pair is a 12-minute reproducer for that work.
+
+**Page** https://claude.ai/artifact/FjoU45aKiDCwZvFudP6jHZ (version 4): the eviction path end to end with the
+measured shares, the shared copy channel as the blocker of the load copy, the variants table, and the
+deferral's diagnosis.
+
+**nap batch 2** (2,700 s): `ub-wt-1p2d` and `ub-kd-1p2d` (1P:2D 72 lanes with `write_through` / duplicates
+kept; control `ub-ctl-1p2d` 20,270), `ub-wt-c48`, `ub-wt-c56` (`write_through` at the knee), `ub-2p3d-ctl` and
+`ub-2p3d-wt` (2P:3D 112 lanes, routing by the root conversation).
