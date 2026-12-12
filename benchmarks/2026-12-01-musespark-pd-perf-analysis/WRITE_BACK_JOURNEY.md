@@ -1,0 +1,273 @@
+# Write-back on the P/D prefill: optimization journey and design
+
+Muse Spark, P/D disaggregated serving on TPU7x. Prefill TP8 megakernel, HiCache with a device KV pool
+(5.0M tokens) and a host RAM tier, policy `write_back`. This document follows one question from first
+measurement to the current code: **why does the prefill device sit idle while requests are queued, and how
+do we remove that without losing cache hits?**
+
+State: 2026-12-12. Day-by-day log: `MAIN_PORT.md`. Policy comparison: `skills/hicache-write-policy/SKILL.md`.
+Idle audit method: `skills/tpu-device-idle-audit/SKILL.md`.
+
+## 1. The two write policies in one picture
+
+| | `write_back` | `write_through` |
+|---|---|---|
+| When KV is copied device → host | when it is evicted from the device | when it is inserted in the cache |
+| Cost at eviction | copy + wait for the acknowledgement | none (the copy exists) |
+| Host tier holds | only what left the device | everything, including what is still on the device |
+| Distinct KV the two tiers hold | device + host (about 17.3M tokens at 72 GB) | host only (about 12.3M tokens) |
+| Fails when | the prefill is at its limit: the wait idles the device | the host tier is small: useful KV is pushed out |
+
+Write-back keeps more distinct KV, so it has the better hit rate. Its price is the wait at eviction. Every
+step of this journey is an attempt to keep the first and remove the second.
+
+## 2. The cycle we started from
+
+The prefill scheduler runs an overlap loop: while the device executes forward N, the scheduler prepares
+batch N+1. With write-back, preparing a batch that needs device pages means evicting first.
+
+```mermaid
+gantt
+    title Baseline write-back: one scheduler cycle (ms)
+    dateFormat x
+    axisFormat %L
+    section Device
+    Forward N                         :active, d1, 0, 320
+    idle (nothing launched)           :crit, d2, 320, 365
+    Forward N+1                       :active, d3, 365, 685
+    section Scheduler
+    pick victim, issue backup copy    :s1, 0, 15
+    wait for backup acknowledgement   :crit, s2, 15, 350
+    allocate pages, launch batch N+1  :s3, 350, 365
+    section Copy channel
+    copy parked behind forward N      :done, c1, 15, 320
+    device to host copy               :c2, 320, 350
+```
+
+```
+device     |======== forward N ========|..idle..|======== forward N+1 ========|
+scheduler  |evict| wait for backup ack ......... |alloc+launch|
+copy                parked until forward N ends  |copy|
+                                                 ^ the batch is late by the copy + bookkeeping
+```
+
+Measured (one-hour AgentX, 1P:1D, 64 lanes): the prefill was idle with requests queued about 20% of the
+time; the scheduler spent 48 to 51 s of every 60 s inside "choose the next batch", almost all of it waiting
+for a backup acknowledgement.
+
+## 3. Journey
+
+Serving numbers are tok/s per chip on 1P:1D at 64 lanes unless noted; controls at that point are 29,750 to
+30,360 tok/s per chip and 1.82 to 1.85 requests/s. Static numbers are from the stress workload of section 5.
+
+| # | Step | What it changed | Result | Verdict |
+|---|---|---|---|---|
+| 1 | Copy-ahead (32,768 tokens) | copy likely victims to host before they are evicted | part of the baseline; holds one window-slice victim | kept |
+| 2 | Free-ahead (262,144 tokens) | keep free pages in the full-KV pool | part of the baseline; does not cover the window-slice pool | kept |
+| 3 | Backups not held behind the write horizon (PR #2767) | a backup of old pages may run under a newer forward | part of the baseline | kept, draft PR |
+| 4 | Larger copy-ahead (262K) | copy more ahead | 28,599 (-4% to -6%): the wait moved to the load copy (`h2d_blocked` 12.5%) | dropped |
+| 5 | Deferral v1 (PR #2851 first version) | leave a turn that needs a host load in the queue, run the others | 28,492 to 28,934 (-2% to -3.5%); 1P:2D -4% to -13% | regression |
+| 6 | Stress dataset built to hit the case | reproduce the regression in minutes | rounds 55 / 101 / 115 s against 36 / 44 / 54 s; hit rate 0.574 → 0.433 | cause found: the deferred turn lost its unpinned host prefix and waited ~14 batches |
+| 7 | Deferral fixes | pin the deferred turn's host prefix, bound of 4 batches, room only from free host room, busy-channel gate | static: no turn loses its prefix; deferral fires on 1 to 3 turns, refused 25 to 49 times | safe, neutral |
+| 8 | Room may evict host (tunable on) | let the deferral free host room | static rounds 46 / 63 / 114 s, hit rate 0.57 → 0.49 | harmful, stays off |
+| 9 | Early load | issue the deferred turn's load when room is free, admit after the ack | static: never fired under host pressure | safe, untested in effect |
+| 10 | Batched window backups | issue all of a victim's copies, wait once | waits per eviction 2 → 1; total wait unchanged | neutral |
+| 11 | Default-on, no flags | steps 7, 9, 10 and extend deferral become write-back behaviour | static vs base: rounds, hit rate, errors unchanged | no regression |
+| 12 | Diagnosis | read the fence and the timers | the wait is the **rest of the running forward** (95%), not the copy; all of it from window-slice backups | root cause |
+| 13 | Allocation reserve | issue window-slice backups one forward early, allocate from free pages | static idle 6% → 1%; waits behind a forward 150 → 1-3 per min; rounds flat | idle fixed, speed not |
+| 14 | `write_through` (for comparison) | no wait at eviction | 64 lanes 30,984 (+2% to +4%); 1P:2D 72 lanes 22,860 vs 20,270 (+12.8%); 2P:3D 112 lanes 28,387 vs 26,663 (+6.5%, TTFT p90 23.0 → 11.2 s) | wins where the prefill is the limit and host RAM is ample |
+| 15 | Batch formation | form the next batch late, fill to the cap | in progress | open |
+
+## 4. Root cause
+
+Three facts from the code and the logs (step 12):
+
+1. **The acknowledgement waits for the forward, not for the copy.** A backup reads device pages. If a
+   running forward may still write those pages, the KV free fence parks the read until that forward ends.
+   Per minute: 143 to 150 device syncs, about 320 ms each, about 95% of all `ack_wait`. An unfenced copy of
+   the same size costs a few tens of milliseconds.
+2. **All of it comes from window-slice backups.** The victims are internal nodes whose sliding-window slice
+   the eviction walk drops. The free-ahead reserve covered only the full-KV pool; the full pool was 8% to
+   36% used while the window pool was short on every batch.
+3. **Only one victim was copied ahead per batch.** The refill's copy locks the walk's first victim; the
+   eviction a few milliseconds later takes the next one and backs it up synchronously. Counts per minute:
+   168 batches, 183 copies ahead, 189 synchronous copies.
+
+What cannot be removed: a victim's pages are not reusable before its copy is acknowledged on every rank.
+What was only ordering: the copy was issued in the same step as the allocation that needed it.
+
+## 5. The static workload
+
+Built to reach the case in minutes (`repro/kvfast.sh`, stress mode): 24 conversations that grow to 130K to
+140K cached tokens, 8 at a time, 4 rounds, 48 fresh prompts of about 150 tokens mixed into each round, host
+tier deliberately small (16 GB) so it is full. Round 1 fills the cache; rounds 2 to 4 are the measurement.
+Idle is the share of rounds 2 to 4 spent in gaps between consecutive forwards, excluding gaps with an empty
+queue. Each run also scores right answers per round against the control.
+
+| Run | Rounds 2 / 3 / 4 (s) | Idle in 5-500 ms gaps | Hit rate | Errors |
+|---|---|---|---|---|
+| control `ub-kv4-ctl` | 35.9 / 44.6 / 54.8 | 6.7% | 0.590 | 0 |
+| control `ub-kv5-ctl` | 35.8 / 44.8 / 56.1 | 6.1% | 0.574 | 0 |
+| base, no deferral code `ub-kv6-base1` | 36.3 / 46.4 / 61.0 | 5.6% | 0.564 | 0 |
+| base, no deferral code `ub-kv6-base2` | 38.0 / 46.7 / 54.6 | 6.1% | 0.574 | 0 |
+| default-on `ub-kv6-new1` | 31.9 / 44.9 / 54.7 | 6.4% | 0.582 | 0 |
+| default-on `ub-kv6-new2` | 36.3 / 47.6 / 54.6 | 5.7% | 0.575 | 0 |
+| **+ allocation reserve `ub-kv7-res1`** | 39.5 / 50.1 / 55.6 | **1.0%** | 0.574 | 0 |
+| **+ allocation reserve `ub-kv7-res2`** | 38.2 / 47.3 / 61.8 | **0.9%** | 0.564 | 0 |
+| `write_through` `ub-kv4-wt` | 68.5 / 93.2 / 95.2 | 0.2% | 0.365 | 0 |
+
+Round 4 is bimodal (about 55 or 61 s) in the base as well; single-run differences there are noise.
+
+## 6. Design: the cycle now
+
+### 6.1 Allocation reserve (step 13)
+
+Once a pool has needed an eviction, keep N batches of new tokens free in it (N = 4,
+`SGLANG_TPU_HICACHE_RESERVE_AHEAD_BATCHES`; the batch size is the largest of the last 16 batches). The
+refill runs at the cache's regular poll, right after a batch is launched.
+
+```mermaid
+gantt
+    title With the allocation reserve (ms)
+    dateFormat x
+    axisFormat %L
+    section Device
+    Forward N                              :active, d1, 0, 320
+    Forward N+1 (launched from free pages) :active, d2, 322, 640
+    Forward N+2                            :active, d3, 642, 960
+    section Scheduler
+    form batch N+1 from the reserve        :s1, 0, 20
+    issue backups for batch N+3's room     :s2, 20, 35
+    wait for forward N's result            :done, s3, 35, 320
+    form batch N+2 from the reserve        :s4, 322, 342
+    issue backups for batch N+4's room     :s5, 342, 357
+    section Copy channel
+    copies issued at N, parked             :done, c1, 35, 320
+    copy runs under forward N+1            :c2, 322, 352
+    acknowledged, pages join the reserve   :milestone, c3, 352, 352
+```
+
+```
+device     |======== forward N ========|======== forward N+1 ========|======== forward N+2 ====
+scheduler  |form N+1|issue copies for N+3| wait for result |form N+2|issue copies for N+4| ...
+copy                 parked ............ |copy| -> ack: pages free two batches after they were chosen
+reserve    [####] -> take a batch -> [###.] -> ack arrives -> [####]
+```
+
+Rules that keep it correct:
+
+- A page is never reused before its backup is acknowledged on every rank; a reserve copy's victim stays
+  locked until then.
+- The reserve takes exactly the victims an eviction of the same size would take, in the same order; only
+  the time changes.
+- If the reserve is empty, the batch takes today's synchronous path. If a pool's walk frees nothing, that
+  pool's reserve is dropped for good and reported (`window reserve dropped`).
+- All ranks issue the copies at the same loop point; no local clock decides anything.
+
+Measured per minute on the static workload: 235 batches, 162 served from free room, 73 evicted for room of
+which 57 waited for a copy that was already issued (about 35 ms each); waits behind a running forward 2
+(from about 150); scheduler time choosing a batch 7 to 12 s (from 38 to 51 s).
+
+### 6.2 Deferral and early load (steps 7 and 9)
+
+For a turn whose cached KV must be loaded from host RAM when the device has no room for it:
+
+```mermaid
+flowchart TD
+    A[Turn X needs a host load] --> B{Device room free?}
+    B -- yes --> C[Issue the load now<br/>pages stay out of the tree]
+    B -- no --> D{Can room be freed<br/>from free host room?}
+    D -- no --> E[Admit X the normal way<br/>batch waits]
+    D -- yes --> F[Pin X's host prefix<br/>leave X in the queue]
+    F --> G[Run the batch with the other turns]
+    G --> H{Room free now<br/>or 4 batches passed?}
+    H -- room free --> C
+    H -- 4 batches --> E
+    C --> I[Load copy runs under<br/>other turns' forwards]
+    I --> J[Ack on every rank:<br/>commit pages to the tree]
+    J --> K[Admit X: its forward<br/>starts with nothing to wait for]
+```
+
+```
+before   |== forward N ==|...wait: room + load copy for X...|== forward N+1 (X and others) ==|
+after    |== forward N ==|== forward N+1 (others) ==|== forward N+2 (X) ==|
+                          load copy for X runs here ^
+```
+
+On the static workload this path almost never fires, because the host tier is full and room cannot be
+freed without evicting host KV (allowing that was step 8, which is harmful). It is safe and default, and it
+is not where the measured gain comes from.
+
+### 6.3 Batched window backups (step 10)
+
+```
+before   evict victim A: copy -> wait | evict victim B: copy -> wait | allocate
+after    copy A, copy B -> wait once                                 | allocate
+```
+
+### 6.4 What write-back now looks like next to write-through
+
+| Per minute, static workload | write-back, start | write-back, now | `write_through` |
+|---|---|---|---|
+| Scheduler time choosing the next batch | 38 to 51 s | 7 to 12 s | 3 to 4 s |
+| Scheduler time waiting for the forward | 7 to 17 s | 39 to 48 s | 53 to 54 s |
+| Waits behind a running forward | about 150 | 1 to 3 | 0 |
+| Device idle in 5-500 ms gaps | 5.6% to 6.7% | 0.9% to 1.0% | 0.2% |
+| Hit rate | 0.56 to 0.59 | 0.56 to 0.57 | 0.37 |
+
+## 7. What the idle fix did not buy, and why
+
+Rounds did not get faster with the reserve. The device is 96% busy instead of 90%, but it runs about 30%
+more forwards (563 to 571 against 432 to 445), each smaller (4.5K to 4.7K new tokens against 5.9K to 6.0K),
+for the same 17.6K to 18.7K new tokens per second.
+
+Working explanation, being verified: the old wait delayed forming the next batch until the running forward
+was nearly done, so each batch collected more of what had arrived. Ready early, the scheduler launches what
+is queued at that moment, and every small forward pays the fixed cost of a forward (floor about 140 ms, and
+each chunk of a long conversation attends over its 130K context).
+
+Lesson: **device idle is not the metric; new tokens per device-second and round time are.** Removing a wait
+that was accidentally doing useful batching exposes the batching as the next problem.
+
+## 8. Open
+
+1. Batch formation (step 15): form batch N+1 as late as possible without idling the device, or fill batches
+   to the token cap. Must be decided on an event all ranks see.
+2. AgentX pairs of the reserve against its base (1P:1D, 52 and 64 lanes, offload on): running. AgentX has a
+   deep queue and 56% of batches at the cap, so the small-batch effect should be weaker there.
+3. The remaining 1%: 73 of 235 batches still evict for room; the window reserve averages 17K of a 33.8K
+   target.
+4. Whether free-ahead was in effect in the static runs (its start-up line is missing from the kept logs).
+5. `test_prefill_result_polling.py` fails on the base branch (fake schedulers lack `req_to_token_pool`);
+   not from this work, not yet investigated.
+
+## 9. Code
+
+Local branch `muse-main-defer-load` (not pushed; on `muse-main-best-offload-diag`):
+
+| Commit | What |
+|---|---|
+| `6d24220dd3` … `d1b4014ec1` | deferral, extend deferral, batched window backups, fixes (pin, bound, host room, busy channel) |
+| `a9adf558e9` | early load (pages out of the tree until the all-rank ack) |
+| `9fcd768e84` | diag wrapper passes later keyword arguments through (found by the static test) |
+| `d434894fe8` | the four on/off switches removed: default behaviour of a write-back P/D prefill |
+| `e819235382`, `c2de462a8f` | allocation reserve and its wiring |
+| `0511d2c9e1` | diag: batches served from free room / evicted for room / waited behind a running forward |
+
+Tunables (no on/off flags): `SGLANG_TPU_HICACHE_RESERVE_AHEAD_BATCHES` (4),
+`SGLANG_TPU_PREFILL_DEFER_HOST_LOADS_MAX_BATCHES` (4), `SGLANG_TPU_PREFILL_DEFER_BUSY_COPY_TOKENS`,
+`SGLANG_TPU_PREFILL_DEFER_EXTEND_AHEAD_CHUNKS` (4), `SGLANG_TPU_PREFILL_DEFER_ROOM_EVICTS_HOST` (off).
+
+Upstream: draft PR sgl-project/sglang-torchtpu#2851 holds the first version of the deferral only; it will be
+updated when the AgentX pairs pass the no-regression rule on every metric.
+
+## 10. Process lessons
+
+- Build the static workload first. It reproduced in six minutes a regression that cost three one-hour runs
+  to see, and it found a crash (a diag wrapper with a fixed signature) before any serving run.
+- A feature that never fires is not a pass: report how often it fired next to the result.
+- Check the measurement window. "71% busy" for one run was a window that ended at a 1-token probe batch.
+- Controls in the same place and of the same length, twice: round 4 alone varies by 10% between identical
+  runs.
+- Write the prediction before the run. The reserve's idle prediction held and its speed prediction failed,
+  and the failed half is what pointed at batch formation.
