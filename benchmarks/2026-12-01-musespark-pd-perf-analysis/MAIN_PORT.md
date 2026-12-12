@@ -2456,3 +2456,32 @@ recipe carries `hicache_write_policy` twice, mine (`write_through`, through PAX)
 29,878, 29,747; the larger reserve 29,785), not a test of `write_through`. Caught by reading the stored recipe
 after the timers did not move; it should have been read before the run (standing rule). Resubmitted with the
 script's own `WP=write_through`: `j-7a5ef5be-af83-4a5c-a039` (stored recipe checked: one policy, `write_through`).
+
+### 03:26 UTC: copy-ahead window 262,144 at 64 lanes: the eviction wait falls by two thirds and the wait moves to the load copy
+
+`j-b6b7883c-c844-471d-bb46` (stored recipe checked: `SGLANG_TPU_HICACHE_WRITE_BACK_COPY_AHEAD_TOKENS=262144`):
+28,599 tok/s per chip, p90 117.0, 1.750 requests per second, 6 errors, hit rate 0.944, 75% of hits from host.
+Controls at 64 lanes: 29,901, 29,878, 29,747 (1.82 to 1.83 requests per second).
+
+| Share of the window, rank 0 | Controls | Copy-ahead 262,144 |
+|---|---|---|
+| `evict_for_alloc` | 30.8% to 34.1% | 11.1% |
+| `ack_wait` | 29.4% to 32.7% | 10.6% |
+| load from host (`init_load_back`) | 13.9% to 14.8% | 5.4% |
+| of which waiting for a backup ack | 11.3% to 12.3% | 4.3% |
+| forward blocked on the load copy (`h2d_blocked`) | 3.7% to 4.9% (69 to 90 ms each) | **12.5% (225 ms each)** |
+
+- Prediction half right: `ack_wait` fell below 15% as predicted. Falsifier fired: requests per second did not
+  rise (-4%). The wait moved from "making room" to "the forward waits for the load copy".
+- Reading (inference from the counts, not traced): the copies share one channel. With the window, backups run
+  ahead continuously and the load's copy queues behind them, so the forward waits 225 ms for it instead of 77.
+  Volume in the hour: 846M tokens loaded host to device in 5,621 loads; at the measured 200 to 280 ms per 160K
+  token copy that alone is about a third of the hour on the channel, and every loaded prefix is later copied
+  back out. **The binding resource past the knee is copy traffic, not where the scheduler waits for it.**
+- So the lever is fewer copied tokens: a loaded prefix that is evicted again unchanged should not need a second
+  backup. `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1` keeps the host copy after a load ("duplicates kept",
+  LESSONS I, 2026-12-09: wall per batch -30%, hit rate 0.9575 -> 0.9375 because the duplicates take host room;
+  judged at a decode-bound point without the offload). Rerun at 64 lanes with the offload and the timer:
+  `j-319421d3-40d5-4844-941e`. Prediction: backup tokens per hour roughly halve, `ack_wait` and `h2d_blocked` both under 10%, requests
+  per second above 1.9; falsifier: hit rate under 0.93 (the duplicates crowd the host tier) with new tokens per
+  request up.
