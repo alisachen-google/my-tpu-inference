@@ -1655,3 +1655,47 @@ At 48 to 52 lanes with the offload: decode 91% to 94% busy, prefill 44% to 46% i
 Not verified in this section: the offload's answer accuracy beyond the two-round synthetic check (75 right of 96
 with it and without it); every point is a single one-hour run, and two runs of one setting have differed by up
 to 2% in throughput and 7% in p90 interactivity today.
+
+### 17.7 P/D against aggregated per request: prefill, decode, and what bounds each (2026-12-12)
+
+Chip-seconds per completed request = chips x share of the hour / requests per second. P/D from the device logs of
+the two best runs; aggregated totals from today's 26-lane run (3,740 requests in the hour on 4 chips), its split
+from the 32-lane run analysed on 2026-12-10 (section 16.11), not re-measured today.
+
+| Chip-seconds per request | P/D 48 lanes `j-f3907970-07eb-436c-8add` | P/D 52 lanes `j-de5a5696-c8bb-4b21-9c2e` | Aggregated (32 lanes, 16.11) | P/D 52 against aggregated |
+|---|---|---|---|---|
+| Prefill compute | 1.22 | 1.18 | 1.11 | +0.07 |
+| Decode compute | 2.13 | 1.90 | 2.50 | **-0.60** |
+| Prefill chips idle | 1.04 | 0.91 | | |
+| Decode chips idle | 0.13 | 0.19 | | |
+| Idle, all | 1.17 | 1.10 | 0.18 | **+0.92** |
+| Total | 4.52 | 4.20 | 3.79 (3.85 at 26 lanes) | +0.41 (+11%) |
+| Requests per second per chip | 0.221 | 0.238 | 0.264 (0.260 at 26 lanes) | -10% |
+| Input tokens per request | 152.9K | 141.6K | 152.9K at 26 lanes | |
+
+- **The pair computes less per request than the aggregated engine** (3.08 against 3.61 chip-seconds): its decode
+  is cheaper by a quarter. All of the gap, and more, is idle prefill chips: 0.9 to 1.0 chip-seconds per request.
+- **Bottleneck: the decode** (91% to 94% busy, 42% of steps at the cap). The prefill is 44% to 46% idle because
+  the workload needs about 1.2 chip-seconds of prefill and 2.0 of decode per request, a ratio of 1 : 1.7, and the
+  layout gives 4 chips to each.
+- Throughput in tokens depends on the request mix too: at 52 lanes the pair completes more, shorter requests
+  (141.6K input tokens) than at 48, so tokens per chip are equal while requests per chip differ by 8%.
+- **Low load (the right of the curve):** at equal lanes per chip the pair's one decode engine carries twice the
+  requests per step of the aggregated engine, and half its chips idle. With the measured step
+  (4.4 ms + 0.89 ms per request) 16 requests against 8 predicts 0.62 of the aggregated interactivity; measured
+  238 / 426 = 0.56 at 2 lanes per chip.
+
+**Roofline if the idle is removed.** Prefill 1.2 + decode 2.0 + 0.15 residual idle = 3.35 chip-seconds per
+request, 0.30 requests per second per chip: 13% above the aggregated engine. The pair's ceiling is above
+aggregated; its layout keeps it below.
+
+**What moves the curve, by region:**
+
+| Region | Lever | Expected | Status |
+|---|---|---|---|
+| Peak (p90 115 to 130) | Chips in the ratio the work needs: 1P:2D (1 : 2) needs one prefill at about 3 requests per second (its compute limit: 4 chips x 0.9 / 1.2); then 12 chips / 3.0 = 4.0 chip-seconds per request and p90 interactivity near 200 | equal to aggregated in throughput at far higher interactivity | today the prefill stops at 1.8 to 1.9 requests per second on cache movement, not compute (issue 2843; offload gave +30% at 1P:2D) |
+| Peak | Faster verify step, mainly the fixed 4.4 ms (a quarter of a full step) | one for one in throughput and interactivity until the prefill binds; the prefill has room for about 1.5 times the decode's rate | kernel work, not started |
+| Peak | 2P:3D (20 chips), ratio 1 : 1.5 | 3.6 chip-seconds per request, 7% above aggregated | needs session-affine routing over two prefills; two prefills split the cache today |
+| Right (p90 above 150) | Fewer requests per decode step: more decode engines per prefill | 1P:2D measured 19,592 at 204.8 against 14,230 at 238 and 21,725 at 169 for 1P:1D | measured; pays per chip only above about 190 |
+| Right | Use the idle prefill chips for decode at low load (the prefill engine keeps short requests and decodes them itself) | removes the factor 0.6 at low load | idea only; no code |
+| Left (p90 below 115) | Cache capacity behind the prefill and loads that overlap the forward | moves the knee from 52 lanes outward | offload done; timer runs out |
