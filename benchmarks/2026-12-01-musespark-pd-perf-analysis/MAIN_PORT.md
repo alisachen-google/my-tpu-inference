@@ -2887,3 +2887,61 @@ Static test of the deferral, first result (`ub-kv4-all`, deferral + extends + ba
 3 deferrals, at most 3 batches waited; prefill device busy 92.6% over the cached rounds, idle with requests
 queued 0.1%. The window script first measured only the last 59 s; fixed to rounds 2 to 4. Waiting for the
 control and the other three of the same batch before judging.
+
+### 11:35 UTC: static tests of the deferral work; where the write_back idle comes from; allocation reserve written
+
+Owner's directions today: no regression per metric; no on/off flags for our features (default for write_back);
+optimise until the prefill device's idle matches write_through on the static workload, then AgentX.
+
+Static workload (24 growing conversations of 130K to 140K cached tokens, 8 at a time, 16 GB host tier). Idle is
+the share of the cached rounds in gaps between consecutive forwards, excluding gaps with an empty queue.
+The window script was wrong twice (it ended at a 1-token probe batch; "71% busy" for the deferral run was that
+artifact): fixed, all runs recomputed.
+
+| Run | Code | Rounds 2 / 3 / 4 (s) | Gaps 5-20 ms | 20-100 ms | 100-500 ms | Deferred / refused |
+|---|---|---|---|---|---|---|
+| `ub-kv4-ctl` | control | 35.9 / 44.6 / 54.8 | 0.8% | 4.3% | 1.6% | |
+| `ub-kv5-ctl` | control (repeat) | 35.8 / 44.8 / 56.1 | 0.6% | 4.4% | 1.1% | |
+| `ub-kv4-on` | deferral | 32.0 / 45.4 / 61.5 | 0.7% | 4.1% | 0.7% | 3 / 49 |
+| `ub-kv5-on` | deferral (repeat) | 35.5 / 44.9 / 63.2 | 0.6% | 4.5% | 0.9% | 1 / 47 |
+| `ub-kv4-all` | deferral + extends + batched window backups | 35.9 / 46.3 / 53.1 | 2.0% | 2.4% | 0.1% | 3 / 25 |
+| `ub-kv4-early` | deferral + early load | 39.2 / 45.2 / 54.0 | 1.4% | 3.3% | 0.6% | 0 / 34 |
+| `ub-kv5-onev` | deferral, room may evict host | 45.6 / 62.7 / 114.1 | 0.3% | 3.5% | 0.6% | 35 / 0 (31 hit the 4-batch bound) |
+| `ub-kv5-eaev` | same + early load | 44.0 / 63.4 / 96.4 | 0.3% | 3.8% | 0.6% | 43 / 0 (40 hit the bound) |
+| `ub-kv4-wt` | write_through | 68.5 / 93.2 / 95.2 | 0.2% | 0.0% | 0.0% | |
+
+- Controls repeat within 2% on rounds and 0.6 points on idle.
+- **Deferral alone: round 4 is 12% to 13% slower in both runs** although it fired on 1 to 3 turns. Not explained.
+- **Letting room evict from the host tier is harmful** (rounds up to 2x, hit rate 0.57 to 0.49): the turn waits
+  the 4-batch bound and is admitted anyway. That setting stays off.
+- Only the batched window backups moved the idle (6.7% to 4.5%).
+- 32 GB host tier (`ub-kv5-h32c` / `h32e`): rounds of 16 s in both, no pressure, no deferral: no information.
+- write_through is the idle target (0.2%) but twice as slow here: hit rate 0.37 with a 16 GB host tier.
+
+**Diagnosis of the remaining idle (code + the extracts):**
+- The ack wait is the rest of the running forward, not the copy: a backup read of pages a running forward may
+  still write is parked by the KV free fence until that forward ends; about 95% of `ack_wait` is device sync at
+  about 320 ms each. The copy itself is cheap when unfenced.
+- All of it is in the window (SWA) walk's backups: internal nodes whose window slice is dropped.
+- The free-ahead reserve cannot help: it covers the full-KV pool only, and the per-batch shortfall is in the
+  window pool. The copy-ahead window for the SWA order holds one victim; the refill's copy locks the walk's first
+  victim, so the eviction a few ms later takes the next one and backs it up synchronously: one victim per batch
+  by the window, one by a wait.
+- Unavoidable: a victim's pages are not reusable before its copy is acknowledged on every rank. Ordering only:
+  the copy is issued in the same step as the allocation that needs it.
+
+**Change (local, `muse-main-defer-load`):** `d434894fe8` the four switches removed, behaviours default for a
+write_back P/D prefill; `e819235382` copy-ahead keeps an allocation reserve (N batches of new tokens free in
+each pool that has needed an eviction; window victims' copies issued one forward early, freed at the ack);
+`c2de462a8f` wiring; `0511d2c9e1` diag (batches served from free room / evicted for room / waited behind a
+running forward). Tunable `SGLANG_TPU_HICACHE_RESERVE_AHEAD_BATCHES` (4).
+Unit: 231 passed; the 62 failures are all in `test_prefill_result_polling.py` and the fence wiring test, and the
+same tests fail with the same error on the base branch (`req_to_token_pool` missing on the fake schedulers).
+Static runs `ub-kv7-res1`, `ub-kv7-res2`, `ub-kv7-r32` queued; base runs `ub-kv6-*` running.
+Prediction: evictions on the batch path fall to a few; 20-100 ms gaps empty towards write_through; forward
+period 365 ms to about 320 ms; rounds 2 to 4 faster by up to 10%. Falsifiers: `window reserve dropped 1`;
+`evicted for room` still about equal to batches; hit rate lower than control (reserve evicts window slices
+earlier).
+
+Offload: draft PRs sgl-project/sglang-torchtpu#2855 (retire a declined push at once) and #2856 (verification
+log) opened; details in OFFLOAD_TRACE.md. `ub-wt-1p2d-96` hit the 120-minute limit without a result.
