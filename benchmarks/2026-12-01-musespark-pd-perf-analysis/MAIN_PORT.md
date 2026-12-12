@@ -2675,3 +2675,34 @@ duplicates kept), `ub-cpl-c64` (dead-KV counter), `ub-ctl-1p2d`, `ub-def-1p2d` (
     chunk continuation that must evict), only the chunks-ahead copies apply; in AgentX the extend path is about
     19 to 21 points of scheduler time. The 17,200 waits in 10,960 eviction calls do not prove several victims
     per call (each backup makes two wait calls, one usually empty): the new diag field measures it.
+
+### 07:57 UTC: where the offload's gain comes from at 56 lanes: the KV actually moved, with and without it
+
+Rank 0 of the prefill, whole run including warm-up (`repro/kvflow.py` on the saved diag lines):
+
+| Prefill cache, 56 lanes | Without offload `j-f0e0b8b0-5a21-42bb-ad5c` | With offload `j-2ffae662-da21-488a-9213` | Change |
+|---|---|---|---|
+| Prompt tokens computed new | 47.4M | 50.6M | +7% (more requests) |
+| Served from device | 339.2M | 421.8M | +24% |
+| Loaded from host | 537.2M in 4,251 loads | 573.8M in 4,159 loads | +7% / -2% |
+| Backed up ahead of eviction | 166.3M | 111.0M | -33% |
+| Backed up at eviction, synchronously | 373.5M in 135,920 copies | 364.5M in 130,468 copies | -2% |
+| Host pages dropped (`evict_host` calls) | 133,860 | 103,438 | -23% |
+| Evictions for an allocation | 8,277, 185 ms each | 8,640, 140 ms each | count +4%, wait -24% |
+| Waits for a backup ack | 11,507, 128 ms each | 11,620, 98 ms each | wait -23% |
+| Waits for the running forward | 4,559, 236 ms each | 4,220, 173 ms each | wait -27% |
+| Loads from host | 4,251, 145 ms each | 4,159, 117 ms each | wait -19% |
+| Offload | | 1,415 prefixes pushed to decode DRAM, 234 recalled (60.5M tokens), 27.0M tokens of backup adopted from the decode's copy | |
+
+- **The same number of evictions and loads, and nearly the same tokens copied; each wait is about a quarter
+  shorter.** The offload does not remove cache movement at this point, it makes each movement cheaper.
+- By time: minutes 0 to 20 are identical in the two runs (no push yet; the first pushes are stored at minute 20).
+  From then on the runs part: in the last block (minute 65 on) a backup ack costs 239 ms without and 147 ms
+  with, a wait for the running forward 298 against 211 ms, a load 176 against 147 ms, and host pages dropped are
+  20% to 25% fewer in every block. Without the offload the cost per wait climbs through the run (105, 101, 148,
+  239 ms); with it, it climbs less (101, 65, 118, 147 ms).
+- What is established: the divergence starts when pushes start, and it goes with fewer drops from the prefill's
+  host tier and fewer ahead-of-time backups. What is not: why a single wait is shorter. Candidates, none
+  isolated: less contention on the copy channel (55M fewer tokens backed up ahead); a host tier that is not at
+  its limit, so a backup does not first have to make host room; shorter forwards to wait for.
+- Hit rate cannot see any of this: it counts tokens recomputed, and both runs recompute about the same.
