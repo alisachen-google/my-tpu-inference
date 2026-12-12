@@ -215,6 +215,38 @@ after    copy A, copy B -> wait once                                 | allocate
 | Device idle in 5-500 ms gaps | 5.6% to 6.7% | 0.9% to 1.0% | 0.2% |
 | Hit rate | 0.56 to 0.59 | 0.56 to 0.57 | 0.37 |
 
+### 6.5 The improvement curve for device idle
+
+Static workload, rounds 2 to 4, idle in 5-500 ms gaps between forwards (mean of the runs in section 5).
+
+```mermaid
+xychart-beta
+    title "Prefill device idle between forwards (%)"
+    x-axis ["baseline", "deferral+fixes", "default-on", "reserve", "write_through"]
+    y-axis "idle %" 0 --> 7
+    bar [6.1, 5.8, 6.1, 0.95, 0.2]
+    line [6.1, 5.8, 6.1, 0.95, 0.2]
+```
+
+```
+idle between forwards, % of the cached rounds
+1. write-back baseline (4 runs)                 6.1  ##############################
+2. + deferral, pin and bound fixes (2 runs)     5.8  #############################
+3. + extends, batched backups, early load,
+   default-on, no flags (2 runs)                6.1  ##############################
+4. + allocation reserve (2 runs)                0.95 #####
+   target: write_through (1 run)                0.2  #
+
+scheduler seconds per minute spent choosing the next batch
+1. write-back baseline                          44.5 ##############################
+3. default-on                                   42.5 #############################
+4. + allocation reserve                          9.5 ######
+   target: write_through                         3.5 ##
+```
+
+Steps 2 and 3 are inside the run-to-run spread of the baseline (5.6% to 6.7%): they made the path safe, not
+faster. Step 4 is the one that moved the curve: 84% of the idle removed, 0.75 points from the target.
+
 ## 7. What the idle fix did not buy, and why
 
 Rounds did not get faster with the reserve. The device is 96% busy instead of 90%, but it runs about 30%
