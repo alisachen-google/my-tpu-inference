@@ -2820,3 +2820,17 @@ User's request: use `write_through` and tune the P/D ratio so that prefill and d
   2.0): balance near 1 : 1.5, so 2P:3D, with 1P:2D decode-rich.
 - Skills added to the repo: `skills/tpu-device-idle-audit`, `skills/hicache-write-policy`.
 - Page (version 6): idle and wait at a glance; PR 2851's decision and the measured cycle after it.
+
+### 09:00 UTC: deferral fixes pass unit tests; stress runs queued
+
+`muse-main-defer-load` at `d1b4014ec1`: `072d3d976f` batched window backups, `bd0b2f6a74` deferral of extends that
+must evict, `17bac3e676` + `d1b4014ec1` the fixes (bound in batches `..._MAX_BATCHES` default 4, host prefix of
+a deferred request pinned, its room takes free host room only, no first deferral while more copies are in
+flight than the standing window; all pins dropped if the host tier is stuck). Cause of the 14-batch wait as
+read: the old bound counted only passes that reached the request and passed it over; batches from passes that
+ended before its place, or while a younger chunked prefill held the slot, were not counted.
+Unit tests `j-2b327801-1d17-4300-8d46`: 161 passed, 1 failed (the fence loop test that fails on main).
+Stress runs (same set-up as pair 2; nap queue, admitted as hosts free): `ub-kv3-ctl` (switches off, checks the
+refactor is neutral against `ub-kv2-ctl` 35.6 / 43.8 / 53.7 s), `ub-kv3-on` (deferral of loads, fixed),
+`ub-kv3-all` (+ extends + batched window backups). (`ub-kv3-wt` was submitted by mistake without the
+`write_through` setting: it is a second control.)
