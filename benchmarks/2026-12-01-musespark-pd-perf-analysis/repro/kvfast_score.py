@@ -29,7 +29,7 @@ def score(text, t):
 res = {}
 for arg in sys.argv[3:]:
     label, path = arg.split('=', 1); rows = load(path); res[label] = rows
-    for rnd in ('round1', 'round2'):
+    for rnd in sorted({k[0] for k in rows}):
         R = W = M = n = err = 0; cached = []; ptok = []; secs = []; bad = []
         for i in range(N):
             r = rows.get((rnd, i), 'absent')
@@ -43,7 +43,7 @@ for arg in sys.argv[3:]:
 labels = list(res)
 if len(labels) >= 2:
     a, b = res[labels[0]], res[labels[1]]
-    for rnd in ('round1', 'round2'):
+    for rnd in sorted({k[0] for k in rows}):
         same = sum(1 for i in range(N) if a.get((rnd, i)) and b.get((rnd, i)) and a[(rnd, i)][3] == b[(rnd, i)][3])
         both = sum(1 for i in range(N) if a.get((rnd, i)) and b.get((rnd, i)))
         print(f"{labels[0]} vs {labels[1]} {rnd}: identical answers {same} of {both}")

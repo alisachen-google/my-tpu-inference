@@ -2617,3 +2617,37 @@ later fixes by Yifei Xu (#2056, #2444), Devanshu Jain (#1959), Angela Yi (#2710)
 
 Skill added: `skills/tpu-device-idle-audit/SKILL.md` (the retro the user asked for: why the code had no idle
 check, and the habit to keep).
+
+### 06:36 UTC: 2P:3D at 96 lanes; first stress pair for the deferred loads; eleven runs on the nap ubench queue
+
+**2P:3D, 96 lanes** `j-30860aec-7c7c-411b-be14`: 28,028 tok/s per chip, p90 / median 155.7 / 240.8, TTFT mean
+3.8 s, 4.138 requests per second, 2 errors. With 112 lanes (28,706 at 155.6) the 2P:3D curve is flat here.
+Sheet `alisachen-muse-tpu7x-pd-main-2p3d-agentx` added to dash `d-98daa381-510e-4d1f-8641`. (Its device
+breakdown was cut off by a time-out and the job deleted in the same command, again; the logs stay in the
+bucket.) 128 lanes `j-5de848f5-9740-4ec2-8bed` is queued.
+`j-d08f3bb4-03b2-41cf-ae2d` (deferred loads, 64 lanes, second run) failed at start: "Not enough host memory
+available. Requesting 21.60 GB but only have 11.48 GB free" on rank 2: the host, not the change. Deleted.
+
+**Stress pair 1** (`ub-kvs-ctl`, `ub-kvs-on`; 24 prompts of 128K, 3 rounds, 8 at a time, 24 fresh prompts a
+round, host cache 72 GB): rounds 2 and 3 take 13.7 and 13.9 s in the control, 14.1 and 14.0 s with the switch;
+fresh prompts 0.9 s in both; no deferral was counted. The prediction failed and the design was wrong:
+- From round 2 the victims already have host copies (nothing was appended and the host tier is not under
+  pressure), so making room for a load costs no backup wait: nothing to defer.
+- Each fresh prompt (8.1K tokens) filled a prefill batch by itself (cap 8,192), so no batch was shared.
+- What does stall is round 1: 145 s, with `get_next_batch_to_run` 53.5 s of a 60 s interval, all of it
+  evictions waiting for backup acknowledgements made by requests WITHOUT a host load. PR 2851 does not cover
+  that path (stated in the PR). In the 64-lane AgentX controls waiting for a backup inside a load is 10% to 12%
+  of the window, of `ack_wait` 29% to 33% in all: about two thirds of the eviction wait is on the extend path.
+  **The larger fix is to treat an extend that must evict like a load that must evict.**
+- Under 8 at a time the texts are not reproducible: round 2 against round 3 of one run are identical for 0 of
+  24 prompts. Right counts of 144: control 110 / 120 / 111, switch 112 / 103 / 116. No difference readable;
+  text identity is a criterion only for one request at a time.
+**Stress pair 2** (`ub-kv2-ctl`, `ub-kv2-on`): conversations that grow by about 4K tokens a round (the earlier
+prompt is a strict prefix, so every turn leaves device-only KV), 4 rounds, 48 fresh prompts of about 900 tokens
+a round, host cache 16 GB per rank (the host tier is under pressure). The client also sleeps 75 s at the end so
+the last diag minute is printed.
+
+**nap ubench queue** (`ub_run.sh`, timed phase 2,700 s): `ub-off-c48` (validation of the best config),
+`ub-ctl-c64`, `ub-def-c64a`, `ub-def-c64b` (deferred loads), `ub-wt-c64` (`write_through`), `ub-kd-c64` (host
+duplicates kept), `ub-cpl-c64` (dead-KV counter), `ub-ctl-1p2d`, `ub-def-1p2d` (72 lanes), `ub-kv2-ctl`,
+`ub-kv2-on`. Their cdk twins that got admitted meanwhile keep running on gsc.

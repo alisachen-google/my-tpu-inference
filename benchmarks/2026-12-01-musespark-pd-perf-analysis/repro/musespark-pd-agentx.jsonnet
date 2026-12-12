@@ -519,13 +519,19 @@ local sglangScrape = |||
           |N = int(os.environ.get("KVVAL_PROMPTS", "24"))
           |PAIRS = int(os.environ.get("KVVAL_PAIRS", "6000"))
           |ASK = [7, PAIRS // 6, PAIRS // 3, PAIRS // 2, 2 * PAIRS // 3, PAIRS - 3]
-          |def prompt(i):
+          |GROW = int(os.environ.get("KVVAL_GROW_PAIRS", "0"))
+          |def prompt(i, r=0):
           |    rng = random.Random(1000 + i)
           |    body = " ".join("item%d=%d" % (k, rng.randrange(100000)) for k in range(PAIRS))
+          |    # KVVAL_GROW_PAIRS: every later round appends one more appendix, so the earlier prompt is a strict
+          |    # prefix and each turn leaves new device-only KV behind, like a growing conversation.
+          |    for rr in range(r if GROW else 0):
+          |        g = random.Random(500000 + 1000 * rr + i)
+          |        body += " Appendix %d: " % rr + " ".join("extra%d_%d=%d" % (rr, k, g.randrange(100000)) for k in range(GROW))
           |    q = " Question: list the values of " + ", ".join("item%d" % k for k in ASK) + ". Write one line per item in the form itemN=value and nothing else."
           |    return "Document %d. " % i + body + q
-          |def ask(i, tag):
-          |    body = {"model": model, "messages": [{"role": "user", "content": prompt(i)}], "max_tokens": int(os.environ.get("KVVAL_MAX_TOKENS", "500")), "temperature": 0}
+          |def ask(i, tag, r=0):
+          |    body = {"model": model, "messages": [{"role": "user", "content": prompt(i, r)}], "max_tokens": int(os.environ.get("KVVAL_MAX_TOKENS", "500")), "temperature": 0}
           |    t = time.time()
           |    try:
           |        req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
@@ -576,10 +582,11 @@ local sglangScrape = |||
           |                    jobs.append(("fresh", j)); j += 1
           |        t0 = time.time()
           |        with concurrent.futures.ThreadPoolExecutor(max_workers=CONC) as ex:
-          |            futs = [ex.submit(ask, i, "round%d" % r) if kind == "long" else ex.submit(fresh, r, i) for kind, i in jobs]
+          |            futs = [ex.submit(ask, i, "round%d" % r, r - 1) if kind == "long" else ex.submit(fresh, r, i) for kind, i in jobs]
           |            for f in futs:
           |                f.result()
           |        print("KVVAL_ROUND round%d prompts=%d fresh=%d conc=%d secs=%.1f" % (r, N, j, CONC, time.time() - t0), flush=True)
+          |    time.sleep(float(os.environ.get("KVVAL_TAIL_SLEEP", "0")))
         '
         VLLM_URL="${VLLM_URL:-}" SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-${MODEL_NAME:-}}" python3 -c "$(printf "%s" "$KVVAL_CODE" | sed "s/^ *|//")" || true
       fi
