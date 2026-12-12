@@ -2805,3 +2805,18 @@ deferral's diagnosis.
 **nap batch 2** (2,700 s): `ub-wt-1p2d` and `ub-kd-1p2d` (1P:2D 72 lanes with `write_through` / duplicates
 kept; control `ub-ctl-1p2d` 20,270), `ub-wt-c48`, `ub-wt-c56` (`write_through` at the knee), `ub-2p3d-ctl` and
 `ub-2p3d-wt` (2P:3D 112 lanes, routing by the root conversation).
+
+### 08:52 UTC: write_through ratio tuning started; page and skills updated
+
+User's request: use `write_through` and tune the P/D ratio so that prefill and decode are both busy.
+- Running on nap (2,700 s): `ub-wt-1p2d` (72 lanes), `ub-wt-1p2d-96` (96 lanes), `ub-kd-1p2d`, `ub-wt-c48`,
+  `ub-wt-c56`, `ub-2p3d-ctl` and `ub-2p3d-wt` (112 lanes).
+- Queued on gsc (3,600 s, stored policy checked: one `write_through`): 1P:2D 88 lanes
+  `j-acc02bad-7e58-4b17-b660`, 2P:3D 128 lanes `j-2e70a649-d4e3-4094-a7b5`; the 2P:3D control at 128 lanes
+  `j-5de848f5-9740-4ec2-8bed` is still queued.
+- Reading to apply when they land: per engine, busy share and idle with requests queued; the ratio is right when
+  prefill forwards and decode are both above 85% with neither queue empty most of the time. Expected from the
+  per-request costs (prefill about 1.2 chip-seconds, 1.4 with `write_through`'s extra recompute; decode about
+  2.0): balance near 1 : 1.5, so 2P:3D, with 1P:2D decode-rich.
+- Skills added to the repo: `skills/tpu-device-idle-audit`, `skills/hicache-write-policy`.
+- Page (version 6): idle and wait at a glance; PR 2851's decision and the measured cycle after it.
