@@ -398,7 +398,7 @@ code{font-family:var(--mono);font-size:.9em}
         <text x="16" y="362" class="ts">are reused only after their acknowledgements, and no forward reads X's pages before the load has landed.</text>
       </svg>
       </div>
-      <figcaption>Proposed, not measured: being written as a switch on top of PR 2851. The work is in keeping X's pages invisible to every reader until the load is acknowledged; today they become visible when the copy is issued.</figcaption>
+      <figcaption>Proposed, not measured: being written as a switch on top of PR 2851. The work is in keeping X's pages invisible to every reader until the load is acknowledged; today they become visible when the copy is issued. That is safe today only because the forward then waits for the copy; with the load running beside forward N+1, a turn that matched the prefix would compute on half-loaded KV, and the pages could be chosen as an eviction victim while still being written.</figcaption>
     </figure>
     <p><strong>So: does the PR resolve it?</strong> It removes the hold on the batch, as designed, and that part works: in the stress test 473 batches ran while a deferred turn waited. It does not remove the idle time, because the room for X is still made by backups on the same channel X's load needs, and nothing protects X's prefix while it waits. Two changes are being written on top: pin the prefix of a deferred turn, and bound the wait in batches. The larger step is to stop the backups from getting in the load's way: let loads go first on the channel, or have the host copy already there (backup at write time).</p>
   </section>

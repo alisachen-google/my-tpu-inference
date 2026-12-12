@@ -2834,3 +2834,30 @@ Stress runs (same set-up as pair 2; nap queue, admitted as hosts free): `ub-kv3-
 refactor is neutral against `ub-kv2-ctl` 35.6 / 43.8 / 53.7 s), `ub-kv3-on` (deferral of loads, fixed),
 `ub-kv3-all` (+ extends + batched window backups). (`ub-kv3-wt` was submitted by mistake without the
 `write_through` setting: it is a second control.)
+
+### 09:49 UTC: early load written; a crash of mine found by the static test; static tests resubmitted
+
+- `a9adf558e9` `SGLANG_TPU_PREFILL_DEFER_LOAD_EARLY` (the user's design from the page comments: issue a deferred
+  request's load as soon as its room is free, let it overlap the forwards of ready requests, admit the request
+  only once the load is acknowledged). Chosen design: the destination pages stay out of the tree and out of
+  every request row until the MIN-reduced ack, then are committed with the cache's own `_commit_load_back`; the
+  load takes its own host lock from issue to ack; a second request on the same prefix takes the unmodified path
+  and the early pages are freed if the load spec no longer matches. Loads cannot be given priority over backups:
+  both go straight to tpu-sync, whose dispatch is opaque.
+- **The first static runs on the new head crashed** (`ub-kv3-*`): `TypeError: _keep_copied() got an unexpected
+  keyword argument 'evict_host'`. The cache-wait diag wraps `_keep_copied` with a fixed signature and the fix
+  commit added a keyword; with `SGLANG_CACHE_WAIT_DIAG=1` the scheduler died on the first room copy, controls
+  included. The unit tests do not install the diag. Fixed in `9fcd768e84` (the wrapper passes keywords through);
+  every other wrapped method's signature checked against its wrapper. Lesson: a diag that wraps product methods
+  is product code and needs a test that installs it.
+- Early-load unit tests: 2 of 20 failed on a helper of the test itself (`.tolist()` on the root node's list);
+  fixed in `f753847c1a`. Whole file set: 201 passed, 1 failed (the fence loop test that fails on main),
+  `j-15263350-e93c-4d15-a053`.
+- Static tests resubmitted on the nap queue (growing conversations, 8 at a time, host tier under pressure):
+  `ub-kv4-ctl`, `ub-kv4-on` (deferral with the fixes), `ub-kv4-all` (+ extends + batched window backups),
+  `ub-kv4-early` (deferral + early load), `ub-kv4-wt` (`write_through`). Reference from pair 2: control 35.6 /
+  43.8 / 53.7 s per round, hit rate 0.574, 57 host loads.
+  Criteria (user's request: no idle time, or the blocked time gone): idle with requests queued and
+  `ack_wait` / `h2d_blocked` shares against the control; no request loses its prefix; rounds no slower.
+- Running separately: a read-only trace of the offload's duplication, coverage and transfer idle time (the
+  user's four questions).
