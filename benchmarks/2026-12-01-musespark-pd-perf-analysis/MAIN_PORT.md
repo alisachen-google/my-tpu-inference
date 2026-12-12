@@ -3047,3 +3047,42 @@ Decodes 88.5% to 91.9% busy, 135 to 157 steps/s in a good and a bad run alike.
   branch) submitted; 10 hosts, waits for the offload fix runs. Prefill share rises (1 : 1.25) while the decodes
   are the nearly-full side; four prefills should average the hash better. 3P:5D (1 : 1.67) is the ratio the
   measured work asks for, to try if the decodes saturate.
+
+### 23:20 UTC: routing at 2P:3D traced per request; submission rules; shipped router options
+
+Rules (InferenceX CONTRIBUTING / PR checklist / AgentX tutorial, read today): routing policy is not
+scenario-locked and conversation-aware routing is recommended; session headers are documented client opt-ins;
+but "the pinned image must run as shipped", so our local mini-lb commits do not qualify until upstream.
+
+Per-request routing of the finished 2P:3D runs (client export joined to the hash, validated on 5,572 of 5,572
+recompute lines):
+- Affinity held: every turn of a conversation on one prefill and one decode. Sub-agents did NOT follow their
+  root (the parent header never reached the router): about half ran on the other prefill, and it cost no cache
+  (hit rate 0.940 co-located, 0.947 not).
+- The imbalance is in **live context**, not requests or new tokens: worst run, both prefills had equal requests
+  and new tokens, but one held about 14M tokens of running conversations against 10M (device pool 5.0M), so 52%
+  of its hits came from host (20% on the other), queue 16.8 against 1.0, TTFT p90 37.9 s against 11.1 s.
+  Imbalance |A-B|/(A+B) against tok/s per chip over four runs: 0.023 → 28,356; 0.033 → 29,397; 0.141 → 26,184;
+  0.170 → 26,959. Ids are fresh per run, so the hash is a new draw each time; it forms in the warm-up burst.
+- **Decodes are unbalanced under the hash too**: mean running requests 11.4 / 4.9 / 7.9 in the best run, one
+  decode at 14 or more of its 16-request cap in 39% of minutes; least-loaded placement at session start would
+  give 8.5 / 7.7 / 8.0 and 7% (replay). This is an interactivity lever: p90 is set by the fullest decode.
+- Replay of placements (open loop, approximate), mean imbalance: hash 0.092 (0.023 to 0.170); least in-flight
+  per conversation 0.067; least live-context bytes per conversation 0.047; per root 0.068.
+- Router cost: a new client session per request and the 0.5 MB body parsed and dumped twice, about 7 ms.
+
+Shipped options: the installed router package (sglang-router 0.3.2) has the full gateway with
+`--prefill-policy/--decode-policy {cache_aware, manual, power_of_two, ...}`, `--assignment-mode
+{random,min_load,min_group}` for new keys under manual, balance thresholds (abs 64, rel 1.5) for cache_aware,
+and rate limiting. The lightweight router's `session_affinity` policy is in the upstream source but not in the
+installed package; its gate (3.0x, min 6) would ping-pong conversations at 2 prefills (9% to 24% of seconds open
+in balanced runs) and its decode choice is per request, which breaks the offload's decode stickiness.
+First gateway smoke failed with "Rust Router is not installed": the mapped tree's router sources shadowed the
+installed package. Recipe fixed (the gateway process drops the tree's bindings from PYTHONPATH); smoke
+resubmitted as `ub-gw-smoke`: 2P:3D, prefill and decode `manual` with `--assignment-mode=min_load`, client
+option X-SMG-Routing-Key.
+Local commits on `muse-main-best-offload-scaleout` (upstream candidates, 153 router tests passed locally):
+`95795e5d2f` routing key from the documented session headers, `9490ec2c96` decision log with request id /
+session / size / time, `db47889e7e` parser `sgl-model-gateway/scripts/mini_lb_route_trace.py`.
+Queued by the owner's priority: 3P:5D at 168 and 144 lanes (`ub-r35-c168`, `ub-r35-c144`, hash routing as the
+2P:3D runs). Running: 4P:5D `ub-r45-c184`, six offload fix runs `ub-of-*`.
