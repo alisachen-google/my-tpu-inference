@@ -2402,3 +2402,36 @@ in requests per second past the knee, and less if the cause is a match ending in
 existed there) and not an evicted slice. Host full pool estimated at about 5M tokens per prefill (inferred from
 the 2 GB fast check holding one to two 130K prompts; not read from the code) against 1.83M window tokens: the
 full pool looks like the tight one. The counter in that branch separates the two causes.
+
+### 02:38 UTC: two cache changes written and unit-tested: deferred host loads, coupled eviction
+
+User's acceptance criteria for cache fixes (2026-12-12): evict nothing else; KV accuracy; no deadlock or race;
+modular, no hard-coding.
+
+**Coupled eviction**, branch `muse-main-coupled-evict` (from `muse-main-best-offload-diag`): `e274c57227` diag
+("Window host eviction diag": slices evicted with / without their Full KV, dead Full-KV tokens on host),
+`89e51a8a11` `SGLANG_HICACHE_SWA_HOST_EVICT_WITH_FULL`, default off: when the window host walk takes a leaf
+whole, walk up from its parent and free each node that is a host leaf with no window KV, no lock, no copy or
+load in flight, no session reference; stop at the first that is not. Safe subset: a dead node that still holds a
+slice is left alone (freeing it would evict a slice the walk did not choose); Full-pool pressure is not
+coupled. Unit tests `j-d8af0d1f-d225-4e87-89ab`: 62 passed, 0 failed. Fast check (16 prompts of 128K, host
+cache 4 GB per rank): control `j-9bb8effc-0b62-447b-adb2`, switch on `j-59de9f14-b124-4d7d-ba42`. Counter run,
+switch off, 64 lanes, offload on: `j-79629349-3127-486f-bfe8`.
+
+**Deferred host loads**, branch `muse-main-defer-load`: `6d24220dd3` (copy-ahead takes a room demand; the
+unified pool answers whether a load would evict or wait), `195ca87594` `SGLANG_TPU_PREFILL_DEFER_HOST_LOADS`
+(+ `_MAX_PASSES`, default 4), default off: a queued request whose host load would evict or wait is passed over
+(nothing reclaimed, allocated or locked), the admission loop continues with the requests behind it, the
+oldest passed-over request asks copy-ahead / free-ahead for its room, and it is admitted by the unmodified path
+in a later pass. It removes the wait for room, not the wait for the host-to-device copy, nor evictions by
+requests without a host load. Addressable share in the 52-lane timer run: about 5 of the 8.3 points of the load
+path. Unit tests `j-cd677d30-9ef9-48e0-8986`: 216 passed, 78 failed; the same three existing files on both base
+branches (`j-878a7e73-2927-4361-9e8f`, `j-ac5a4c5b-c5d9-4e39-80c1`) fail 77 (73 or more in
+`test_unified_radix_cache_load_back.py`), and the 78th is the fence loop test known to fail on clean main: no
+new failure; the new file passes. The 77 are not looked into (whether they fail on the clean tip in this image
+is not checked). Mistake: the first unit job `j-81cc3037-c4f2-4b04-a4d4` named a test file of another branch
+and ran nothing. Fast check: control `j-9bb8effc-0b62-447b-adb2` is on another tree, so its own pair:
+(ids in the next entry).
+Open point from the code read: result-wait polling (reaping copy acks between batches) needs
+`spec_algorithm.is_none()`; if the DFlash prefill reports an algorithm, acks are reaped once per formation
+pass only. Not confirmed.
