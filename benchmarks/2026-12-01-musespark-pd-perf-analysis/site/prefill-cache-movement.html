@@ -211,14 +211,107 @@ code{font-family:var(--mono);font-size:.9em}
   </section>
 
   <section>
+    <h2>The eviction path end to end, as measured</h2>
+    <p>Everything the prefill does to bring one conversation's KV back, with the time each step took at 64 lanes. The red band is the blocker that the first fixes ran into: backups and the load share one copy channel.</p>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 470" role="img" aria-label="Flow of one eviction and load. A turn needs room; a victim is picked; if it has no host copy it is copied device to host and the scheduler waits for the acknowledgement, 30 percent of scheduler time; pages are freed; target pages are allocated; the load copy host to device is issued and queues behind backup copies on the shared copy channel; the forward waits for it, 4 percent of the run normally and 12 percent when backups are issued ahead.">
+        <defs>
+          <marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="a-fg"/></marker>
+          <marker id="fr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="a-re"/></marker>
+        </defs>
+        <!-- row 1: making room -->
+        <text x="16" y="24" class="th">1 · Make room on the device</text>
+        <rect x="16" y="38" width="150" height="56" rx="4" class="box"/><text x="91" y="62" text-anchor="middle" class="t">Turn needs pages</text><text x="91" y="80" text-anchor="middle" class="ts">load ≈160K tok, or new tokens</text>
+        <path d="M166 66 H196" class="s-fg" marker-end="url(#fa)"/>
+        <rect x="200" y="38" width="130" height="56" rx="4" class="box"/><text x="265" y="62" text-anchor="middle" class="t">Pick a victim</text><text x="265" y="80" text-anchor="middle" class="ts">coldest conversation</text>
+        <path d="M330 66 H360" class="s-fg" marker-end="url(#fa)"/>
+        <polygon points="430,34 500,66 430,98 364,66" class="box"/><text x="432" y="62" text-anchor="middle" class="t">host copy</text><text x="432" y="78" text-anchor="middle" class="t">exists?</text>
+        <path d="M500 66 H556" class="s-ok" marker-end="url(#fa)"/><text x="528" y="58" text-anchor="middle" class="ts">yes</text>
+        <rect x="560" y="38" width="150" height="56" rx="4" class="box"/><text x="635" y="62" text-anchor="middle" class="t">Free its pages</text><text x="635" y="80" text-anchor="middle" class="ts">no wait</text>
+        <path d="M432 98 V136" class="s-wait" marker-end="url(#fa)"/><text x="446" y="122" class="ts">no (usual case)</text>
+        <rect x="320" y="140" width="224" height="60" rx="4" class="f-wait"/>
+        <text x="432" y="164" text-anchor="middle" class="t" style="fill:var(--panel)">Backup copy device → host,</text>
+        <text x="432" y="182" text-anchor="middle" class="t" style="fill:var(--panel)">scheduler waits for the ack</text>
+        <text x="556" y="162" class="tm">≈190 ms a wait</text><text x="556" y="180" class="tm">30% of scheduler time</text>
+        <path d="M544 190 C640 190 635 140 635 98" class="s-fg" marker-end="url(#fa)"/>
+
+        <!-- row 2: load -->
+        <text x="16" y="250" class="th">2 · Bring the wanted KV back</text>
+        <rect x="16" y="264" width="150" height="56" rx="4" class="box"/><text x="91" y="288" text-anchor="middle" class="t">Allocate target pages</text><text x="91" y="306" text-anchor="middle" class="ts">allocator sync &lt; 1%</text>
+        <path d="M166 292 H196" class="s-fg" marker-end="url(#fa)"/>
+        <rect x="200" y="264" width="170" height="56" rx="4" class="box"/><text x="285" y="288" text-anchor="middle" class="t">Issue load copy</text><text x="285" y="306" text-anchor="middle" class="ts">once per batch, at its end</text>
+        <path d="M370 292 H400" class="s-re" marker-end="url(#fr)"/>
+        <rect x="404" y="252" width="250" height="80" rx="4" class="f-recompute"/>
+        <text x="529" y="276" text-anchor="middle" class="th" style="fill:var(--panel)">COPY CHANNEL (shared)</text>
+        <text x="529" y="296" text-anchor="middle" class="t" style="fill:var(--panel)">load copy host → device queues</text>
+        <text x="529" y="314" text-anchor="middle" class="t" style="fill:var(--panel)">behind backup copies in flight</text>
+        <path d="M654 292 H684" class="s-re" marker-end="url(#fr)"/>
+        <rect x="688" y="264" width="196" height="56" rx="4" class="box"/><text x="786" y="288" text-anchor="middle" class="t">Forward waits for the copy</text><text x="786" y="306" text-anchor="middle" class="ts">then runs</text>
+        <!-- backups feeding the channel -->
+        <path d="M432 200 V248" class="s-re" stroke-dasharray="6 5" marker-end="url(#fr)"/><text x="444" y="232" class="ts">backups use the same channel</text>
+
+        <!-- measured blocker -->
+        <text x="404" y="362" class="th">Forward blocked on the load copy</text>
+        <rect x="404" y="374" width="52" height="18" class="f-free"/><text x="464" y="388" class="tm">4% of the run · 75 ms a batch — backups made at eviction (today)</text>
+        <rect x="404" y="400" width="156" height="18" class="f-recompute"/><text x="568" y="414" class="tm">12% · 190–225 ms — backups issued ahead</text>
+        <text x="404" y="440" class="ts">Issuing backups earlier (larger copy-ahead window, deferral) empties step 1's wait</text>
+        <text x="404" y="456" class="ts">and fills the channel just when the load needs it.</text>
+        <text x="16" y="362" class="th">Volume in one hour</text>
+        <text x="16" y="384" class="tm">≈650–770M tokens loaded host → device</text>
+        <text x="16" y="402" class="tm">≈550M tokens backed up at eviction</text>
+        <text x="16" y="420" class="tm">≈100–200M tokens backed up ahead</text>
+        <text x="16" y="440" class="ts">against ≈55M tokens actually computed new</text>
+      </svg>
+      </div>
+      <figcaption>Shares are of the prefill scheduler's time on rank 0 at 64 lanes, 1P:1D, offload on. That backups and loads share the copy channel is read from the code and from the way the two waits trade places; it was not traced copy by copy.</figcaption>
+    </figure>
+
+    <div class="scroll">
+    <table>
+      <thead><tr><th>Variant at 64 lanes</th><th class="n">Waiting to make room</th><th class="n">Forward blocked on load copy</th><th class="n">Idle with turns queued</th><th class="n">Requests/s</th></tr></thead>
+      <tbody>
+        <tr><td>Today (five controls)</td><td class="n">30–34%</td><td class="n">4–5%</td><td class="n">20%</td><td class="n">1.82–1.85</td></tr>
+        <tr><td>Larger copy-ahead window</td><td class="n">11%</td><td class="n">12.5%</td><td class="n">not read</td><td class="n">1.75</td></tr>
+        <tr><td>Deferral (PR 2851), two runs</td><td class="n">19%</td><td class="n">12.1%</td><td class="n">not read</td><td class="n">1.78</td></tr>
+        <tr><td>Keep the host copy after a load</td><td class="n">12%</td><td class="n">4.3%</td><td class="n">not read</td><td class="n">1.89</td></tr>
+        <tr><td><strong>Back up at write time (<code>write_through</code>)</strong></td><td class="n"><strong>0.4%</strong></td><td class="n">4.3%</td><td class="n"><strong>1.3%</strong></td><td class="n">1.88</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Two fixes moved the wait into the channel and lost throughput. The two that reduce the traffic at the moment of eviction, by having the host copy already there, removed the wait without filling the channel. With <code>write_through</code> the request rate rises only 3% at this layout because the decode becomes the limit again; its cost is about 20% more recomputed tokens.</p>
+    <p class="note">Runs: controls <code>j-57a85220-c71f-4460-8750</code> and four others; copy-ahead <code>j-b6b7883c-c844-471d-bb46</code>; deferral <code>j-b89d8755-d4d3-45b5-bd50</code>; keep host copy <code>j-56f1a4f3-e498-424b-9875</code>; write_through <code>j-04b2a7af-0e00-4ff1-875f</code>.</p>
+  </section>
+
+  <section>
+    <h2>Why the deferral made a stress test slower</h2>
+    <p>A synthetic test built to hit this case: 24 conversations of 130K tokens that grow by 4K a round, 8 requests at a time, short fresh prompts mixed in, host tier under pressure. With the deferral on, rounds 2 to 4 took 55, 101 and 116 s against 36, 44 and 54 s.</p>
+    <div class="scroll">
+    <table>
+      <thead><tr><th></th><th class="n">Deferral off</th><th class="n">Deferral on</th></tr></thead>
+      <tbody>
+        <tr><td>Long turns, mean in round 4</td><td class="n">9.7 s</td><td class="n">29.7 s</td></tr>
+        <tr><td>Loads from host that still found their prefix</td><td class="n">57</td><td class="n">45</td></tr>
+        <tr><td>Hit rate</td><td class="n">0.574</td><td class="n">0.433</td></tr>
+        <tr><td>Tokens computed new</td><td class="n">5.7M</td><td class="n">7.6M</td></tr>
+        <tr><td>Tokens backed up ahead</td><td class="n">5.9M</td><td class="n">11.7M</td></tr>
+        <tr><td>Batches run while a deferred turn waited</td><td class="n"></td><td class="n">473 (about 14 per deferred turn)</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>The ready turns did run, which is what the change was for. But a deferred turn's prefix on host is not protected while it waits, and the extra backups made for its room push that prefix out of the host tier. The turn then recomputes what it was waiting to load. The deferral needs to pin the prefix it is waiting for, and to bound the wait in batches, before it can pay.</p>
+    <p class="note">Runs <code>ub-kv2-ctl</code> and <code>ub-kv2-on</code> on the nap queue, 2026-12-12.</p>
+  </section>
+
+  <section>
     <h2>Ways to keep the chips busy</h2>
     <p>Nothing in the constraints says the chips must idle. Two rules are fixed: a page is not reused before its backup copy has read it, and a forward does not start before the pages it reads have landed. Everything else is scheduling.</p>
     <div class="scroll">
     <table>
       <thead><tr><th>Workaround</th><th>Removes</th><th>Why it is safe</th><th>Status</th></tr></thead>
       <tbody>
-        <tr><td><strong>Run the ready turns now, let the loading turn join the next batch</strong></td><td>idle in A, B and C whenever another turn is ready</td><td>The deferred turn's pages are read by no forward until they land. The choice is made from queue state, which every rank shares.</td><td>Proposed. 42% of batches past the knee have no cached tokens at all and 57% have no host hit, with 16 turns queued, so a ready turn is almost always there. Being written.</td></tr>
-        <tr><td><strong>Back up before eviction</strong> (write at insert, or a larger copy-ahead window)</td><td>the acknowledgement wait in A and B: eviction becomes a free</td><td>Same copies, issued earlier and under the same node locks.</td><td>Both existed and were closed on 2026-12-08 at a decode-bound point. Rerunning at 64 lanes with the timer: <code>j-6dc8194a-1070-4ef7-b1e9</code>, <code>j-b6b7883c-c844-471d-bb46</code>.</td></tr>
+        <tr><td><strong>Run the ready turns now, let the loading turn join the next batch</strong></td><td>idle in A, B and C whenever another turn is ready</td><td>The deferred turn's pages are read by no forward until they land. The choice is made from queue state, which every rank shares.</td><td>Built (draft PR 2851) and measured: −3% at 64 lanes, −13% at 1P:2D. It moves the wait into the copy channel and can lose the prefix it waits for. Not ready.</td></tr>
+        <tr><td><strong>Back up before eviction</strong> (write at insert, or keep the host copy after a load)</td><td>the acknowledgement wait in A and B: eviction becomes a free</td><td>Same copies, made when the KV is written, under the same node locks.</td><td>Measured at 64 lanes: waiting to make room 31% → 0.4%, idle with turns queued 20% → 1.3%, +3% to +4% requests. Running at 1P:2D and 2P:3D, where the prefill is the limit. A larger copy-ahead window instead moves the wait (−4%).</td></tr>
         <tr><td><strong>Issue the backup and move on</strong>; free the pages when the acknowledgement is reaped</td><td>the synchronous poll in A and B</td><td>Pages stay locked until the acknowledgement, as today.</td><td>Exists for copy-ahead victims (free-ahead switch). Not for victims evicted on demand.</td></tr>
         <tr><td><strong>Start the load when the turn enters the queue</strong></td><td>the wait in C</td><td>Destination pages are newly allocated and unheld.</td><td>A first switch exists on a branch; it turns itself off on a prefill that carries a draft model, so it does nothing for this workload yet.</td></tr>
         <tr><td><strong>Move less</strong>: more KV reachable behind the prefill</td><td>steps A to C and step 3 at their source</td><td></td><td>Offload to decode DRAM: done, +16% at 56 lanes, +30% at 1P:2D. A larger free-page reserve: inconclusive. One run at 52 lanes was 20% lower, one at 64 lanes was level, and two runs of one setting at 64 lanes differed by 20%.</td></tr>
