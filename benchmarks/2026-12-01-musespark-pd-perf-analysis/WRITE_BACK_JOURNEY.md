@@ -261,6 +261,89 @@ each chunk of a long conversation attends over its 130K context).
 Lesson: **device idle is not the metric; new tokens per device-second and round time are.** Removing a wait
 that was accidentally doing useful batching exposes the batching as the next problem.
 
+## 7.5 Impact on end-to-end performance: an estimate
+
+No AgentX result of the reserve exists yet (the pairs are running), so this section is an estimate with its
+inputs shown. It will be replaced by the measurement.
+
+### How idle on the prefill turns into end-to-end numbers
+
+```mermaid
+flowchart LR
+    A[Eviction wait removed] --> B[Prefill device busy<br/>instead of idle]
+    B --> C{Batches as efficient<br/>as before?}
+    C -- yes --> D[More prompt tokens<br/>per second]
+    C -- no: smaller batches --> E[Same tokens per second<br/>no gain: static result]
+    D --> F{Is the prefill<br/>the limit?}
+    F -- yes: 1P:2D, 2P:3D,<br/>1P:1D past the knee --> G[More requests per second<br/>lower TTFT]
+    F -- no: decode-bound --> H[TTFT lower only]
+    G --> I[Decodes carry more requests:<br/>throughput up, interactivity<br/>moves down the curve]
+```
+
+The fix acts on one quantity: prefill requests per second. Throughput per chip follows it only where the
+prefill is what limits the system, and interactivity then falls along the curve because the decodes carry
+more concurrent requests. So the gain must be read at equal interactivity, not at equal lanes.
+
+### Inputs (all measured)
+
+| Input | Value | Source |
+|---|---|---|
+| Prefill idle with requests queued, write-back, 1P:1D 64 lanes | about 20% | one-hour AgentX |
+| Same with `write_through` | 1.3% | one-hour AgentX |
+| Static: idle between forwards, base → reserve | 6.1% → 0.95% | section 5 |
+| Static: new tokens per second, base → reserve | 18.3K-18.7K → 17.6K-18.2K (flat) | section 5 |
+| `write_through` against write-back, 1P:1D 64 lanes | +2% to +4% tok/s per chip, 1.88 against 1.82-1.85 req/s | same queue |
+| `write_through` against write-back, 1P:2D 72 lanes | +12.8% tok/s per chip, +12.3% req/s, p90 interactivity 209 → 163 | same queue |
+| `write_through` against write-back, 2P:3D 112 lanes | +6.5% tok/s per chip, +4.3% req/s, TTFT p90 23.0 → 11.2 s | same queue |
+| Extra prompt tokens `write_through` recomputes, 64 lanes | 34.4M against 30.8M-32.2M uncached (+7% to +11%) | OFFLOAD_TRACE.md, B |
+| Roofline with no idle on either engine | 3.35 chip-seconds per request against about 4.2 today at 1P:1D (up to +25%) | README 17.7 |
+
+`write_through` is the natural experiment: it removes the same wait, and pays for it with a lower hit rate.
+Write-back with the reserve aims at the same removal without that payment.
+
+### Estimate
+
+| Layout, load | Low: batching loss holds in serving | Central: equals `write_through`'s gain | High: also keeps write-back's hit rate |
+|---|---|---|---|
+| 1P:1D, 48-52 lanes (best point, near the knee) | 0% | 0% to +2% req/s; TTFT lower | +3% to +5% |
+| 1P:1D, 64 lanes (past the knee) | 0% | +2% to +4% tok/s per chip | +10% to +12% |
+| 1P:2D, 72 lanes (prefill is the limit) | 0% | about +13% tok/s per chip | +18% to +22% |
+| 2P:3D, 112 lanes | 0% | about +6% tok/s per chip, TTFT p90 about halved | +12% to +15% |
+
+How each column is derived:
+
+- **Low.** The static workload: the device got busier (90% → 96%) and tokens per second did not move,
+  because forwards became smaller. If serving behaves the same, the gain is zero until batch formation is
+  fixed (step 15). AgentX has a deeper queue and 56% of batches already at the token cap, so this is the
+  pessimistic end.
+- **Central.** The wait removed is the one `write_through` removes, so its measured gain is the reference.
+- **High.** `write_through` computed 7% to 11% more prompt tokens for the same requests. Write-back does not
+  pay that, so its prefill request rate could be higher by about that factor on top: (1 + central) × 1.07 to
+  1.11. This assumes the reserve reaches `write_through`'s idle level in serving (static: 0.95% against 0.2%)
+  and that the reserve's earlier eviction of window slices does not cost hits (static: hit rate unchanged).
+- **Ceiling.** With no idle on either engine the roofline is about +25% at 1P:1D; the prefill-side wait is
+  only part of that gap.
+
+### What it means against the targets
+
+- Against aggregated serving at equal interactivity (p90 about 125): P/D is at 34,004 tok/s per chip against
+  39,715 aggregated, a 14% gap. The central estimate at 1P:1D near the knee does not close it; the high
+  estimate at 2P:3D (28,387 → about 32,000 at p90 148 to 155) narrows the 2P:3D gap to aggregated from 14%
+  to a few percent. The idle fix alone is not expected to pass aggregated.
+- Against VR200 the gap is far larger than anything on this path; this work moves the P/D curve by percent,
+  not by multiples.
+- The certain benefit is latency: where the prefill is past its knee, time to first token falls sharply
+  (2P:3D: p90 23.0 → 11.2 s with the same wait removed).
+
+### What would prove the estimate wrong
+
+- Reserve AgentX run with prefill idle-with-queue still near 20%: the reserve does not keep up at serving
+  demand (check `served from free room` against `evicted for room` on the defer diag line).
+- Idle gone but requests per second flat and batches smaller than the base: the low column, and batch
+  formation is the next fix.
+- Hit rate below the base: the reserve evicts window slices too early; lower
+  `SGLANG_TPU_HICACHE_RESERVE_AHEAD_BATCHES` from 4 to 3.
+
 ## 8. Open
 
 1. Batch formation (step 15): form batch N+1 as late as possible without idling the device, or fill batches
