@@ -2233,3 +2233,47 @@ sheet tag (they need `gsc_publish.sh` when done).
   $3.61 as on the team's dashes. Correction: the per-dollar figures quoted earlier today used $1.21; at $1.03
   they are 17.5% higher (best P/D 118.8, aggregated 26 lanes 138.8, 32 lanes 151.7, VR200 184.0 million tokens
   per dollar).
+
+### 00:31 UTC: first direct timing of the load from host; a larger free-page reserve hurts
+
+`j-e85f5f97-6d8d-457c-b0c7` (`muse-main-best-offload-diag`, offload on, 52 lanes, free-ahead 1,048,576):
+27,017 tok/s per chip, p90 135.9, TTFT mean 12.5 s, 1.508 requests per second, 23 errors, hit rate 0.938.
+Against the same settings with free-ahead 262,144 (`j-de5a5696-c8bb-4b21-9c2e`, 34,004 at 124.9, 1.907 req/s):
+**-20.5% throughput, -20.9% requests per second.** The falsifier fired: the reserve size is not the lever; a
+reserve of a million tokens evicts device KV that is then loaded back (hit rate 0.967 -> 0.938).
+
+Load-back timer, rank 0, summed over the run (5,257 s including warm-up; `repro/lbsum.py`):
+
+| Part | Calls | Seconds | Share of the window | Per call |
+|---|---|---|---|---|
+| `load` (init_load_back) | 2,857 | 259 | 4.9% | 91 ms |
+| of which making room (`load_room`) | 1,406 | 225 | 4.3% | 160 ms |
+| of which waiting for a backup's ack (`load_room_ack`) | 1,081 | 205 | 3.9% | 190 ms |
+| allocator waiting for the running forward (`load_alloc_sync`) | 193 | 30 | 0.6% | 153 ms |
+| copy issue to ack (`h2d_issue_to_ack`) | 2,219 | 444 | 8.5% | 200 ms (161K tokens a copy) |
+| forward blocked on the copy (`h2d_blocked`) | 2,219 | 179 | 3.4% | 81 ms |
+
+- The load path costs 8.3% of the window as waiting (load 4.9% + blocked forward 3.4%).
+- **The reading in issue 2843 was wrong in its emphasis.** The allocator's wait for the running forward is
+  0.6%, not the main part. Making room is: a load evicts, the victim has no host copy yet, and the load waits
+  about 190 ms for that backup's acknowledgement. The copy itself takes 200 ms and overlaps the forward for 60%
+  of that; the forward waits the remaining 81 ms.
+- Cache-wait stages over the same run and over the best run (`repro/cwsum.py`):
+
+| Stage, share of the scheduler's time | Free-ahead 262,144 (`j-de5a5696-c8bb-4b21-9c2e`) | Free-ahead 1,048,576 |
+|---|---|---|
+| `evict_for_alloc` | 19.7% | 21.1% |
+| `ack_wait` (inside it and inside loads) | 18.8% | 20.4% |
+| `backup_for_write_back` | 7.5% | 12.5% |
+| `sync_wait` | 11.4% | 8.0% |
+| `init_load_back` | 7.8% | 5.0% |
+
+  Even in the best run a fifth of the scheduler's time is eviction waiting for backup acknowledgements: victims
+  reach eviction without a host copy (in the last minute of the larger-reserve run 341 synchronous backups were
+  "past the copy-ahead window"). At 52 lanes this does not bind (the decode does); it is what binds the
+  prefill at 1P:2D. The copy-ahead window (closed on 2026-12-08, when the decode was the bound) and
+  `write_through` (closed at 56 lanes, 2026-12-08) were both judged at a decode-bound point; they are not
+  re-run here, but the reason they were closed does not apply to a prefill-bound layout. Noted as the open
+  question for 1P:2D, with this timer as the instrument.
+- `rung.sh` printed a negative window for this run (the hour crossed midnight UTC): the device breakdown is
+  missing; the script needs day arithmetic.
