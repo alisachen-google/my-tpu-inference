@@ -148,6 +148,87 @@ code{font-family:var(--mono);font-size:.9em}
   </section>
 
   <section>
+    <h2>One scheduler cycle, step by step</h2>
+    <p>The prefill runs an overlap loop: while forward N computes on the chips, the scheduler thread prepares batch N+1. The chips go idle when that preparation is still blocked after forward N has finished.</p>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 380" role="img" aria-label="Timeline of one cycle. Forward N runs 426 ms. The scheduler waits for two backup copies of 190 ms each, then issues a 240 ms load copy. The chips are idle from 426 ms to 690 ms. In the proposed variant the scheduler launches forward N plus 1 at 426 ms with turns that need no load, and the loading turn joins the following batch.">
+        <!-- x(t) = 150 + 0.85 t (ms) -->
+        <g class="ts">
+          <line x1="150" y1="30" x2="150" y2="330" stroke="var(--line)"/><line x1="320" y1="30" x2="320" y2="330" stroke="var(--line)"/><line x1="490" y1="30" x2="490" y2="330" stroke="var(--line)"/><line x1="660" y1="30" x2="660" y2="330" stroke="var(--line)"/><line x1="830" y1="30" x2="830" y2="330" stroke="var(--line)"/>
+          <text x="150" y="348" text-anchor="middle">0</text><text x="320" y="348" text-anchor="middle">200 ms</text><text x="490" y="348" text-anchor="middle">400 ms</text><text x="660" y="348" text-anchor="middle">600 ms</text><text x="830" y="348" text-anchor="middle">800 ms</text>
+        </g>
+        <text x="16" y="22" class="th">Today</text>
+        <!-- scheduler lane -->
+        <text x="16" y="62" class="t">Scheduler thread</text>
+        <rect x="150" y="44" width="34" height="28" class="f-free"/>
+        <rect x="201" y="44" width="161" height="28" class="f-wait"/><text x="281" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">A · wait backup ack</text>
+        <rect x="363" y="44" width="161" height="28" class="f-wait"/><text x="443" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">B · wait backup ack</text>
+        <rect x="525" y="44" width="8" height="28" class="f-free"/>
+        <rect x="534" y="44" width="202" height="28" class="f-wait"/><text x="635" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">C · wait for load copy</text>
+        <!-- copies lane -->
+        <text x="16" y="104" class="t">Copies (DMA)</text>
+        <rect x="201" y="86" width="161" height="28" class="box"/><text x="281" y="105" text-anchor="middle" class="tm">device → host</text>
+        <rect x="363" y="86" width="161" height="28" class="box"/><text x="443" y="105" text-anchor="middle" class="tm">device → host</text>
+        <rect x="534" y="86" width="202" height="28" class="box"/><text x="635" y="105" text-anchor="middle" class="tm">host → device</text>
+        <!-- device lane -->
+        <text x="16" y="146" class="t">Chips</text>
+        <rect x="150" y="128" width="362" height="28" class="f-compute"/><text x="331" y="147" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N</text>
+        <rect x="512" y="128" width="224" height="28" class="f-panel" stroke="var(--wait)" stroke-width="2" stroke-dasharray="5 4"/><text x="624" y="147" text-anchor="middle" class="tm">IDLE 264 ms</text>
+        <rect x="737" y="128" width="143" height="28" class="f-compute"/><text x="808" y="147" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N+1</text>
+        <line x1="512" y1="36" x2="512" y2="162" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3"/>
+        <text x="516" y="40" class="ts">forward N done</text>
+
+        <text x="16" y="212" class="th">Proposed: do not hold the batch for one turn's load</text>
+        <text x="16" y="250" class="t">Scheduler thread</text>
+        <rect x="150" y="232" width="34" height="28" class="f-free"/>
+        <rect x="201" y="232" width="24" height="28" class="f-free"/><text x="232" y="251" class="ts">issue A, B, then keep forming with turns that are ready</text>
+        <text x="16" y="292" class="t">Copies (DMA)</text>
+        <rect x="201" y="274" width="161" height="28" class="box"/><rect x="363" y="274" width="161" height="28" class="box"/><rect x="534" y="274" width="202" height="28" class="box"/>
+        <text x="16" y="324" class="t">Chips</text>
+        <rect x="150" y="306" width="362" height="24" class="f-compute"/><text x="331" y="323" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N</text>
+        <rect x="513" y="306" width="270" height="24" class="f-compute"/><text x="648" y="323" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N+1 (ready turns)</text>
+        <rect x="784" y="306" width="96" height="24" class="f-compute"/><text x="832" y="323" text-anchor="middle" class="tm" style="fill:var(--panel)">N+2 (+loaded)</text>
+      </svg>
+      </div>
+      <figcaption>An illustrative bad cycle built from measured means at 64 to 72 lanes: forward 426 ms, backup acknowledgement 190 ms, load copy 200 to 280 ms. The average cycle loses less: 114 ms of queued idle per batch. The lower half is a proposal, not a measurement.</figcaption>
+    </figure>
+
+    <div class="scroll">
+    <table>
+      <thead><tr><th>Step</th><th>What happens</th><th>Chips</th><th>Why they wait</th><th>Does it have to be so?</th></tr></thead>
+      <tbody>
+        <tr><td>0</td><td>Forward N is launched; the scheduler starts forming batch N+1.</td><td>busy</td><td></td><td></td></tr>
+        <tr><td>A, B</td><td>A turn in the new batch needs room. A victim with no host copy is copied device → host; the scheduler polls until the copy is acknowledged, then frees the pages.</td><td>busy until forward N ends, <strong>idle after</strong></td><td>The pages may not be reused before the copy has read them. That part is a real constraint. The scheduler waiting <em>synchronously</em> is not: it holds every other turn in the queue too.</td><td>No. The copy needs time, the chips do not need to wait for it.</td></tr>
+        <tr><td>A′</td><td>Before issuing a backup the engine used to wait for every forward in flight (a full device sync).</td><td>idle</td><td>Copies are not ordered against device programs; a copy must not read pages a running forward is writing.</td><td>Already removed where safe: a backup is issued at once when no running forward writes its pages (PR 2767, on in these runs).</td></tr>
+        <tr><td>alloc</td><td>Destination pages for the load are allocated. Pages just freed by forward N are "held" and cannot be copy targets; if only held pages are left, the engine syncs the device.</td><td>idle (rare)</td><td>A held page may still be read by the forward that freed it.</td><td>Measured 0.6% to 0.8% of the run. Not the problem.</td></tr>
+        <tr><td>C</td><td>The host → device copy is issued once per batch; forward N+1 waits for it.</td><td><strong>idle</strong> for the tail of the copy (47 to 81 ms a batch)</td><td>Forward N+1 reads the pages being loaded. For the turn that needs them this is a real constraint.</td><td>Only for that turn. The other turns of the batch, and the turns still queued, do not read those pages.</td></tr>
+        <tr><td>3</td><td>Prefix that is gone from host, or whose window slice is gone, is computed again inside the forward.</td><td>busy, on work already done once</td><td>There is nothing to load.</td><td>Avoidable by keeping it reachable (offload to decode DRAM, window-slice fixes).</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="note">Steps A to C are read from the code and timed with the load-back timer (2026-12-11). That the idle starts exactly when forward N ends is how the overlap loop is built; it was not traced event by event.</p>
+  </section>
+
+  <section>
+    <h2>Ways to keep the chips busy</h2>
+    <p>Nothing in the constraints says the chips must idle. Two rules are fixed: a page is not reused before its backup copy has read it, and a forward does not start before the pages it reads have landed. Everything else is scheduling.</p>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>Workaround</th><th>Removes</th><th>Why it is safe</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Run the ready turns now, let the loading turn join the next batch</strong></td><td>idle in A, B and C whenever another turn is ready</td><td>The deferred turn's pages are read by no forward until they land. The choice is made from queue state, which every rank shares.</td><td>Proposed. 42% of batches past the knee have no cached tokens at all and 57% have no host hit, with 16 turns queued, so a ready turn is almost always there. Being written.</td></tr>
+        <tr><td><strong>Back up before eviction</strong> (write at insert, or a larger copy-ahead window)</td><td>the acknowledgement wait in A and B: eviction becomes a free</td><td>Same copies, issued earlier and under the same node locks.</td><td>Both existed and were closed on 2026-12-08 at a decode-bound point. Rerunning at 64 lanes with the timer: <code>j-6dc8194a-1070-4ef7-b1e9</code>, <code>j-b6b7883c-c844-471d-bb46</code>.</td></tr>
+        <tr><td><strong>Issue the backup and move on</strong>; free the pages when the acknowledgement is reaped</td><td>the synchronous poll in A and B</td><td>Pages stay locked until the acknowledgement, as today.</td><td>Exists for copy-ahead victims (free-ahead switch). Not for victims evicted on demand.</td></tr>
+        <tr><td><strong>Start the load when the turn enters the queue</strong></td><td>the wait in C</td><td>Destination pages are newly allocated and unheld.</td><td>A first switch exists on a branch; it turns itself off on a prefill that carries a draft model, so it does nothing for this workload yet.</td></tr>
+        <tr><td><strong>Move less</strong>: more KV reachable behind the prefill</td><td>steps A to C and step 3 at their source</td><td></td><td>Offload to decode DRAM: done, +16% at 56 lanes, +30% at 1P:2D. A larger free-page reserve: tried, −20% (it evicts KV that is then loaded back).</td></tr>
+        <tr><td>Recompute instead of loading</td><td>nothing</td><td></td><td>Not worth it: a load moves a token in about 1.5 µs, a forward computes one in about 60 µs.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section>
     <h2>Where each request's time goes on the prefill</h2>
     <p>Wall-clock time of the prefill engine divided by completed requests. The top bar is what the chips could do; the other two are measured hours.</p>
     <figure>
@@ -218,13 +299,4 @@ code{font-family:var(--mono);font-size:.9em}
     </ol>
   </section>
 
-  <section>
-    <h2>What would lift the limit</h2>
-    <ol>
-      <li><strong>Back up before eviction, not during it.</strong> A third of the prefill scheduler's time at 64 lanes is evictions waiting for a backup copy to be acknowledged. If victims already had a host copy, step 1 would cost nothing.</li>
-      <li><strong>Start the load while the previous forward runs.</strong> The copy already overlaps the forward for most of its length; making room first is what blocks it.</li>
-      <li><strong>Keep more KV reachable.</strong> The offload to decode DRAM already cut recompute (+16% throughput at 56 lanes, +30% at 1P:2D). The window slices that go missing at prefix boundaries are the remaining loss.</li>
-    </ol>
-    <p class="note">Not measured here: how much of the 0.12 s of recompute each item would recover. The split of the waiting time comes from a timer added on 2026-12-11 and two runs; run-to-run spread at 64 lanes was 20%.</p>
-  </section>
 </div>
