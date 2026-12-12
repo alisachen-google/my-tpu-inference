@@ -2981,3 +2981,15 @@ to 10% faster):
   the control's range.
 - AgentX pairs of this head against the base are running: `ub-ax-new64` / `ub-ax-base64`, `ub-ax-new52` /
   `ub-ax-base52` (1P:1D, offload on, 2,700 s).
+
+### 13:46 UTC: reserve on AgentX at 1P:1D: mechanism works, no end-to-end gain (decode-bound)
+
+Pairs on the nap queue (base `4f64f936aa`, reserve `0511d2c9e1`): 52 lanes 33,511 → 33,230 tok/s per chip
+(-0.8%), p90 132.4 → 127.1 (-4.0%), TTFT p90 12.0 → 12.5 s, errors 1 → 3; 64 lanes 29,929 → 30,292 (+1.2%),
+p90 119.6 → 120.8, TTFT p90 30.3 → 29.6 s, errors 6 / 6. Ack wait per minute 10.3 → 2.6 s and 15.8 → 6.9 s;
+68% to 84% of batches from free room; hit rate unchanged. Full table in WRITE_BACK_JOURNEY.md 7.5.
+Also today: chunk-cap take-back tried and removed (+15% tokens/s, hit rate and short-prompt latency worse);
+static workload shown to be memory-bound (host full-KV room for hits, device full-KV room for admission):
+WRITE_BACK_JOURNEY.md 7.6. Branch head `4323e74e50`, unit 199 passed.
+Next: 1P:2D pairs `ub-ax2-new72` / `ub-ax2-base72`, `ub-ax2-new60` / `ub-ax2-base60` running. 2P:3D needs the
+session-hash router commits (on `muse-main-best-offload-scaleout`), which the deferral branch does not carry.

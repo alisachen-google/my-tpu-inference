@@ -328,6 +328,34 @@ How each column is derived:
   prefill more decode to feed: 1P:2D and 2P:3D. The roofline of 3.35 chip-seconds per request needs both the
   right ratio and no idle.
 
+### Measured: 1P:1D (2026-12-12, nap queue, 2,700 s, offload on, base = same branch without this work)
+
+| Run | Lanes | tok/s per chip | req/s | p90 / p50 interactivity | TTFT mean / p90 (s) | Hit rate | Errors |
+|---|---|---|---|---|---|---|---|
+| base `ub-ax-base52` | 52 | 33,511 | 1.880 | 132.4 / 152.0 | 5.2 / 12.0 | 0.9513 | 1 |
+| reserve `ub-ax-new52` | 52 | 33,230 | 1.867 | 127.1 / 150.4 | 5.4 / 12.5 | 0.9508 | 3 |
+| gain | | -0.8% | -0.7% | -4.0% / -1.1% | +4% / +4% | -0.05 pt | |
+| base `ub-ax-base64` | 64 | 29,929 | 1.836 | 119.6 / 141.7 | 16.6 / 30.3 | 0.9387 | 6 |
+| reserve `ub-ax-new64` | 64 | 30,292 | 1.854 | 120.8 / 140.9 | 16.2 / 29.6 | 0.9399 | 6 |
+| gain | | +1.2% | +1.0% | +1.0% / -0.6% | -2% / -2% | +0.12 pt | |
+
+Prefill scheduler, per 60 s mid-run:
+
+| | base 52 | reserve 52 | base 64 | reserve 64 |
+|---|---|---|---|---|
+| waiting for a backup acknowledgement | 10.3 s | 2.6 s | 15.8 s | 6.9 s |
+| choosing the next batch (total) | 16.3 s | 14.8 s | 23.0 s | 14.7 s |
+| waiting for the forward's result | 24.4 s | 26.2 s | 20.8 s | 28.1 s |
+| batches served from free room | | 84% | | 68% |
+| waits behind a running forward (45 min) | | 11 | | 27 |
+
+The mechanism works in serving (acknowledgement waits down 56% to 75%, hit rate unchanged), and at 1P:1D it
+buys nothing end to end, as the estimate said: the decode is the limit there. Both pairs are inside run-to-run
+noise except the p90 interactivity at 52 lanes (-4.0%), which is a single pair and needs a repeat before it is
+called noise or a regression. In serving the base's wait was 10 to 16 s per minute, a third of what the static
+workload showed (38 to 51 s), so the static test overstated the prize. 1P:2D pairs (`ub-ax2-*`, 60 and 72
+lanes), where the prefill is the limit, are running.
+
 ### What it means against the targets
 
 - Against aggregated serving at equal interactivity (p90 about 125): P/D is at 34,004 tok/s per chip against
