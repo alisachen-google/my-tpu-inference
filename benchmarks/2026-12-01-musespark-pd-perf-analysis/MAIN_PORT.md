@@ -2485,3 +2485,9 @@ Controls at 64 lanes: 29,901, 29,878, 29,747 (1.82 to 1.83 requests per second).
   `j-319421d3-40d5-4844-941e`. Prediction: backup tokens per hour roughly halve, `ack_wait` and `h2d_blocked` both under 10%, requests
   per second above 1.9; falsifier: hit rate under 0.93 (the duplicates crowd the host tier) with new tokens per
   request up.
+
+### 04:03 UTC: deferred-load fast check, switch on: infrastructure failure, retried
+
+`j-97b85f0f-8860-4f95-bc4d` failed before serving: `failed to retrieve the PjRt client ... TPU initialization
+failed: GRPC_ERROR ... START_SESSION failed` on rank 6 at engine start. A host fault, not the change (no request
+was served). Retried with `cdk job retry` (same stored JobSet and mapped tree); the failed job is deleted.
