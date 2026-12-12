@@ -67,6 +67,85 @@ code{font-family:var(--mono);font-size:.9em}
   </div>
 
   <section>
+    <h2>Idle time and wait time at a glance</h2>
+    <p>Two views of the same hour at 64 lanes. The first is the chips: how much of the hour they compute, and how much they stand idle with turns queued. The second is where the waiting sits, for each thing we tried.</p>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 230" role="img" aria-label="The prefill chips' hour at 64 lanes. Today: forwards 52 percent, other work 6, idle with turns queued 20, idle with the queue empty 21. With backups at write time: forwards 60, other work 5, idle with turns queued 1.3, idle with the queue empty 32.">
+        <!-- 7 px per percent from x=150 -->
+        <g class="ts">
+          <line x1="150" y1="40" x2="150" y2="186" stroke="currentColor"/>
+          <line x1="325" y1="40" x2="325" y2="186" stroke="var(--line)"/><line x1="500" y1="40" x2="500" y2="186" stroke="var(--line)"/><line x1="675" y1="40" x2="675" y2="186" stroke="var(--line)"/><line x1="850" y1="40" x2="850" y2="186" stroke="var(--line)"/>
+          <text x="150" y="204" text-anchor="middle">0</text><text x="325" y="204" text-anchor="middle">25%</text><text x="500" y="204" text-anchor="middle">50%</text><text x="675" y="204" text-anchor="middle">75%</text><text x="850" y="204" text-anchor="middle">100% of the hour</text>
+        </g>
+        <text x="16" y="24" class="th">The prefill chips' hour</text>
+        <text x="16" y="72" class="t">Today</text><text x="16" y="90" class="ts">backup at eviction</text>
+        <rect x="150" y="52" width="363" height="44" class="f-compute"/><text x="331" y="79" text-anchor="middle" class="tm" style="fill:var(--panel)">forwards 52%</text>
+        <rect x="513" y="52" width="41" height="44" class="f-free"/>
+        <rect x="554" y="52" width="140" height="44" class="f-wait"/><text x="624" y="72" text-anchor="middle" class="tm" style="fill:var(--panel)">IDLE, turns</text><text x="624" y="88" text-anchor="middle" class="tm" style="fill:var(--panel)">queued 20%</text>
+        <rect x="694" y="52" width="156" height="44" class="f-panel" stroke="var(--line)"/><text x="772" y="79" text-anchor="middle" class="tm">queue empty 21%</text>
+        <text x="16" y="148" class="t">Backup at write</text><text x="16" y="166" class="ts">write_through</text>
+        <rect x="150" y="128" width="419" height="44" class="f-compute"/><text x="359" y="155" text-anchor="middle" class="tm" style="fill:var(--panel)">forwards 60%</text>
+        <rect x="569" y="128" width="36" height="44" class="f-free"/>
+        <rect x="605" y="128" width="9" height="44" class="f-wait"/><text x="609" y="120" text-anchor="middle" class="tm">1.3%</text>
+        <rect x="614" y="128" width="236" height="44" class="f-panel" stroke="var(--line)"/><text x="732" y="155" text-anchor="middle" class="tm">queue empty 32%</text>
+      </svg>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--compute)"></i>computing prompts</span>
+        <span><i style="background:var(--free)"></i>other device work</span>
+        <span><i style="background:var(--wait)"></i>idle while turns are queued: lost to cache movement</span>
+        <span><i style="background:var(--panel);border:1px solid var(--line)"></i>idle, nothing queued: waiting for the decode</span>
+      </div>
+      <figcaption>One fifth of the hour is lost with work waiting. Backing up at write time gives it back; the chips then wait for the decode instead, which is why throughput rises only 3% at this layout.</figcaption>
+    </figure>
+
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 330" role="img" aria-label="Where the wait sits for five variants at 64 lanes. Today: waiting to make room 31 percent, forward blocked on the load copy 4.5 percent, 1.83 requests per second. Larger copy-ahead window: 11 and 12.5 percent, 1.75. Deferral: 19 and 12 percent, 1.78. Keep host copy: 12 and 4.3 percent, 1.89. Backup at write time: 0.4 and 4.3 percent, 1.88.">
+        <!-- 12 px per percent from x=250 -->
+        <text x="16" y="24" class="th">Where the waiting sits, by variant</text>
+        <g class="ts">
+          <line x1="250" y1="40" x2="250" y2="286" stroke="currentColor"/>
+          <line x1="370" y1="40" x2="370" y2="286" stroke="var(--line)"/><line x1="490" y1="40" x2="490" y2="286" stroke="var(--line)"/><line x1="610" y1="40" x2="610" y2="286" stroke="var(--line)"/>
+          <text x="250" y="304" text-anchor="middle">0</text><text x="370" y="304" text-anchor="middle">10%</text><text x="490" y="304" text-anchor="middle">20%</text><text x="610" y="304" text-anchor="middle">30% of scheduler time</text>
+          <text x="790" y="44" text-anchor="middle">requests per second</text>
+        </g>
+        <text x="16" y="70" class="t">Today</text>
+        <rect x="250" y="54" width="372" height="16" class="f-wait"/><text x="630" y="67" class="tm">31%</text>
+        <rect x="250" y="74" width="54" height="16" class="f-recompute"/><text x="312" y="87" class="tm">4.5%</text>
+        <text x="790" y="78" text-anchor="middle" class="th">1.83</text>
+
+        <text x="16" y="118" class="t">Larger copy-ahead window</text>
+        <rect x="250" y="102" width="133" height="16" class="f-wait"/><text x="391" y="115" class="tm">11%</text>
+        <rect x="250" y="122" width="150" height="16" class="f-recompute"/><text x="408" y="135" class="tm">12.5%</text>
+        <text x="790" y="126" text-anchor="middle" class="th">1.75</text>
+
+        <text x="16" y="166" class="t">Deferral (PR 2851)</text>
+        <rect x="250" y="150" width="233" height="16" class="f-wait"/><text x="491" y="163" class="tm">19%</text>
+        <rect x="250" y="170" width="145" height="16" class="f-recompute"/><text x="403" y="183" class="tm">12%</text>
+        <text x="790" y="174" text-anchor="middle" class="th">1.78</text>
+
+        <text x="16" y="214" class="t">Keep host copy after a load</text>
+        <rect x="250" y="198" width="145" height="16" class="f-wait"/><text x="403" y="211" class="tm">12%</text>
+        <rect x="250" y="218" width="52" height="16" class="f-recompute"/><text x="310" y="231" class="tm">4.3%</text>
+        <text x="790" y="222" text-anchor="middle" class="th">1.89</text>
+
+        <text x="16" y="262" class="t">Backup at write (write_through)</text>
+        <rect x="250" y="246" width="5" height="16" class="f-wait"/><text x="263" y="259" class="tm">0.4%</text>
+        <rect x="250" y="266" width="52" height="16" class="f-recompute"/><text x="310" y="279" class="tm">4.3%</text>
+        <text x="790" y="270" text-anchor="middle" class="th">1.88</text>
+      </svg>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--wait)"></i>scheduler waiting to make room (backup acknowledgements)</span>
+        <span><i style="background:var(--recompute)"></i>forward blocked on the load copy</span>
+      </div>
+      <figcaption>The first two fixes shrink the amber bar and grow the red one: the wait moves into the copy channel and the request rate falls. The last two shrink amber without growing red. A single wait costs about 190 ms for a backup acknowledgement, 200 to 280 ms for a load copy, of which the forward waits 75 ms today and 190 to 225 ms when backups run ahead.</figcaption>
+    </figure>
+  </section>
+
+  <section>
     <h2>The mechanism</h2>
     <p>Each conversation keeps its KV on the prefill's device so the next turn only computes the new tokens. The device pool holds about 48 live conversations. Past that, every new turn has to push someone else out first.</p>
     <figure>
