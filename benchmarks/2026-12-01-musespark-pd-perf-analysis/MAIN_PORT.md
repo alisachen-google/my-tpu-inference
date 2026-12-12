@@ -2651,3 +2651,27 @@ the last diag minute is printed.
 `ub-ctl-c64`, `ub-def-c64a`, `ub-def-c64b` (deferred loads), `ub-wt-c64` (`write_through`), `ub-kd-c64` (host
 duplicates kept), `ub-cpl-c64` (dead-KV counter), `ub-ctl-1p2d`, `ub-def-1p2d` (72 lanes), `ub-kv2-ctl`,
 `ub-kv2-on`. Their cdk twins that got admitted meanwhile keep running on gsc.
+
+### 07:32 UTC: nap ubench validated; credentials expired again; extend-path deferral written
+
+- Credentials expired at about 06:58 (`invalid_rapt`, about nine hours after the last hand-over): no cdk or
+  kubectl; results are read from the buckets.
+- **`ub-off-c48`** (best offload config, 48 lanes, timed phase 2,700 s on nap ubench): 33,696 tok/s per chip,
+  p90 / median 136.1 / 162.4, TTFT mean 2.8 s, 1.769 requests per second, 2 errors. The cdk run of the same
+  config with 3,600 s (`j-f3907970-07eb-436c-8add`): 34,004 at 131.0, 1.768 requests per second. **-0.9%
+  throughput, +3.9% p90, equal request rate: the ubench queue with the shorter timed phase reproduces the cdk
+  point.** Comparisons are still made against controls run in the same place.
+- Branch `muse-main-defer-load`, two more commits (nothing run; unit tests wait for credentials):
+  - `072d3d976f` `SGLANG_TPU_HICACHE_EVICT_BATCH_WINDOW_BACKUPS`: found on reading that the Full device walk
+    already issues all backups and waits once, and that the sliding-window walk copies, waits and frees one
+    victim at a time; the switch issues the window copies of the victims the walk is about to take, waits once,
+    then runs the unmodified walk. New diag fields say how many evictions waited more than once.
+  - `bd0b2f6a74` `SGLANG_TPU_PREFILL_DEFER_EXTEND_EVICTIONS` (+ `_AHEAD_CHUNKS`, default 4): a request with no
+    host load is passed over when the batch so far fits in free pages and would not with it; its room is asked
+    from copy-ahead / free-ahead; when a batch leaves a request mid-prompt, the copies for its next chunks are
+    issued ahead (copies only). A request that would start a chunked prefill is not admitted ahead of a
+    passed-over one. Same bound of 4 passes.
+  - Stated limits: in the synthetic fresh round the pass-over part addresses about nothing (every batch is a
+    chunk continuation that must evict), only the chunks-ahead copies apply; in AgentX the extend path is about
+    19 to 21 points of scheduler time. The 17,200 waits in 10,960 eviction calls do not prove several victims
+    per call (each backup makes two wait calls, one usually empty): the new diag field measures it.
