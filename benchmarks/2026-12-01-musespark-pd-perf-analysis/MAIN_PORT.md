@@ -2335,3 +2335,33 @@ chip at p90 interactivity 150 to 190 (decodes at two thirds of their load). Belo
 above it in interactivity. Falsifiers: hit rate under 0.95 on either prefill (the routing key does not keep
 trajectories together), the router's `with-parent` count staying 0, or uneven prefill queues (hash imbalance)
 with one prefill idle.
+
+### 01:47 UTC: why a second decode adds neither throughput nor interactivity; breakdown of 1P:2D with the offload
+
+Device breakdown of `j-8d725464-825c-4b44-869a` (1P:2D, 72 lanes, offload on), recovered from its saved logs:
+prefill 75.1% busy (forwards 71.9%, 426 ms each), hit rate 0.945 with 70% of hits from host, 46.0M new tokens
+(7,057 per request), queue 16.2, 36% of batches at the cap; idle with requests queued 19.2% of the hour (14.4%
+before a load from host). Decodes 78.1% and 78.3% busy, 146 and 160 steps per second.
+
+Per completed request on the prefill engine (wall seconds = hour / requests):
+
+| | 1P:1D 48 lanes `j-f3907970-07eb-436c-8add` | 1P:2D 72 lanes | Compute limit |
+|---|---|---|---|
+| Forward the request needs | 0.275 | 0.275 | 0.275 |
+| Forward spent on recompute | | 0.120 | |
+| Idle with requests queued (cache movement) | 0.034 | 0.105 | |
+| Other idle | 0.248 (the decode is full) | 0.049 | 0.031 (10% slack) |
+| Total | 0.557 | 0.549 | 0.306 |
+| Requests per second | 1.77 | 1.80 | about 3.3 |
+
+- A second decode took away the prefill's waiting-for-the-decode time (0.248 s) and the prefill spent it on
+  recompute (0.120) and cache waits (0.105): the request rate went from 1.77 to 1.80.
+- Same p90 interactivity, 204.8, at 1P:1D 24 lanes and 1P:2D 72 lanes. 1P:2D completes 1.80 requests per second
+  on 12 chips (0.150 per chip), 1P:1D at 24 lanes 1.05 on 8 (0.131): **in requests per chip 1P:2D is 14% ahead;
+  in tokens per chip it is 10% behind**, because its requests carry 129.9K input tokens against 165.1K: with a
+  30 s wait for the first token, conversations advance less far in the hour and each turn replays less cached
+  context. The headline metric counts cached input tokens, so it rewards short waits.
+- Interactivity: each decode of the 1P:2D run steps at 6.2 to 6.9 ms cycles with few requests per step; it is
+  already near the floor of a lightly loaded decode (fixed 4.4 ms per step). More decodes cannot go below that.
+- Page with the diagram: https://claude.ai/artifact/FjoU45aKiDCwZvFudP6jHZ (source
+  `site/prefill-cache-movement.html`).

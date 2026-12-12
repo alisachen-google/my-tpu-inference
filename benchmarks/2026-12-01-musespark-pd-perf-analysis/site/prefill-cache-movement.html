@@ -1,0 +1,230 @@
+<title>Prefill Cache Movement</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; three figures carry the argument (mechanism, one cycle, time per request). */
+:root{
+  --bg:#f6f8f9; --panel:#ffffff; --fg:#17232b; --muted:#5b6b75; --line:#cfd8dd;
+  --compute:#2f6f9f; --recompute:#b4532a; --wait:#c58a12; --free:#9fb0b9; --ok:#2e7d5b;
+  --display:"Space Grotesk","Inter",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#10181d; --panel:#172229; --fg:#e4ecf0; --muted:#93a4ae; --line:#2e3d46;
+  --compute:#6fb0de; --recompute:#e58a5f; --wait:#e9b949; --free:#566873; --ok:#62c39a; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#10181d; --panel:#172229; --fg:#e4ecf0; --muted:#93a4ae; --line:#2e3d46;
+  --compute:#6fb0de; --recompute:#e58a5f; --wait:#e9b949; --free:#566873; --ok:#62c39a; color-scheme:dark }
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.55}
+.wrap{max-width:920px;margin:0 auto;padding-block:36px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:28px}
+h1{font-family:var(--display);font-weight:600;font-size:clamp(26px,4.4vw,38px);line-height:1.12;margin:0;text-wrap:balance}
+h2{font-family:var(--display);font-weight:600;font-size:21px;margin:0;text-wrap:balance}
+p{margin:0;max-width:68ch}
+.lede{font-size:18px;color:var(--fg)}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+section{display:flex;flex-direction:column;gap:12px}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.num{border-top:3px solid var(--line);padding-top:10px;min-width:0}
+.num b{display:block;font-family:var(--display);font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.num span{color:var(--muted);font-size:14px}
+.num.can{border-color:var(--compute)} .num.does{border-color:var(--wait)} .num.gap{border-color:var(--recompute)}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.scroll{overflow-x:auto}
+svg{display:block;max-width:100%;height:auto;min-width:640px;color:var(--fg);font-family:var(--body)}
+figcaption{color:var(--muted);font-size:14px;max-width:72ch}
+.t{fill:currentColor;font-size:13px} .ts{fill:var(--muted);font-size:12px} .tm{fill:currentColor;font-size:12px;font-family:var(--mono)}
+.th{fill:currentColor;font-size:14px;font-weight:600}
+.box{fill:none;stroke:currentColor;stroke-width:1.4}
+.f-compute{fill:var(--compute)} .f-recompute{fill:var(--recompute)} .f-wait{fill:var(--wait)} .f-free{fill:var(--free)} .f-panel{fill:var(--panel)}
+.s-wait{stroke:var(--wait);fill:none;stroke-width:2.2} .s-re{stroke:var(--recompute);fill:none;stroke-width:2.2} .s-fg{stroke:currentColor;fill:none;stroke-width:1.6} .s-ok{stroke:var(--ok);fill:none;stroke-width:2.2}
+.a-wait{fill:var(--wait)} .a-re{fill:var(--recompute)} .a-fg{fill:currentColor} .a-ok{fill:var(--ok)}
+.c-wait{fill:var(--wait)} .c-re{fill:var(--recompute)} .c-ok{fill:var(--ok)}
+.flow{stroke-dasharray:6 7;animation:flow 1.6s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-26}}
+@media (prefers-reduced-motion: reduce){.flow{animation:none}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:13px}
+td.n,th.n{text-align:right;white-space:nowrap}
+ol{margin:0;padding-left:20px;max-width:68ch} li{margin-bottom:6px}
+.note{color:var(--muted);font-size:14px}
+code{font-family:var(--mono);font-size:.9em}
+@media (max-width:560px){.nums{grid-template-columns:1fr}}
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:12px">
+    <div class="eyebrow">Muse Spark P/D on TPU7x · prefill engine · 2026-12-12</div>
+    <h1>Why one prefill stops at 1.9 requests per second</h1>
+    <p class="lede">The prefill's chips could compute about three requests per second. They deliver under two, because conversations no longer fit in device memory and the engine spends its time moving their cached KV in and out, and recomputing what it lost.</p>
+  </header>
+
+  <div class="nums">
+    <div class="num can"><b>≈ 3.0–3.3</b><span>requests/s the forwards alone would allow (0.275 s of forward per request, 90% busy)</span></div>
+    <div class="num does"><b>1.8–1.9</b><span>requests/s measured once the prefill is the limit</span></div>
+    <div class="num gap"><b>0.27 s</b><span>added to every request: 0.12 s recompute, 0.105 s waiting on cache, 0.05 s other</span></div>
+  </div>
+
+  <section>
+    <h2>The mechanism</h2>
+    <p>Each conversation keeps its KV on the prefill's device so the next turn only computes the new tokens. The device pool holds about 48 live conversations. Past that, every new turn has to push someone else out first.</p>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 430" role="img" aria-label="A turn arrives for a conversation whose KV is in host RAM. The prefill first evicts another conversation, waits for its backup copy, then copies the wanted KV back, and only then runs the forward. KV that was lost is recomputed.">
+        <defs>
+          <marker id="aw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="a-wait"/></marker>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="a-re"/></marker>
+          <marker id="af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="a-fg"/></marker>
+        </defs>
+
+        <!-- queue -->
+        <text x="20" y="34" class="th">Turns waiting</text>
+        <text x="20" y="52" class="ts">16 queued on average</text>
+        <g>
+          <rect x="20" y="66" width="96" height="22" rx="3" class="f-free"/><rect x="20" y="94" width="96" height="22" rx="3" class="f-free"/>
+          <rect x="20" y="122" width="96" height="22" rx="3" class="f-free"/><rect x="20" y="150" width="96" height="22" rx="3" class="f-wait"/>
+          <text x="68" y="166" text-anchor="middle" class="tm">next turn</text>
+        </g>
+        <path d="M118 161 H206" class="s-fg" marker-end="url(#af)"/>
+
+        <!-- device pool -->
+        <rect x="210" y="56" width="330" height="170" rx="4" class="box"/>
+        <text x="222" y="78" class="th">Prefill device memory (4 chips)</text>
+        <text x="222" y="96" class="ts">KV of about 48 conversations fits</text>
+        <g>
+          <!-- 12 x 4 cells -->
+          <g class="f-compute">
+            <rect x="222" y="108" width="22" height="20"/><rect x="248" y="108" width="22" height="20"/><rect x="274" y="108" width="22" height="20"/><rect x="300" y="108" width="22" height="20"/><rect x="326" y="108" width="22" height="20"/><rect x="352" y="108" width="22" height="20"/><rect x="378" y="108" width="22" height="20"/><rect x="404" y="108" width="22" height="20"/><rect x="430" y="108" width="22" height="20"/><rect x="456" y="108" width="22" height="20"/><rect x="482" y="108" width="22" height="20"/><rect x="508" y="108" width="22" height="20"/>
+            <rect x="222" y="132" width="22" height="20"/><rect x="248" y="132" width="22" height="20"/><rect x="274" y="132" width="22" height="20"/><rect x="300" y="132" width="22" height="20"/><rect x="326" y="132" width="22" height="20"/><rect x="352" y="132" width="22" height="20"/><rect x="378" y="132" width="22" height="20"/><rect x="404" y="132" width="22" height="20"/><rect x="430" y="132" width="22" height="20"/><rect x="456" y="132" width="22" height="20"/><rect x="482" y="132" width="22" height="20"/><rect x="508" y="132" width="22" height="20"/>
+            <rect x="222" y="156" width="22" height="20"/><rect x="248" y="156" width="22" height="20"/><rect x="274" y="156" width="22" height="20"/><rect x="300" y="156" width="22" height="20"/><rect x="326" y="156" width="22" height="20"/><rect x="352" y="156" width="22" height="20"/><rect x="378" y="156" width="22" height="20"/><rect x="404" y="156" width="22" height="20"/><rect x="430" y="156" width="22" height="20"/><rect x="456" y="156" width="22" height="20"/><rect x="482" y="156" width="22" height="20"/><rect x="508" y="156" width="22" height="20"/>
+            <rect x="222" y="180" width="22" height="20"/><rect x="248" y="180" width="22" height="20"/><rect x="274" y="180" width="22" height="20"/><rect x="300" y="180" width="22" height="20"/><rect x="326" y="180" width="22" height="20"/><rect x="352" y="180" width="22" height="20"/><rect x="378" y="180" width="22" height="20"/><rect x="404" y="180" width="22" height="20"/><rect x="430" y="180" width="22" height="20"/><rect x="456" y="180" width="22" height="20"/>
+          </g>
+          <rect x="482" y="180" width="22" height="20" class="f-wait"/><rect x="508" y="180" width="22" height="20" class="f-wait"/>
+        </g>
+        <text x="222" y="218" class="ts">full: the next turn's KV is not here</text>
+
+        <!-- host -->
+        <rect x="210" y="300" width="330" height="106" rx="4" class="box"/>
+        <text x="222" y="322" class="th">Host RAM (72 GB per rank)</text>
+        <text x="222" y="340" class="ts">61–72% of cache hits come from here past the knee</text>
+        <g class="f-free">
+          <rect x="222" y="352" width="22" height="20"/><rect x="248" y="352" width="22" height="20"/><rect x="274" y="352" width="22" height="20"/><rect x="300" y="352" width="22" height="20"/><rect x="326" y="352" width="22" height="20"/><rect x="352" y="352" width="22" height="20"/><rect x="378" y="352" width="22" height="20"/><rect x="404" y="352" width="22" height="20"/><rect x="430" y="352" width="22" height="20"/><rect x="456" y="352" width="22" height="20"/>
+        </g>
+        <rect x="482" y="352" width="22" height="20" class="f-wait"/><rect x="508" y="352" width="22" height="20" class="f-wait"/>
+        <text x="222" y="392" class="ts">the wanted conversation is parked here</text>
+
+        <!-- step 1: evict down -->
+        <path d="M300 228 V296" class="s-wait flow" marker-end="url(#aw)"/>
+        <circle cx="300" cy="262" r="11" class="c-wait"/><text x="300" y="266" text-anchor="middle" class="tm" style="fill:var(--panel)">1</text>
+        <text x="20" y="252" class="t">Evict a victim: copy it to host</text>
+        <text x="20" y="270" class="ts">it has no host copy yet, so the</text>
+        <text x="20" y="286" class="ts">engine waits ≈190 ms for the ack</text>
+
+        <!-- step 2: load up -->
+        <path d="M494 348 V232" class="s-wait flow" marker-end="url(#aw)"/>
+        <circle cx="494" cy="266" r="11" class="c-wait"/><text x="494" y="270" text-anchor="middle" class="tm" style="fill:var(--panel)">2</text>
+        <text x="552" y="262" class="t">Load the wanted KV back</text>
+        <text x="552" y="280" class="ts">≈160K tokens, 200–280 ms a copy;</text>
+        <text x="552" y="296" class="ts">the forward waits for the tail of it</text>
+
+        <!-- step 3: recompute -->
+        <path d="M540 140 H640" class="s-re" marker-end="url(#ar)"/>
+        <circle cx="590" cy="140" r="11" class="c-re"/><text x="590" y="144" text-anchor="middle" class="tm" style="fill:var(--panel)">3</text>
+        <rect x="644" y="96" width="236" height="96" rx="4" class="box"/>
+        <text x="656" y="118" class="th">Forward on the chips</text>
+        <text x="656" y="138" class="ts">new tokens per request:</text>
+        <text x="656" y="158" class="tm">4,600 when it fits</text>
+        <text x="656" y="176" class="tm">7,100 past the knee (+54%)</text>
+        <text x="552" y="216" class="ts">KV that fell out of host, or whose window slice</text>
+        <text x="552" y="232" class="ts">is gone, is computed again</text>
+
+        <text x="552" y="352" class="ts">Steps 1 and 2 run between forwards:</text>
+        <text x="552" y="368" class="ts">the chips are idle with work queued.</text>
+      </svg>
+      </div>
+      <figcaption>One turn past the knee. The chips sit idle during steps 1 and 2 with requests queued, and step 3 makes the forward itself longer. Step numbers mark order within one turn.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>Where each request's time goes on the prefill</h2>
+    <p>Wall-clock time of the prefill engine divided by completed requests. The top bar is what the chips could do; the other two are measured hours.</p>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 250" role="img" aria-label="Stacked bars of prefill seconds per request. Compute limit 0.31 seconds, about 3.3 requests per second. At 48 lanes 0.56 seconds, mostly idle because the decode is full. At 72 lanes with two decodes 0.55 seconds, of which 0.12 is recompute and 0.105 is waiting on cache movement, 1.8 requests per second.">
+        <!-- scale: 900 px per second, origin x=190 -->
+        <g class="ts">
+          <line x1="190" y1="34" x2="190" y2="214" stroke="currentColor" stroke-width="1"/>
+          <line x1="370" y1="34" x2="370" y2="214" stroke="var(--line)" stroke-width="1"/>
+          <line x1="550" y1="34" x2="550" y2="214" stroke="var(--line)" stroke-width="1"/>
+          <line x1="730" y1="34" x2="730" y2="214" stroke="var(--line)" stroke-width="1"/>
+          <text x="190" y="232" text-anchor="middle">0</text><text x="370" y="232" text-anchor="middle">0.2 s</text><text x="550" y="232" text-anchor="middle">0.4 s</text><text x="730" y="232" text-anchor="middle">0.6 s</text>
+        </g>
+        <!-- limit -->
+        <text x="20" y="62" class="t">Compute limit</text><text x="20" y="78" class="ts">forwards only</text>
+        <rect x="190" y="46" width="248" height="34" class="f-compute"/><rect x="438" y="46" width="28" height="34" class="f-free"/>
+        <text x="476" y="68" class="tm">0.31 s → ≈3.3 req/s</text>
+        <!-- 48 lanes -->
+        <text x="20" y="118" class="t">1P:1D, 48 lanes</text><text x="20" y="134" class="ts">cache fits</text>
+        <rect x="190" y="102" width="248" height="34" class="f-compute"/><rect x="438" y="102" width="31" height="34" class="f-wait"/><rect x="469" y="102" width="223" height="34" class="f-free"/>
+        <text x="702" y="124" class="tm">0.56 s → 1.77 req/s</text>
+        <text x="580" y="96" text-anchor="middle" class="ts">nothing to do: the decode is full</text>
+        <!-- 72 lanes -->
+        <text x="20" y="174" class="t">1P:2D, 72 lanes</text><text x="20" y="190" class="ts">cache does not fit</text>
+        <rect x="190" y="158" width="248" height="34" class="f-compute"/><rect x="438" y="158" width="108" height="34" class="f-recompute"/><rect x="546" y="158" width="95" height="34" class="f-wait"/><rect x="641" y="158" width="44" height="34" class="f-free"/>
+        <text x="695" y="180" class="tm">0.55 s → 1.80 req/s</text>
+        <text x="492" y="206" text-anchor="middle" class="ts">recompute 0.12</text><text x="594" y="206" text-anchor="middle" class="ts">cache 0.105</text>
+      </svg>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--compute)"></i>forward the request needs</span>
+        <span><i style="background:var(--recompute)"></i>forward spent recomputing lost KV</span>
+        <span><i style="background:var(--wait)"></i>idle with turns queued, waiting on cache movement</span>
+        <span><i style="background:var(--free)"></i>other idle</span>
+      </div>
+      <figcaption>The two measured bars have the same length for different reasons. At 48 lanes the prefill waits for the decode. At 72 lanes with a second decode it has all the work it wants and spends the freed time on recompute and cache waits, so the request rate barely moves.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>The same hour, two loads</h2>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>Prefill engine</th><th class="n">48 lanes, 1 decode</th><th class="n">72 lanes, 2 decodes</th></tr></thead>
+      <tbody>
+        <tr><td>Requests per second</td><td class="n">1.77</td><td class="n">1.80</td></tr>
+        <tr><td>Cache hit rate</td><td class="n">0.970</td><td class="n">0.945</td></tr>
+        <tr><td>Hits served from host RAM</td><td class="n">32%</td><td class="n">70%</td></tr>
+        <tr><td>New tokens computed per request</td><td class="n">4,600</td><td class="n">7,100</td></tr>
+        <tr><td>Mean forward</td><td class="n">290 ms</td><td class="n">426 ms</td></tr>
+        <tr><td>Chips busy in forwards</td><td class="n">49%</td><td class="n">72%</td></tr>
+        <tr><td>Idle with turns queued</td><td class="n">6%</td><td class="n">19%</td></tr>
+        <tr><td>Turns waiting, average</td><td class="n">0.9</td><td class="n">16</td></tr>
+        <tr><td>Time to first token, mean</td><td class="n">4.0 s</td><td class="n">30.6 s</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="note">Runs <code>j-f3907970-07eb-436c-8add</code> and <code>j-8d725464-825c-4b44-869a</code>, both on main with the KV offload to decode DRAM on. Single one-hour runs.</p>
+  </section>
+
+  <section>
+    <h2>What this does to the layouts</h2>
+    <p>A second or third decode only pays if the prefill can feed it. One prefill tops out at 1.8–1.9 requests per second whether it has one decode or two behind it, so the extra decode chips run half empty.</p>
+    <ol>
+      <li><strong>1P:2D</strong> needs about 3 requests per second from its one prefill to match aggregated serving. It gets 1.8.</li>
+      <li><strong>2P:3D</strong> would be about 7% ahead of aggregated on paper. That figure assumed both prefills at their compute limit; at today's rate the layout is prefill-bound.</li>
+      <li><strong>1P:1D</strong> is the best layout today because its decode fills up at 48–52 lanes, just before the prefill's cache overflows.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>What would lift the limit</h2>
+    <ol>
+      <li><strong>Back up before eviction, not during it.</strong> A third of the prefill scheduler's time at 64 lanes is evictions waiting for a backup copy to be acknowledged. If victims already had a host copy, step 1 would cost nothing.</li>
+      <li><strong>Start the load while the previous forward runs.</strong> The copy already overlaps the forward for most of its length; making room first is what blocks it.</li>
+      <li><strong>Keep more KV reachable.</strong> The offload to decode DRAM already cut recompute (+16% throughput at 56 lanes, +30% at 1P:2D). The window slices that go missing at prefix boundaries are the remaining loss.</li>
+    </ol>
+    <p class="note">Not measured here: how much of the 0.12 s of recompute each item would recover. The split of the waiting time comes from a timer added on 2026-12-11 and two runs; run-to-run spread at 64 lanes was 20%.</p>
+  </section>
+</div>
