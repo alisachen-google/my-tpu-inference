@@ -2560,3 +2560,14 @@ and mapped tree) and the dead job deleted:
 Still running: 2P:3D at 96 lanes `j-30860aec-7c7c-411b-be14` and 112 lanes `j-1e538150-414d-4dba-b8a2` (both
 preempted once and readmitted). Upstream PR branch for the deferred loads is being ported onto #2767's head
 (`hicache-defer-host-loads`, tree `wt-pr-defer`), at the user's request for a PR.
+
+### 05:27 UTC: draft PR for the deferred host loads
+
+sgl-project/sglang-torchtpu#2851 (draft), "[Perf] [TPU] hicache: Do not hold a prefill batch for one request's
+host load (SGLANG_TPU_PREFILL_DEFER_HOST_LOADS)", head `alisachen-google:hicache-defer-host-loads`
+(`3adfaa0526`), stacked on #2767: three commits on top of its three (`f899f7e146` free-ahead, `0f1e3c489f`
+room demand + `load_back_room`, `3adfaa0526` the switch and its tests). The two diag commits were left out
+(they need the dev-only `cache_wait_diag` module); the defer module gates its own diag line.
+Unit tests on the PR branch in the main image `j-8fc8369c-230a-4c03-af6a`: 89 passed, 1 failed (the fence loop
+test that fails on main). The PR states what is not verified: deferral under load, and that on that base (no
+#2815 to #2817) room can stall behind a backed-up victim with a device-only window slice.
