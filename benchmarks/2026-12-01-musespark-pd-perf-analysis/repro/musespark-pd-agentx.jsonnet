@@ -539,11 +539,47 @@ local sglangScrape = |||
           |    except Exception as e:
           |        print("KVVAL %s %d ERROR %r" % (tag, i, e), flush=True)
           |        return None
-          |first = [ask(i, "round1") for i in range(N)]
-          |second = [ask(i, "round2") for i in range(N)]
-          |same = [i for i in range(N) if first[i] is not None and first[i] == second[i]]
-          |bad = [i for i in range(N) if i not in same]
-          |print("KVVAL_SUMMARY prompts=%d round2_equals_round1=%d differing=%s errors=%d" % (N, len(same), bad, sum(x is None for x in first + second)), flush=True)
+          |CONC = int(os.environ.get("KVVAL_CONC", "1"))
+          |ROUNDS = int(os.environ.get("KVVAL_ROUNDS", "2"))
+          |FRESH = int(os.environ.get("KVVAL_FRESH", "0"))
+          |FRESH_PAIRS = int(os.environ.get("KVVAL_FRESH_PAIRS", "1500"))
+          |if CONC <= 1 and ROUNDS == 2 and FRESH == 0:
+          |    first = [ask(i, "round1") for i in range(N)]
+          |    second = [ask(i, "round2") for i in range(N)]
+          |    same = [i for i in range(N) if first[i] is not None and first[i] == second[i]]
+          |    bad = [i for i in range(N) if i not in same]
+          |    print("KVVAL_SUMMARY prompts=%d round2_equals_round1=%d differing=%s errors=%d" % (N, len(same), bad, sum(x is None for x in first + second)), flush=True)
+          |else:
+          |    # Concurrent rounds: every round sends the N long prompts (cached after round 1) interleaved with FRESH
+          |    # short prompts no round has seen, CONC at a time, so a queued long prompt that must load its prefix
+          |    # from host shares the queue with requests that need no load.
+          |    import concurrent.futures
+          |    def fresh(r, j):
+          |        rng = random.Random(900000 + 1000 * r + j)
+          |        doc = " ".join("item%d=%d" % (k, rng.randrange(100000)) for k in range(FRESH_PAIRS))
+          |        body = {"model": model, "messages": [{"role": "user", "content": "Fresh %d-%d. %s Question: what is the value of item7? Answer in the form item7=value." % (r, j, doc)}], "max_tokens": 64, "temperature": 0}
+          |        t = time.time()
+          |        try:
+          |            req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+          |            json.load(urllib.request.urlopen(req, timeout=3600))
+          |            print("KVFRESH round%d %d secs=%.1f" % (r, j, time.time() - t), flush=True)
+          |        except Exception as e:
+          |            print("KVFRESH round%d %d ERROR %r" % (r, j, e), flush=True)
+          |    for r in range(1, ROUNDS + 1):
+          |        jobs = []
+          |        per = max(1, FRESH // max(N, 1)) if FRESH else 0
+          |        j = 0
+          |        for i in range(N):
+          |            jobs.append(("long", i))
+          |            for _ in range(per):
+          |                if j < FRESH:
+          |                    jobs.append(("fresh", j)); j += 1
+          |        t0 = time.time()
+          |        with concurrent.futures.ThreadPoolExecutor(max_workers=CONC) as ex:
+          |            futs = [ex.submit(ask, i, "round%d" % r) if kind == "long" else ex.submit(fresh, r, i) for kind, i in jobs]
+          |            for f in futs:
+          |                f.result()
+          |        print("KVVAL_ROUND round%d prompts=%d fresh=%d conc=%d secs=%.1f" % (r, N, j, CONC, time.time() - t0), flush=True)
         '
         VLLM_URL="${VLLM_URL:-}" SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-${MODEL_NAME:-}}" python3 -c "$(printf "%s" "$KVVAL_CODE" | sed "s/^ *|//")" || true
       fi

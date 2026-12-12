@@ -2571,3 +2571,49 @@ room demand + `load_back_room`, `3adfaa0526` the switch and its tests). The two 
 Unit tests on the PR branch in the main image `j-8fc8369c-230a-4c03-af6a`: 89 passed, 1 failed (the fence loop
 test that fails on main). The PR states what is not verified: deferral under load, and that on that base (no
 #2815 to #2817) room can stall behind a backed-up victim with a device-only window slice.
+
+### 05:48 UTC: 2P:3D at 112 lanes is balanced: 28,706 tok/s per chip at p90 155.6; ubench queue on nap opened as capacity
+
+**2P:3D, 20 chips, 112 lanes** `j-1e538150-414d-4dba-b8a2` (`muse-main-best-offload-scaleout`, offload on, routing
+by the root conversation): 28,706 tok/s per chip (574,100 in total), p90 / median 155.6 / 231.0, TTFT mean 6.6 s,
+4.263 requests per second, 15,455 requests, 0 errors.
+- Prefill 0: 68.1% busy (forwards 63.8%), hit rate 0.959, 44% of hits from host, queue 5.9, idle with requests
+  queued 19.0% (12.6% before a host load). Decodes 89.6%, 94.9%, 95.0% busy.
+- 2.13 requests per second per prefill at 56 lanes each: above the 1.8 to 1.9 seen with one decode behind a
+  prefill, because 1.5 decodes per prefill keep it fed without pushing it past the knee.
+- Prediction was 3.4 to 3.8 requests per second and 24,000 to 28,000 per chip: measured 4.26 and 28,706, above
+  the range. No falsifier fired (hit rate 0.959, both sides busy).
+- Against 1P:1D with the offload at the same p90 (interpolated between 32 lanes, 25,030 at 158.4, and 40 lanes,
+  27,617 at 148.8: about 25,800): **+11%**. Against aggregated at that p90 (about 33,400): -14%.
+  Chip-seconds per request: 20 / 4.263 = 4.69 (1P:1D best 4.20 to 4.52, aggregated 3.79 to 3.85): requests here
+  are the mix of a 6.6 s TTFT.
+- The (first) result line printed 71,765 per chip: the report script defaulted to 8 chips. The published value
+  uses the recipe's 20.
+
+**Capacity.** No booking of ours is active. gsc cdk queue 472 of 512 used with 94 pending, default cluster full,
+gsc `priority-dev` 34 pending. **nap `ubench-regression-tests` has 224 chips nominal and 4 in use**, no
+preemption; its 120-minute limit (a guardrail, respected) fits a 2,700 s timed phase, not 3,600 s.
+`/mnt/disks/scratch/alisachen/ubench-muse/ub_run.sh <name> <submit script> <args>` wraps the usual submit
+scripts for it (the port tool needed the new reservation label and a kubeconfig that works; the staging check
+for `.sglang_rev` is relaxed). First runs there: `ub-off-c48` (best offload config, 48 lanes, 2,700 s, to
+validate against 34,004 at 131.0 from cdk), and the stress pair below. Results from there do not land on cdk
+dashes.
+
+**Stress data set for the deferred host loads (user's request).** `kvfast.sh` stress mode (`KVCONC`,
+`KVROUNDS`, `KVFRESH`; client in the recipe): 24 long prompts of 128K with known answers, device pool of
+524,288 tokens (4 prompts), host cache 72 GB (all 24 fit on host), 3 rounds, 8 requests at a time, 24 short
+never-seen prompts mixed into every round. From round 2 every long prompt has to load its prefix from host and
+evict a device victim, with fresh prompts queued next to it. Runs on `muse-main-defer-load`: control
+`ub-kvs-ctl`, switch on `ub-kvs-on` (nap ubench). Prediction: control shows idle with requests queued above
+15% in rounds 2 and 3; with the switch, `requests deferred` above 0, rounds 2 and 3 shorter by 10% or more,
+fresh prompts answered sooner, long-prompt answers equal to the control's (right / wrong counts within the
+spread; texts need not match across paths). Falsifier: no deferral, or equal round times.
+
+Write-back authorship (user's question): the `write_back` policy of the HiCache cache controller is from
+Zhiqiang Xie (`5d6e9467d4`, 2025-01-10, "Cache controller for hierarchical caching", upstream sglang #2804, then
+#2693); the TPU copy-ahead module `sglang_tpu/hicache_write_back_copy_ahead.py` enters this repository in
+`ed86c17e7f` (jcc-google, 2026-11-03, #1865, a squashed import, so the commit does not say who wrote it), with
+later fixes by Yifei Xu (#2056, #2444), Devanshu Jain (#1959), Angela Yi (#2710).
+
+Skill added: `skills/tpu-device-idle-audit/SKILL.md` (the retro the user asked for: why the code had no idle
+check, and the habit to keep).
