@@ -2277,3 +2277,42 @@ Load-back timer, rank 0, summed over the run (5,257 s including warm-up; `repro/
   question for 1P:2D, with this timer as the instrument.
 - `rung.sh` printed a negative window for this run (the hour crossed midnight UTC): the device breakdown is
   missing; the script needs day arithmetic.
+
+### 00:58 UTC: the P/D best curve to the right; 64 lanes with the timer; eviction waits are the prefill's cost
+
+`muse-main-best-offload`, offload on, 1P:1D, 8 chips (published to the dashes `d-98daa381-510e-4d1f-8641` and
+`d-4aaa44ce-fde5-4e63-a01b`):
+
+| Lanes | Run | Tok/s per chip | p90 / median interactivity | TTFT mean | Req/s | Aggregated at that p90 (interpolated) | P/D against it |
+|---|---|---|---|---|---|---|---|
+| 16 | `j-b974cca5-512f-4fc8-a876` | 14,133 | 274.2 / 377.3 | 1.1 s | 0.729 | about 19,500 | -27% |
+| 24 | `j-470c1e3d-aecd-4893-97ce` | 21,763 | 204.8 / 315.0 | 1.9 s | 1.048 | about 25,600 | -15% |
+| 32 | `j-21edbc3b-3c86-429a-8ef7` | 25,030 | 158.4 / 250.7 | 4.7 s | 1.184 | about 32,800 | -24% |
+| 40 | `j-05c3c1e9-6d49-4e6c-99a1` | 27,617 | 148.8 | | | about 34,800 | -21% |
+| 48 | `j-f3907970-07eb-436c-8add` | 34,004 | 131.0 / 158.9 | 4.0 s | 1.768 | about 37,700 | -10% |
+| 52 | `j-de5a5696-c8bb-4b21-9c2e` | 34,004 | 124.9 / 147.3 | 6.3 s | 1.907 | 39,715 | -14% |
+| 56 | `j-2ffae662-da21-488a-9213` | 32,429 | 120.3 | 10.6 s | 1.882 | about 41,200 | -21% |
+| 64 | `j-fe13d091-c050-4f8a-b892` | 29,901 | 113.6 | 19.7 s | 1.833 | 43,399 | -31% |
+
+- Correction to README 17.7 (fixed there): 1P:1D at 24 lanes gives 21,763 at p90 204.8, above 1P:2D at 72 lanes
+  (19,592 at the same 204.8). 1P:2D is on no part of the frontier today.
+- The pair is closest to aggregated at its own best point (48 lanes, -10%) and 15% to 27% under it to the right:
+  at low load the single decode engine steps all requests and the prefill chips idle.
+- The 32- and 40-lane points are below a smooth curve through 24 and 48 (25,030 and 27,617 against 34,004 at 48):
+  single runs; the 40-lane run on main without the offload gave 30,062 at 139.0. Not explained; worth a repeat
+  before reading a shape into it.
+
+**64 lanes with the timer** `j-3205792a-fe09-4583-a787` (free-ahead 262,144): 24,004 tok/s per chip, p90 123.6,
+1.535 requests per second, 38 errors, hit rate 0.924, 72% of hits from host. The same settings without the
+timer commit gave 29,901 at 113.6 (`j-fe13d091-c050-4f8a-b892`): **two runs of one setting 20% apart** at an
+overloaded point. Single-run differences under that size at 64 lanes mean nothing; a second control is running.
+Scheduler time (rank 0): `evict_for_alloc` 34.1%, `ack_wait` 32.7%, `sync_wait` 19.5%, load from host 11.7%
+(of which waiting for a backup ack 9.8%, allocator sync 0.8%); forward blocked on the copy 2.1%.
+A third of the prefill scheduler's time at 64 lanes is eviction waiting for backup acknowledgements.
+
+Reopened with the timer as instrument (both were closed on 2026-12-08 at a decode-bound point; here the prefill
+is the bound): at 64 lanes, offload on, a second control `j-57a85220-c71f-4460-8750`, copy-ahead window 262,144
+`j-b6b7883c-c844-471d-bb46`, `write_through` `j-6dc8194a-1070-4ef7-b1e9`. Prediction: `ack_wait` falls below 15%
+of scheduler time in at least one of them and requests per second rise above both controls (1.54, 1.83).
+Falsifier: `ack_wait` falls and requests per second do not move (then the wait is not what binds), or it does
+not fall.
