@@ -356,6 +356,47 @@ called noise or a regression. In serving the base's wait was 10 to 16 s per minu
 workload showed (38 to 51 s), so the static test overstated the prize. 1P:2D pairs (`ub-ax2-*`, 60 and 72
 lanes), where the prefill is the limit, are running.
 
+### Measured: 1P:2D (2026-12-12, nap queue, 2,700 s, offload on, 12 chips)
+
+| Run | Lanes | tok/s per chip | req/s | p90 / p50 interactivity | TTFT mean / p90 (s) | Hit rate | Errors |
+|---|---|---|---|---|---|---|---|
+| base `ub-ax2-base60` | 60 | 24,159 | 2.118 | 190.1 / 298.9 | 10.8 / 29.5 | 0.9423 | 0 |
+| reserve `ub-ax2-new60` | 60 | 24,478 | 2.146 | 186.2 / 284.7 | 10.5 / 28.1 | 0.9415 | 0 |
+| gain | | +1.3% | +1.3% | -2.1% / -4.8% | -3% / -5% | -0.08 pt | |
+| base `ub-ax2-base72` | 72 | 21,134 | 1.881 | 185.9 / 286.9 | 22.5 / 62.3 | 0.9275 | 2 |
+| reserve `ub-ax2-new72` | 72 | 21,073 | 1.830 | 198.0 / 286.9 | 23.0 / 58.3 | 0.9288 | 8 |
+| gain | | -0.3% | -2.7% | +6.5% / 0% | +2% / -6% | +0.13 pt | |
+
+Prefill scheduler, per 60 s mid-run:
+
+| | base 60 | reserve 60 | base 72 | reserve 72 |
+|---|---|---|---|---|
+| waiting for a backup acknowledgement | 15.3 s | 7.2 s | 17.0 s | 5.8 s |
+| choosing the next batch (total) | 26.4 s | 17.8 s | 24.9 s | 14.8 s |
+| waiting for the forward's result | 19.1 s | 27.3 s | 22.7 s | 32.0 s |
+| new prompt tokens per second | 19.4K | 19.8K | 22.7K | 22.2K |
+| batches served from free room | | 74% | | 72% |
+
+**The central estimate is wrong; the low column holds.** The wait is gone from the scheduler (acknowledgement
+waits down 53% to 66%) and the time went straight into waiting for the forward: the prefill computes the same
+19K to 23K new tokens per second with or without the fix. In serving the eviction wait was overlapping the
+running forward, not idling the device. The prefill is **compute-bound**, and its request rate is set by how
+many prompt tokens it must compute per request, that is by the hit rate: 0.942 at 60 lanes gives 2.12
+requests/s, 0.928 at 72 lanes gives 1.83 to 1.88.
+
+Consequences:
+
+- The reserve is correct and harmless (hit rate unchanged, no metric outside noise) but it is **not** a
+  throughput feature. It does not earn a place in a PR as a performance change.
+- The `write_through` gain at 1P:2D (22,860 tok/s per chip, 1.987 req/s) is smaller than first reported:
+  against today's base (21,134, 1.881) it is +8% and +5.6%, and two identical write-back bases differ by 4% to
+  6% (20,270 and 21,134; 1.769 and 1.881). It needs a repeat before it counts.
+- **1P:2D runs better at 60 lanes than at 72 on every metric** (24.2K to 24.5K tok/s per chip at p90 186 to
+  190, against 21.1K at 186 to 198): 72 lanes is past the prefill's knee. At p90 near 188 the 1P:1D curve gives
+  about 22.9K (between its 24- and 32-lane points), so 1P:2D at 60 lanes is about 6% above it.
+- The lever on the prefill is now the tokens it must compute: cache capacity and hit rate (host tier, the
+  offload's coverage and recall), not waits.
+
 ### What it means against the targets
 
 - Against aggregated serving at equal interactivity (p90 about 125): P/D is at 34,004 tok/s per chip against

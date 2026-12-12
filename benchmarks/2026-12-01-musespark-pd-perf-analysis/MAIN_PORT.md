@@ -2993,3 +2993,20 @@ static workload shown to be memory-bound (host full-KV room for hits, device ful
 WRITE_BACK_JOURNEY.md 7.6. Branch head `4323e74e50`, unit 199 passed.
 Next: 1P:2D pairs `ub-ax2-new72` / `ub-ax2-base72`, `ub-ax2-new60` / `ub-ax2-base60` running. 2P:3D needs the
 session-hash router commits (on `muse-main-best-offload-scaleout`), which the deferral branch does not carry.
+
+### 15:41 UTC: reserve at 1P:2D: wait removed, throughput flat. The prefill is compute-bound
+
+1P:2D pairs (12 chips): 60 lanes base 24,159 tok/s per chip, 2.118 req/s, p90 190.1, TTFT p90 29.5 s; reserve
+24,478 (+1.3%), 2.146, 186.2, 28.1 s. 72 lanes base 21,134, 1.881, 185.9, 62.3 s (2 errors); reserve 21,073
+(-0.3%), 1.830 (-2.7%), 198.0, 58.3 s (8 errors). Ack wait per minute 15.3 → 7.2 s and 17.0 → 5.8 s; the time
+moved to waiting for the forward (19 → 27 s, 23 → 32 s); new tokens per second flat (19.4K / 19.8K, 22.7K /
+22.2K). Prediction (about +13%, as write_through) falsified.
+- Lesson: an eviction wait that overlaps the running forward is not device idle. The static idle metric (gaps
+  between forwards) was real there because that workload was small-batch and memory-bound; in serving the
+  prefill computes at its rate either way. Measure tokens per device-second before building for a wait.
+- The write_through "+12.8%" at 1P:2D was against one control (20,270); against today's base it is +8%; two
+  identical bases differ by 4% to 6%. To repeat.
+- New operating point: 1P:2D at 60 lanes (24.2K to 24.5K at p90 186 to 190) beats 72 lanes on every metric and
+  sits about 6% above the 1P:1D curve at that interactivity.
+- Running: 2P:3D pair `ub-ax3-new112` / `ub-ax3-base112` (branch `muse-main-defer-scaleout` = deferral head +
+  the two router commits).
