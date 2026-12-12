@@ -296,7 +296,8 @@ more concurrent requests. So the gain must be read at equal interactivity, not a
 | `write_through` against write-back, 1P:2D 72 lanes | +12.8% tok/s per chip, +12.3% req/s, p90 interactivity 209 → 163 | same queue |
 | `write_through` against write-back, 2P:3D 112 lanes | +6.5% tok/s per chip, +4.3% req/s, TTFT p90 23.0 → 11.2 s | same queue |
 | Extra prompt tokens `write_through` recomputes, 64 lanes | 34.4M against 30.8M-32.2M uncached (+7% to +11%) | OFFLOAD_TRACE.md, B |
-| Roofline with no idle on either engine | 3.35 chip-seconds per request against about 4.2 today at 1P:1D (up to +25%) | README 17.7 |
+| Who is the limit at 1P:1D, 48-52 lanes | the decode (91% to 94% busy); the prefill is 44% to 46% idle because the work needs chips 1 : 1.7 | README 17.7 |
+| Roofline with no idle and chips in the ratio the work needs | 3.35 chip-seconds per request (1P:1D today: about 4.2) | README 17.7 |
 
 `write_through` is the natural experiment: it removes the same wait, and pays for it with a lower hit rate.
 Write-back with the reserve aims at the same removal without that payment.
@@ -305,8 +306,8 @@ Write-back with the reserve aims at the same removal without that payment.
 
 | Layout, load | Low: batching loss holds in serving | Central: equals `write_through`'s gain | High: also keeps write-back's hit rate |
 |---|---|---|---|
-| 1P:1D, 48-52 lanes (best point, near the knee) | 0% | 0% to +2% req/s; TTFT lower | +3% to +5% |
-| 1P:1D, 64 lanes (past the knee) | 0% | +2% to +4% tok/s per chip | +10% to +12% |
+| 1P:1D, 48-52 lanes (best point; decode-bound) | 0% | 0% to +2% req/s; TTFT lower | +2% to +3% (the decode is 91% to 94% busy) |
+| 1P:1D, 64 lanes (past the knee) | 0% | +2% to +4% tok/s per chip | +5% to +8%, capped by the decode |
 | 1P:2D, 72 lanes (prefill is the limit) | 0% | about +13% tok/s per chip | +18% to +22% |
 | 2P:3D, 112 lanes | 0% | about +6% tok/s per chip, TTFT p90 about halved | +12% to +15% |
 
@@ -321,8 +322,10 @@ How each column is derived:
   pay that, so its prefill request rate could be higher by about that factor on top: (1 + central) × 1.07 to
   1.11. This assumes the reserve reaches `write_through`'s idle level in serving (static: 0.95% against 0.2%)
   and that the reserve's earlier eviction of window slices does not cost hits (static: hit rate unchanged).
-- **Ceiling.** With no idle on either engine the roofline is about +25% at 1P:1D; the prefill-side wait is
-  only part of that gap.
+- **Ceiling.** At 1P:1D the decode is the limit, so most of the prefill's idle there is ratio idle (4 prefill
+  chips for work that needs 1 : 1.7), which no eviction fix removes. The fix pays in the layouts that give the
+  prefill more decode to feed: 1P:2D and 2P:3D. The roofline of 3.35 chip-seconds per request needs both the
+  right ratio and no idle.
 
 ### What it means against the targets
 
