@@ -95,3 +95,102 @@ bootstrap queue until the pull settles; it does not block the device or other re
 
 Not verifiable from the logs: tokens truly dropped from the prefill host tier, per-transfer durations, true link
 capacity, how long a stored push's prefill copy survives, which zero-prefix requests are returning sessions.
+
+---
+
+# Deeper pass (2026-12-12, later): where the copies come from, and what the recompute is
+
+Method: the client's `profile_export.jsonl` (conversation id, turn, prompt tokens, cached tokens per request)
+joined to the prefill's `Recompute diag` lines on exact prompt length plus time (1,396 of 1,396 joined at 56
+lanes). Expected prefix of a returning turn = the previous turn's prompt length, floored to a page.
+Correction to the first pass: its 50.6M "recomputed" was the whole log including the cold warm-up; the timed
+phase has 30.3M uncached tokens at 56 lanes.
+
+## A. Every point where the same KV is held twice
+
+No code path removes a copy because another copy exists; every removal is LRU pressure on one tier.
+
+| # | Point | Copies | Created by | Removed by | Measured |
+|---|---|---|---|---|---|
+| 1 | Stored push | prefill host + decode host | `_finish_push` keeps the prefill copy and ages it (pusher:292-299, radix_host_ops:393-416) | next prefill host eviction; any access re-stamps it | count only: 1,279 to 1,468 stored |
+| 2 | Push in flight | prefill host (locked) + decode landing pages | pusher:383, receiver:235-258 | settle; up to 60 s if declined | section 3 |
+| 3 | Tail push | (avoids a resend) | pusher:332-344, receiver:192-209 | n/a | reused 61M to 83M against 40M to 43M landed |
+| 4 | Held-prefix record is per decode (1P:2D) | decode A host + decode B host | `_held_by[node][peer]` (pusher:149, 317-324) | each decode's LRU | 71.0M landed on two decodes against about 42M |
+| 5 | Recall | decode host copy stays + new prefill host copy | puller:431-442; the offerer only unpins (offerer:100-112) | decode LRU | 200 to 343 pulls, 46.5M to 72.2M tokens |
+| 6 | Recall starts at the host-backed prefix | prefill device + a new prefill host backup | radix_host_ops:419-439, puller:301, 329-350; adoption radix_host_ops:273-323 (write-back only) | duplicate reclaim under host pressure | adopted 27.0M, 26.8M, 22.0M, 6.8M |
+| 7 | Recalled pages already backed locally | transient | fetched, then freed at insert (radix_host_ops:319-320) | at once | no counter |
+| 8 | Recalled prefix admitted | prefill device + prefill host + decode host | normal load-back | duplicate reclaim (write-back) or never (write_through) | none |
+| 9 | Decode offers what the prefill holds | prefill (any tier) + decode host | an offer on every request with a decode match (hooks:258, offerer:46-73) | nothing | 82% of offers filtered |
+| 10 | Decode serves its own request from its pool copy | decode host + decode device | decode matches its tree and loads back; the prefill sends only the rest (`decode.py`:1946-1958, `prefill.py`:571-582) | decode device eviction | none |
+| 11 | Decode's working KV of a request | not a lasting duplicate (never inserted, freed at the end) | hooks:160-165 | request end | |
+| 12 | `write_through` | prefill device + prefill host for every cached node, by design | backup at insert | with the node | unique prefill capacity about 12.3M, not 17.3M |
+
+A possible cause of the `prefix_missing` declines (inference, unverified): the decode's own cache runs
+write-back, so the load-back of row 10 leaves a device+host duplicate on the decode; the receiver's host eviction
+reclaims such host copies first, the prefix is then no longer whole in the decode's host RAM, and the next tail
+push is declined (receiver:204-208).
+
+## B. What the uncached tokens are (timed phase, M tokens)
+
+| Run | Uncached | Hit rate | First turn of a session | New tokens of returning turns | Lost prefix |
+|---|---|---|---|---|---|
+| `j-f0e0b8b0-5a21-42bb-ad5c` (no offload, 56) | 27.52 | 96.58% | 8.71 (32%) | 16.43 (60%) | 2.38 (8.6%) |
+| `j-2ffae662-da21-488a-9213` (offload, 56) | 30.26 | 96.76% | 9.33 (31%) | 18.60 (61%) | 2.33 (7.7%) |
+| `j-57a85220-c71f-4460-8750` (64) | 30.82 | 96.42% | 9.55 (31%) | 18.27 (59%) | 3.00 (9.7%) |
+| `j-bbf86929-8847-4de3-a47c` (64) | 32.16 | 96.32% | 9.53 (30%) | 18.64 (58%) | 4.00 (12.4%) |
+| `j-04b2a7af-0e00-4ff1-875f` (64, write_through) | 34.37 | 96.15% | 9.71 (28%) | 18.70 (54%) | 5.96 (17.3%) |
+| `j-8d725464-825c-4b44-869a` (1P:2D, 72) | 41.27 | 95.13% | 11.03 (27%) | 19.63 (48%) | 10.61 (25.7%) |
+
+92% of the zero-prefix tokens are session starts (229 first turns, 48 second turns after a 600-token first turn,
+8 returning sessions that lost everything). The offload and no-offload runs lose the same amount at 56 lanes
+(2.33M against 2.38M; two identical 64-lane runs differ by 1.0M, so this is inside noise).
+
+What the lost prefix is made of (M tokens):
+
+| Run | Full KV gone, idle 30 s or more | Full KV present but not used | Gone within 30 s (prompt diverged) | Under 4,096 per turn |
+|---|---|---|---|---|
+| `j-f0e0b8b0-5a21-42bb-ad5c` (no offload) | 1.97 | 0.00 | 0.33 | 0.07 |
+| `j-2ffae662-da21-488a-9213` | 1.58 | 0.33 | 0.33 | 0.09 |
+| `j-57a85220-c71f-4460-8750` | 2.42 | 0.19 | 0.28 | 0.11 |
+| `j-bbf86929-8847-4de3-a47c` | 3.42 | 0.21 | 0.28 | 0.10 |
+| `j-04b2a7af-0e00-4ff1-875f` | 4.81 | 0.22 | 0.74 | 0.19 |
+| `j-8d725464-825c-4b44-869a` | 9.81 | 0.26 | 0.29 | 0.16 |
+
+- "Full KV gone" is an eviction, concentrated in sessions idle 120 s or more. Each one is, by definition, a
+  prefix the offload did not bring back: an offload miss on top of an eviction. Which kind of miss (never
+  pushed, declined, evicted by the decode, offered but not pulled) cannot be settled per session: there are no
+  per-push, per-offer or per-recall lines.
+- "Present but not used" exists only with the offload (0.2M to 0.33M): the full KV was there (possibly just
+  recalled) but its window slice was not usable. Example: `full_kv_hit=285440`, host loaded 81,152; 204K
+  recomputed.
+- Host promised but not loaded: at most one request per run.
+- Aggregate bounds: 25 to 112 offers per run end with no outcome counter under write-back (silent exits in the
+  puller: window does not fit puller:296, ranks disagree :352, send failed :386, request gone :461); the decode
+  evicts at least 29M of the 42M tokens it lands per hour; 109 to 124 pushes declined per run.
+
+What an ideal offload could remove:
+
+| Run | Removable | Share of uncached | Hit rate ceiling |
+|---|---|---|---|
+| `j-2ffae662-da21-488a-9213` (56) | 1.9M | 6.3% | 96.76% to 96.97% |
+| `j-57a85220-c71f-4460-8750` (64) | 2.6M | 8.5% | 96.42% to 96.72% |
+| `j-bbf86929-8847-4de3-a47c` (64) | 3.6M | 11.3% | 96.32% to 96.74% |
+| `j-04b2a7af-0e00-4ff1-875f` (64, write_through) | 5.0M | 14.6% | 96.15% to 96.71% |
+| `j-8d725464-825c-4b44-869a` (1P:2D, 72) | 10.1M | 24.4% | 95.13% to 96.32% |
+
+The headroom is where the prefill is short of cache: 1P:2D and `write_through`. At 1P:1D write-back it is small.
+
+## Side finding: the offload may be creating most of its own recalls
+
+Recall volume (33M to 63M tokens an hour) is far larger than the loss it could prevent (the no-offload run loses
+2.4M in total). Inference: `mark_next_victim` ages the pushed path in the DEVICE LRU lists as well as the host
+ones (radix_host_ops:409), and under constant pressure the pusher works from the coldest leaf toward warm ones
+(pusher:466-477), so pushed prefixes are evicted from the prefill sooner than they would have been and are then
+recalled. To test: mark only the host lists; count recalls of prefixes pushed in the last N minutes.
+
+## Logging needed to settle it (being added behind `SGLANG_DRAM_OFFLOAD_VERIFY_LOG`)
+
+Session id on the prefill's recompute line; one line per push; one line per offer and recall with an outcome for
+every exit including the silent ones; decode evictions of landed prefixes in tokens with the reason; prefill host
+and device evictions in tokens with "held by a decode" and "victim-marked" flags; 30 s gauges (tokens also held
+by a decode, duplicates per role, decode pool occupancy); lifetime of the prefill copy after a stored push.
