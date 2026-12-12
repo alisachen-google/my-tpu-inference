@@ -2523,3 +2523,19 @@ Next for the coupled eviction: the AgentX counter run `j-79629349-3127-486f-bfe8
 share and the split "with Full KV" against "slice only" under the real workload; if it is slice-only there
 too, the useful change is a different one (free the Full KV that a slice-only eviction strands, which the
 user's first rule allows only for Full KV with no usable boundary left).
+
+### 04:50 UTC: deferred host loads: fast check passes (identical texts); AgentX runs submitted
+
+Fast check, 16 prompts of 128K, host cache 4 GB per rank, `muse-main-defer-load`: switch on
+`j-c4217556-75b9-4673-a9ee` against control `j-75260d3e-1f4d-4cfe-9f3e`: **texts identical for 16 of 16 prompts
+in both rounds**, 82 right / 11 wrong / 3 missing in each, 7.3 s a prompt, no error. The diag line is present
+(`Prefill defer diag`) and counts 0 deferrals: this set-up has no host load to defer (round 2 is recomputed), so
+the check shows the switch changes nothing when it has nothing to do, not that deferral is safe under load.
+That is what the AgentX runs have to show: rank agreement holds (no "diverged" assert), `requests deferred`
+above 0, `reached the bound` small, hit rate not below the controls.
+AgentX, offload on, rung 6 settings, switch on: 64 lanes `j-49f3f744-350a-46bd-9c7a` and a second run (ids in q4.ids, tags
+`defer-on`, `defer-on-b`); 1P:2D 72 lanes `j-1e8b1230-9a4b-4e87-941e`. Controls: 64 lanes 29,901 / 29,878 / 29,747 at 1.82 to 1.83
+requests per second, `ack_wait` 29% to 33%, load 14% to 15%; 1P:2D 72 lanes 19,592 at 1.796.
+Prediction: at 64 lanes `load_room` (prepare) falls by half or more and requests per second rise 2% to 5%; less
+if the copy channel is the bound (the copy-ahead run moved the wait to `h2d_blocked`). Falsifier: deferrals
+mostly reach the bound, or requests per second inside the 0.5% spread of the controls.
