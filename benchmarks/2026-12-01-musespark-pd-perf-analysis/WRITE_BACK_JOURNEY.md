@@ -397,6 +397,25 @@ Consequences:
 - The lever on the prefill is now the tokens it must compute: cache capacity and hit rate (host tier, the
   offload's coverage and recall), not waits.
 
+### Measured: 2P:3D (2026-12-12, nap queue, 2,700 s, offload on, 20 chips, 112 lanes)
+
+| Run | tok/s per chip | req/s | p90 / p50 interactivity | TTFT mean / p90 (s) | Errors |
+|---|---|---|---|---|---|
+| base `ub-2p3d-ctl` (morning) | 26,663 | 4.309 | 151.1 / 245.8 | 8.6 / 23.0 | 6 |
+| base `ub-ax3-base112` | 26,959 | 4.291 | 156.4 / 223.0 | 7.7 / 18.2 | 0 |
+| `write_through` `ub-2p3d-wt` (morning) | 28,387 | 4.496 | 148.2 / 214.9 | 6.3 / 11.2 | 2 |
+| reserve `ub-ax3-new112` | 29,397 | 4.575 | 150.2 / 206.6 | 5.1 / 11.4 | 5 |
+| reserve against `ub-ax3-base112` | +9.0% | +6.6% | -4.0% / -7.4% | -34% / -37% | |
+
+Per prefill, per 60 s: acknowledgement wait 7.6 and 15.0 s (base) → 3.4 and 3.2 s (reserve); new tokens per
+second 16.3K + 19.7K = 36.0K (base) → 18.4K + 18.4K = 36.8K (reserve, +2.4%); hit rate 0.946 / 0.937 → 0.949 /
+0.940.
+
+This is the one layout where the reserve run is ahead by more than the spread of its bases (the two bases agree
+within 1.1%). It is **one run**, and the mechanism is not shown: the prefills computed only 2.4% more tokens,
+while requests per second rose 6.6%, and the base's two prefills were unevenly loaded where the reserve's were
+even. Two repeats of the reserve and one more base are running (`ub-ax4-*`). Not claimed until they agree.
+
 ### What it means against the targets
 
 - Against aggregated serving at equal interactivity (p90 about 125): P/D is at 34,004 tok/s per chip against
