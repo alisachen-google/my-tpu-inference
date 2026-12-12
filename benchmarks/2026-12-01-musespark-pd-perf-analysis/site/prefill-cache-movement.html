@@ -191,7 +191,7 @@ code{font-family:var(--mono);font-size:.9em}
           <rect x="222" y="352" width="22" height="20"/><rect x="248" y="352" width="22" height="20"/><rect x="274" y="352" width="22" height="20"/><rect x="300" y="352" width="22" height="20"/><rect x="326" y="352" width="22" height="20"/><rect x="352" y="352" width="22" height="20"/><rect x="378" y="352" width="22" height="20"/><rect x="404" y="352" width="22" height="20"/><rect x="430" y="352" width="22" height="20"/><rect x="456" y="352" width="22" height="20"/>
         </g>
         <rect x="482" y="352" width="22" height="20" class="f-wait"/><rect x="508" y="352" width="22" height="20" class="f-wait"/>
-        <text x="222" y="392" class="ts">the wanted conversation is parked here</text>
+        <text x="222" y="392" class="ts">the next turn's conversation is parked here</text>
 
         <!-- step 1: evict down -->
         <path d="M300 228 V296" class="s-wait flow" marker-end="url(#aw)"/>
@@ -203,7 +203,7 @@ code{font-family:var(--mono);font-size:.9em}
         <!-- step 2: load up -->
         <path d="M494 348 V232" class="s-wait flow" marker-end="url(#aw)"/>
         <circle cx="494" cy="266" r="11" class="c-wait"/><text x="494" y="270" text-anchor="middle" class="tm" style="fill:var(--panel)">2</text>
-        <text x="552" y="262" class="t">Load the wanted KV back</text>
+        <text x="552" y="262" class="t">Load the next turn's own KV back</text>
         <text x="552" y="280" class="ts">≈160K tokens, 200–280 ms a copy;</text>
         <text x="552" y="296" class="ts">the forward waits for the tail of it</text>
 
@@ -360,6 +360,45 @@ code{font-family:var(--mono);font-size:.9em}
       </svg>
       </div>
       <figcaption>The timeline is drawn from measured means (forward 426 ms, backup about 190 ms, forward blocked on the load copy 189 ms with the PR). The chips no longer idle when forward N ends; they idle one batch later, waiting for X's load behind X's own backups.</figcaption>
+    </figure>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 380" role="img" aria-label="Proposed cycle. Turn X is passed over and its prefix pinned. Backups A and B run on the copy channel while forward N computes. As soon as their pages are freed, X's load is issued, still behind backup B on the channel, and it runs in parallel with forward N plus 1, which carries ready turns. X is admitted only after its load has landed, into forward N plus 2. The chips always have a forward running.">
+        <!-- x(t) = 150 + 0.62 t (ms) -->
+        <g class="ts">
+          <line x1="150" y1="30" x2="150" y2="300" stroke="var(--line)"/><line x1="274" y1="30" x2="274" y2="300" stroke="var(--line)"/><line x1="398" y1="30" x2="398" y2="300" stroke="var(--line)"/><line x1="522" y1="30" x2="522" y2="300" stroke="var(--line)"/><line x1="646" y1="30" x2="646" y2="300" stroke="var(--line)"/><line x1="770" y1="30" x2="770" y2="300" stroke="var(--line)"/>
+          <text x="150" y="318" text-anchor="middle">0</text><text x="274" y="318" text-anchor="middle">200 ms</text><text x="398" y="318" text-anchor="middle">400</text><text x="522" y="318" text-anchor="middle">600</text><text x="646" y="318" text-anchor="middle">800</text><text x="770" y="318" text-anchor="middle">1,000</text>
+        </g>
+        <text x="16" y="22" class="th">Proposed: X's load separated from its admission</text>
+        <text x="16" y="62" class="t">Scheduler thread</text>
+        <rect x="150" y="44" width="22" height="28" class="f-free"/>
+        <rect x="175" y="44" width="96" height="28" class="f-compute"/><text x="223" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">pass over X</text>
+        <text x="278" y="63" class="ts">forms N+1</text>
+        <rect x="420" y="44" width="92" height="28" class="f-compute"/><text x="466" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">issue load X</text>
+        <text x="518" y="63" class="ts">forms N+2: load landed, admit X</text>
+
+        <text x="16" y="112" class="t">Copies (one channel)</text>
+        <rect x="180" y="94" width="118" height="28" class="box"/><text x="239" y="113" text-anchor="middle" class="tm">backup A</text>
+        <rect x="300" y="94" width="118" height="28" class="box"/><text x="359" y="113" text-anchor="middle" class="tm">backup B</text>
+        <rect x="420" y="94" width="149" height="28" class="f-recompute"/><text x="494" y="113" text-anchor="middle" class="tm" style="fill:var(--panel)">load X host → device</text>
+        <text x="576" y="113" class="ts">after B, never before its room is free</text>
+
+        <text x="16" y="162" class="t">X's prefix on host</text>
+        <rect x="175" y="146" width="394" height="22" class="f-panel" stroke="var(--ok)" stroke-width="2"/><text x="372" y="162" text-anchor="middle" class="tm">pinned from pass-over until the load has landed</text>
+
+        <text x="16" y="212" class="t">Chips</text>
+        <rect x="150" y="194" width="264" height="28" class="f-compute"/><text x="282" y="213" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N</text>
+        <rect x="415" y="194" width="186" height="28" class="f-compute"/><text x="508" y="213" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N+1 (ready turns)</text>
+        <rect x="602" y="194" width="200" height="28" class="f-compute"/><text x="702" y="213" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N+2 (with X)</text>
+        <rect x="803" y="194" width="81" height="28" class="f-compute"/>
+        <line x1="569" y1="88" x2="569" y2="228" stroke="var(--ok)" stroke-width="1.6" stroke-dasharray="4 3"/><text x="573" y="240" class="ts">X's KV has landed before N+1 ends: no wait</text>
+        <text x="16" y="266" class="ts">If the load is not there yet when N+1 ends, N+2 is formed from other ready turns and X joins the batch after. The chips idle only</text>
+        <text x="16" y="282" class="ts">when no turn at all is ready.</text>
+        <text x="16" y="346" class="ts">X itself arrives later than today (it waits for A, B and its load), in exchange for no idle chips. Two rules stay as they are: A's and B's pages</text>
+        <text x="16" y="362" class="ts">are reused only after their acknowledgements, and no forward reads X's pages before the load has landed.</text>
+      </svg>
+      </div>
+      <figcaption>Proposed, not measured: being written as a switch on top of PR 2851. The work is in keeping X's pages invisible to every reader until the load is acknowledged; today they become visible when the copy is issued.</figcaption>
     </figure>
     <p><strong>So: does the PR resolve it?</strong> It removes the hold on the batch, as designed, and that part works: in the stress test 473 batches ran while a deferred turn waited. It does not remove the idle time, because the room for X is still made by backups on the same channel X's load needs, and nothing protects X's prefix while it waits. Two changes are being written on top: pin the prefix of a deferred turn, and bound the wait in batches. The larger step is to stop the backups from getting in the load's way: let loads go first on the channel, or have the host copy already there (backup at write time).</p>
   </section>
