@@ -2861,3 +2861,29 @@ refactor is neutral against `ub-kv2-ctl` 35.6 / 43.8 / 53.7 s), `ub-kv3-on` (def
   `ack_wait` / `h2d_blocked` shares against the control; no request loses its prefix; rounds no slower.
 - Running separately: a read-only trace of the offload's duplication, coverage and transfer idle time (the
   user's four questions).
+
+### 10:28 UTC: write_through ratio batch on the nap queue (2,700 s runs)
+
+| Run | Layout, lanes | tok/s per chip | req/s | p90 / p50 interactivity | TTFT mean / p90 (s) | errors | vs write_back control (same queue) |
+|---|---|---|---|---|---|---|---|
+| `ub-wt-c48` | 1P:1D, 48 | 34,064 | 1.800 | 135.6 / 160.7 | 2.6 / 5.5 | 0 | no nap control; gsc control 34,004 @ 131.0 |
+| `ub-wt-c56` | 1P:1D, 56 | 33,991 | 1.942 | 125.7 / 143.4 | 6.7 / 12.9 | 1 | no nap control; gsc control 32,429 @ 120.3 |
+| `ub-wt-c64` (earlier) | 1P:1D, 64 | 30,735 | | | | | nap controls 29,750 to 30,360 |
+| `ub-wt-1p2d` | 1P:2D, 72 | 22,860 | 1.987 | 162.8 / 276.5 | 20.2 / 65.5 | 1 | `ub-ctl-1p2d` 20,270, 1.769 req/s, p90 209.2: **+12.8% tok/s, +12.3% req/s, p90 -22%** |
+| `ub-kd-1p2d` (write_back, duplicates kept) | 1P:2D, 72 | 22,125 | 1.851 | 166.3 / 276.9 | 20.8 / 68.2 | 2 | +9.2% tok/s, +4.6% req/s, p90 -21% |
+| `ub-2p3d-wt` | 2P:3D, 112 | 28,387 | 4.496 | 148.2 / 214.9 | 6.3 / 11.2 | 2 | `ub-2p3d-ctl` 26,663, 4.309 req/s, p90 151.1, TTFT 8.6 / 23.0: **+6.5% tok/s, +4.3% req/s, p90 -1.9%, TTFT p90 -51%** |
+
+- write_through pays where the prefill is the limit, as predicted: +12.8% at 1P:2D and +6.5% at 2P:3D, with far
+  lower TTFT at 2P:3D. The p90 interactivity drops at 1P:2D (209 to 163) because more requests reach the two
+  decodes: the decodes are now busier, which was the aim; it is a move along the curve, to be judged at equal
+  interactivity.
+- 1P:2D at 72 lanes still has TTFT p90 of 65 s: the prefill is past its knee; fewer lanes or 2P:3D fit better.
+- Cross-cluster comparisons at 48 and 56 lanes are not controls; nap controls at those lanes are needed before
+  claiming the +4.8% at 56.
+- Per-engine busy shares not read yet. `ub-wt-1p2d-96` still running.
+
+Static test of the deferral, first result (`ub-kv4-all`, deferral + extends + batched window backups): rounds
+35.9 / 46.3 / 53.1 s (control of pair 2: 35.6 / 43.8 / 53.7), 0 errors, no deferred request lost its prefix,
+3 deferrals, at most 3 batches waited; prefill device busy 92.6% over the cached rounds, idle with requests
+queued 0.1%. The window script first measured only the last 59 s; fixed to rounds 2 to 4. Waiting for the
+control and the other three of the same batch before judging.
