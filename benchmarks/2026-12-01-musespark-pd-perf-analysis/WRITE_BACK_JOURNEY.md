@@ -76,7 +76,8 @@ Serving numbers are tok/s per chip on 1P:1D at 64 lanes unless noted; controls a
 | 12 | Diagnosis | read the fence and the timers | the wait is the **rest of the running forward** (95%), not the copy; all of it from window-slice backups | root cause |
 | 13 | Allocation reserve | issue window-slice backups one forward early, allocate from free pages | static idle 6% → 1%; waits behind a forward 150 → 1-3 per min; rounds flat | idle fixed, speed not |
 | 14 | `write_through` (for comparison) | no wait at eviction | 64 lanes 30,984 (+2% to +4%); 1P:2D 72 lanes 22,860 vs 20,270 (+12.8%); 2P:3D 112 lanes 28,387 vs 26,663 (+6.5%, TTFT p90 23.0 → 11.2 s) | wins where the prefill is the limit and host RAM is ample |
-| 15 | Batch formation | form the next batch late, fill to the cap | in progress | open |
+| 15 | Chunk-cap take-back | a chunk capped for waiting requests runs full size when none joined | static: +15% to +20% tokens/s, but hit rate 0.75 → 0.70, short prompts 1.5 → 2.1 s, rounds flat | removed (regresses two metrics) |
+| 16 | Memory diagnosis | pool sizes, locks, demand | the static workload is bounded by host full-KV room (hits) and device full-KV room (admission), not by the scheduler | scheduler headroom exhausted on this workload |
 
 ## 4. Root cause
 
@@ -347,10 +348,54 @@ How each column is derived:
 - Hit rate below the base: the reserve evicts window slices too early; lower
   `SGLANG_TPU_HICACHE_RESERVE_AHEAD_BATCHES` from 4 to 3.
 
+## 7.6 Why the rounds did not move, and where the limit is now
+
+The "formed too early" explanation of section 7 was wrong. Measured from the batch sequences:
+
+- Batches were formed at the same point of the cycle before and after the reserve; the old wait delayed the
+  launch, not the decision. Short prompts running alone are 14 to 16 batches of 430 to 570 in every run.
+- The small forwards are **capped chunks**: chunk sharing (`prefill_chunk_share_min_tokens: 1024`) caps a
+  long prompt's next chunk to leave batch room for waiting requests; when none joins, a 1,024 to 3,072-token
+  forward runs at nearly the cost of a full one (150 to 176 ms against 354 ms for 8,192 tokens).
+
+| Cached rounds | base (2 runs) | reserve (2 runs) |
+|---|---|---|
+| capped chunks that ran alone / batches | 141/444, 134/430 | 308/569, 274/560 |
+| device time in them | 28 s, 25 s | 51 s, 45 s |
+| lone full chunk, ms per period | 378, 388 | 354, 355 |
+
+The reserve made full chunks faster; twice as many capped chunks used the gain up. 73 of 75 unused caps per
+minute ended because the waiting request was refused **for memory**.
+
+Step 15 (let the chunk take back a cap nobody used) raised the rate to 21K tokens/s but lost the waiting
+request's own host prefix more often (host-hit admissions 55-57 → 52 of 72; hit rate 0.74-0.75 → 0.70) and
+slowed short prompts (1.5 → 2.1 s), because full chunks take device room seven times faster while the head
+request waits unpinned. Removed.
+
+Where the limit is on this workload (pool sizes of the static configuration):
+
+| Pool | Size | Demand |
+|---|---|---|
+| Device full KV | 524,288 tokens | one 135K-145K conversation takes 26% to 28%; 3.6 fit, 8 run at a time |
+| Device window slices | 32,768 tokens | the reserve's 4-batch target (33.8K) is larger than the pool: it holds about 2 batches free |
+| Host full KV | 2.73M tokens | 24 conversations need 3.25M to 3.48M: at least 13 of 72 turns must recompute (measured 15 to 17) |
+| Host window slices | 407,808 tokens | |
+
+Hit rate is bounded by host full-KV room, admission by device full-KV room. **The scheduler has no headroom
+left on this workload**; the capped forwards are the prefill pacing itself while the head request waits for
+room. Levers that remain are memory and ordering, not waits:
+
+- Host pool split: `hicache_swa_fraction` 0.3 → 0.2 gives host full KV about 3.13M tokens; forced recomputes
+  13 → about 5 of 72, rounds 2 to 4 from about 143 s to an estimated 75 to 85 s. Configuration only; risk: a
+  smaller host window pool.
+- Clamp the window reserve target to what the pool can hold (stops 5K to 6K futile walks a minute).
+- Take-back done right: pin the memory-refused head request's host prefix and let short prompts pass it
+  under the 4-batch bound first; then the +15% rate could become about -15% round time.
+
 ## 8. Open
 
-1. Batch formation (step 15): form batch N+1 as late as possible without idling the device, or fill batches
-   to the token cap. Must be decided on an event all ranks see.
+1. Pin the memory-refused head request's host prefix and let short prompts pass it; then revisit the chunk-cap
+   take-back (section 7.6). Clamp the window reserve target to the pool.
 2. AgentX pairs of the reserve against its base (1P:1D, 52 and 64 lanes, offload on): running. AgentX has a
    deep queue and 56% of batches at the cap, so the small-batch effect should be weaker there.
 3. The remaining 1%: 73 of 235 batches still evict for room; the window reserve averages 17K of a 33.8K
