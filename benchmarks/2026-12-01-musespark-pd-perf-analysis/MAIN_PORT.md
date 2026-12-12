@@ -2435,3 +2435,14 @@ and ran nothing. Fast check: control `j-9bb8effc-0b62-447b-adb2` is on another t
 Open point from the code read: result-wait polling (reaping copy acks between batches) needs
 `spec_algorithm.is_none()`; if the DFlash prefill reports an algorithm, acks are reaped once per formation
 pass only. Not confirmed.
+
+### 03:02 UTC: second control at 64 lanes: the low run was an outlier, not the spread
+
+`j-57a85220-c71f-4460-8750` (`muse-main-best-offload-diag`, 64 lanes, free-ahead 262,144): 29,878 tok/s per chip,
+p90 116.9, 1.821 requests per second, 13 errors. Four runs at 64 lanes with the offload now read 29,901, 29,878,
+29,785 (free-ahead 1M) and 24,004 (38 errors). Three agree within 0.4%; `j-3205792a-fe09-4583-a787` is an
+outlier. "Two runs of one setting differ by 20%" was too strong: the usual spread at 64 lanes is under 1% in
+these three, with an occasional bad run that carries more request errors. A run with many errors (38 against
+7 to 13) is to be repeated before it is used. The larger free-ahead reserve at 64 lanes: level (29,785 against
+29,878 and 29,901). Its 52-lane result (27,017, 23 errors against 1) is suspect for the same reason and still
+unresolved.
