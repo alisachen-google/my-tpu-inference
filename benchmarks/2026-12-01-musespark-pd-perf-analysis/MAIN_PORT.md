@@ -4282,3 +4282,30 @@ repeats), `j-e635c34b-9188-4d9c-a3ac` (32; 4, 8, 256, repeat), `j-69e6fb26-0759-
 `j-c38c19a3-c60e-42fd-91b3` (32; 5, 8, 256), `j-8ac5b8bf-e832-4b6c-b9ca` (32; 6, 8, 256), `j-91f6b377-2a14-43cf-81e4`
 (32; 4, 8, 512), `j-f779453e-d8fa-44d9-ad6b` (32; 3, 8, 512), `j-d9115188-ddca-46f4-a042` (22; 4, 8, 256),
 `j-9d8638a5-698b-4626-b5f2` (16; 4, 8, 256), `j-88e87c43-5d7b-444c-917f` (16; 3, 8, 256).
+
+### 20:09 UTC: last wave before the 21:00 cut-off: the aggregated line between p90 113 and 222, a bounded-TTFT point, and the decode's low-batch host path
+
+1. **`devjain-tp-best` has no measured point between p90 113.1 and 221.9**; everything I have called "10% to 14%
+   under aggregated" in that range is against a straight line. The public 22-lane point (35,749 at 138.1) is 8%
+   under that line. Four aggregated runs at 32 lanes to measure it (adaptive interval off):
+
+| Profile (running, verify, interval) | Prediction | What it decides |
+|---|---|---|
+| 20, 4, 128 | 36K to 38.5K at p90 150 to 175 | on or above the line (37.4K to 34.7K there): the line is fair; more than 3% under: P/D's gap in this range is smaller than reported |
+| 12, 4, 128 | 35K to 37K at 165 to 190 | same |
+| 12, 4, 64 | 38K to 40.5K at 130 to 150 | same |
+| 8, 4, 64 | 36K to 39K at 150 to 175 | same |
+
+2. **Aggregated at 16 lanes with 6, 4, 256**: 10 requests waiting instead of 26. Prediction: 25K to 27K at p90 275
+   to 295 with a mean TTFT of 10 to 16 s; compares with P/D 25,438 at 270.6 (TTFT 4.6 s).
+3. **P/D decode with the aggregated profile's host-path settings** (`SGLANG_TPU_ALLOW_SPEC_RECOMPILE=0`,
+   `SGLANG_TPU_ENABLE_NN_MODULE_GUARD_FILTER=1`, `SGLANG_TPU_DECODE_SKIP_GUARD_EVAL=1` on the decode only; base tree,
+   flags of the tree as shipped). Three runs at the settings where the decode is host-bound:
+
+| Run | Base | Prediction | Falsifier |
+|---|---|---|---|
+| 1P:1D, 16 lanes, cap 1, 8-token verify | 7,836 at 413.6 / 476.3 | median 495 to 515, p90 430 to 445 | gain under 2% |
+| 1P:2D, 40 lanes, cap 2, 8-token verify | 18,733 at 400.5 / 455.8 | p90 410 to 425 | gain under 2% |
+| 1P:2D, 48 lanes, cap 3, 8-token verify | 22,031 at 327.3 / 375.9 | p90 330 to 340 | |
+
+   A crash on a serve-time recompile would itself be a finding (the P/D gate in the tree expects none).
