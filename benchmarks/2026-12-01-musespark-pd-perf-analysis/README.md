@@ -1983,7 +1983,7 @@ To reach VR200 per dollar:
 |---|---|---|---|
 | p90 215 to 575 | 0.85x to 1.06x with the capped aggregated profiles (0.41x to 0.78x on `devjain-tp-best` and the public points) | adopt the profiles: a table entry per setting in the submission image's `agentx.py` (32 lanes; running 12 to 5 with 4-token verify at interval 256; 4 and 3 with 8-token verify at interval 512), and a decision on how much TTFT a submission may carry | measured; caps 8, 4 and 3 repeated; needs the image owner, since a submission runs the pinned image as shipped |
 | p90 113 to 170 | 0.80x to 0.90x with cap 12 at intervals 64 and 128 (0.76x to 0.83x on `devjain-tp-best`), at a TTFT of 8 to 13 s | the remaining 10% to 20% is tok/s per chip at equal p90. The device is 95% busy with decode steps at 53% and prefill at 37% of the chip time: a 20% shorter verify forward is worth about 12%, the P/D prefill program inside the aggregated engine cannot be assumed faster (measured equal per token, 61.5 against 63.0 us) | single runs; kernel work not started |
-| the same lines at a TTFT of 5 to 10 s above p90 270 | 16 lanes with caps 6, 4, 3: 26,036 at 285.6, 22,670 at 315.6, 20,139 at 359.3 (0.80x to 0.83x of VR200) and the P/D line (level with them) | either; they are the same height | measured once each |
+| the same lines at a TTFT of 5 to 10 s above p90 270 | 16 lanes with caps 6, 4, 3: 26,036 at 285.6, 22,670 at 315.6, 20,139 at 359.3 (0.81x, 0.76x and 0.73x of VR200) and the P/D line (level with them) | either; they are the same height | measured once each |
 
 For P/D itself:
 
@@ -2008,6 +2008,6 @@ For P/D itself:
   counts, but a reviewer judges settings by whether they are production-useful; a mean TTFT of 24 to 71 s may not
   pass that test.
 - At 16:40 UTC a cluster-side eviction restarted six of my runs; their results are from the second attempt.
-- Four of my statements were corrected during the day and are kept in the log: the aggregated reference (09:36),
+- Five of my statements were corrected during the day and are kept in the log: the aggregated reference (09:36),
   the per-GPU field (09:53), "the P/D prefill recomputes the previous output" (13:43), "P/D is ahead above p90
   270" (19:55), and with the last runs "P/D is 10% to 14% behind below p90 215" (22:53: it is 15% to 21%).
