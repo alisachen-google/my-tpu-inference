@@ -4445,7 +4445,7 @@ Aggregated, gsc, one hour, adaptive interval off:
   at cap 3 and below. Closed.
 - **At a TTFT like P/D's the two systems are level.** With 16 lanes the aggregated engine keeps the small cap but
   only 12 or 13 requests wait: mean TTFT 11 s, p90 15 to 22 s (P/D best line: mean 5 to 8 s, p90 14 to 19 s). Its
-  points, 22,670 at 315.6 and 20,139 at 359.3, are 3% and 1% under the P/D line there (23,380 and 20,410). The
-  aggregated engine's lead above p90 270 (13% to 21% at 32 lanes, 14% at 22 lanes) is bought with the queue:
+  points, 22,670 at 315.6 and 20,139 at 359.3, are 3% and 2% under the P/D line there (23,380 and 20,590). The
+  aggregated engine's lead above p90 270 (13% to 24% at 32 lanes, 12% at 22 lanes) is bought with the queue:
   mean TTFT 24 to 57 s. With fewer lanes the median stays high (448, 528) but p90 falls, because a short queue
   lets bursts through.
