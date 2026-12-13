@@ -4449,3 +4449,48 @@ Aggregated, gsc, one hour, adaptive interval off:
   aggregated engine's lead above p90 270 (13% to 24% at 32 lanes, 12% at 22 lanes) is bought with the queue:
   mean TTFT 24 to 57 s. With fewer lanes the median stays high (448, 528) but p90 falls, because a short queue
   lets bursts through.
+
+### 22:53 UTC: the aggregated line between p90 113 and 222, measured; far end; large-layout repeat; host-path tests
+
+Aggregated, gsc, one hour, adaptive interval off:
+
+| Lanes; running, verify, interval | Job | tok/s per chip | p90 / p50 | Requests per s | TTFT mean / p90 | Tokens per request | Against the `devjain-tp-best` line | Prediction held? |
+|---|---|---|---|---|---|---|---|---|
+| 32; 12, 4, 64 | `j-a6575990-b481-42b6-8d94` | 42,140 | 129.9 / 160.6 | 1.020 | 7.9 / 9.8 s | 165,241 | +6.2% (39,690) | above the range (38K to 40.5K at 130 to 150) |
+| 32; 12, 4, 128 | `j-d184d1dd-3d62-46f2-bb47` | 39,511 | 167.0 / 219.7 | 0.954 | 13.3 / 10.4 s | 165,722 | +10.9% (35,620) | above the range (35K to 37K at 165 to 190) |
+| 32; 8, 4, 64 | `j-19bb3cb6-0ea9-4f1e-b14d` | 36,477 | 160.7 / 193.6 | 0.919 | 14.6 / 20.0 s | 158,803 | +0.4% (36,310) | in range; dominated by the run above |
+| 32; 7, 4, 256 | `j-fd303136-27a7-4427-a2ca` | 32,222 | 250.0 / 310.0 | 0.749 | 24.9 / 21.3 s | 171,999 | +25% (25,840) | yes (31.5K to 33K at 250 to 265) |
+| 32; 5, 4, 256 | `j-c8544531-c2f5-4035-8804` | 28,538 | 313.0 / 366.0 | 0.655 | 33.7 / 42.2 s | 174,412 | +40% (20,400) | yes; 3.3% and 4.6% above the 8-token run of the same cap |
+| 32; 1, 8, 256 | `j-c40b49ac-a1c7-4821-a9cf` | 14,565 | 575.4 / 677.3 | 0.427 | 70.7 / 113.2 s | 136,378 | past every published TPU point (6,888 at 534.8) | yes (11K to 14K at 560 to 640; 4% above) |
+| 16; 6, 4, 256 | `j-54ec6a1a-6a59-41ff-a1b1` | 26,036 | 285.6 / 358.4 | 0.687 | 4.1 / 6.7 s | 151,493 | +14.7% (22,710) | yes (25K to 27K at 275 to 295); TTFT lower than predicted |
+| 16; 4, 8, 256 (TTFT read now) | `j-9d8638a5-698b-4626-b5f2` | 22,670 | 315.6 / 447.7 | 0.622 | 8.1 / 15.4 s | 145,837 | | |
+
+- **The straight line between the two `devjain-tp-best` points understated the aggregated engine** (the falsifier
+  ran the other way: the measured points are above the line, not under it). With cap 12 at 32 lanes it gives 42,140
+  at p90 129.9 and 39,511 at 167.0, at a TTFT like P/D's (mean 8 and 13 s). The first is above the
+  `devjain-tp-best` 32-lane point itself (41,528 at 113.1) on both axes: same lanes and interval, cap 12 instead
+  of 20.
+- **So below p90 240 P/D is 15% to 21% behind the aggregated engine, not 10% to 14%**: 34,004 at 131.0 against
+  42,060 (-19%); 32,990 at 156.3 against 40,270 (-18%); 30,745 at 174.2 against 38,580 (-20%); 28,951 at 200.0
+  against 35,230 (-18%); 28,775 at 210.9 against 33,820 (-15%).
+- **A cap of 6 improves the `devjain-tp-best` 16-lane point on both axes at the same TTFT**: 26,036 at 285.6 (TTFT
+  mean 4.1 s) against 25,462 at 252.8. It is 3% above the P/D line there (25,230) with a lower TTFT than P/D's.
+- **Far end**: cap 1 with 8-token verify gives 14,565 at p90 575 (median 677), with a mean TTFT of 71 s. Against
+  VR200 at p90 532 (61,287 per GPU) that is 0.83x per dollar at a higher p90; the published TPU points there
+  give 0.41x.
+- Aggregated best line now: 42,140 at 129.9; 39,511 at 167.0; 33.1K to 33.3K at 216 to 234; 32,222 at 250.0;
+  30,955 at 283.1; 28,538 at 313.0; 25,020 at 388.5; 21,263 at 488.1; 14,565 at 575.4.
+
+P/D:
+
+| Run | Job | tok/s per chip | p90 / p50 | Note |
+|---|---|---|---|---|
+| 4P:6D, 224 lanes, cap 8, second run | `j-b7051876-6aa9-49fa-9359` | 28,981 | 211.2 / 243.1 | first run 28,569 at 210.6: the point holds (the falsifier was a repeat under 27.7K); mean of two 28,775 at 210.9; it was the cap 10 run that was low |
+| 1P:2D, 40 lanes, cap 2, 8-token verify, host-path settings | `j-8a8cacb3-2699-4b10-bebf` | 18,423 | 405.6 / 460.0 | base 18,733 at 400.5 / 455.8: -1.7%, +1.3% p90 |
+| 1P:2D, 48 lanes, cap 3, 8-token verify, host-path settings | `j-e1373c8e-45b0-4b02-83d8` | 23,013 | 326.4 / 373.5 | base 22,031 at 327.3 / 375.9: +4.5%, -0.3% p90 |
+
+- Host-path settings on the decode, three runs: +2.9% p90 at cap 1, +1.3% at cap 2, -0.3% at cap 3 (throughput
+  +1.8%, -1.7%, +4.5%). Worth about what the tree's comment says (0.1 to 0.3 ms per step); real at cap 1, inside
+  the run spread above it. Harmless (no serve-time recompile in three hours of serving).
+- `repro/aggpub.sh` read only the first pod log of a job; three runs whose first pod was replaced before serving
+  looked unpublished. It now reads every pod log.
