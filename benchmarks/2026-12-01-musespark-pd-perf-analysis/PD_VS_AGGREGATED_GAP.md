@@ -482,3 +482,29 @@ Per completed request: 6.09 chip-seconds, of which decode 3.55 busy + 0.51 idle 
 Against 1P:1D at 32 lanes with cap 4 (7.17 chip-seconds: decode 3.30 + 0.29, prefill 1.28 + 2.30) the second
 decode turns 1.4 chip-seconds of prefill idle per request into decode work, at the lane count where requests
 carry 153K tokens. The decodes are not always full (running mean 3.1 to 3.2 of 4), which is why p90 holds at 298.
+
+## 14. Inside the aggregated engine at a small cap (device log and batch lines, 32 lanes, interval 256; 20:55 UTC)
+
+| | Cap 8 `j-d97a042b-a84a-474c-8c0f` | Cap 6 `j-76688717-9e5d-493d-b655` | Cap 4 `j-2b6f3a16-ce41-45fc-991c` | Cap 3, 8-token verify `j-9d089fc1-2579-4fbd-97cc` |
+|---|---|---|---|---|
+| tok/s per chip at p90 / p50 | 33,123 at 233.6 / 299.0 | 30,955 at 283.1 / 336.5 | 24,293 at 368.3 / 440.5 | 19,773 at 460.7 / 627.5 |
+| Requests per s | 0.764 | 0.716 | 0.573 | 0.495 |
+| Chip-seconds per request | 5.24 | 5.59 | 6.98 | 8.08 |
+| Device busy | 95.9% | 95.5% | 95.3% | 93.7% |
+| Requests decoding (mean / p50 / p90 / max) | 2.71 / 2 / 5 / 8 | 2.39 / 2 / 4 / 6 | 1.58 / 2 / 2 / 4 | 1.05 / 1 / 1 / 3 |
+| Requests waiting when a prefill batch forms (mean, of 32 lanes) | 15.8 | 17.5 | 23.2 | 26.9 |
+| Prefill batches per s; new tokens per batch | 0.43; 7,742 | 0.46; 6,874 | 0.57; 4,418 | 0.75; 2,924 |
+| New tokens computed per s | 3,361 | 3,168 | 2,510 | 2,181 |
+| TTFT mean / p90 | 24.0 / 21.2 s | 27.6 / 28.1 s | 43.2 / 58.4 s | 57.3 / 84.0 s |
+
+- The device stays 94% to 96% busy at every cap: nothing idles, the engine just spends more chip time per request
+  as fewer requests share a decode step (5.2 chip-seconds per request at cap 8, 8.1 at cap 3). That is the price
+  of interactivity on this kernel, and it is the same price P/D pays (7.0 chip-seconds per request at p90 327).
+- The cap starves the prefill batch as expected (7.7K tokens of its 8,192 at cap 8, 2.9K at cap 3): admission to
+  prefill is gated by `running`, so the request rate falls from 0.76 to 0.50 per s and 23 to 27 of the 32 lanes
+  wait. The token mix holds (160K to 173K per request), so tok/s per chip falls only with the request rate.
+- At cap 3 with 8-token verify one request decodes at a time (mean 1.05) at 135 verify forwards per s of 6.2 ms
+  each: that is the 627 tok/s median. The P/D decode at one running request steps every 7.8 to 8.5 ms.
+- The device-log buckets of `repro/agghour.py` do not separate prefill from decode reliably at these caps (the
+  program names change with the batch shape), so no prefill / decode split is given here.
+
