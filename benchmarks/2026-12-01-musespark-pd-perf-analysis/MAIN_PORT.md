@@ -4181,3 +4181,31 @@ each unless noted; the last column moves the fix run to the base run's p90 along
 Five of eight so far: mean gain at equal p90 +0.9%, largest where the decode takes the most arrivals per second
 (higher caps), about zero at caps 3 and 4. Single runs against a run-to-run spread of 1.3%, so only the average
 means anything. Pending: 1P:1D 48 lanes at caps 16 and 12, 1P:2D cap 5.
+
+### 19:55 UTC: first two aggregated small-cap results: the aggregated engine with the same trick is above P/D at high p90 too
+
+| Aggregated, 32 lanes, interval 256 | Job | tok/s per chip | p90 / p50 | Requests per s | TTFT p90 | Tokens per request | `devjain-tp-best` / public aggregated line there | P/D best line there |
+|---|---|---|---|---|---|---|---|---|
+| cap 4, 4-token verify | `j-2b6f3a16-ce41-45fc-991c` | 24,293 | 368.3 / 440.5 | 0.573 | 58.4 s | 169,447 | 16,960 (+43%) | 20,180 (+20%) |
+| cap 3, 8-token verify | `j-9d089fc1-2579-4fbd-97cc` | 19,773 | 460.7 / 627.5 | 0.495 | 84.0 s | 159,841 | 12,560 (+57%) | no point above p90 414 |
+
+- Both predictions were wrong in the useful direction for p90 and in the expected direction for throughput: the cap
+  gates admission to prefill, so the request rate fell from 0.76 to 0.57 and 0.50 per s, and with one or two
+  requests decoding the step is short (median 440 tok/s with 4-token verify is a 6.95 ms step; 627 with 8-token
+  verify is 6.46 ms).
+- **"P/D is ahead above p90 270" holds only against the four `devjain-tp-best` jobs.** On the line from the
+  aggregated cap 8 run (33,123 at 233.6) to the cap 4 run (24,293 at 368.3) the aggregated engine is at about 30.7K
+  at p90 271, 28.7K at 301 and 27.0K at 327, against P/D's 25,438, 24,766 and 22,031: 16% to 23% above P/D. The cap
+  6 run in flight gives a measured point in that range.
+- The price is TTFT: p90 58 s and 84 s, against 14 to 19 s for the P/D points and 5 to 10 s for
+  `devjain-tp-best`. Not on the chart; stated wherever these numbers go.
+- Per request the two systems are level at this end (aggregated cap 4: 6.98 chip-seconds per request at p90 368;
+  P/D 1P:2D cap 3 with 8-token verify: 7.02 at p90 327). The aggregated run is ahead on the chart because its step
+  at one or two running requests is about 1 ms shorter than our P/D decode's (6.5 to 7.0 ms against 7.8 to 8.7 ms)
+  and because 32 lanes carry 169K tokens per request against 154K at 48.
+- **A lead for the P/D decode:** the aggregated profile turns on two host-path settings for the same speculative
+  worker that the P/D profile leaves off (`SGLANG_TPU_ENABLE_NN_MODULE_GUARD_FILTER`,
+  `SGLANG_TPU_DECODE_SKIP_GUARD_EVAL`, with recompiles frozen after warm-up; its own note says 6.05 to 5.60 ms per
+  step at one request), and its tree polls the HiCache acknowledgements every 50th step instead of every step
+  (about 0.9 ms of host time; that switch is not in the main tree). Both main-tree settings exist in
+  `sglang_tpu/envs.py`. At caps 1 to 3 our decode is host-bound (device 74% to 92% busy), so this is worth a run.
