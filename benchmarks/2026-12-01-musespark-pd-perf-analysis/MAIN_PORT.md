@@ -3575,3 +3575,31 @@ Decode wait fixes: fast accuracy check identical to the base tree, 8 of 8 answer
 (`j-70717f7d-ac7a-4da5-a46c` control, `j-32323ad1-47e8-4fa6-a0ce` branch). AgentX comparison at 1P:1D, 52 lanes,
 one hour: control `j-26c9f1ee-de95-49fe-8b3a`, `j-a1cf91f5-c124-4e58-a365`; branch `j-1a137bc0-7855-4985-bf3b`,
 `j-465387d9-7da8-4691-9660`.
+
+### 11:30 UTC: morning batch results: three new best points above p90 200; dashboard updated; about 100 runs in flight
+
+Results of the nine finished nap runs are tabulated in `PD_VS_AGGREGATED_GAP.md` section 9. New best points:
+27,713 at p90 191.5 (3P:5D, 156 lanes), 27,305 at 202.5 (1P:2D, cap 12), 26,406 at 212.0 (2P:3D, cap 8), 25,556 at
+221.0 (3P:5D, cap 8). Gap to `devjain-tp-best` above p90 200: -14% (was -20% to -24%).
+
+- Published (carriers): `j-6f567579-acb8-4795-915a` (`ub-sp23-c112r8`), `j-c2c0f6e0-9a66-49fe-8a8c`
+  (`ub-gw12-c60r12`), `j-32083265-76e7-49ca-afb7` and `j-83d6b55f-94f2-4689-b221` (cap 12 repeats),
+  `j-8e5ee5e0-fbfa-4dfd-a0dd` (`ub-sp45-c184s`), `j-b843aa25-1f3a-41e3-9a04` (`ub-sp35-c144r8`),
+  `j-f0435b98-91f9-4a49-8333` (`ub-sp23-c112c`), `j-69e412a3-e96c-480e-9aa6` (`ub-sp35-c156`),
+  `j-578f5c0d-d1af-489b-8d48` (`ub-sp23-c128r12`). Frontier sheet: added the four new best points, removed the
+  four they dominate (`j-987b9163-7e8b-4bac-8d58`, `j-eff1a6ed-965c-416a-bdf0`, `j-459835a8-cdee-4ea8-af6c`,
+  `j-579a2bbf-8cc7-424e-9c62`).
+- Live reading of the small-cap 1P:1D runs (52 lanes): decodes full (3.8 of 4, 5.9 of 6, 7.3 of 8 running) at
+  0.84 / 1.21 / 1.46 requests per s, 15% to 35% under my estimates. One prefill can feed about 1.9 to 2.3, so the
+  follow-up runs put two to four small-capped decodes behind one prefill.
+- User: "use free chips for now to run as many jobs as possible in parallel". gsc had 1,984 free chips. Submitted:
+  - gsc P/D, one hour: 37 runs (`repro/hi_intv_gsc.sh`; ids in `lad/hi2.ids`): 1P:1D at 16 to 48 lanes with caps 2
+    to 16; 1P:2D at 40 to 52 lanes with caps 3 to 8; 1P:3D with caps 2 to 4; 1P:4D with caps 1 to 3.
+  - gsc, 8 more (`lad/hi3.ids`): the decode wait fixes at 48 lanes cap 8, 1P:2D cap 4 and twice at 52 lanes cap 16;
+    uncapped 1P:1D at 20, 24, 28 and 32 lanes.
+  - gsc aggregated, 12 more with interval 256 and running caps 2 to 16 at 8 to 32 lanes (`lad/agg.best.ids`).
+  - nap, 12 multi-engine runs with the prefill kept at 16 running (`ubench-muse/nap_batch2.sh`): 2P:3D at 112 to
+    144 lanes with caps 6 and 8; 3P:5D at 144 to 208 lanes with caps 6 and 8; 2P:4D at 96 to 128 lanes with caps 4
+    and 6; 2P:5D at 112 lanes with cap 4.
+- Answered: the biggest gap to `devjain-tp-best` is -28% at p90 113; by component it is idle prefill chips (0.6 to
+  0.8 chip-seconds per request), not the kernels (table in the document, sections 3 and 9).

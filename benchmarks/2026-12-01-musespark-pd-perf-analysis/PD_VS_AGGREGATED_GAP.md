@@ -158,3 +158,42 @@ third repeat of 2P:3D at cap 16, 128 lanes under cap 12, 3P:5D at 156 and 168 la
 dynamo-sglang) and behind VR200 disaggregated by 17% to 29%. Our P/D best line is level with GB300 disaggregated
 (dynamo-trt) and 30% to 35% behind VR200. GB300 at 244 lanes and VR200 at 1,024 lanes replay 142K to 144K tokens
 per request, between our two regimes.
+
+## 9. First results of the small-cap runs (nap, 45-minute phase, 11:30 UTC)
+
+| Run | Layout, lanes, decode cap | tok/s per chip | p90 / median | Requests per s | TTFT mean / p90 | Tokens per request | `devjain-tp-best` there | Gap | Chip-seconds per request, P/D / aggregated |
+|---|---|---|---|---|---|---|---|---|---|
+| `ub-sp23-c112c` | 2P:3D, 112, 16 | 29,919 | 157.2 / 216.8 | 4.766 | 5.2 / 11.9 s | 126K | 36,690 | -18% | 4.20 / 4.47 |
+| `ub-sp45-c184s` (30 minutes) | 4P:5D, 184, 16 | 28,733 | 160.8 / 218.6 | 7.894 | 2.3 / 3.7 s | 131K | 36,300 | -21% | 4.56 / 4.52 |
+| `ub-sp23-c112r12a`, `ub-sp23-c112r12b` | 2P:3D, 112, 12 | 29,108 / 28,723 | 176.9 / 177.5 | 4.61 / 4.52 | 6.0 to 6.3 / 13.5 to 15.2 s | 126K | 34,500 | -16% / -17% | 4.34 to 4.42 / 4.71 |
+| `ub-sp23-c128r12` | 2P:3D, 128, 12 | 25,816 | 176.3 / 220.9 | 4.398 | 13.3 / 31.1 s | 117K | 34,600 | -25% | 4.55 / 4.70 |
+| **`ub-sp35-c156`** | 3P:5D, 156, 16 | **27,713** | **191.5** / 276.3 | 6.685 | 3.6 / 6.0 s | 133K | 32,930 | -16% | 4.79 / 4.87 |
+| **`ub-gw12-c60r12`** | 1P:2D, 60, 12 | **27,305** | **202.5** / 295.2 | 2.349 | 8.3 / 22.9 s | 139K | 31,730 | -14% | 5.11 / 5.00 |
+| **`ub-sp23-c112r8`** | 2P:3D, 112, 8 | **26,406** | **212.0** / 232.8 | 4.153 | 10.0 / 19.9 s | 127K | 30,690 | -14% | 4.82 / 5.11 |
+| **`ub-sp35-c144r8`** | 3P:5D, 144, 8 | **25,556** | **221.0** / 279.3 | 6.312 | 4.1 / 9.2 s | 130K | 29,700 | -14% | 5.07 / 5.22 |
+
+`ub-sp35-c168` (3P:5D, 168 lanes) was stopped by the 120-minute limit and left no export.
+
+- **Three new best points above p90 200**: 27,305 at 202.5, 26,406 at 212.0 and 25,556 at 221.0 replace 25,437 at
+  201.1 and 22,383 at 222.6. The gap to `devjain-tp-best` above p90 200 is now -14% (was -20% to -24%), and in
+  chip-seconds per request P/D is 3% to 6% better at p90 212 to 221.
+- Cap 12 at 2P:3D is confirmed by three runs (29,209 / 29,108 / 28,723 at p90 177.4 / 176.9 / 177.5).
+- The engine metrics sampler changes nothing: the third run of 2P:3D at cap 16 gives 29,919 at 157.2 against
+  29,581 and 30,026 before it.
+- Predictions that failed: cap 8 at 2P:3D costs 12% of throughput, not "at most 5%" (three cap-8 decodes deliver
+  1.38 requests per s each and bound the system); 128 lanes under cap 12 did not raise throughput (4.40 requests
+  per s against 4.52 to 4.61) and landed on a worse token mix (117K per request).
+- Device time of `ub-sp23-c112r8` per request: decode chips 2.69 busy + 0.21 idle (92.5% to 93.4% busy, 5.3 to 6.7
+  running); prefill chips 1.24 busy + 0.69 idle (63.6% to 64.8% busy, queue empty at 47% to 50% of batch
+  formations, 5,400 new tokens per request).
+- Aggregated control with the `devjain-tp-best` profile at 22 lanes (`j-c9532c8c-1efa-4a90-877e`, last 40 minutes
+  while still running): device 97.1% busy; decode steps 53.0% of the time at 2.6 requests running (batch-line
+  mean), prefill steps 25.0%, small programs 17.3%, draft 1.5%; requests wait in the prefill queue (9.7 on average
+  at batch formation). With `devjain-tp-best`'s 0.765 requests per s that is 2.77 chip-seconds of decode steps,
+  0.98 of small programs and draft, 1.31 of prefill and 0.15 idle per request (total 5.23).
+  At 16 lanes (`j-7582e587-10f9-4e6c-b508`): 90.0% busy, decode steps 46.9%, prefill steps 20.3%, small programs
+  21.2%.
+
+P/D best line on the dashboard after these (sheet `alisachen-muse-tpu7x-pd-best-frontier`): 34,004 at 131.0;
+30,026 at 156.1; 29,581 at 159.1; 29,209 at 177.4; 27,713 at 191.5; 27,305 at 202.5; 26,406 at 212.0; 25,556 at
+221.0.
