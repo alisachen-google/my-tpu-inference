@@ -3432,3 +3432,19 @@ passes `bash -n`, no unreplaced placeholders).
   with throughput within 3% of 29,581 to 30,026; cap 8 at 2P:3D reaches p90 200 or more with at most 5% less
   throughput; the proxy keeps the three prefills within 2x of each other at 168 lanes. Falsifiers: cap 12 p90
   below 170 or throughput below 28,000; cap 8 throughput below 27,000; a prefill queue above 3x the others at 168.
+
+### 09:50 UTC: correction: "level with aggregated" was against my rerun of the submission profile, not the best aggregated curve
+
+Found while giving the user the job ids of the points "within 2% of aggregated": the reference I interpolated
+(27,345 at 185.1 with 16 lanes, `j-520a4d80-c95c-4ce3-b8d4`; 17,984 at 290.6 with 10 lanes,
+`j-e554fab7-cdd0-444e-be48`) is my own rerun of the submission profile. The aggregated sheet on the dashboard
+(`devjain-tp-best`, runs of 12-01 and 12-02 on image `muse-submission-fd30f88e01`, decode interval 256 at 16 and 22
+lanes) has 29,601 at 221.9 (`j-70831c76-1413-4fe6-9bb7`) and 25,462 at 252.8 (`j-a9854b16-951f-4748-8d6c`), which
+dominate my 16-lane rerun. Against that line the same P/D points are 15% to 24% behind (table in README 18.2).
+
+- Lesson: an aggregated "curve" made by sweeping lanes on one server profile is not the best aggregated curve; the
+  comparison at each p90 must use the best aggregated profile for that load, as the P/D side does (cap, ratio and
+  routing are tuned per point). I compared tuned P/D points against an untuned aggregated sweep and reported parity.
+- The dashboard itself was right all along: it plots `devjain-tp-best`. My tables were not.
+- Next: aggregated control with interval 256 and no adaptive switch on today's image, same queue and run length, at
+  the loads that land between p90 170 and 230 (the dashboard line has no measurement between 113 and 222).

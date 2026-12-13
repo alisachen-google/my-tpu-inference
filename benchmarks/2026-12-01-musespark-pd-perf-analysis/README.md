@@ -1728,6 +1728,29 @@ idles.
 
 ### 18.2 The P/D curve against aggregated, at equal p90 interactivity
 
+> **Correction (2026-12-13 09:50 UTC): "aggregated" in this section is not the best aggregated curve.** The
+> reference below is my own rerun of the submission profile at 8 to 32 lanes (`j-08b94657-711c-4fe1-94c1`,
+> `j-e554fab7-cdd0-444e-be48`, `j-520a4d80-c95c-4ce3-b8d4`, `j-bb4eec8f-4019-44b7-aeb2`, `j-34ab7828-8c77-454d-aa22`).
+> The aggregated line on dash `d-98daa381-510e-4d1f-8641` (`devjain-tp-best`, image `muse-submission-fd30f88e01`,
+> decode interval 256 at 16 and 22 lanes) is higher between p90 180 and 260: 29,601 at 221.9 with 22 lanes
+> (`j-70831c76-1413-4fe6-9bb7`) and 25,462 at 252.8 with 16 lanes (`j-a9854b16-951f-4748-8d6c`). Its 22-lane point
+> beats my 16-lane rerun (27,345 at 185.1) on both axes. Against that line (straight between its points at 113.1
+> and 221.9, where it has no measurement):
+>
+> | P/D point | Against my rerun (table below) | Against the dashboard's aggregated line |
+> |---|---|---|
+> | 2P:3D, cap 12: 29,209 at 177.4 | +1% | about 34,480: **-15%** |
+> | 3P:5D, 144 lanes: 26,462 at 196.7 | +0.5% | about 32,360: **-18%** |
+> | 3P:5D, 144 lanes: 26,156 at 197.1 | -0.5% | about 32,320: **-19%** |
+> | 3P:5D, 144 lanes: 25,437 at 201.1 | -1.9% | about 31,880: **-20%** |
+> | 3P:5D, 120 lanes: 22,383 at 222.6 | -7% | 29,507 (next to a measured point): **-24%** |
+> | 2P:3D, active-session: 30,026 at 156.1 and 29,581 at 159.1 | -10% | about 36,800 and 36,500: **-18% and -19%** |
+>
+> So "P/D is level with aggregated at p90 177 and 197" holds only against the submission profile swept in lanes,
+> not against the best aggregated profile per load. Every "level", "+1%" and "-2% to +0.5%" below and in the daily
+> log up to 09:27 UTC of 12-13 must be read with this. An aggregated rerun with the interval-256 profile on today's
+> image, queue and run length is the control still missing.
+
 Aggregated (TPU7x, 4 chips, our runs): 14,905 at 426.0; 17,984 at 290.6; 27,345 at 185.1; 39,715 at 124.9; 43,399 at
 113.7. "Aggregated there" is a straight-line interpolation between the two neighbouring points.
 
