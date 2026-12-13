@@ -3104,3 +3104,18 @@ by chunk (one request per batch, queue of 31 not moving, 44 of 60 s in eviction 
 prefill ran no batch. Gateway smoke: the image's router starts, but came up before the engines and gave up
 registering; recipe now starts it after the engines are healthy (`ub-gw-smoke2`). GB300 comparison and GLM
 comparison written (GLM_PD_COMPARISON.md). Running: 3P:5D 168 / 144 lanes, 4P:5D 184 lanes.
+
+### 00:36 UTC: 4P:5D at 184 lanes: 17% below 2P:3D per chip at the same interactivity
+
+`ub-r45-c184` (36 chips, hash routing, offload on, 2,700 s): 23,008 tok/s per chip, 6.155 req/s (0.171 per
+chip), p90 / p50 interactivity 151.8 / 217.4, TTFT mean / p90 11.7 / 16.0 s, 4 errors. 2P:3D at 112 lanes (six
+runs): 26,184 to 29,397 (mean about 27,800), 0.208 to 0.229 req/s per chip, p90 150 to 159.
+- Prefills (4): balanced (queue mean 6.5, 6.7, 6.5, 7.7) but hit rate 0.919 to 0.929 against 0.952 to 0.965 at
+  2P:3D, at fewer lanes per prefill (46 against 56). Each prefill is queueing on recompute.
+- Decodes (5): under-fed, running mean 7.0 / 4.9 / 7.4 / 6.1 / 7.3, three or fewer running in 24% to 37% of
+  samples, at the cap 1% to 7%.
+- Reading: more prefill share did not help; the prefills became the limit through a lower hit rate. Suspect
+  (unverified): sub-agents do not follow their root, and with four prefills only a quarter land where the
+  parent's context is cached (half with two). To check from the client export, and it argues for root-sticky
+  keys or prefix-aware routing as prefills are added.
+- 5P:6D not run: it moves further the same way. 3P:5D at 168 and 144 lanes is running.
