@@ -3829,3 +3829,48 @@ The 8-token predictions rest on one data point (22 lanes, cap 2) and are the lea
 Submitted 15:33 UTC (gsc, 8 chips each): `j-bea1527e-5a04-493c-b73e` (36 lanes, cap 8), `j-0d6f2bdd-a20f-4373-b7d3`
 (36, cap 6), `j-5bf06af1-ee99-40a2-83e4` (36, cap 10), `j-d11974b4-9cfe-4f9d-a0fd` (38, cap 8),
 `j-4f3beb97-e590-4b26-8be5` (34, cap 6).
+
+### 15:38 UTC: the token mix drifts within a run; prefill-heavy layouts closed; two large layouts resubmitted for a full hour
+
+More results:
+
+| Layout, lanes, cap | Run | tok/s per chip | p90 / p50 | TTFT mean / p90 | Tokens per request | Against `devjain-tp-best` |
+|---|---|---|---|---|---|---|
+| 3P:4D, 160, 12 (gsc, one hour) | `j-12a909c3-d86e-4b82-bbcd` | 30,211 | 170.2 / 214.1 | 5.8 / 11.7 s | 139,738 | -14.3% (on our own line; 11 errors) |
+| 5P:6D, 244, 16 (nap, 1,800 s) | `ub-r56-c244r16` | 31,009 | 150.4 / 197.2 | 2.9 / 5.6 s | 130,428 | -17.2% (14 errors) |
+| 4P:3D, 176, 20 (nap, 2,700 s) | `ub-r43-c176r20` | 27,981 | 99.3 / 115.8 | 7.9 / 18.2 s | 133,668 | beyond its last point |
+| 3P:2D, 144, 20 (nap, 2,700 s) | `ub-r32-c144r20` | 23,250 | 96.2 / 113.2 | 19.0 / 32.0 s | 116,101 | beyond |
+| 3P:2D, 144, 24 (gsc, one hour) | `j-2a5f95d5-75ed-47cc-8198` | 25,554 | 84.7 / 98.9 | 14.9 / 29.3 s | 122,392 | beyond |
+| 2P:1D, 96, 24 (gsc, one hour) | `j-51448ed4-3c4c-416f-aaea` | 20,166 | 84.1 / 97.9 | 36.6 / 55.4 s | 112,463 | beyond |
+
+- **Prefill-heavy layouts are closed.** 2P:1D, 3P:2D and 4P:3D with caps 20 to 24 give 20K to 28K at p90 84 to 99,
+  far under 1P:1D with cap 16 (34,004 at 131.0) on both axes. The decode is the bound at every ratio tried; extra
+  prefills only lengthen its queue.
+- **The token mix drifts within a run** (`repro/mixdrift.py`, requests by start time in 10-minute slices):
+
+| Run | Slice 1 | 2 | 3 | 4 | 5 | 6 | First 30 minutes | Whole hour |
+|---|---|---|---|---|---|---|---|---|
+| 1P:2D, 48 lanes, cap 4 (`j-c17e7531-25a3-4826-8770`): mean input tokens | 115.7K | 179.7K | 163.1K | 164.4K | 169.8K | 135.6K | 150.0K | 153.0K |
+| same: requests | 1,339 | 1,041 | 1,148 | 1,105 | 1,185 | 1,251 | 3,528 | 7,070 |
+| 2P:6D, 96 lanes, cap 4 (`j-e7eaf382-4332-41d3-a81d`): mean input tokens | 108.0K | 134.8K | 121.9K | 149.1K | 150.9K | 188.7K | 121.6K | 138.8K |
+| same: requests | 2,696 | 2,694 | 3,356 | 2,487 | 2,303 | 1,921 | 8,746 | 15,458 |
+
+  Requests at turn 32 and later are 30% of the requests and carry 266K to 298K tokens each (57% of all tokens);
+  session-opening requests carry 18K to 23K. Every run starts with ten poor minutes (108K to 116K), and at 96
+  lanes the last twenty minutes are the richest. So a 1,800 s phase is not like-for-like with the 3,600 s phase
+  of the `devjain-tp-best` runs: it can under-read tokens per request by 10% or more (121.6K against 138.8K at
+  96 lanes). In these two runs tok/s per chip moved less than the mix (first half 24.5K against 25.1K, and 18.5K
+  against 18.6K), because both are bound by the lanes and longer requests came at a lower rate; a run bound by
+  decode capacity has no such compensation.
+- Consequence: nap results of nine or more engines (1,800 s phase) are indicative only. Any multi-engine point
+  that goes on the best line needs a one-hour run.
+- Caveat on my "requests per chip-second" comparisons (section 13 of the gap document): requests at 224 lanes are
+  shorter and cheaper to serve (the decode step grows with context), so a higher request rate there is not by
+  itself higher efficiency. tok/s per chip at equal p90 stays the measure.
+
+**Resubmitted for a full hour on gsc**, predictions:
+
+| Run | nap value (1,800 s) | Prediction for one hour | Falsifier |
+|---|---|---|---|
+| 4P:6D, 224 lanes, cap 8 | 27,795 at 211.3, 128K tokens per request | 132K to 142K tokens per request; 28.5K to 30.5K at p90 207 to 215 | within 2% of the nap value: no duration effect at this layout |
+| 5P:6D, 244 lanes, cap 16 | 31,009 at 150.4, 130K | 31.5K to 33.5K at p90 147 to 153 | within 2% of the nap value |
