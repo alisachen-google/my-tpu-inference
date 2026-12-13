@@ -4348,3 +4348,6 @@ Device-level table of the aggregated engine at caps 8, 6, 4 and 3: `PD_VS_AGGREG
 
 If one of these (or any run still in flight) is restarted late enough that its timed hour would cross 00:00 UTC, it
 gets deleted instead.
+
+Submitted 20:55 UTC (aggregated, 32 lanes): `j-fd303136-27a7-4427-a2ca` (7, 4, 256), `j-c8544531-c2f5-4035-8804`
+(5, 4, 256), `j-c40b49ac-a1c7-4821-a9cf` (1, 8, 256).
