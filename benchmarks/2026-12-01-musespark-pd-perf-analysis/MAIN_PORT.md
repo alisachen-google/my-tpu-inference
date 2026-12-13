@@ -3723,3 +3723,70 @@ submitted on nap (model read from the bucket mount there, no disk quota involved
 (`ub-r56-c244r16`), 4P:6D 224 cap 8 (`ub-r46-c224r8`), 4P:7D 224 cap 8 (`ub-r47-c224r8`), 5P:8D 260 cap 10
 (`ub-r58-c260r10`), 2P:7D 112 cap 4 (`ub-r27-c112r4`), 3P:8D 144 cap 4 (`ub-r38-c144r4`), 4P:8D 240 cap 12
 (`ub-r48-c240r12`), 6P:9D 336 cap 12 (`ub-r69-c336r12`); layouts of nine or more engines use a 1,800 s phase.
+
+### 15:30 UTC: results of the 1P:1D small-cap runs and the first ratio results; next wave around 1P:2D at 48 lanes
+
+Results (gsc one-hour phases unless marked; tok/s per chip at p90 interactivity; gap is against the line through
+the four `devjain-tp-best` points):
+
+| Layout, lanes, cap | Job | tok/s per chip | p90 / p50 | TTFT mean / p90 | Input tokens per request | Against `devjain-tp-best` |
+|---|---|---|---|---|---|---|
+| 1P:2D, 48, 4 | `j-c17e7531-25a3-4826-8770` | 25,061 | 298.0 / 347.0 | 5.6 / 13.9 s | 152,989 | +15.7% (single run) |
+| 1P:2D, 32, 4 | `j-d4c1d590-1382-41c8-9329` | 20,158 | 327.1 / 389.0 | 1.9 / 4.2 s | 181,561 | +4.9% |
+| 1P:1D, 32, 6 | `j-2c61977c-6d03-445c-b35d` | 26,558 | 236.4 / 264.7 | 4.7 / 12.0 s | 174,643 | -4.0% |
+| 1P:1D, 32, 8 | `j-1798b7d9-0b5e-4139-8550` | 27,800 | 207.9 / 246.9 | 2.9 / 7.1 s | 176,177 | -10.7% |
+| 4P:6D, 224, 8 (nap, 1,800 s) | `ub-r46-c224r8` | 27,795 | 211.3 / 234.7 | 7.6 / 17.8 s | 127,958 | -9.6% (22 errors of 15,794) |
+| 1P:1D, 44, 8 | `j-4e44f715-57d0-4e08-b7cd` | 28,951 | 200.0 / 219.0 | 7.1 / 14.5 s | 154,643 | -9.5% |
+| 4P:7D, 224, 8 (nap, 1,800 s) | `ub-r47-c224r8` | 26,784 | 217.4 / 280.8 | 6.3 / 16.3 s | 130,598 | -11.0% (18 errors) |
+| 1P:1D, 48, 8 (repeat) | `j-c30781cb-2fe7-4191-940d` | 28,174 | 193.8 / 216.1 | 11.3 / 21.1 s | 150,193 | -13.8% |
+| 1P:1D, 48, 6 (repeat) | `j-cfd1d267-e7e1-4544-a331` | 25,180 | 223.1 / 251.1 | 15.4 / 26.5 s | 151,382 | -14.5% |
+| 1P:1D, 44, 6 | `j-99aba821-b889-4145-ab91` | 25,382 | 229.4 / 253.2 | 11.7 / 22.4 s | 152,150 | -11.3% |
+| 1P:1D, 48, 4 | `j-12f70c1f-12d5-4ce3-9083` | 20,313 | 254.3 / 290.1 | 26.2 / 46.4 s | 151,154 | -19.7% (6 errors) |
+| 1P:1D, 40, 16 | `j-4f1f67ca-56d9-4119-8212` | 31,184 | 145.3 / 197.2 | 1.9 / 3.7 s | 164,598 | -17.9% |
+| 1P:1D, 36, 16 | `j-bc74dcf7-c4d6-418e-adce` | 30,250 | 153.7 / 215.5 | 1.6 / 2.8 s | 173,616 | -18.4% |
+| 1P:1D, 32, 16 | `j-ee9b6a7f-1769-4c4d-b335` | 28,520 | 159.7 / 251.2 | 1.6 / 2.7 s | 177,038 | -21.7% |
+| 1P:1D, 64, 24 | `j-d83cbdc6-aca5-45a3-a1ee` | 32,384 | 82.2 / 97.7 | 12.9 / 21.9 s | 130,404 | beyond its last point (41,528 at 113.1) |
+| 1P:1D, 22, 3 | `j-12102512-6862-42d0-9159` | 17,931 | 311.9 / 355.8 | 6.2 / 15.1 s | 160,914 | -12.6% |
+| 1P:1D, 22, 2 | `j-af3f1902-4590-4074-8ae9` | 11,971 | 294.8 / 337.0 | 18.5 / 35.7 s | 141,305 | -45% |
+| 1P:1D, 16, 2 | `j-7d424800-77c4-456f-9e6b` | 12,520 | 336.5 / 408.2 | 5.1 / 13.2 s | 148,540 | -32% |
+| 1P:2D, 32, 2 | `j-6fa4d7d5-204c-4a87-919c` | 17,081 | 330.4 / 406.6 | 7.1 / 19.4 s | 174,565 | -9.8% |
+| 1P:3D, 48, 3 | `j-200c72a4-f8d6-465c-a923` | 19,388 | 337.8 / 397.4 | 5.0 / 11.9 s | 153,741 | +5.8% |
+| 1P:5D, 48, 2 | `j-294bdbc1-d68e-4b2c-872c` | 14,119 | 385.2 / 461.8 | 3.6 / 8.7 s | 158,622 | beyond its last point (17,915 at 342.6) |
+| 2P:6D, 96, 4 | `j-e7eaf382-4332-41d3-a81d` | 18,633 | 329.3 / 387.6 | 4.8 / 9.0 s | 138,759 | -2.1% (6 errors) |
+
+What this says:
+
+- **One prefill in front of two decodes capped at 4, at 48 lanes, is the first point clearly above the aggregated
+  line (25,061 at 298.0, single run).** The prefill is busier (1.95 requests per s against 1.09 at 1P:1D), each
+  decode stays at its cap, and the lane count stays where requests carry 153K tokens. My 13:5x note that "the ratio
+  cannot fix the idle prefill at these points" was wrong for small caps: two cap-4 decodes take 2 requests per s,
+  which 48 lanes supply. It holds only for caps of about 8 and more, where a second decode needs 60+ lanes.
+- **p90 does not rise below cap 4 with the 4-token verify**: cap 3 gives the p90 of cap 4 (297.4 against 298.0 at
+  1P:2D; 284.9 against 287.2 at 1P:1D) and cap 2 gives 295 to 337. The step is at its fixed cost there (rows pad to
+  16). Above p90 300 only fewer requests per decode than the cap (lane-starved decodes) or the 8-token verify help.
+- **The 8-token verify costs nothing at cap 2** (same 16-row program as 4-token): 22 lanes, cap 2 gives 15,292 at
+  388.0 with 8-token verify against 11,971 at 294.8 with 4-token, the full acceptance ratio (4.05 / 3.06).
+- **At 32 lanes requests carry 175K to 182K tokens** (36 lanes 174K, 40 lanes 165K, 44 to 48 lanes 150K to 155K),
+  so 32 lanes wins for caps 6 and below at 1P:1D even though the decode is not always full.
+- **Large layouts are efficient per request but lose the token mix**: 4P:6D serves 0.216 requests per chip-second
+  against 0.157 for 1P:1D at 32 lanes with cap 8, at the same p90, and ends at the same tok/s per chip because its
+  requests carry 128K tokens instead of 176K.
+
+Dashboard: 19 gsc runs published; best-line sheet gains `j-c17e7531-25a3-4826-8770`, `j-d4c1d590-1382-41c8-9329`,
+`j-2c61977c-6d03-445c-b35d`, `j-1798b7d9-0b5e-4139-8550`, `j-4e44f715-57d0-4e08-b7cd` and loses the points they
+dominate.
+
+**Next wave (gsc, base tree `cdc6c546b8`, one-hour phase), predictions before the runs:**
+
+| Run | Prediction | Falsifier |
+|---|---|---|
+| 1P:2D, 48 lanes, cap 4, two repeats | 24.5K to 25.5K at p90 290 to 305 | a repeat under 24.0K or under p90 285: the first run was a high draw; the claim falls back to the mean |
+| 1P:2D, 48, cap 5 | 25.8K to 26.8K at p90 265 to 285 | under the line joining 26,558 at 236.4 and 25,061 at 298.0 |
+| 1P:2D, 48, cap 6 | 26.8K to 27.8K at p90 236 to 252 | not above 26,558 at 236.4 on either metric |
+| 1P:2D, 48, cap 8 | 27.4K to 28.4K at p90 212 to 232 | p90 under 212 or throughput under 27.4K (no gain over 27,800 at 207.9) |
+| 1P:2D, 48, cap 4, 8-token verify | 25K to 26K at p90 300 to 330 | p90 not above 298: at 32 rows the wider verify does not pay; closes it above cap 3 |
+| 1P:2D, 48, cap 3, 8-token verify | 22K to 24K at p90 335 to 365 | p90 under 320 |
+| 1P:2D, 40, cap 2, 8-token verify | 20K to 22K at p90 375 to 395 | under 17.5K or p90 under 370 |
+| 1P:2D, 32, cap 2, 8-token verify | 18.5K to 20K at p90 380 to 400 | under 17K |
+
+The 8-token predictions rest on one data point (22 lanes, cap 2) and are the least certain.
