@@ -4258,3 +4258,21 @@ Decode wait fixes, last three of eight (base against fix tree, gain at equal p90
 p90 alone +1.1%). The prediction was 1.5% to 3% each with a falsifier at a mean under 1%: it sits on the falsifier.
 The fix is real but worth about 1% on the best line, and 2% only where the decode takes the most arrivals (52
 lanes, cap 16, the A/B of this morning).
+
+### 19:59 UTC: next aggregated wave: repeats, a longer interval, and fewer lanes to bound TTFT
+
+All gsc, one hour, 4 chips, image `muse-submission-dcc5fd2f60`, adaptive interval off:
+
+| Run (lanes; running, verify, interval) | Why | Prediction | Falsifier |
+|---|---|---|---|
+| 32; 3, 8, 256, two repeats | the far-end point is a single run | 19.3K to 20.2K at p90 450 to 470 | either repeat more than 3% off the first on either axis |
+| 32; 4, 8, 256, one repeat | same | 24.2K to 25.2K at 362 to 375 | more than 3% off |
+| 32; 8, 4, 256, one repeat | same | 32.5K to 33.8K at 228 to 239 | more than 3% off |
+| 32; 5, 8, 256 | a point between caps 4 and 8 | 27.5K to 29.5K at 300 to 335 | under the line from 33,123 at 233.6 to 24,681 at 368.7 by more than 3% |
+| 32; 6, 8, 256 | 8-token verify at cap 6 against the 4-token run in flight | within 5% of it | |
+| 32; 4, 8, 512 and 32; 3, 8, 512 | half as many prefill interruptions | p90 5% to 10% above the interval-256 runs at 0% to 5% less throughput | p90 not above the interval-256 run |
+| 22; 4, 8, 256 | same cap, 18 lanes waiting instead of 28 | 21.5K to 23K at 365 to 385, TTFT p90 30 to 40 s | TTFT p90 not under 45 s |
+| 16; 4, 8, 256 | 12 waiting | 20.5K to 22K at 365 to 390, TTFT p90 15 to 25 s | |
+| 16; 3, 8, 256 | far end with bounded TTFT | 17K to 19K at 450 to 480, TTFT p90 25 to 35 s | |
+
+The last three are the comparison P/D needs: an aggregated engine at a TTFT near P/D's.
