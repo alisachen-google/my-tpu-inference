@@ -590,3 +590,38 @@ behind the prefill (needs about 72 lanes, where requests carry 130K tokens: lowe
 as the aggregated run's, which a capped decode cannot turn into throughput (more lanes at the same cap gave no more
 requests per s in every run today).
 
+## 16. Why a larger setup gets shorter requests (22:13 UTC)
+
+From the per-request records of four one-hour runs (`repro/whyshort.py`) and the benchmark's own description of
+its scheduler (AgentX document: lanes start part-way through a recorded session, and a lane whose session ends
+recycles to the next session of a seeded order, starting at turn 0).
+
+| Run | Requests | Mean prompt | Sessions already mid-way at the start: share of requests, mean prompt | Sessions started from turn 0 during the run: share, mean prompt |
+|---|---|---|---|---|
+| Aggregated, 32 lanes, cap 6 `j-76688717-9e5d-493d-b655` | 2,598 | 171.9K | 59%, 208.9K | 41%, 119.7K |
+| P/D 1P:1D, 32 lanes, cap 6 `j-2c61977c-6d03-445c-b35d` | 4,369 | 174.6K | 39%, 236.3K | 61%, 134.6K |
+| P/D 1P:2D, 48 lanes, cap 4 `j-c17e7531-25a3-4826-8770` | 7,070 | 153.0K | 35%, 251.9K | 65%, 100.2K |
+| P/D 2P:6D, 96 lanes, cap 4 `j-e7eaf382-4332-41d3-a81d` | 15,458 | 138.8K | 41%, 193.9K | 59%, 99.8K |
+
+Prompt length is extremely uneven between sessions. By position of the root session in the dataset, requests
+average 45K to 130K tokens for positions under 128 and 200K to 760K for the few sessions beyond (one session
+averages 757K to 761K tokens per request in every run). Splitting each run at that line:
+
+| Run | Giant sessions (position 128 and up): sessions, requests, mean prompt, share of all tokens | Ordinary sessions: requests, mean prompt |
+|---|---|---|
+| Aggregated, 32 lanes | 7; 671 (26%); 336K; 50% | 1,927; 114.9K |
+| P/D, 32 lanes | 8; 951 (22%); 325K; 41% | 3,418; 132.8K |
+| P/D, 48 lanes | 9; 935 (13%); 442K; 38% | 6,135; 108.9K |
+| P/D, 96 lanes | 23; 2,496 (16%); 326K; 38% | 12,962; 102.8K |
+
+- The order in which sessions are handed out is fixed by the benchmark's seed, so every run gets the same giant
+  sessions early. **From 32 to 48 lanes the giant sessions are the same ones and send the same number of requests
+  (951 against 935); the 16 extra lanes bring only ordinary sessions**, so the giants fall from 22% to 13% of the
+  requests and the mean from 175K to 153K.
+- From 48 to 96 lanes more giant sessions do appear (23 against 9), but the ordinary ones still outnumber them and
+  the mean keeps falling (139K). At several hundred lanes the mean settles near the dataset average: 143K to 145K
+  in our 224- and 244-lane hours, 142K to 150K in the GPU vendors' 240- to 1,024-lane runs.
+- It is therefore a small-sample effect of a fixed, very skewed session list, not something the serving system
+  does: a 4-chip deployment that is full at 32 lanes has a fifth of its requests from giant sessions, a 12- or
+  16-chip deployment that needs 48 to 72 lanes has an eighth.
+
