@@ -5,7 +5,8 @@
 # is added when the engine count is odd (gsc slices hold two hosts). Caps above 16 add exact-row plans for 80 and
 # 96 rows.
 set -u
-H=$(date -u +%H); if [ "$H" -ge 21 ]; then echo "too close to 00:00 UTC ($H h): not submitting"; exit 1; fi
+# LATE_OK=1 skips the 21:00 UTC cut-off; use it only with a guard that deletes a run whose warm-up or timed hour touches 00:00 UTC.
+H=$(date -u +%H); if [ "$H" -ge 21 ] && [ "${LATE_OK:-0}" != 1 ]; then echo "too close to 00:00 UTC ($H h): not submitting"; exit 1; fi
 export PATH="$HOME/bin:$PATH"; cd ~/my-tpu-inference/benchmarks/2026-12-01-musespark-pd-perf-analysis
 unset NP ND SANITY VQ DAX DTREE RX WP DRY PAX DEX PX PEX CDK_CLUSTER KUBECONFIG KVCONC KVRUN
 export MB=3072 DIAG=1 HC=72 SC=32 DHP=96 IMG=us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:main-1f9d9f683c

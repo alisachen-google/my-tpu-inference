@@ -4531,3 +4531,49 @@ predictions:
 | 16; 8, 4, 256 and 16; 5, 4, 256 | low TTFT (4 to 8 s) | 25.5K to 26.5K at 255 to 275; 23.5K to 25K at 295 to 320 |
 | 22; 6, 4, 256 and 26; 6, 4, 256 | between 16 and 32 lanes in TTFT | 26K to 28K and 27.5K to 29.5K at 280 to 290 |
 | 32; 12, 4, 64 and 32; 12, 4, 128 and 32; 6, 4, 256, repeats | single runs on the line | within 3% of the first runs |
+
+### 23:26 UTC: new priority from the user: tune P/D by cap, lanes and ratio so that prefill and decode are both busy; TTFT may rise; report the cache hit rate
+
+Why the prefill was idle in every layout so far: each prefill had 48 to 56 lanes and received about 2 requests per
+s (56% to 61% busy; table in the 23:1x answer, numbers below). One prefill engine at full load serves about 3.47
+requests per s (0.288 s of device time per request: 4,690 new tokens at 61.5 us).
+
+| Layout run today | Lanes per prefill | Requests per s per prefill | Prefill busy | Requests per s per decode |
+|---|---|---|---|---|
+| 1P:1D, 32 lanes, cap 4 | 32 | 1.09 | 35.8% (measured) | 1.09 |
+| 1P:1D, 48 lanes, cap 12 | 48 | 1.71 | 54.5% (measured) | 1.71 |
+| 1P:2D, 48 lanes, cap 4 | 48 | 1.95 | 57.5% (measured) | 0.98 |
+| 2P:6D, 96 lanes, cap 4 | 48 | 2.13 | about 61% | 0.71 |
+| 3P:4D, 160 lanes, cap 12 | 53 | 2.00 | about 58% | 1.50 |
+| 4P:6D, 224 lanes, cap 8 | 56 | 1.99 | about 57% | 1.33 |
+| 5P:6D, 244 lanes, cap 16 | 49 | 1.94 | about 56% | 1.61 |
+| 5P:8D, 260 lanes, cap 10 | 52 | 2.05 | about 59% | 1.28 |
+
+Balance condition: lanes / 24 s = decodes x rate at the cap = prefills x 3.47, with the rate at the cap from the
+1P:1D runs (cap 4: 1.05; cap 5: about 1.17; cap 8: 1.4; cap 12: 1.7; cap 16: 1.9 requests per s). Lanes are set at
+about 95% of that, because over-supplying a capped multi-engine layout collapsed twice earlier (2P:3D at 144 lanes,
+3P:5D at 208 lanes: throughput fell below capacity with 80 s of TTFT and errors).
+
+**Wave A** (gsc, one hour, base tree; submitted about 23:38 UTC so that every warm-up starts after 00:00 UTC, with
+`repro/warmup_guard.sh` deleting any run whose warm-up started before midnight):
+
+| Layout, lanes, cap | Chips | Designed requests per s (per prefill, per decode) | Prediction |
+|---|---|---|---|
+| 3P:5D, 228, 16 | 32 | 9.0 to 9.5 (3.1, 1.85) | 40.5K to 43K tok/s per chip at p90 122 to 133 |
+| 3P:6D, 240, 12 | 36 | 9.6 to 10.2 (3.3, 1.65) | 38.5K to 41K at p90 150 to 165 |
+| 3P:7D, 230, 8 | 40 | 9.2 to 9.8 (3.2, 1.36) | 33K to 35.5K at p90 200 to 212 |
+| 2P:5D, 160, 8 | 28 | 6.4 to 7.0 (3.3, 1.34) | 32K to 35K at p90 200 to 212 |
+| 3P:9D, 224, 4 | 48 | 8.8 to 9.4 (3.0, 1.01) | 26.5K to 28.5K at p90 290 to 302 |
+| 1P:3D, 76, 4 | 16 | 2.9 to 3.1 (3.0, 1.0) | 23.5K to 25.5K at p90 290 to 303 |
+| 1P:3D, 88, 5 | 16 | 3.3 to 3.47 (prefill-bound, 1.13) | 26K to 28.5K at p90 262 to 280 |
+| 1P:2D, 84, 16 | 12 | 3.3 to 3.47 (prefill-bound, 1.7) | 35.5K to 38.5K at p90 128 to 140 |
+
+Today's P/D line at those p90s: 34,004 at 131; 32,990 at 156; 28,775 at 211; 24,766 at 301. The aggregated capped
+line: 42,140 at 130; 39,511 at 167; 33.8K at 211; 29.5K at 301.
+
+Falsifiers. "Balance makes both sides busy": prefill busy under 80% or decode busy under 85% in the device logs.
+"It shows on the chart": no run 5% or more above today's P/D line at its p90. To report to the user in any case:
+prefill cache hit rate (0.966 to 0.970 at 48 lanes per prefill today), new tokens per request, errors, TTFT.
+
+Also in this wave, three aggregated profiles for the high-throughput end at 32 lanes (16, 4, 64; 16, 4, 32; 20, 4,
+32), the reference P/D is compared with below p90 130. The other aggregated profiles prepared at 23:05 wait.
