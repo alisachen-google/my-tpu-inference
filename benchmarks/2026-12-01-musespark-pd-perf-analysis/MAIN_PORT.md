@@ -3119,3 +3119,37 @@ runs): 26,184 to 29,397 (mean about 27,800), 0.208 to 0.229 req/s per chip, p90 
   parent's context is cached (half with two). To check from the client export, and it argues for root-sticky
   keys or prefix-aware routing as prefills are added.
 - 5P:6D not run: it moves further the same way. 3P:5D at 168 and 144 lanes is running.
+
+### 01:15 UTC: 3P:5D: highest interactivity of the multi-engine layouts, decodes under-fed and uneven; gateway works
+
+3P:5D (32 chips, hash routing, offload on, 2,700 s):
+| Run | Lanes | tok/s per chip | req/s (per chip) | p90 / p50 interactivity | TTFT mean / p90 | Errors |
+|---|---|---|---|---|---|---|
+| `ub-r35-c144` | 144 | 25,363 | 6.342 (0.198) | 175.2 / 277.7 | 3.5 / 5.7 s | 0 |
+| `ub-r35-c168` | 168 | 25,722 | 6.059 (0.189) | 179.3 / 273.1 | 7.9 / 21.8 s | 8 |
+
+Per engine: 144 lanes prefills queue 3.8 / 4.9 / 8.4, hit rate 0.942 to 0.948; decodes running mean 7.5 / 5.8 /
+4.9 / 3.2 / 3.3 (three or fewer running in 16% / 24% / 34% / 64% / 61% of samples). 168 lanes prefills queue
+13.1 / 5.6 / 7.9 (the first with 51% of hits from host), hit rate 0.936 to 0.945; decodes 7.0 / 5.5 / 4.5 / 3.8
+/ 4.6.
+
+All layouts against the aggregated curve at the same p90 interactivity (aggregated interpolated between 27,345 at
+185.1 and 39,715 at 124.9):
+| Layout, lanes | tok/s per chip | p90 | Aggregated there | Gap |
+|---|---|---|---|---|
+| 1P:1D, 48-52 | 34,004 | 125-131 | 39,715 | -14% |
+| 2P:3D, 112 (six runs, mean) | 27,800 | 153 | 33,900 | -18% |
+| 4P:5D, 184 | 23,008 | 152 | 34,100 | -33% |
+| 3P:5D, 144 | 25,363 | 175 | 29,400 | -14% |
+| 3P:5D, 168 | 25,722 | 179 | 28,600 | -10% |
+| 1P:2D, 60 | 24,159-24,478 | 186-190 | 27,345 | -11% |
+
+- More decode share does raise interactivity (153 → 175-179) for 8% less throughput per chip than 2P:3D, and it
+  sits closer to the aggregated curve (-10% to -14% against -18%).
+- 144 lanes beats 168 on requests per second and TTFT: at 168 one prefill is overloaded again (queue 13).
+- The decodes are far from full and very uneven under the hash (two of five have three or fewer requests running
+  60% of the time): one prefill delivers about 2.1 requests/s and five decodes could take about 9. The system is
+  prefill-bound; the decode share beyond 2P:3D buys interactivity only.
+- Gateway (image's own router, manual + min_load on both pools, X-SMG-Routing-Key): smoke `ub-gw-smoke2` 1,329
+  of 1,329 requests, 0 errors, TTFT 0.8 / 1.5 s at 32 lanes. Full runs `ub-gw-man-a`, `ub-gw-man-b`, `ub-gw-ca`
+  (cache_aware, balance threshold 4) running at 2P:3D 112 lanes.
