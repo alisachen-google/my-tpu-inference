@@ -3368,10 +3368,19 @@ Credentials are still expired (bucket file of 12-12 22:18 UTC fails reauthentica
   - Allocators with their own tail allocation (NPU DSV4, hisparse) and the unified pool's storage never receive the
     new option, because only the TPU allocators compute indices on the host.
   - The unit step now also runs `test_decode_prealloc_no_host_sync.py` and `test_unified_window_lengths.py`.
-- **Verify width is not a lever for p90 interactivity.** Acceptance is simulated at golden lengths (3.06 tokens per
-  step for the 4-token verify, 4.05 for the 8-token one) and the kernel cost follows rows, running requests times
-  verify width (inferred from the steps every 16 rows; no 8-token run of this engine exists). An 8-token verify
-  would be faster only at 1 to 3 running requests and 20% to 28% slower at 16. The profile's 4 stays.
+- **Verify width stays at 4; this was already measured, and my first note here was wrong.** I first wrote that
+  the kernel cost follows rows and that an 8-token verify would be 20% to 28% slower at 16 running requests. That
+  was an inference, and the data already in this repo contradicts its numbers:
+  - Kernel bench of 12-09 (8 layers, 150K context, 16 requests): 4.174 ms at 4 tokens per request, 5.459 ms at 8.
+    That is +31% step time for +32% accepted tokens (3.06 to 4.05): a wash, not a loss. The cost is strongly
+    sub-linear in rows (16 / 32 / 64 / 128 rows: about 2.4 / 3.2 / 4.2 / 5.6 ms).
+  - Serving A/B (README section 2.4): verify width 6 was worse than 4 on both metrics (`j-5fbbbdcf-5604-480e-9dc0`
+    against `j-7dd5c1cb-bd44-4e7d-8cab`), and the move from 8 to 4 is a gain already taken.
+  - Also already closed, and not to be reopened: a decode cap above 16 (cap 20: -3.7% throughput, -24.5% p90,
+    `j-41859acf-7a42-49f7-8e34`), and the per-size plans (rows pad to 16 / 24 / 32 / 48 / 64, all on the tuned or
+    exact plan since `SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS=24,48`).
+  - Lesson: grep this log and the README before writing a kernel inference; the summary I work from does not
+    carry these details.
 - **The long stalls on the saturated decode (56 s, 2.1% of `ub-ax-base52`) are not the free fence.** Its own
   stats lines for the timed phase: 11,100 non-forward allocations, 517 device waits, 2.85 s in total (longest
   185 ms). That is 5% of the stall time. The cause is still open.
