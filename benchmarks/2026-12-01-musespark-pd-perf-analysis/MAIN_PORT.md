@@ -3233,3 +3233,20 @@ decode (16% of a slow request's time). Minutes 5 to 11 of the timed phase carry 
 releases lanes together). Sensitivities: cap 12 +12%, cap 8 +33%, per-request step cost -20% → +13% to +15%, host
 gap between steps (1.65 ms) removed → +8% to +11%, perfect decode balance +20% at 3P:5D with the hash (measured
 +12.5% with the gateway). Cap-12 runs submitted through the gateway: `ub-gw35-c144r12`, `ub-gw23-c112r12`.
+
+### 05:01 UTC: cluster credentials expired; progress on the interactivity levers
+
+- ADC expired between 04:13 and 04:57 UTC (`invalid_rapt`): kubectl and cdkx fail; gsutil reads work. No new run
+  can be submitted and no finished JobSet removed until the owner hands over a fresh file (waiter running).
+  Runs already created keep going; their state is read from the bucket's phase markers
+  (`ubench-muse/ubstat.sh`, waiter `ubwait_gcs.sh`; the kubectl watchers were stopped).
+- State at 04:58 UTC: timed phase: `ub-gw45-c184` (since 04:24), `ub-sp-23a` (04:35), `ub-sp-23b` (04:44),
+  `ub-sp-35` (04:53), `ub-of4-g180a` / `g180b` / `g0` / `base` (04:33 to 04:40). Warm-up: `ub-gw23-c112r12`
+  (cap 12). Engines loading: `ub-gw35-c144b`. Queued: `ub-gw35-c144r12`, `ub-gw35-c120`, `ub-gw35-c168`.
+  The sticky-proxy runs reached their timed phase, so the ported proxy starts and routes on real engines.
+- Lever status (INTERACTIVITY_ATTRIBUTION.md): decode balance: done, +12.5% measured at 3P:5D, repeat queued;
+  cap 12: two runs submitted, one in warm-up, one queued; cap 8: not submitted (needs credentials); host gap
+  between steps (1.65 ms): diagnosis started on branch `muse-main-decode-hostgap` (also: how much of it is our
+  own diagnostic logging); tail-only KV transfer: verified mostly missing, counter added, not built;
+  per-request and fixed step cost: kernel work, not started; accepted tokens per step: not started (the
+  benchmark's simulated acceptance fixes it per verify width).
