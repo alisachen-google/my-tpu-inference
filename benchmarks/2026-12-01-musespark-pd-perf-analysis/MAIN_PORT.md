@@ -3663,3 +3663,44 @@ aggregated controls of 11:17 that had not started (`j-bd37795b-885e-4ccf-9dbd`, 
 `j-18b37fa2-3090-4290-8f15`, `j-16393fc7-2df3-4141-ae79`, `j-006bfa20-f70e-46c0-aa42`,
 `j-d9678459-6749-4359-807d`). The eight already in their timed phase finish within minutes and are left to end.
 The aggregated target stays the four `devjain-tp-best` jobs. gsc now: 26 P/D runs running, 66 queued.
+
+### 13:35 UTC: results of the small-cap and multi-engine batches; a disk-quota incident I caused on gsc; first wave resubmitted
+
+**Results** (all tables in `PD_VS_AGGREGATED_GAP.md` section 10): the P/D best line now reaches p90 414; it is level
+with or above `devjain-tp-best` from p90 250 to 303 (24,749 at 251.2: -4%; 23,743 at 287.2: +5%; 21,659 at 297.4:
+0%; 20,777 at 303.2: -2%) and 10% to 15% under it from p90 131 to 223 (32,990 at 156.3; 30,745 at 174.2; 28,616 at
+199.6; 28,287 at 203.9). The decode wait fixes measure +2.0% throughput, +2.5% p90 and +3.9% median interactivity
+at 1P:1D (two runs a side), with the fence counter confirming the mechanism.
+
+**Dashboard** `d-98daa381-510e-4d1f-8641`: new sheet `alisachen-muse-tpu7x-pd-main-capsweep-agentx` (20 gsc runs,
+published with `gsc_publish.sh`); seven nap runs published through carriers (`j-8d3c3ad1-e15f-45a0-a63f`,
+`j-6643173c-741a-4daa-b122`, `j-6ecd1b12-0a04-496f-b570`, `j-94cf91c4-ce31-483d-a81c`,
+`j-27319034-63de-481b-a728`, `j-ad1da01f-5dd0-4329-8f5a`, `j-6dff6e11-c1f5-4ab6-975c`); the frontier sheet now
+holds the fifteen points of section 10.1 (thirteen added, six dominated ones removed).
+
+**Incident (mine).** After "use free chips ... as many jobs as possible" and "more ratios without chip number
+limitation" I had about 80 P/D jobs submitted on gsc. Chips were free, but every engine pod asks for a 1,024 GiB
+Hyperdisk volume and the project's regional quota (`HDB_TOTAL_GB`, 494,779 GB in us-central1, shared by all
+users) ran out with about 64 of my volumes bound. From roughly 11:20 to 13:17 UTC new volumes failed
+(`QUOTA_EXCEEDED`), my pods sat Pending on volume binding, Kueue evicted jobs at the PodsReady timeout and
+re-admitted them in a loop, and 15 were preempted. Other users' new volumes in that region may have failed in the
+same window. I did not see it for 90 minutes because my waiters listed too few jobs (`cdk job list -n 40..100`
+with 140 jobs created) and never fired. At 13:16 I deleted my 53 jobs that had not started; pending volumes went
+to zero.
+- Lost: 37 of the 45 grid and high-interactivity runs submitted after 11:15, and 18 of the 19 ratio runs.
+- Fix: `MODEL_STORAGE_SIZE=704Gi` in both gsc submit scripts (the model is 496 GiB + 9 GiB draft + compile cache);
+  waves sized to about 60 to 90 engine pods; check `kubectl get pvc` after each wave; waiters use `-n 400`.
+- Resubmitted at 13:27 (54 pods, all volumes bound within two minutes): 3P:2D 144 lanes cap 24
+  `j-2a5f95d5-75ed-47cc-8198`; 2P:1D 96 cap 24 `j-51448ed4-3c4c-416f-aaea`; 3P:4D 160 cap 12
+  `j-12a909c3-d86e-4b82-bbcd`; 4P:6D 224 cap 12 `j-32356e1d-8f6d-40dc-923d`; 1P:5D 48 cap 2
+  `j-294bdbc1-d68e-4b2c-872c`; 2P:6D 96 cap 4 `j-e7eaf382-4332-41d3-a81d`; 1P:2D 48 cap 4
+  `j-c17e7531-25a3-4826-8770`; 1P:2D 32 cap 4 `j-d4c1d590-1382-41c8-9329`; 1P:3D 48 cap 3
+  `j-200c72a4-f8d6-465c-a923`. Fourteen 1P:1D runs from before the incident are still running.
+
+**Aggregated controls** (eight finished; no more will run): they reproduce `devjain-tp-best` at 16 and 22 lanes on
+today's image, and show that interval 256 at 32 lanes gives 33,100 to 33,300 at p90 216 to 234, 12% to 18% above
+the `devjain-tp-best` line there. The target stays `devjain-tp-best`; the caveat is recorded in section 10.5.
+
+Predictions reviewed: cap sweep p90 and throughput were 15% to 25% below my step-table estimates (stalls on a
+saturated decode); "32 lanes cap 4 at 24K to 26K, p90 310 to 335" came in at 23,743 and 287.2; "1P:2D cap 3 about
+23K at 340" came in at 21,659 and 297.4; 8-token verify started and ran (388.0 and 413.6).
