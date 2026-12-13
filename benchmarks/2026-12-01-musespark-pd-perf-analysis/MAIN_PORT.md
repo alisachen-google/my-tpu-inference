@@ -4309,3 +4309,10 @@ repeats), `j-e635c34b-9188-4d9c-a3ac` (32; 4, 8, 256, repeat), `j-69e6fb26-0759-
 | 1P:2D, 48 lanes, cap 3, 8-token verify | 22,031 at 327.3 / 375.9 | p90 330 to 340 | |
 
    A crash on a serve-time recompile would itself be a finding (the P/D gate in the tree expects none).
+
+Submitted 20:09 to 20:10 UTC. P/D with the host-path settings on the decode: `j-23c80ef8-294c-4e14-bcb3` (1P:1D, 16
+lanes, cap 1, 8-token verify), `j-8a8cacb3-2699-4b10-bebf` (1P:2D, 40, cap 2, 8-token), `j-e1373c8e-45b0-4b02-83d8`
+(1P:2D, 48, cap 3, 8-token); the three settings are in the decode's environment in the submitted recipe.
+Aggregated: `j-b093d563-2a3e-47ce-ae9e` (32 lanes; 20, 4, 128), `j-d184d1dd-3d62-46f2-bb47` (32; 12, 4, 128),
+`j-a6575990-b481-42b6-8d94` (32; 12, 4, 64), `j-19bb3cb6-0ea9-4f1e-b14d` (32; 8, 4, 64), `j-54ec6a1a-6a59-41ff-a1b1`
+(16; 6, 4, 256).
