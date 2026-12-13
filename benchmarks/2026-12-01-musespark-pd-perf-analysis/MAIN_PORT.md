@@ -3874,3 +3874,6 @@ More results:
 |---|---|---|---|
 | 4P:6D, 224 lanes, cap 8 | 27,795 at 211.3, 128K tokens per request | 132K to 142K tokens per request; 28.5K to 30.5K at p90 207 to 215 | within 2% of the nap value: no duration effect at this layout |
 | 5P:6D, 244 lanes, cap 16 | 31,009 at 150.4, 130K | 31.5K to 33.5K at p90 147 to 153 | within 2% of the nap value |
+
+Submitted 15:37 UTC: `j-d17e0575-3657-4acd-b8fc` (4P:6D, 224 lanes, cap 8, 40 chips), `j-c2be8077-a2a4-42da-afd0`
+(5P:6D, 244 lanes, cap 16, 44 chips).
