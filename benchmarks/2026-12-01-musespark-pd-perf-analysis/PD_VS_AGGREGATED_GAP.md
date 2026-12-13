@@ -5,54 +5,60 @@ Muse Spark, AgentX, TPU7x. "Aggregated" here is `devjain-tp-best`, the aggregate
 Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubench-muse/tracemix.py`.
 
 <!-- BEST-LINE-START -->
-## Current state (updated 22:29 UTC, 2026-12-13): three TPU lines
+## Current state (updated 22:59 UTC, 2026-12-13): three TPU lines
 
 All runs are one hour on gsc. Sections 1 to 16 below are the analysis in the order it was done; where they
-disagree with this block, this block is newer. In particular **"P/D is ahead of aggregated above p90 250" was
-true only against the four `devjain-tp-best` jobs**: an aggregated engine given the same setting (a small fixed
-batch, the queue taken in TTFT) is level with P/D at P/D's TTFT and ahead of it with a longer queue.
+disagree with this block, this block is newer. Two earlier statements are superseded: **"P/D is ahead of
+aggregated above p90 250"** (true only against the four `devjain-tp-best` jobs) and **"P/D is 10% to 14% behind
+below p90 215"** (that was against a straight line between two `devjain-tp-best` points; the aggregated engine
+measured there is higher).
 
-**1. Aggregated with a small cap, 32 lanes** (4 chips, image `muse-submission-dcc5fd2f60`, adaptive interval off;
-dash sheet `alisachen-muse-tpu7x-agg-smallcap-frontier`):
+**1. Aggregated with a capped batch, 32 lanes** (4 chips, image `muse-submission-dcc5fd2f60`, adaptive interval
+off; dash sheet `alisachen-muse-tpu7x-agg-smallcap-frontier`):
 
 | Profile (running, verify, interval) | Jobs | tok/s per chip | p90 / p50 | TTFT mean / p90 | Against the `devjain-tp-best` line (public aggregated points past 343) | Against VR200 per dollar |
 |---|---|---|---|---|---|---|
+| 12, 4, 64 | `j-a6575990-b481-42b6-8d94` | 42,140 | 129.9 / 160.6 | 7.9 / 9.8 s | +6% | 0.82x |
+| 12, 4, 128 | `j-d184d1dd-3d62-46f2-bb47` | 39,511 | 167.0 / 219.7 | 13.3 / 10.4 s | +11% | 0.91x |
 | 16, 4, 256 | `j-c4ada5fb-9357-4e7b-8f6d` | 33,225 | 215.5 / 300.0 | 23.3 / 15.9 s | +10% | 0.85x |
 | 12, 4, 256 | `j-8d47d829-033b-4091-a373` | 33,329 | 220.4 / 294.5 | 23.5 / 16.0 s | +12% | 0.87x |
 | 8, 4, 256 (two runs) | `j-d97a042b-a84a-474c-8c0f`, `j-69e6fb26-0759-464c-bbbf` | 33,123 and 33,142 | 233.6 and 233.2 / 299 to 303 | 24 / 17 to 21 s | +18% | 0.89x |
+| 7, 4, 256 | `j-fd303136-27a7-4427-a2ca` | 32,222 | 250.0 / 310.0 | 24.9 / 21.3 s | +25% | 0.91x |
 | 6, 4, 256 | `j-76688717-9e5d-493d-b655` | 30,955 | 283.1 / 336.5 | 27.6 / 28.1 s | +35% | 0.96x |
+| 5, 4, 256 | `j-c8544531-c2f5-4035-8804` | 28,538 | 313.0 / 366.0 | 33.7 / 42.2 s | +40% | 0.94x |
 | 4, 8, 512 | `j-91f6b377-2a14-43cf-81e4` | 25,020 | 388.5 / 481.5 | 44.0 / 39.3 s | +54% | 0.97x |
 | 3, 8, 512 | `j-f779453e-d8fa-44d9-ad6b` | 21,263 | 488.1 / 643.4 | 54.2 / 60.1 s | +97% | 1.06x |
+| 1, 8, 256 | `j-c40b49ac-a1c7-4821-a9cf` | 14,565 | 575.4 / 677.3 | 70.7 / 113.2 s | past every published TPU point | 0.97x (VR200 extrapolated 44 units past its last point) |
 
-Off the line: interval 256 at caps 4 and 3 (24,681 and 25,115 at 365 to 369; 19,545 to 19,817 at 458 to 461 in
-three runs: same throughput as interval 512 or less, lower p90); interval 128 (worse on both axes); cap 2 (worse
-than cap 3 on both); 8-token verify at caps 5 and 6 (27,637 at 299.1 and 29,522 at 260.0, under the 4-token line).
+Off the line: 8, 4, 64 (36,477 at 160.7); interval 256 at caps 4 and 3 (24,681 and 25,115 at 365 to 369; 19,545 to
+19,817 at 458 to 461 in three runs); interval 128 at caps 4 and 3; cap 2; 8-token verify at caps 5 and 6.
 
-**The same with fewer lanes, so that fewer requests wait** (TTFT near P/D's):
+**The same with 16 or 22 lanes, so that fewer requests wait:**
 
 | Lanes; running, verify, interval | Job | tok/s per chip | p90 / p50 | TTFT mean / p90 | P/D best line there |
 |---|---|---|---|---|---|
-| 16; 4, 8, 256 | `j-9d8638a5-698b-4626-b5f2` | 22,670 | 315.6 / 447.7 | not read yet / 15.4 s | 23,380 (aggregated -3%) |
+| 16; 6, 4, 256 | `j-54ec6a1a-6a59-41ff-a1b1` | 26,036 | 285.6 / 358.4 | 4.1 / 6.7 s | 25,230 (aggregated +3%) |
+| 16; 4, 8, 256 | `j-9d8638a5-698b-4626-b5f2` | 22,670 | 315.6 / 447.7 | 8.1 / 15.4 s | 23,380 (aggregated -3%) |
 | 16; 3, 8, 256 | `j-88e87c43-5d7b-444c-917f` | 20,139 | 359.3 / 528.2 | 11.2 / 22.1 s | 20,590 (aggregated -2%) |
 | 22; 4, 8, 256 | `j-d9115188-ddca-46f4-a042` | 22,213 | 377.9 / 469.4 | 23.7 / 34.2 s | 19,750 (aggregated +12%) |
 
 **2. P/D best line** (base tree `cdc6c546b8`; dash sheet `alisachen-muse-tpu7x-pd-best-frontier`):
 
-| p90 | Layout, lanes, decode cap | Job | tok/s per chip | TTFT mean | Against `devjain-tp-best` | Against the aggregated small-cap line (32 lanes) |
+| p90 | Layout, lanes, decode cap | Job | tok/s per chip | TTFT mean | Against `devjain-tp-best` | Against the aggregated capped line (32 lanes) |
 |---|---|---|---|---|---|---|
-| 131.0 | 1P:1D, 48, 16 | `j-f3907970-07eb-436c-8add` | 34,004 | 4.0 s | -14% | (no small-cap point below p90 215) |
-| 156.3 | 1P:1D, 48, 12 | `j-223fa1ca-8c2f-45f1-b636` | 32,990 | 5.6 s | -10% | |
-| 168.6 | 1P:1D, 48, 10 | `j-f346b473-ba4d-462e-a651` | 30,894 | 7.6 s | -13% | |
-| 174.2 | 1P:1D, 44, 10 | `j-26c775d1-5803-4bb2-bed1` | 30,745 | 4.9 s | -12% | |
-| 200.0 | 1P:1D, 44, 8 | `j-4e44f715-57d0-4e08-b7cd` | 28,951 | 7.1 s | -10% | -13% (33,225 at 215.5 dominates) |
-| 210.6 | 4P:6D, 224, 8 (single run, in doubt: caps 6 and 10 of the same layout gave 25,470 at 234.7 and 27,620 at 185.6; repeat `j-b7051876-6aa9-49fa-9359` running) | `j-d17e0575-3657-4acd-b8fc` | 28,569 | 9.2 s | -7% | -14% |
+| 131.0 | 1P:1D, 48, 16 | `j-f3907970-07eb-436c-8add` | 34,004 | 4.0 s | -14% | -19% |
+| 156.3 | 1P:1D, 48, 12 | `j-223fa1ca-8c2f-45f1-b636` | 32,990 | 5.6 s | -10% | -18% |
+| 168.6 | 1P:1D, 48, 10 | `j-f346b473-ba4d-462e-a651` | 30,894 | 7.6 s | -13% | -21% |
+| 174.2 | 1P:1D, 44, 10 | `j-26c775d1-5803-4bb2-bed1` | 30,745 | 4.9 s | -12% | -20% |
+| 200.0 | 1P:1D, 44, 8 | `j-4e44f715-57d0-4e08-b7cd` | 28,951 | 7.1 s | -10% | -18% |
+| 210.6 and 211.2 | 4P:6D, 224, 8 (two runs) | `j-d17e0575-3657-4acd-b8fc`, `j-b7051876-6aa9-49fa-9359` | 28,569 and 28,981 | 9.2 and 8.5 s | -7% and -6% | -15% and -14% |
 | 236.4 | 1P:1D, 32, 6 | `j-2c61977c-6d03-445c-b35d` | 26,558 | 4.7 s | -4% | -20% |
 | 237.6 | 1P:2D, 48, 8 | `j-8c3d821c-64c0-425c-8e67` | 26,672 | 3.3 s | -3% | -19% |
 | 270.6 | 1P:2D, 48, 5 | `j-dc3205a9-a12a-4643-861b` | 25,438 | 4.6 s | +6% | -19% |
-| 298.0 | 1P:2D, 48, 4 | `j-c17e7531-25a3-4826-8770` | 25,061 | 5.6 s | +16% | -17% |
-| 301.8 | 1P:2D, 48, 4 (second run) | `j-0a4f3f1a-8dd7-4933-9a6d` | 24,432 | 6.1 s | +14% | -18% |
-| 303.3 | 1P:2D, 48, 4 (third run) | `j-5bf906d5-9ca9-483b-ad90` | 24,805 | 6.1 s | +17% | -17% |
-| 327.3 | 1P:2D, 48, 3, 8-token verify | `j-9ea84dcc-402e-402d-83af` | 22,031 | 8.4 s | +15% | -23% |
+| 298.0 | 1P:2D, 48, 4 | `j-c17e7531-25a3-4826-8770` | 25,061 | 5.6 s | +16% | -16% |
+| 301.8 | 1P:2D, 48, 4 (second run) | `j-0a4f3f1a-8dd7-4933-9a6d` | 24,432 | 6.1 s | +14% | -17% |
+| 303.3 | 1P:2D, 48, 4 (third run) | `j-5bf906d5-9ca9-483b-ad90` | 24,805 | 6.1 s | +17% | -15% |
+| 327.3 | 1P:2D, 48, 3, 8-token verify | `j-9ea84dcc-402e-402d-83af` | 22,031 | 8.4 s | +15% | -21% |
 | 400.5 | 1P:2D, 40, 2, 8-token verify | `j-fcaf0043-95dd-4f61-9843` | 18,733 | 8.4 s | +19% (line to the public 8-lane point) | -24% |
 | 407.2 | 1P:2D, 32, 2, 8-token verify | `j-6750b1c6-062d-4ca8-be12` | 18,638 | 4.8 s | +20% | -23% |
 | 413.6 | 1P:1D, 16, 1, 8-token verify | `j-be2fde6f-b828-4448-9ff6` | 7,836 | 18.7 s | | |
@@ -62,20 +68,22 @@ than cap 3 on both); 8-token verify at caps 5 and 6 (27,637 at 299.1 and 29,522 
 
 What the lines say:
 
-- **With TTFT free, the aggregated engine with a small cap is the best TPU configuration from p90 215 up**: 10% to
-  97% above `devjain-tp-best` and the public aggregated points, 13% to 24% above P/D, and 0.85x to 1.06x of VR200
-  per dollar. Below p90 215 `devjain-tp-best` itself is the best line and P/D is 10% to 14% under it (28% under at
-  the high-throughput end, 29,901 at 113.6 against 41,528 at 113.1).
-- **At P/D's TTFT the two systems are level.** P/D's points above p90 270 carry a mean TTFT of 5 to 8 s (p90 14 to
-  19 s). The aggregated engine with the same small cap and 16 lanes carries 11 s (p90 15 to 22 s) and lands 2% to
-  3% under the P/D line. Its 13% to 24% lead at 32 lanes comes with a mean TTFT of 24 to 54 s.
+- **The aggregated engine with a capped batch is the best TPU configuration at every p90 measured.** It is 6% to
+  97% above `devjain-tp-best` and the public aggregated points, 14% to 24% above P/D, and 0.82x to 1.06x of VR200
+  per dollar (the `devjain-tp-best` line and the public points give 0.41x to 0.83x).
+- **Below p90 240 that lead comes at a TTFT like P/D's** (cap 12 at intervals 64 and 128: mean 8 and 13 s; P/D 4
+  to 9 s). There P/D is 15% to 21% behind.
+- **Above p90 270 the lead at 32 lanes is bought with the queue** (mean TTFT 28 to 71 s). With 16 lanes and the
+  same caps the aggregated engine's TTFT is P/D's or lower (4 to 11 s) and it is level with P/D: +3%, -3%, -2% at
+  p90 286, 316 and 359.
 - **Against `devjain-tp-best` P/D is 6% to 17% ahead from p90 271 to 327** at a similar TTFT; that comparison is
-  between a line that uses the small-batch setting and one that does not.
+  between a line that uses the capped-batch setting and one that does not.
 - Why (section 15): per request the aggregated engine spends 5.6 chip-seconds against P/D's 6.1 at the same
   interactivity, because P/D leaves 22% of its chip time idle (the prefill engine waits 42% of the hour) while the
   aggregated device always has a queue; P/D's decode is the more efficient of the two (3.6 against 4.2
   chip-seconds per request). And 32 lanes carry 12% more tokens per request than 48 (section 16).
-- The 1P:2D point is solid as a measurement (three runs, spread 1.3%); what was incomplete was the reference.
+- The P/D measurements themselves are solid (the 1P:2D point has three runs within 1.3%, the 4P:6D point two
+  within 1.4%); what was incomplete was the reference.
 <!-- BEST-LINE-END -->
 
 ## 1. The two curves

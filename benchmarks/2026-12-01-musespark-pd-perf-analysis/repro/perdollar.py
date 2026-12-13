@@ -11,9 +11,11 @@ import json, sys
 
 PRICE = {"tpu": 1.03, "gb300": 2.31, "vr200": 3.61}
 AGG = [(113.1, 41528), (221.9, 29601), (252.8, 25462), (342.6, 17915)]
-# Aggregated engine at 32 lanes with a small cap and interval 256 (my runs, image muse-submission-dcc5fd2f60):
-# caps 16, 12, 8, 6 (4-token verify, interval 256), 4 and 3 (8-token verify, interval 512). TTFT mean 23 to 54 s.
-AGGT = [(215.5, 33225), (220.4, 33329), (233.6, 33123), (283.1, 30955), (388.5, 25020), (488.1, 21263)]
+# Aggregated engine at 32 lanes with a capped batch (my runs, image muse-submission-dcc5fd2f60): cap 12 at intervals
+# 64 and 128; caps 16, 12, 8, 7, 6, 5 at interval 256 (4-token verify); caps 4 and 3 at interval 512 and cap 1 at
+# interval 256 (8-token verify). TTFT mean 8 to 13 s below p90 170, 23 to 71 s above p90 215.
+AGGT = [(129.9, 42140), (167.0, 39511), (215.5, 33225), (220.4, 33329), (233.6, 33123), (250.0, 32222), (283.1, 30955),
+        (313.0, 28538), (388.5, 25020), (488.1, 21263), (575.4, 14565)]
 PD = [(131.0, 34004), (156.3, 32990), (168.6, 30894), (174.2, 30745), (200.0, 28951), (210.6, 28569), (236.4, 26558),
       (237.6, 26672), (270.6, 25438), (298.0, 25061), (301.8, 24432), (327.3, 22031), (400.5, 18733), (407.2, 18638),
       (413.6, 7836)]
