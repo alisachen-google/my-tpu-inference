@@ -3724,7 +3724,7 @@ submitted on nap (model read from the bucket mount there, no disk quota involved
 (`ub-r58-c260r10`), 2P:7D 112 cap 4 (`ub-r27-c112r4`), 3P:8D 144 cap 4 (`ub-r38-c144r4`), 4P:8D 240 cap 12
 (`ub-r48-c240r12`), 6P:9D 336 cap 12 (`ub-r69-c336r12`); layouts of nine or more engines use a 1,800 s phase.
 
-### 15:30 UTC: results of the 1P:1D small-cap runs and the first ratio results; next wave around 1P:2D at 48 lanes
+### 15:26 UTC: results of the 1P:1D small-cap runs and the first ratio results; next wave around 1P:2D at 48 lanes
 
 Results (gsc one-hour phases unless marked; tok/s per chip at p90 interactivity; gap is against the line through
 the four `devjain-tp-best` points):
@@ -3791,9 +3791,9 @@ dominate.
 
 The 8-token predictions rest on one data point (22 lanes, cap 2) and are the least certain.
 
-### 15:40 UTC: nine runs submitted; a 36-lane set added; one stuck run deleted
+### 15:33 UTC: nine runs submitted; a 36-lane set added; one stuck run deleted
 
-- Submitted (gsc, 12 chips each, ids in the order of the 15:30 table): `j-d61c91a6-a751-473e-a5f9` and
+- Submitted (gsc, 12 chips each, ids in the order of the 15:26 table): `j-d61c91a6-a751-473e-a5f9` and
   `j-0a4f3f1a-8dd7-4933-9a6d` (1P:2D, 48 lanes, cap 4, repeats), `j-dc3205a9-a12a-4643-861b` (cap 5),
   `j-ba386836-b259-4657-b3b7` (cap 6), `j-8c3d821c-64c0-425c-8e67` (cap 8), `j-0246b034-5641-4169-8181` (cap 4,
   8-token verify), `j-9ea84dcc-402e-402d-83af` (cap 3, 8-token), `j-fcaf0043-95dd-4f61-9843` (40 lanes, cap 2,
@@ -3825,3 +3825,7 @@ The 8-token predictions rest on one data point (22 lanes, cap 2) and are the lea
   and above p90 250 the plain ratio (one prefill, two capped decodes) is already ahead without an engine change.
   Recorded as: not worth the multi-day engine change on today's numbers; reopen only if the token mix at higher
   lane counts changes.
+
+Submitted 15:33 UTC (gsc, 8 chips each): `j-bea1527e-5a04-493c-b73e` (36 lanes, cap 8), `j-0d6f2bdd-a20f-4373-b7d3`
+(36, cap 6), `j-5bf06af1-ee99-40a2-83e4` (36, cap 10), `j-d11974b4-9cfe-4f9d-a0fd` (38, cap 8),
+`j-4f3beb97-e590-4b26-8be5` (34, cap 6).

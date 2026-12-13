@@ -390,7 +390,7 @@ Device launch log of chip 0 over the one-hour timed phase (`repro/gschour.sh`), 
 - The line is 10% to 14% under the aggregated line from p90 131 to 211, 4% under at 236, and above it from about
   p90 250 on. The largest gap is still the high-throughput end: 41,528 at 113.1 against our 29,901 at 113.6 (-28%).
 - The full table of the runs behind it, what they show and the predictions of the wave now in flight are in
-  `MAIN_PORT.md`, entry 15:30 UTC.
+  `MAIN_PORT.md`, entry 15:26 UTC.
 
 ### Why the low-p90 half stays behind: requests per chip against tokens per request
 
