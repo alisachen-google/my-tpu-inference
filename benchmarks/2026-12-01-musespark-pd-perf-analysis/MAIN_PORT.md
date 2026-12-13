@@ -4100,3 +4100,6 @@ Next (gsc, one hour), predictions:
 |---|---|---|
 | 4P:6D, 224 lanes, cap 6 | 27.3K to 28.3K at p90 236 to 250 (six decodes at cap 6 take about 7.8 requests per s, what 224 lanes delivered at cap 8) | under 26,672 at a p90 of 237 or more, or errors above 1% |
 | 4P:6D, 224 lanes, cap 10 | 29.3K to 30.3K at p90 185 to 197 | under 29.6K at p90 190 (the line joining 30,745 at 174.2 and 28,951 at 200.0) |
+
+Submitted 18:43 UTC: `j-57682493-6678-4b36-8aec` (4P:6D, 224 lanes, cap 6), `j-392a4149-b71e-4a1d-886c` (4P:6D, 224,
+cap 10), 40 chips each.
