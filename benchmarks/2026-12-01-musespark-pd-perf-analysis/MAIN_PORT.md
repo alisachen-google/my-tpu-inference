@@ -3653,3 +3653,13 @@ be chopped into small steps (about a third more device time per token, as the ag
 the prefill idle is 0.55 to 0.69 of 4.4 to 4.9 chip-seconds per request, so +13% to +16% requests per chip at
 best. Recommendation given: recover the idle through the ratio first (1P:2D with cap 12 already gave the best
 point at p90 202.5); scope the hybrid engine if more than about 10% of prefill time stays idle after the sweep.
+
+### 11:42 UTC: aggregated controls cut back on the user's instruction
+
+User: "We just use devjain's jobs as our agg target. We may not need to run so many controls". Deleted the twelve
+aggregated controls of 11:17 that had not started (`j-bd37795b-885e-4ccf-9dbd`, `j-614e6522-3b92-4661-9e0b`,
+`j-5c2ee40f-e66c-48e8-b555`, `j-fe38b3f9-45aa-4dd8-8e04`, `j-10e516a5-4abf-4726-890f`,
+`j-41eb7bc0-0e45-4be2-bf27`, `j-3f1232ec-b26b-44a8-b334`, `j-87446cd0-b20b-4f73-b809`,
+`j-18b37fa2-3090-4290-8f15`, `j-16393fc7-2df3-4141-ae79`, `j-006bfa20-f70e-46c0-aa42`,
+`j-d9678459-6749-4359-807d`). The eight already in their timed phase finish within minutes and are left to end.
+The aggregated target stays the four `devjain-tp-best` jobs. gsc now: 26 P/D runs running, 66 queued.
