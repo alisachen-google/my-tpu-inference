@@ -1703,3 +1703,108 @@ aggregated; its layout keeps it below.
 | Right (p90 above 150) | Fewer requests per decode step: more decode engines per prefill | 1P:2D measured 19,592 at 204.8; 1P:1D with the offload at 24 lanes measured 21,763 at the same 204.8 (2026-12-12) | measured: 1P:2D does not pay per chip at this interactivity either (-10%) |
 | Right | Use the idle prefill chips for decode at low load (the prefill engine keeps short requests and decodes them itself) | removes the factor 0.6 at low load | idea only; no code |
 | Left (p90 below 115) | Cache capacity behind the prefill and loads that overlap the forward | moves the knee from 52 lanes outward | offload done; timer runs out |
+
+## 18. Update 2026-12-13: P/D reaches the aggregated curve at p90 interactivity 177 and 197; what moved it, what did not, and the distance to GB300 and VR200
+
+All P/D runs here are main (image `main-1f9d9f683c`) with the megakernel ports and the decode-DRAM offload, AgentX
+trace replay, 45-minute timed phase on the nap queue unless noted, none crossing 00:00 UTC (see 18.6). Details by
+topic: [INTERACTIVITY_ATTRIBUTION.md](INTERACTIVITY_ATTRIBUTION.md), [WRITE_BACK_JOURNEY.md](WRITE_BACK_JOURNEY.md),
+[OFFLOAD_FIX_POSTMORTEM.md](OFFLOAD_FIX_POSTMORTEM.md), [GLM_PD_COMPARISON.md](GLM_PD_COMPARISON.md), daily log
+[MAIN_PORT.md](MAIN_PORT.md).
+
+### 18.1 Three levers moved the curve, none of them an engine change
+
+| Lever | What it is | Measured effect |
+|---|---|---|
+| Balanced routing | each new conversation is placed on the least loaded prefill and decode and stays there: the image's own gateway (`--prefill-policy manual --decode-policy manual --assignment-mode min_load`, client option X-SMG-Routing-Key), or a small proxy that counts sessions active in the last 15 minutes in front of one gateway per prefill | 3P:5D at 144 lanes: p90 interactivity 175.2 → 197.1 (+12.5%) and +3% throughput (decodes 7.5 / 5.8 / 4.9 / 3.2 / 3.3 running → 5.1 / 4.8 / 4.9 / 4.5 / 5.0). 2P:3D at 112 lanes with the proxy: 29,581 and 30,026 tok/s per chip in two runs against 26,184 to 29,397 in six hash-routed runs; TTFT p90 9.6 to 11.5 s against 11 to 22 s |
+| Decode cap 12 | at most 12 running requests per decode instead of 16 | 2P:3D at 112 lanes: p90 interactivity 156 to 160 → 177.4 (+11% to +14%) at 29,209 tok/s per chip, the top of the cap-16 range |
+| Decode share | 3P:5D instead of 2P:3D | p90 153 → 175 to 197 for about 8% less throughput per chip |
+
+Why they work (traced per request): the slowest tenth of requests are those whose decode had 13 to 16 running. The
+decode has one compiled step for 13 to 16 requests, 18.8 to 19.8 ms for 3.06 tokens, which is 154 to 163 tok/s:
+the p90 we used to report. Output length, turn, prompt length, acceptance and the client play no part. Anything
+that keeps a decode at or under 12 running requests moves p90; a hash leaves one decode near the cap while another
+idles.
+
+### 18.2 The P/D curve against aggregated, at equal p90 interactivity
+
+Aggregated (TPU7x, 4 chips, our runs): 14,905 at 426.0; 17,984 at 290.6; 27,345 at 185.1; 39,715 at 124.9; 43,399 at
+113.7. "Aggregated there" is a straight-line interpolation between the two neighbouring points.
+
+| Layout, lanes, routing | Runs | tok/s per chip | p90 interactivity | TTFT p90 | Aggregated there | Gap |
+|---|---|---|---|---|---|---|
+| 1P:1D, 48 to 52, one engine each | several | 33,511 to 34,004 | 125 to 132 | 12 s | 38,400 to 39,715 | -13% to -14% |
+| 2P:3D, 112, hash | 6 | 26,184 to 29,397 | 150 to 159 | 11 to 22 s | about 32,700 to 34,500 | -10% to -23% |
+| 2P:3D, 112, gateway | 2 | 28,779 and 26,051 | 158.9 and 159.8 | 13.9 and 18.4 s | about 32,600 | -12% and -20% |
+| 2P:3D, 112, active-session proxy | 2 | 29,581 and 30,026 | 159.1 and 156.1 | 11.5 and 9.6 s | about 32,700 and 33,300 | -10% |
+| 4P:5D, 184, gateway (first 36 of 45 minutes) | 1 | 28,623 | 159.5 | 6.0 s | about 32,600 | -12% |
+| **2P:3D, 112, gateway, cap 12** | 1 | **29,209** | **177.4** | 14.6 s | about 28,930 | **+1%** |
+| 1P:2D, 60 | 4 | 24,159 to 25,775 | 186 to 191 | 23 to 30 s | about 26,900 to 27,300 | -5% to -11% |
+| 3P:5D, 144, hash | 1 | 25,363 | 175.2 | 5.7 s | about 29,400 | -14% |
+| **3P:5D, 144, gateway** | 1 | **26,156** | **197.1** | 5.7 s | about 26,280 | **-0.5%** |
+| **3P:5D, 144, active-session proxy** | 1 | **26,462** | **196.7** | 5.0 s | about 26,320 | **+0.5%** |
+
+P/D is level with aggregated at p90 177 and 197 and 10% to 14% behind at p90 125 to 160. The two points at 197
+are two runs with two different routers within 1.2% of each other; the point at 177 is a single run. In this
+region the aggregated curve trades about 205 tok/s per chip for one unit of p90, so a gain of 10% in p90 at
+constant throughput is worth about 10% of throughput at constant p90.
+
+### 18.3 What did not move it
+
+- **Removing the write-back eviction wait** (deferral, early load, batched backups, allocation reserve): the wait
+  falls by half to three quarters and throughput does not change at 1P:1D, 1P:2D or 2P:3D. In serving the wait
+  overlaps the running forward; the prefill is compute-bound, with bursts where one long recompute blocks its
+  queue. Correct, harmless, not a performance feature.
+- **Offload push fixes**: releasing declined pushes without an idle filter makes the offload push conversations
+  that are about to return (-9%; without the eviction mark and without a gate -41%, through the window tier).
+  With an idle gate of 3 minutes and no eviction mark the offload loses a quarter fewer prefixes (4.8M to 5.2M
+  tokens per 45 minutes against 6.6M to 7.1M) and throughput is unchanged within noise. The offload itself is
+  worth about 9% requests per second at 1P:2D (two runs without it against four with it).
+- **Prefix-matching routing** (`cache_aware`): moves conversations away from their cache; half the throughput.
+- **More prefill share** (4P:5D): no better than 2P:3D per chip at the same p90, but TTFT p90 6 s.
+
+### 18.4 Distance to GB300 and VR200 (InferenceX API pulled 2026-12-13; runs of 2026-12-07 and 12-08)
+
+Per accelerator-hour prices: TPU7x $1.03, GB300 $2.31, VR200 $3.61 (team convention). Million tokens per dollar =
+tok/s per accelerator x 3600 / 1e6 / price. GPU figures are input tokens per second per GPU (output is under 1%).
+
+| p90 interactivity | TPU7x P/D (ours) | TPU7x aggregated (ours) | GB300 disaggregated | VR200 disaggregated | GB300 / ours | VR200 / ours |
+|---|---|---|---|---|---|---|
+| about 125 | 119 (34,004) | 139 (39,715) | 281 (180,181) | 365 (366,318) | 2.4x | 3.1x |
+| about 177 | 102 (29,209) | 101 (interpolated) | 293 (187,763 at 178.9) | about 362 (interpolated) | 2.9x | 3.5x |
+| about 197 | 92 (26,156 to 26,462) | 92 (interpolated) | about 299 (interpolated) | about 357 (interpolated) | 3.3x | 3.9x |
+
+Both GPU curves are nearly flat from p90 125 to 250 (GB300 180K to 204K per GPU, VR200 366K to 374K up to p90
+143 and 328K at 292) while ours falls from 34K to 26K, so the distance grows with interactivity. Their layouts
+are decode-heavy (GB300: 4 or 8 prefill GPUs to 12 to 32 decode GPUs) and their median TTFT is 0.4 to 1.5 s.
+
+### 18.5 What is left, in order of expected size
+
+To pass aggregated across the curve (it is level at 177 and 197; 10% to 14% behind at 125 to 160):
+
+| Lever | Expected | Status |
+|---|---|---|
+| Cap 12 and balanced routing together at 2P:3D with the proxy, and at 3P:5D | the +12% of the cap on top of the proxy's level: about 30K at p90 near 177 | cap-12 3P:5D run in progress; the combination not yet run |
+| Cap 8 | p90 +26% to +34% from the step-time fit; costs throughput where decodes fill | not run |
+| Host time between decode steps (about 1.65 ms of a 13 to 19 ms cycle) | p90 +8% to +11% | diagnosis in progress (including how much of it is our own diagnostic logging) |
+| Per-request cost of the verify step (0.77 ms per request) | p90 +13% to +15% for 20% | kernel work, not started |
+| Fixed cost of the step (4.2 ms verify + 0.9 ms other programs) | p90 +4% to +6% per ms | kernel work, not started |
+| Lanes per prefill: more cache behind each prefill (GLM holds about 70M tokens per prefill, we hold about 17M; its prefill feeds three decodes, ours about one) | hit rate 0.94 → 0.96 at 60 to 72 lanes would cut new tokens per request by about a third | needs host or decode RAM, or a smaller KV representation; the offload's own headroom is small (hit rate 0.960 → at most 0.966) |
+| Long recompute blocking the prefill queue (a 185K-token recompute held 31 requests for a minute) | steadier delivery and TTFT | not started |
+
+To approach the GPUs per dollar (2.4x to 3.9x away): nothing in the serving layer is of that size. The levers
+of that order are per-chip compute (prefill tokens per second and decode step time per chip), tokens accepted
+per step, and KV bytes per token (which sets how many conversations a prefill can keep and so how many decodes it
+feeds). Those are model-kernel and numerics questions outside what was changed here.
+
+### 18.6 Caveats
+
+- Several points are single runs; identical 2P:3D runs with hash routing differ by up to 10%, identical 1P:2D runs
+  by 6.7%. Aggregated values between measured points are interpolated.
+- **A run whose timed phase crosses 00:00 UTC loses every cached prefix at that instant** (hit rate 0.96 → 0.06
+  for five minutes; cause not verified). Seven runs were discarded for it, including the first 4P:5D run.
+- Submission rules (InferenceX, read 2026-12-12): routing policy is free and conversation-aware routing is
+  recommended, session headers are documented client options, but the pinned image must run as shipped. The
+  image's gateway qualifies; the active-session proxy is a recipe-level script (as in the GLM runs).
+- The nap queue stops a job at 120 minutes: 4P:5D (nine engines, 65 minutes to start) did not fit a 45-minute
+  timed phase and is reported from its first 36 minutes.
