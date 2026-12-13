@@ -3172,3 +3172,21 @@ release-at-once alone is about -11%; a stored push's victim mark plus the loss o
 filter is the mechanism (OFFLOAD_FIX_POSTMORTEM.md). PR comments on #2855 and #2856 corrected in place.
 Rule: no timed phase across 00:00 UTC; on a sudden hit-rate collapse check the clock first. The 2026-12-12 00:31
 UTC outlier ("larger free-ahead reserve hurts", -20%) is probably the same artifact and should be re-read.
+
+### 03:01 UTC: image's gateway at 2P:3D: same performance as the hash, decodes balanced, prefill skew not solved; cache_aware is harmful
+
+2P:3D, 112 lanes, 2,700 s, the installed router (no local code), X-SMG-Routing-Key from the client:
+| Run | Prefill / decode policy | tok/s per chip | req/s | p90 / p50 interactivity | TTFT mean / p90 | Errors | Prefill queue (hits from host) | Decode running mean |
+|---|---|---|---|---|---|---|---|---|
+| `ub-gw-man-a` | manual + min_load / manual + min_load | 28,779 | 4.493 | 158.9 / 218.5 | 6.0 / 13.9 s | 1 | 5.7 (38%), 4.2 (27%) | 7.0, 6.7, 7.7 |
+| `ub-gw-man-b` | same | 26,051 | 4.225 | 159.8 / 233.3 | 8.9 / 18.4 s | 0 | 1.7 (22%), 13.4 (49%) | 6.4, 5.9, 6.3 |
+| `ub-gw-ca` | cache_aware (balance threshold 4) / manual | 14,174 | 2.533 | 197.5 / 290.4 | 42.5 / 115.3 s | 1 | 14.8 (56%), 12.7 (59%), hit rate 0.88 to 0.89 | 3.6, 3.4, 3.5 |
+Hash routing, six runs: 26,184 to 29,397, p90 150.2 to 159.0, TTFT p90 11 to 22 s.
+- The compliant router reproduces the hash runs' range: usable for a submission as is.
+- Decodes are balanced now (hash: 11.4 / 4.9 / 7.9): p90 interactivity sits at the top of the hash range in both
+  runs (158.9, 159.8).
+- The prefill skew is NOT solved: run b has a queue of 13.4 on one prefill and 1.7 on the other. Least requests
+  in flight at placement does not balance live context (as the replay predicted: 0.067 against 0.092 for the hash,
+  0.047 for least live context).
+- cache_aware halves the throughput: it moves conversations between prefills (hit rate 0.88 to 0.89). Dropped.
+Running: 3P:5D `ub-gw35-c144` and 4P:5D `ub-gw45-c184` through the gateway; no-offload controls `ub-of3-nooff60a/b`.
