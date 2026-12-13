@@ -4494,3 +4494,19 @@ P/D:
   the run spread above it. Harmless (no serve-time recompile in three hours of serving).
 - `repro/aggpub.sh` read only the first pod log of a job; three runs whose first pod was replaced before serving
   looked unpublished. It now reads every pod log.
+
+### 22:58 UTC: 1P:3D at 72 lanes deleted by the watchdog; 60 lanes is in its timed hour; plan for after midnight
+
+- `j-b1b6af5e-4c06-4724-b38d` (1P:3D, 60 lanes, cap 4): timed hour started 22:56:08, ends about 23:56:40.
+- `j-7e4d2338-1e97-46a7-a405` (1P:3D, 72 lanes, cap 4): warm-up was at 368 of 796 requests at 22:54:30 (72 cold
+  session histories through one prefill engine; warm-up started 22:37:02), so its timed hour would have started
+  about 23:00 and crossed midnight. Deleted by `repro/midnight_guard.sh` at 22:58 (I had moved the cutoff from 22:55
+  to 22:58 when the warm-up rate became clear: a phase starting by 22:58:59 ends by 23:59:30). No result.
+  Lesson: with one prefill, warm-up time grows with the lane count (14 minutes at 48 lanes, about 19 at 60, about
+  23 at 72), so the latest safe submission time is earlier for more lanes.
+- After 00:00 UTC (user's suggestion to add lanes behind three decodes): 1P:3D with cap 4 at 72, 84, 96 and 120
+  lanes, and 96 lanes with cap 5. Predictions: 72 lanes as logged at 22:08. 96 lanes, cap 4: 3.0 to 3.2 requests
+  per s, 135K to 142K tokens per request, 26K to 27.5K tok/s per chip at p90 260 to 285, TTFT mean 10 to 20 s.
+  84 lanes: between the two. 120 lanes: same request rate as 96, TTFT mean 25 to 40 s, p90 250 to 270.
+  96 lanes, cap 5: 27K to 29K at p90 240 to 262. Falsifier of "more lanes help the 1P:3D layout on the chart":
+  none of them above the P/D line at its p90 (25,438 at 270.6; 26,672 at 237.6).
