@@ -1873,7 +1873,7 @@ interpolations between that line's measured points.
 | 113 | 41,528 | 29,901 | | `devjain-tp-best` |
 | 131 | *39,570* | 34,004 (4.0 s) | | `devjain-tp-best` |
 | 156 | *36,790* | 32,990 (5.6 s) | | `devjain-tp-best` |
-| 200 to 216 | *32,000 to 30,300* | 28,951 at 200.0 (7.1 s); 28,569 at 210.6 (9.2 s) | 33,225 at 215.5 (23.3 s) | aggregated, small cap |
+| 200 to 216 | *32,000 to 30,300* | 28,951 at 200.0 (7.1 s); 28,569 at 210.6 (9.2 s; single run of a large layout, in doubt, see the daily log at 20:45 UTC) | 33,225 at 215.5 (23.3 s) | aggregated, small cap |
 | 234 to 237 | *28,030 to 27,500* | 26,558 at 236.4 (4.7 s); 26,672 at 237.6 (3.3 s) | 33,123 at 233.6 (24.0 s) | aggregated, small cap |
 | 271 to 283 | *23,970 to 22,920* | 25,438 at 270.6 (4.6 s) | 30,955 at 283.1 (27.6 s) | aggregated, small cap |
 | 298 to 303 | *21,660 to 21,220* | 24,766 at 301.0, mean of three runs (5.9 s) | *29,860 to 29,470* | aggregated, small cap |

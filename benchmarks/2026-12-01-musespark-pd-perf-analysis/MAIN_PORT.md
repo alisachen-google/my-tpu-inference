@@ -4332,3 +4332,5 @@ Aggregated: `j-b093d563-2a3e-47ce-ae9e` (32 lanes; 20, 4, 128), `j-d184d1dd-3d62
   One repeat of it is submitted. Falsifier for "28,569 was representative": the repeat under 27.7K.
 - The newest aggregated and host-path runs sat in the queue for 30 to 40 minutes (fair-share priority p3 and p4)
   and started their pods at about 20:40; no eviction. Their timed hours end by about 22:15 UTC.
+
+Submitted 20:45 UTC: `j-b7051876-6aa9-49fa-9359` (4P:6D, 224 lanes, cap 8, repeat of `j-d17e0575-3657-4acd-b8fc`).
