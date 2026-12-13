@@ -3,6 +3,7 @@
 # (cdk, one-hour timed phase). One prefill (16 running) in front of <decodes> decodes capped at <cap> running
 # requests; with more than one decode the image's gateway places requests (decode policy manual + min_load by
 # default, or power_of_two). <verify> is the draft verify width (4 default; 8 has the golden acceptance 4.05).
+# Env: TREE=<serving tree> (default the base tree), SFX=<text added to the run name, e.g. to mark another tree or a repeat>.
 set -u
 H=$(date -u +%H); if [ "$H" -ge 21 ]; then echo "too close to 00:00 UTC ($H h): not submitting"; exit 1; fi
 export PATH="$HOME/bin:$PATH"; cd ~/my-tpu-inference/benchmarks/2026-12-01-musespark-pd-perf-analysis
@@ -17,7 +18,7 @@ T=${TREE:-/mnt/disks/scratch/alisachen/tmp/wt-main-best-offload}
 for x in $1; do IFS=: read -r l c nd vq pol <<< "$x"; nd=${nd:-1}; vq=${vq:-4}; pol=${pol:-manual}
   # Each engine pod gets its own model volume: 506 GiB of weights plus the compile cache. The regional disk quota
   # is shared by everyone, so ask for what is needed, not the recipe's 1,024 GiB.
-  rx="MODEL_STORAGE_SIZE=${MSZ:-704Gi}"; sfx="hi${nd}d"; [ "$vq" != 4 ] && sfx="${sfx}v$vq"; [ "$pol" != manual ] && sfx="${sfx}p2"
+  rx="MODEL_STORAGE_SIZE=${MSZ:-704Gi}"; sfx="hi${nd}d${SFX:-}"; [ "$vq" != 4 ] && sfx="${sfx}v$vq"; [ "$pol" != manual ] && sfx="${sfx}p2"
   if [ "$nd" -gt 1 ]; then
     idle=""; [ $(( (1 + nd) % 2 )) = 1 ] && idle="IDLE_PODS=1 "
     rx="$rx ${idle}ROUTER_KIND=gateway ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=$pol ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn CLIENT_ENV={\"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID\":\"1\"}"

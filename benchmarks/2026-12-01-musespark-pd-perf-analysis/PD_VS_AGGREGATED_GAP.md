@@ -202,6 +202,8 @@ P/D best line on the dashboard after these (sheet `alisachen-muse-tpu7x-pd-best-
 
 ### 10.1 P/D best line against `devjain-tp-best`
 
+(Superseded by section 13, which has the line as of 15:30 UTC.)
+
 | p90 | Layout, lanes, decode cap | Run | tok/s per chip | `devjain-tp-best` there | Gap | TTFT mean |
 |---|---|---|---|---|---|---|
 | 131.0 | 1P:1D, 48, 16 | `j-f3907970-07eb-436c-8add` | 34,004 | 39,570 | -14% | 4.0 s |
@@ -366,3 +368,42 @@ Device launch log of chip 0 over the one-hour timed phase (`repro/gschour.sh`), 
   layout, 300 ms prefill forwards stalling local decodes).
 - In flight to test the cheaper variants first: 1P:2D at 48 and 32 lanes with cap 4, 1P:3D at 48 lanes with cap 3
   (`j-c17e7531-25a3-4826-8770`, `j-d4c1d590-1382-41c8-9329`, `j-200c72a4-f8d6-465c-a923`).
+
+## 13. Best line at 15:30 UTC: first points above the aggregated line
+
+| p90 | Layout, lanes, decode cap | Run | tok/s per chip | `devjain-tp-best` there | Gap | TTFT mean |
+|---|---|---|---|---|---|---|
+| 131.0 | 1P:1D, 48, 16 | `j-f3907970-07eb-436c-8add` | 34,004 | 39,570 | -14% | 4.0 s |
+| 156.3 | 1P:1D, 48, 12 | `j-223fa1ca-8c2f-45f1-b636` | 32,990 | 36,790 | -10% | 5.6 s |
+| 168.6 | 1P:1D, 48, 10 | `j-f346b473-ba4d-462e-a651` | 30,894 | 35,440 | -13% | 7.6 s |
+| 174.2 | 1P:1D, 44, 10 | `j-26c775d1-5803-4bb2-bed1` | 30,745 | 34,830 | -12% | 4.9 s |
+| 200.0 | 1P:1D, 44, 8 | `j-4e44f715-57d0-4e08-b7cd` | 28,951 | 32,000 | -10% | 7.1 s |
+| 203.9 | 1P:1D, 40, 8 | `j-9154eee0-15e1-4c71-95b0` | 28,287 | 31,570 | -10% | 5.7 s |
+| 207.9 | 1P:1D, 32, 8 | `j-1798b7d9-0b5e-4139-8550` | 27,800 | 31,140 | -11% | 2.9 s |
+| 211.3 | 4P:6D, 224, 8 (nap, 30-minute phase) | `ub-r46-c224r8` | 27,795 | 30,760 | -10% | 7.6 s |
+| 236.4 | 1P:1D, 32, 6 | `j-2c61977c-6d03-445c-b35d` | 26,558 | 27,660 | -4% | 4.7 s |
+| 298.0 | 1P:2D, 48, 4 | `j-c17e7531-25a3-4826-8770` | 25,061 | 21,660 | **+16%** (single run; two repeats in flight) | 5.6 s |
+| 327.1 | 1P:2D, 32, 4 | `j-d4c1d590-1382-41c8-9329` | 20,158 | 19,220 | **+5%** | 1.9 s |
+| 388.0 | 1P:1D, 22, 2, 8-token verify | `j-4014d08e-ed22-4748-9ad0` | 15,292 | beyond its last point (17,915 at 342.6) | | 10.7 s |
+| 413.6 | 1P:1D, 16, 1, 8-token verify | `j-be2fde6f-b828-4448-9ff6` | 7,836 | beyond | | 18.7 s |
+
+- The line is 10% to 14% under the aggregated line from p90 131 to 211, 4% under at 236, and above it from about
+  p90 250 on. The largest gap is still the high-throughput end: 41,528 at 113.1 against our 29,901 at 113.6 (-28%).
+- The full table of the runs behind it, what they show and the predictions of the wave now in flight are in
+  `MAIN_PORT.md`, entry 15:30 UTC.
+
+### Why the low-p90 half stays behind: requests per chip against tokens per request
+
+tok/s per chip = requests per chip-second x tokens per request. At one p90 (about 210):
+
+| Run | Requests per chip-second | Tokens per request | tok/s per chip |
+|---|---|---|---|
+| `devjain-tp-best` line there | about 0.19 | about 160K | 30,800 |
+| 1P:1D, 32 lanes, cap 8 | 0.157 | 176K | 27,800 |
+| 1P:1D, 44 lanes, cap 8 (p90 200) | 0.186 | 155K | 28,951 |
+| 4P:6D, 224 lanes, cap 8 | 0.216 | 128K | 27,795 |
+
+A pair of engines is lane-starved at the lane counts where requests are long (32 lanes supply 1.26 requests per s
+to 8 chips), and a layout large enough to use every chip needs lane counts where requests are 20% to 27% shorter.
+The aggregated engine on 4 chips is saturated by 22 to 32 lanes, in the long-request range. The 4P:6D layout
+already serves 14% more requests per chip-second than the aggregated line at the same p90.
