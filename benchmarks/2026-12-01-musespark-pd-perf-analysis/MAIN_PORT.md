@@ -4334,3 +4334,17 @@ Aggregated: `j-b093d563-2a3e-47ce-ae9e` (32 lanes; 20, 4, 128), `j-d184d1dd-3d62
   and started their pods at about 20:40; no eviction. Their timed hours end by about 22:15 UTC.
 
 Submitted 20:45 UTC: `j-b7051876-6aa9-49fa-9359` (4P:6D, 224 lanes, cap 8, repeat of `j-d17e0575-3657-4acd-b8fc`).
+
+### 20:55 UTC: three more aggregated profiles at 32 lanes, the last submissions of the day
+
+Device-level table of the aggregated engine at caps 8, 6, 4 and 3: `PD_VS_AGGREGATED_GAP.md` section 14 (94% to
+96% busy at every cap; requests decoding 2.7, 2.4, 1.6 and 1.05 on average; prefill batch 7.7K down to 2.9K tokens).
+
+| Profile (running, verify, interval) | Why | Prediction |
+|---|---|---|
+| 7, 4, 256 | a point between caps 8 and 6 | 31.5K to 33K at p90 250 to 265 |
+| 5, 4, 256 | between caps 6 and 4, against the 8-token run of the same cap in flight (20 rows pad to 24, against 40 to 48) | 27K to 29K at p90 315 to 340 |
+| 1, 8, 256 | the far end: the public aggregated points there are 8,844 at 518.1 (4 lanes) and 6,888 at 534.8 (1 lane) | 11K to 14K at p90 560 to 640, unless cap 1 has the padding problem cap 2 showed |
+
+If one of these (or any run still in flight) is restarted late enough that its timed hour would cross 00:00 UTC, it
+gets deleted instead.
