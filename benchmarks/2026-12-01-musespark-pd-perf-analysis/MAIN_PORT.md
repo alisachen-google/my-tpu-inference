@@ -3190,3 +3190,24 @@ Hash routing, six runs: 26,184 to 29,397, p90 150.2 to 159.0, TTFT p90 11 to 22 
   0.047 for least live context).
 - cache_aware halves the throughput: it moves conversations between prefills (hit rate 0.88 to 0.89). Dropped.
 Running: 3P:5D `ub-gw35-c144` and 4P:5D `ub-gw45-c184` through the gateway; no-offload controls `ub-of3-nooff60a/b`.
+
+### 03:50 UTC: 3P:5D through the image's gateway: p90 interactivity 197 at 26,156 tok/s per chip, level with aggregated
+
+`ub-gw35-c144` (3P:5D, 32 chips, 144 lanes, installed gateway, manual + min_load on prefill and decode,
+X-SMG-Routing-Key; offload on; 2,700 s, clear of midnight):
+| | tok/s per chip | req/s | p90 / p50 interactivity | TTFT mean / p90 | Errors | Prefill queue / hit rate | Decode running mean |
+|---|---|---|---|---|---|---|---|
+| hash routing `ub-r35-c144` | 25,363 | 6.342 | 175.2 / 277.7 | 3.5 / 5.7 s | 0 | 3.8, 4.9, 8.4 / 0.942-0.948 | 7.5, 5.8, 4.9, 3.2, 3.3 |
+| gateway `ub-gw35-c144` | 26,156 | 6.425 | 197.1 / 285.9 | 3.5 / 5.7 s | 0 | 3.5, 4.3, 2.0 / 0.956-0.960 | 5.1, 4.8, 4.9, 4.5, 5.0 |
+| gain | +3.1% | +1.3% | +12.5% / +3.0% | 0 / 0 | | | |
+- Balanced decodes raise p90 interactivity by 12.5% at the same load (the fullest decode went from 7.5 to 5.1
+  running requests), as the step-time fit predicts.
+- Against aggregated at the same p90 (interpolated between 27,345 at 185.1 and 17,984 at 290.6: about 26,280 at
+  197): -0.5%. First multi-engine point level with the aggregated curve, with a submission-compliant router.
+  Single run; a repeat and a second load are needed before it is claimed.
+- Published to dash d-98daa381-510e-4d1f-8641, sheet `alisachen-muse-tpu7x-pd-main-gateway-agentx`, with the two
+  2P:3D gateway runs.
+Also submitted: GLM-style active-session sticky proxy (`ub-sp-23a`, `ub-sp-23b`, `ub-sp-35`); offload with idle
+gate 180 s and no victim mark (`ub-of4-g180a/b`, `ub-of4-g0`, `ub-of4-base`; unit 283 passed); 4P:5D rerun through
+the gateway (`ub-gw45-c184`). Tail-only KV transfer verified as mostly missing (13% to 22% of requests find a
+prefix on the decode: the offload hook stops the decode from keeping a finished turn's KV).
