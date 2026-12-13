@@ -197,3 +197,115 @@ per request, between our two regimes.
 P/D best line on the dashboard after these (sheet `alisachen-muse-tpu7x-pd-best-frontier`): 34,004 at 131.0;
 30,026 at 156.1; 29,581 at 159.1; 29,209 at 177.4; 27,713 at 191.5; 27,305 at 202.5; 26,406 at 212.0; 25,556 at
 221.0.
+
+## 10. Small-cap and ratio results (gsc one-hour runs and nap 45-minute runs, 13:30 UTC)
+
+### 10.1 P/D best line against `devjain-tp-best`
+
+| p90 | Layout, lanes, decode cap | Run | tok/s per chip | `devjain-tp-best` there | Gap | TTFT mean |
+|---|---|---|---|---|---|---|
+| 131.0 | 1P:1D, 48, 16 | `j-f3907970-07eb-436c-8add` | 34,004 | 39,570 | -14% | 4.0 s |
+| 156.3 | 1P:1D, 48, 12 | `j-223fa1ca-8c2f-45f1-b636` | 32,990 | 36,790 | -10% | 5.6 s |
+| 168.6 | 1P:1D, 48, 10 | `j-f346b473-ba4d-462e-a651` | 30,894 | 35,440 | -13% | 7.6 s |
+| 174.2 | 1P:1D, 44, 10 | `j-26c775d1-5803-4bb2-bed1` | 30,745 | 34,830 | -12% | 4.9 s |
+| 199.6 | 1P:1D, 44, 8 | `j-0e51bb96-bf5f-40d6-8254` | 28,616 | 32,050 | -11% | 7.3 s |
+| 203.9 | 1P:1D, 40, 8 | `j-9154eee0-15e1-4c71-95b0` | 28,287 | 31,570 | -10% | 5.7 s |
+| 214.0 | 2P:3D, 112, 8 | `ub-s23-c112r8b` (`j-8d3c3ad1-e15f-45a0-a63f`) | 26,452 | 30,470 | -13% | 10.5 s |
+| 221.0 | 3P:5D, 144, 8 | `ub-sp35-c144r8` (`j-b843aa25-1f3a-41e3-9a04`) | 25,556 | 29,700 | -14% | 4.1 s |
+| 222.9 | 1P:1D, 48, 6 | `j-2a91f55b-6bfd-430e-8a23` | 25,117 | 29,470 | -15% | 15.6 s |
+| 251.2 | 3P:5D, 144, 6 | `ub-s35-c144r6` (`j-6643173c-741a-4daa-b122`) | 24,749 | 25,680 | -4% | 5.4 s |
+| 287.2 | 1P:1D, 32, 4 | `j-53476ffc-748e-4cf7-8450` | 23,743 | 22,570 | **+5%** | 8.3 s |
+| 297.4 | 1P:2D, 48, 3 | `j-6801fcfa-10c2-4da1-8eae` | 21,659 | 21,710 | 0% | 9.0 s |
+| 303.2 | 2P:5D, 112, 4 | `ub-s25-c112r4` (`j-6ecd1b12-0a04-496f-b570`) | 20,777 | 21,230 | -2% | 7.9 s |
+| 388.0 | 1P:1D, 22, 2, 8-token verify | `j-4014d08e-ed22-4748-9ad0` | 15,292 | beyond its last point (17,915 at 342.6) | | 10.7 s |
+| 413.6 | 1P:1D, 16, 1, 8-token verify | `j-be2fde6f-b828-4448-9ff6` | 7,836 | beyond | | 18.7 s |
+
+- Before today the P/D line ended at p90 223 and was 14% to 24% under the aggregated line. It now reaches p90 414,
+  is level with or above the aggregated line from p90 250 to 303, and is 10% to 15% under it from 131 to 223.
+- What moved it: a small fixed decode batch with the queue absorbed in TTFT; 32 to 48 lanes, where a request
+  carries 150K to 169K tokens; several small-capped decodes per prefill above p90 250; 8-token verify above 350.
+
+### 10.2 All results of these batches
+
+1P:1D on gsc (one hour; lanes, cap: tok/s per chip at p90 / median; requests per s; TTFT mean; tokens per request):
+
+| Lanes | cap 12 | cap 10 | cap 8 | cap 6 | cap 4 | cap 3 |
+|---|---|---|---|---|---|---|
+| 52 | 31,265 at 149.3 / 172.6; 1.770; 9.9 s; 141K | 28,759 at 163.8 / 187.8; 1.636; 12.5 s | 26,388 at 187.4 / 215.3; 1.487; 16.6 s | 23,529 at 219.4 / 250.6; 1.295; 22.2 s | 18,689 at 250.3 / 286.8; 1.032; 34.2 s | |
+| 48 | 32,990 at 156.3 / 174.9; 1.706; 5.6 s; 155K | 30,894 at 168.6 / 188.7; 1.621; 7.6 s | 28,410 at 194.8 / 216.2; 1.500; 10.9 s | 25,117 at 222.9 / 250.9; 1.315; 15.6 s | | |
+| 44 | | 30,745 at 174.2 / 193.4; 1.567; 4.9 s; 157K | 28,616 at 199.6 / 218.0; 1.478; 7.3 s | | | |
+| 40 | | | 28,287 at 203.9 / 224.0; 1.394; 5.7 s; 162K | | 20,617 at 270.4 / 303.5; 1.097; 18.7 s; 150K | |
+| 32 | | | | | 23,743 at 287.2 / 320.8; 1.116; 8.3 s; 170K | 18,626 at 284.9 / 324.6; 0.958; 16.1 s; 155K |
+
+Also: 16 lanes cap 1: 5,749 at 319.2; 8-token verify 22 lanes cap 2: 15,292 at 388.0 / 440.3; 8-token verify
+16 lanes cap 1: 7,836 at 413.6 / 476.3; 1P:2D, 48 lanes, cap 3: 21,659 at 297.4 (manual placement) and 19,977 at
+294.9 (power_of_two decode choice).
+
+Multi-engine on nap (45 minutes, prefill kept at 16 running):
+
+| Run | Layout, lanes, cap | tok/s per chip | p90 / median | Requests per s | TTFT mean / p90 | Tokens per request | Errors |
+|---|---|---|---|---|---|---|---|
+| `ub-s23-c112r8b` | 2P:3D, 112, 8 | 26,452 | 214.0 / 233.1 | 4.136 | 10.5 / 21.2 s | 128K | 0 |
+| `ub-s23-c128r8` | 2P:3D, 128, 8 | 24,964 | 211.7 / 232.5 | 4.259 | 14.1 / 31.4 s | 117K | 14 |
+| `ub-s23-c144r8` | 2P:3D, 144, 8 | 22,481 | 209.0 / 234.8 | 3.887 | 26.3 / 55.9 s | 116K | 84 |
+| `ub-s23-c112r6` | 2P:3D, 112, 6 | 24,457 | 245.0 / 265.4 | 3.878 | 14.2 / 27.2 s | 126K | 2 |
+| `ub-s23-c128r6` | 2P:3D, 128, 6 | 22,804 | 241.7 / 262.6 | 3.933 | 19.1 / 34.9 s | 116K | 15 |
+| `ub-s35-c144r6` | 3P:5D, 144, 6 | 24,749 | 251.2 / 283.1 | 6.204 | 5.4 / 12.5 s | 128K | 0 |
+| `ub-s35-c176r8` | 3P:5D, 176, 8 | 25,743 | 214.8 / 258.6 | 6.083 | 10.6 / 27.3 s | 135K | 12 |
+| `ub-s35-c208r8` | 3P:5D, 208, 8 | 19,613 | 212.9 / 272.5 | 4.895 | 31.5 / 79.9 s | 128K | 15 |
+| `ub-s24-c96r4` | 2P:4D, 96, 4 | 20,279 | 294.9 / 338.2 | 3.917 | 9.5 / 21.8 s | 124K | 1 |
+| `ub-s24-c112r4` | 2P:4D, 112, 4 | 19,660 | 281.3 / 312.2 | 3.782 | 15.0 / 29.3 s | 125K | 7 |
+| `ub-s24-c128r6` | 2P:4D, 128, 6 | 23,668 | 250.2 / 283.4 | 4.635 | 10.7 / 25.0 s | 123K | 8 |
+| `ub-s25-c112r4` | 2P:5D, 112, 4 | 20,777 | 303.2 / 354.8 | 4.604 | 7.9 / 19.1 s | 126K | 3 |
+
+### 10.3 What the grid says
+
+- **The cap sets the median, the saturated decode sets how far p90 falls below it.** Median speed is 7% to 14%
+  under the step table's speed at the cap (cap 8: 215 to 224 against 227 to 232; cap 4: 287 to 321 against 333);
+  p90 is another 9% to 13% lower. My predictions, made from the step table, were 15% to 25% too high in p90 and in
+  throughput (decode capacity at cap 4 / 6 / 8 is 1.03 to 1.12 / 1.30 to 1.32 / 1.39 to 1.50 requests per s, not
+  1.3 / 1.5 / 1.7).
+- **Fewer lanes are better at the same cap**: at cap 8, 40 and 44 lanes beat 52 lanes on both axes (28,287 at 203.9
+  and 28,616 at 199.6 against 26,388 at 187.4): shorter queue, fewer stalls, more tokens per request.
+- **More lanes under a cap do not help a multi-engine layout**: 2P:3D at cap 8 falls from 26,452 (112 lanes) to
+  24,964 (128) and 22,481 (144, 84 errors); 3P:5D at cap 8 collapses at 208 lanes (19,613, TTFT p90 80 s).
+- **Above p90 250, decode-heavy layouts win**: 3P:5D at cap 6 (24,749 at 251.2, TTFT 5.4 s) beats 1P:1D at cap 4
+  with 52 lanes (18,689 at 250.3); 2P:5D at cap 4 gives 20,777 at 303.2.
+- **8-token verify extends the curve**: at 2 running requests it gives p90 388 (median 440).
+- The sticky decode placement beat power_of_two in the one pair run (21,659 against 19,977 at 1P:2D cap 3).
+
+### 10.4 Decode wait fixes: measured
+
+1P:1D, 52 lanes, cap 16, one hour, same day and cluster, two runs a side:
+
+| | tok/s per chip | p90 interactivity | Median interactivity | TTFT mean |
+|---|---|---|---|---|
+| Base tree `j-26c9f1ee-de95-49fe-8b3a`, `j-a1cf91f5-c124-4e58-a365` | 33,286 / 34,153 | 122.7 / 129.6 | 146.9 / 148.2 | 7.0 / 6.2 s |
+| Fixes `j-1a137bc0-7855-4985-bf3b`, `j-465387d9-7da8-4691-9660` | 34,203 / 34,606 | 130.3 / 128.5 | 153.5 / 153.2 | 6.3 / 6.0 s |
+| Gain (means) | +2.0% | +2.5% | +3.9% | -8% |
+
+The median gain is outside the spread of the two controls; the p90 gain is inside it (controls differ by 5.6%).
+The mechanism is confirmed by the fence counter on the branch: 1.4% to 2.6% of forwards are formed after the
+previous one finished (39 to 78 of 2,500 to 3,000 per minute); before the fix every admitting step and one more
+step per arrival were. Fast accuracy check: identical answers to the base tree in both rounds.
+
+### 10.5 Aggregated controls (kept for the record; the target stays `devjain-tp-best`)
+
+Interval 256 on image `muse-submission-dcc5fd2f60`, 4 chips, one hour:
+
+| Lanes, running cap | Job | tok/s per chip | p90 / median | Requests | TTFT p90 |
+|---|---|---|---|---|---|
+| 16, 16 (adaptive interval on) | `j-7582e587-10f9-4e6c-b508` | 26,331 | 260.2 / 350.0 | 2,489 | 5.9 s |
+| 22, 16 | `j-c9532c8c-1efa-4a90-877e` | 30,624 | 230.7 / 315.8 | 2,824 | 11.1 s |
+| 26, 19 | `j-16eaecc1-49d4-4c71-b3a9` | 31,490 | 227.6 / 307.7 | 2,891 | 14.8 s |
+| 26, 16 | `j-ef39cea5-2951-47af-8698` | 31,390 | 219.5 / 306.9 | 2,893 | 13.8 s |
+| 32, 20 | `j-11668f00-8671-4634-b1e7` | 32,722 | 215.7 / 298.6 | 2,742 | 18.1 s |
+| 32, 16 | `j-c4ada5fb-9357-4e7b-8f6d` | 33,225 | 215.5 / 300.0 | 2,783 | 15.9 s |
+| 32, 12 | `j-8d47d829-033b-4091-a373` | 33,329 | 220.4 / 294.5 | 2,796 | 16.0 s |
+| 32, 8 | `j-d97a042b-a84a-474c-8c0f` | 33,123 | 233.6 / 299.0 | 2,771 | 21.2 s |
+
+- The 16- and 22-lane controls reproduce `devjain-tp-best` on today's image (26,331 at 260.2 against 25,462 at
+  252.8; 30,624 at 230.7 against 29,601 at 221.9).
+- **Caveat for anyone comparing later:** with interval 256 the aggregated engine at 32 lanes reaches 33,100 to
+  33,300 at p90 216 to 234, which is 12% to 18% above the `devjain-tp-best` line there (its 32-lane point uses
+  interval 64). `devjain-tp-best` is the agreed target, but it is not the aggregated ceiling between p90 215 and 235.

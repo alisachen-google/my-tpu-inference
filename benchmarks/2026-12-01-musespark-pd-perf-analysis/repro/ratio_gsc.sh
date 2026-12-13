@@ -18,9 +18,11 @@ for x in $1; do IFS=: read -r np nd l c <<< "$x"
   xr="24,48"; [ "$c" -gt 16 ] && xr="24,48,80,96"
   DEA='\"MUSE_DIAG_LOG\":\"1\",\"SGLANG_SCHED_STAGE_LOG\":\"1\",\"SGLANG_DECODE_MAX_TRANSFER_REQS\":\"12\",\"SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS\":\"'$xr'\",\"SGLANG_TIMEOUT_KEEP_ALIVE\":\"900\",\"SGLANG_TPU_SPEC_H2D_NONBLOCKING\":\"1\",\"'$OFF'\":\"1\"'
   idle=""; [ $(( (np + nd) % 2 )) = 1 ] && idle="IDLE_PODS=1 "
-  rx=""; kind=gateway; [ "$np" -gt 1 ] && kind=stickyproxy
+  # Each engine pod gets its own model volume: 506 GiB of weights plus the compile cache. The regional disk quota
+  # is shared by everyone, so ask for what is needed, not the recipe's 1,024 GiB.
+  rx="MODEL_STORAGE_SIZE=${MSZ:-704Gi}"; kind=gateway; [ "$np" -gt 1 ] && kind=stickyproxy
   if [ $((np + nd)) -gt 2 ]; then
-    rx="${idle}ROUTER_KIND=$kind ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=manual ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn CLIENT_ENV={\"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID\":\"1\"}"
+    rx="$rx ${idle}ROUTER_KIND=$kind ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=manual ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn CLIENT_ENV={\"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID\":\"1\"}"
   fi
   env NP=$np ND=$nd ${rx:+RX="$rx"} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":16' DEX="$DEA" PX="$PXA" PEX="$PEA" bash repro/submkep.sh $l $c 3600 "r${np}p${nd}d" 2>&1 | tail -1 | cut -c1-90 | sed "s/\$/ | prefills $np decodes $nd lanes $l cap $c chips $((4 * (np + nd)))/"
 done

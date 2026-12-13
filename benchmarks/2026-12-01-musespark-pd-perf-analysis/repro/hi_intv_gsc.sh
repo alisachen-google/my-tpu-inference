@@ -15,10 +15,12 @@ DEA='\"MUSE_DIAG_LOG\":\"1\",\"SGLANG_SCHED_STAGE_LOG\":\"1\",\"SGLANG_DECODE_MA
 T=${TREE:-/mnt/disks/scratch/alisachen/tmp/wt-main-best-offload}
 [ -z "$(git -C $T status --short)" ] || { echo "tree $T is not clean: not submitting"; exit 1; }
 for x in $1; do IFS=: read -r l c nd vq pol <<< "$x"; nd=${nd:-1}; vq=${vq:-4}; pol=${pol:-manual}
-  rx=""; sfx="hi${nd}d"; [ "$vq" != 4 ] && sfx="${sfx}v$vq"; [ "$pol" != manual ] && sfx="${sfx}p2"
+  # Each engine pod gets its own model volume: 506 GiB of weights plus the compile cache. The regional disk quota
+  # is shared by everyone, so ask for what is needed, not the recipe's 1,024 GiB.
+  rx="MODEL_STORAGE_SIZE=${MSZ:-704Gi}"; sfx="hi${nd}d"; [ "$vq" != 4 ] && sfx="${sfx}v$vq"; [ "$pol" != manual ] && sfx="${sfx}p2"
   if [ "$nd" -gt 1 ]; then
     idle=""; [ $(( (1 + nd) % 2 )) = 1 ] && idle="IDLE_PODS=1 "
-    rx="${idle}ROUTER_KIND=gateway ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=$pol ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn CLIENT_ENV={\"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID\":\"1\"}"
+    rx="$rx ${idle}ROUTER_KIND=gateway ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=$pol ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn CLIENT_ENV={\"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID\":\"1\"}"
   fi
   env NP=1 ND=$nd VQ=$vq ${rx:+RX="$rx"} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":16' DEX="$DEA" PX="$PXA" PEX="$PEA" bash repro/submkep.sh $l $c 3600 $sfx 2>&1 | tail -1 | cut -c1-90 | sed "s/\$/ | lanes $l cap $c decodes $nd verify $vq policy $pol/"
 done
