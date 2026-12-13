@@ -3974,3 +3974,32 @@ lanes, cap 10, 52 chips). Decode-wait-fix tree `0e87d9e16f`: `j-bb575954-f09a-4c
 tree (`wt-main-best-offload` against `wt-main-loadahead`).
 Dashboard: ten more runs published; best-line sheet now holds the sixteen points of the table at the top of
 `PD_VS_AGGREGATED_GAP.md`.
+
+### 18:03 UTC: public curve data re-read: run length, token mix by lane count on every vendor's runs, the public TPU aggregated points
+
+InferenceX API pulled again (109 rows, identical to the 09:50 pull). New readings from it:
+
+- **Every published run is 3,590 to 3,630 s.** One hour is the standard; my 1,800 s and 2,700 s nap phases are not.
+- **Tokens per request by lane count, all vendors' runs:** 1 lane 285K to 330K; 4 lanes 183K to 196K; 7 to 10 lanes
+  151K to 165K; 16 lanes 146K to 155K; 20 to 26 lanes 144K to 166K; 28 to 32 lanes 141K to 180K; 36 to 40 lanes 134K
+  to 159K; 44 to 48 lanes 145K to 151K; 56 to 76 lanes 121K to 139K; 100 to 244 lanes 143K to 150K (P/D
+  deployments); 350 to 1,360 lanes 135K to 149K. At one lane count the faster system gets the longer requests
+  (36 lanes: 133.5K on GB200 at 33.9K tok/s per GPU, 159.4K on MI355X at 49.4K; 40 lanes: 134K to 138K against
+  153K). So the mix is partly a property of the lane count and partly of how fast the system moves through its
+  sessions, on every platform; small deployments get the long requests everywhere.
+- **The public TPU aggregated curve** (`tpuv7`, 2026-12-02): 42,364 at 107.9 (32 lanes), 35,749 at 138.1 (22),
+  26,011 at 259.7 (16), 14,837 at 425.5 (8), 8,844 at 518.1 (4), 6,888 at 534.8 (1). Two things for our comparison:
+  its 16-lane point is 4.5% above the `devjain-tp-best` line at p90 260 (P/D is level with it there, 25,795
+  interpolated), and it continues to p90 535 where P/D has nothing above 414. Against its 8-lane point our far end
+  is ahead: 18,733 at 400.5 and 18,638 at 407.2 against about 15,770 and 15,520 on the line from 17,915 at 342.6
+  to 14,837 at 425.5 (+19% to +20%).
+- **GPU P/D deployments are decode-heavy at high interactivity**: GB300 8:12, 8:16, 8:24, 4:16 (p90 126 to 347) and
+  4:16 to 4:32 beyond; VR200 16:16, 12:16, 16:32, 8:32. Same direction as our 1P:2D finding.
+- Per dollar (`repro/perdollar.py`, best of TPU aggregated and P/D against each GPU point): VR200 0.76x at p90 125,
+  0.83x at 143, 0.80x at 292 (P/D; aggregated alone 0.71x), 0.41x at 532 (aggregated public points; no P/D point);
+  GB300 dynamo-trt 1.24x at 126, 1.22x at 179, 1.15x at 247, 1.39x at 347 (P/D; aggregated alone 1.17x), 1.16x at
+  465.
+
+Added run (gsc, base tree): 1P:3D, 48 lanes, cap 2, 8-token verify. Prediction: 18.8K to 19.6K at p90 405 to 420
+(three decodes take the 2.0 requests per s that 48 lanes supply without filling). Falsifier: not above 18,638 at
+407.2 on both metrics.
