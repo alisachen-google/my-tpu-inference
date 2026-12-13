@@ -566,19 +566,23 @@ prefill forwards.
 
 ### Why the aggregated run is ahead by 23.5%
 
-1. **Idle chips, +18% for aggregated.** P/D leaves 22% of its chip time idle (1.38 of 6.15 chip-seconds per
-   request); the aggregated engine 4.5% (0.25). The P/D prefill engine has work for 57% of the hour because two
-   decodes capped at 4 take 1.95 requests per s and 48 lanes supply no more; the decode engines idle 11% to 13%
-   because they are not always full (3.1 to 3.2 of 4). The aggregated engine never idles because 17 of its 32
-   lanes are always queued and one device takes whichever job is ready. With the aggregated run's idle share the
-   P/D run would be at about 30.7K.
-2. **Tokens per request, +12% for aggregated.** 32 lanes carry 173K tokens per request, 48 lanes 154K. A 4-chip
-   engine is full at 32 lanes; a 12-chip P/D layout needs 48.
-3. **Decode efficiency, -11% for aggregated** (it gives some back): 4.22 against 3.58 chip-seconds per request.
-4. **Prefill compute: equal** (1.12 against 1.18).
+Per request P/D spends 0.56 chip-seconds more (6.15 against 5.59, +10%) and its requests carry 12% fewer tokens;
+1.100 x 1.123 = 1.235. The 0.56 is three things:
 
-1.18 x 1.12 / 1.11 x 1.01 is the 1.235 measured. What the aggregated run pays for it is the queue that keeps its
-device busy: mean TTFT 27.6 s against 5.6 s.
+1. **Idle chips: P/D +1.13 chip-seconds per request.** P/D leaves 22% of its chip time idle (1.38 of 6.15); the
+   aggregated engine 4.5% (0.25). The P/D prefill engine has work for 57% of the hour because two decodes capped
+   at 4 take 1.95 requests per s and 48 lanes supply no more; the decode engines idle 11% to 13% because they are
+   not always full (3.1 to 3.2 of 4). The aggregated engine never idles because 17 of its 32 lanes are always
+   queued and one device takes whichever job is ready. With the aggregated run's idle time and nothing else
+   changed, the P/D run would be at about 30.7K (+22.6%).
+2. **Decode efficiency: P/D -0.64 chip-seconds per request.** This is P/D's advantage (3.58 against 4.22); it
+   takes back about half of the idle loss.
+3. **Prefill compute: equal** (P/D +0.06).
+
+And separately, **tokens per request: +12% for aggregated.** 32 lanes carry 173K tokens per request, 48 lanes
+154K. A 4-chip engine is full at 32 lanes; a 12-chip P/D layout needs 48.
+
+What the aggregated run pays for its busy device is the queue that keeps it busy: mean TTFT 27.6 s against 5.6 s.
 
 What this leaves for P/D: its engines are not slower. To use its idle time it would need either a third decode
 behind the prefill (needs about 72 lanes, where requests carry 130K tokens: lower on the chart) or a queue as long

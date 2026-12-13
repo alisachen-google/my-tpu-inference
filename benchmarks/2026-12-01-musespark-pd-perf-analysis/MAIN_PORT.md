@@ -4357,8 +4357,8 @@ Submitted 20:55 UTC (aggregated, 32 lanes): `j-fd303136-27a7-4427-a2ca` (7, 4, 2
 `PD_VS_AGGREGATED_GAP.md` section 15 (`repro/aggsplit.py`, `repro/devnames.py`): per completed request the
 aggregated cap 6 run (`j-76688717-9e5d-493d-b655`) spends 1.12 chip-seconds in prefill forwards, 4.22 in decode and
 0.25 idle (5.59); the P/D 1P:2D cap 4 run (`j-c17e7531-25a3-4826-8770`) 1.18, 3.58 and 1.38 (6.15). Prefill costs
-the same per new token (63.0 against 61.5 us). The P/D decode is the more efficient per request. The 23.5% is idle
-chips (+18%) and tokens per request (+12%), less the decode efficiency P/D has in hand (-11%). An earlier bucket
+the same per new token (63.0 against 61.5 us). The P/D decode is the more efficient per request. The 23.5% is 0.56 more
+chip-seconds per request in P/D (idle +1.13, decode -0.64, prefill +0.06; +10%) times 12% fewer tokens per request. An earlier bucket
 reading of mine (section 14's note that the buckets do not separate prefill from decode) is resolved: in the
 aggregated log a prefill batch is one long program (p50 386 ms) under the same name as the decode steps, so the
 split has to be by duration.
