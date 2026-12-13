@@ -1728,7 +1728,7 @@ idles.
 
 ### 18.2 The P/D curve against aggregated, at equal p90 interactivity
 
-> **Correction (2026-12-13 09:50 UTC): "aggregated" in this section is not the best aggregated curve.** The
+> **Correction (2026-12-13 09:36 UTC): "aggregated" in this section is not the best aggregated curve.** The
 > reference below is my own rerun of the submission profile at 8 to 32 lanes (`j-08b94657-711c-4fe1-94c1`,
 > `j-e554fab7-cdd0-444e-be48`, `j-520a4d80-c95c-4ce3-b8d4`, `j-bb4eec8f-4019-44b7-aeb2`, `j-34ab7828-8c77-454d-aa22`).
 > The aggregated line on dash `d-98daa381-510e-4d1f-8641` (`devjain-tp-best`, image `muse-submission-fd30f88e01`,
@@ -1790,7 +1790,7 @@ constant throughput is worth about 10% of throughput at constant p90.
 - **Prefix-matching routing** (`cache_aware`): moves conversations away from their cache; half the throughput.
 - **More prefill share** (4P:5D): no better than 2P:3D per chip at the same p90, but TTFT p90 6 s.
 
-### 18.4 Distance to GB300 and VR200 (corrected 2026-12-13 10:40 UTC; InferenceX API pulled the same hour)
+### 18.4 Distance to GB300 and VR200 (corrected 2026-12-13 09:53 UTC; InferenceX API pulled the same hour)
 
 > **Correction.** The first version of this section used `input_tput_per_gpu`, which is input throughput divided by
 > the *prefill* GPUs only (GB300 180,181; VR200 366,318), and concluded GB300 was 2.4x to 3.3x and VR200 3.1x to

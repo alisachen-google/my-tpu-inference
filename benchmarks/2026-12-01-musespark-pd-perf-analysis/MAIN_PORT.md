@@ -3433,7 +3433,7 @@ passes `bash -n`, no unreplaced placeholders).
   throughput; the proxy keeps the three prefills within 2x of each other at 168 lanes. Falsifiers: cap 12 p90
   below 170 or throughput below 28,000; cap 8 throughput below 27,000; a prefill queue above 3x the others at 168.
 
-### 09:50 UTC: correction: "level with aggregated" was against my rerun of the submission profile, not the best aggregated curve
+### 09:36 UTC: correction: "level with aggregated" was against my rerun of the submission profile, not the best aggregated curve
 
 Found while giving the user the job ids of the points "within 2% of aggregated": the reference I interpolated
 (27,345 at 185.1 with 16 lanes, `j-520a4d80-c95c-4ce3-b8d4`; 17,984 at 290.6 with 10 lanes,
@@ -3449,7 +3449,7 @@ dominate my 16-lane rerun. Against that line the same P/D points are 15% to 24% 
 - Next: aggregated control with interval 256 and no adaptive switch on today's image, same queue and run length, at
   the loads that land between p90 170 and 230 (the dashboard line has no measurement between 113 and 222).
 
-### 10:40 UTC: second correction: the GPU per-dollar ratios in README 18.4 used the wrong API field
+### 09:53 UTC: second correction: the GPU per-dollar ratios in README 18.4 used the wrong API field
 
 Asked how `devjain-tp-best` compares with the GB300 disaggregated curve per dollar. A fresh pull of the InferenceX
 API showed that my GB300 and VR200 figures of this morning (180,181 and 366,318 tok/s "per GPU") were
