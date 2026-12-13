@@ -18,14 +18,14 @@ off; dash sheet `alisachen-muse-tpu7x-agg-smallcap-frontier`):
 
 | Profile (running, verify, interval) | Jobs | tok/s per chip | p90 / p50 | TTFT mean / p90 | Against the `devjain-tp-best` line (public aggregated points past 343) | Against VR200 per dollar |
 |---|---|---|---|---|---|---|
-| 12, 4, 64 | `j-a6575990-b481-42b6-8d94` | 42,140 | 129.9 / 160.6 | 7.9 / 9.8 s | +6% | 0.82x |
-| 12, 4, 128 | `j-d184d1dd-3d62-46f2-bb47` | 39,511 | 167.0 / 219.7 | 13.3 / 10.4 s | +11% | 0.91x |
+| 12, 4, 64 | `j-a6575990-b481-42b6-8d94` | 42,140 | 129.9 / 160.6 | 7.9 / 9.8 s | +6% | 0.83x |
+| 12, 4, 128 | `j-d184d1dd-3d62-46f2-bb47` | 39,511 | 167.0 / 219.7 | 13.3 / 10.4 s | +11% | 0.90x |
 | 16, 4, 256 | `j-c4ada5fb-9357-4e7b-8f6d` | 33,225 | 215.5 / 300.0 | 23.3 / 15.9 s | +10% | 0.85x |
 | 12, 4, 256 | `j-8d47d829-033b-4091-a373` | 33,329 | 220.4 / 294.5 | 23.5 / 16.0 s | +12% | 0.87x |
 | 8, 4, 256 (two runs) | `j-d97a042b-a84a-474c-8c0f`, `j-69e6fb26-0759-464c-bbbf` | 33,123 and 33,142 | 233.6 and 233.2 / 299 to 303 | 24 / 17 to 21 s | +18% | 0.89x |
 | 7, 4, 256 | `j-fd303136-27a7-4427-a2ca` | 32,222 | 250.0 / 310.0 | 24.9 / 21.3 s | +25% | 0.91x |
 | 6, 4, 256 | `j-76688717-9e5d-493d-b655` | 30,955 | 283.1 / 336.5 | 27.6 / 28.1 s | +35% | 0.96x |
-| 5, 4, 256 | `j-c8544531-c2f5-4035-8804` | 28,538 | 313.0 / 366.0 | 33.7 / 42.2 s | +40% | 0.94x |
+| 5, 4, 256 | `j-c8544531-c2f5-4035-8804` | 28,538 | 313.0 / 366.0 | 33.7 / 42.2 s | +40% | 0.95x |
 | 4, 8, 512 | `j-91f6b377-2a14-43cf-81e4` | 25,020 | 388.5 / 481.5 | 44.0 / 39.3 s | +54% | 0.97x |
 | 3, 8, 512 | `j-f779453e-d8fa-44d9-ad6b` | 21,263 | 488.1 / 643.4 | 54.2 / 60.1 s | +97% | 1.06x |
 | 1, 8, 256 | `j-c40b49ac-a1c7-4821-a9cf` | 14,565 | 575.4 / 677.3 | 70.7 / 113.2 s | past every published TPU point | 0.97x (VR200 extrapolated 44 units past its last point) |
@@ -51,8 +51,8 @@ Off the line: 8, 4, 64 (36,477 at 160.7); interval 256 at caps 4 and 3 (24,681 a
 | 168.6 | 1P:1D, 48, 10 | `j-f346b473-ba4d-462e-a651` | 30,894 | 7.6 s | -13% | -21% |
 | 174.2 | 1P:1D, 44, 10 | `j-26c775d1-5803-4bb2-bed1` | 30,745 | 4.9 s | -12% | -20% |
 | 200.0 | 1P:1D, 44, 8 | `j-4e44f715-57d0-4e08-b7cd` | 28,951 | 7.1 s | -10% | -18% |
-| 210.6 and 211.2 | 4P:6D, 224, 8 (two runs) | `j-d17e0575-3657-4acd-b8fc`, `j-b7051876-6aa9-49fa-9359` | 28,569 and 28,981 | 9.2 and 8.5 s | -7% and -6% | -15% and -14% |
-| 236.4 | 1P:1D, 32, 6 | `j-2c61977c-6d03-445c-b35d` | 26,558 | 4.7 s | -4% | -20% |
+| 210.6 and 211.2 | 4P:6D, 224, 8 (two runs) | `j-d17e0575-3657-4acd-b8fc`, `j-b7051876-6aa9-49fa-9359` | 28,569 and 28,981 | 9.2 and 8.5 s | -7% and -6% | -16% and -14% |
+| 236.4 | 1P:1D, 32, 6 | `j-2c61977c-6d03-445c-b35d` | 26,558 | 4.7 s | -4% | -19% |
 | 237.6 | 1P:2D, 48, 8 | `j-8c3d821c-64c0-425c-8e67` | 26,672 | 3.3 s | -3% | -19% |
 | 270.6 | 1P:2D, 48, 5 | `j-dc3205a9-a12a-4643-861b` | 25,438 | 4.6 s | +6% | -19% |
 | 298.0 | 1P:2D, 48, 4 | `j-c17e7531-25a3-4826-8770` | 25,061 | 5.6 s | +16% | -16% |
@@ -69,7 +69,7 @@ Off the line: 8, 4, 64 (36,477 at 160.7); interval 256 at caps 4 and 3 (24,681 a
 What the lines say:
 
 - **The aggregated engine with a capped batch is the best TPU configuration at every p90 measured.** It is 6% to
-  97% above `devjain-tp-best` and the public aggregated points, 14% to 24% above P/D, and 0.82x to 1.06x of VR200
+  97% above `devjain-tp-best` and the public aggregated points, 14% to 24% above P/D, and 0.83x to 1.06x of VR200
   per dollar (the `devjain-tp-best` line and the public points give 0.41x to 0.83x).
 - **Below p90 240 that lead comes at a TTFT like P/D's** (cap 12 at intervals 64 and 128: mean 8 and 13 s; P/D 4
   to 9 s). There P/D is 15% to 21% behind.
