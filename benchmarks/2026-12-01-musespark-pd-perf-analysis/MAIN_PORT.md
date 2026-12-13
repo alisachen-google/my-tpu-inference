@@ -4103,3 +4103,29 @@ Next (gsc, one hour), predictions:
 
 Submitted 18:43 UTC: `j-57682493-6678-4b36-8aec` (4P:6D, 224 lanes, cap 6), `j-392a4149-b71e-4a1d-886c` (4P:6D, 224,
 cap 10), 40 chips each.
+
+### 18:46 UTC: TTFT of the aggregated runs at interval 256; aggregated results published to their job records
+
+| Aggregated run | tok/s per chip | p90 interactivity | TTFT mean | TTFT p90 | End-to-end p50 / p90 |
+|---|---|---|---|---|---|
+| 32 lanes, cap 20, interval 256 `j-11668f00-8671-4634-b1e7` | 32,722 | 215.7 | 24.3 s | 18.1 s | 5.4 / 36.9 s |
+| 32 lanes, cap 16 `j-c4ada5fb-9357-4e7b-8f6d` | 33,225 | 215.5 | 23.3 s | 15.9 s | 5.4 / 34.4 s |
+| 32 lanes, cap 12 `j-8d47d829-033b-4091-a373` | 33,329 | 220.4 | 23.5 s | 16.0 s | 5.4 / 34.2 s |
+| 32 lanes, cap 8 `j-d97a042b-a84a-474c-8c0f` | 33,122 | 233.6 | 24.0 s | 21.2 s | 5.5 / 35.6 s |
+| 26 lanes, cap 19 `j-16eaecc1-49d4-4c71-b3a9` | 31,490 | 227.6 | 16.8 s | 14.8 s | 5.0 / 34.9 s |
+| 26 lanes, cap 16 `j-ef39cea5-2951-47af-8698` | 31,390 | 219.5 | 16.7 s | 13.8 s | 5.1 / 30.5 s |
+| 22 lanes, cap 16 `j-c9532c8c-1efa-4a90-877e` | 30,624 | 230.7 | 10.5 s | 11.1 s | 4.8 / 25.7 s |
+| 16 lanes, cap 16 `j-7582e587-10f9-4e6c-b508` | 26,331 | 260.2 | 3.8 s | 5.9 s | 3.5 / 14.7 s |
+| `devjain-tp-best`, 32 lanes, interval 64 `j-c4ff0378-70df-4de9-9a9c` | 41,528 | 113.1 | | 6.5 s | 5.6 / 34.5 s |
+| `devjain-tp-best`, 22 lanes `j-70831c76-1413-4fe6-9bb7` | 29,601 | 221.9 | | 10.0 s | 4.9 / 26.2 s |
+| `devjain-tp-best`, 16 lanes `j-a9854b16-951f-4748-8d6c` | 25,462 | 252.8 | | 5.4 s | 3.6 / 14.2 s |
+| `devjain-tp-best`, 10 lanes `j-3f8f7558-3cd9-43d0-bad9` | 17,915 | 342.6 | | 5.0 s | 3.2 / 11.8 s |
+
+- At 32 lanes with interval 256 the mean TTFT is 23 to 24 s and above its own p90 (16 to 21 s): a long tail of
+  requests waits for the prefill. The P/D points of the same interactivity range have a mean TTFT of 3 to 9 s. TTFT
+  is not on the chart, but it is the price of this aggregated setting and belongs next to any comparison.
+- The eight results are now in their job records (`repro/aggpub.sh` replays the payload the bench pod could not
+  send from gsc); they carry the tag `alisachen-muse-tpu7x-agg-i256-agentx`. I have not added that sheet to dash
+  `d-98daa381-510e-4d1f-8641`.
+- Public curve file saved as `data-inferencex-muse-2026-12-13.json`; `repro/perdollar.py` updated to the 18:42 best
+  line.
