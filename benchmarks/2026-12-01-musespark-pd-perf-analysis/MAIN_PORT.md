@@ -4071,3 +4071,5 @@ Four more aggregated profiles at 32 lanes (4 chips each, one hour), to see the s
 
 These seven runs are about the aggregated engine itself, not controls of P/D: if they land as expected the
 aggregated curve moves by more than anything in P/D, and the report's conclusion changes.
+Submitted 18:10 UTC (aggregated, 32 lanes, gsc): `j-76688717-9e5d-493d-b655` (6, 4, 256), `j-d3e78c31-428d-4b0c-afc8`
+(4, 4, 128), `j-bad85612-325b-483d-b519` (3, 8, 128), `j-a6fe22aa-cc18-4908-9718` (4, 8, 256).
