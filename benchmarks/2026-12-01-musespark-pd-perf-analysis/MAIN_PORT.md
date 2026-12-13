@@ -3211,3 +3211,25 @@ Also submitted: GLM-style active-session sticky proxy (`ub-sp-23a`, `ub-sp-23b`,
 gate 180 s and no victim mark (`ub-of4-g180a/b`, `ub-of4-g0`, `ub-of4-base`; unit 283 passed); 4P:5D rerun through
 the gateway (`ub-gw45-c184`). Tail-only KV transfer verified as mostly missing (13% to 22% of requests find a
 prefix on the decode: the offload hook stops the decode from keeping a finished turn's KV).
+
+### 04:13 UTC: offload on against off at 1P:2D 60 lanes; interactivity attribution
+
+Offload on/off (main, hash routing not involved at one prefill; 2,700 s; all clear of midnight):
+| Run | Offload | tok/s per chip | req/s | p90 / p50 interactivity | TTFT mean / p90 | Hit rate | Errors |
+|---|---|---|---|---|---|---|---|
+| `ub-of3-nooff60a` | off | 23,023 | 2.026 | 175.3 / 277.0 | 11.0 / 29.7 s | 0.954 (last 3/4 of log) | 0 |
+| `ub-of3-nooff60b` | off | 22,396 | 2.049 | 185.5 / 286.1 | 12.4 / 33.1 s | 0.954 | 0 |
+| `ub-ax2-base60` | on | 24,159 | 2.118 | 190.1 / 298.9 | 10.8 / 29.5 s | | 0 |
+| `ub-of2-base60` | on | 25,775 | 2.284 | 186.0 / 278.0 | 8.9 / 23.3 s | | 0 |
+| `ub-of2-old60` | on (fix branch, old mode) | 25,624 | 2.236 | 195.2 / 286.5 | 9.2 / 26.7 s | | 0 |
+| gain, means | | +10.9% (25,186 against 22,710) | +8.6% (2.213 against 2.038) | +5.5% / +2.2% | -19% / -16% | | |
+The offload is a net gain at 1P:2D: about +9% requests per second over two runs against three, with interactivity
+level or slightly up and TTFT down. Interactivity is not hurt by the landings on the decode.
+
+Interactivity attribution (INTERACTIVITY_ATTRIBUTION.md): the slow tenth of requests are those whose decode had
+13 to 16 running (one compiled 16-wide verify step: 18.8 to 19.8 ms for 3.06 tokens = 154 to 163 tok/s). Output
+length, turn, prompt length, acceptance and the client play no part; pauses matter only on a saturated 1P:1D
+decode (16% of a slow request's time). Minutes 5 to 11 of the timed phase carry 51% to 74% of the tail (client
+releases lanes together). Sensitivities: cap 12 +12%, cap 8 +33%, per-request step cost -20% → +13% to +15%, host
+gap between steps (1.65 ms) removed → +8% to +11%, perfect decode balance +20% at 3P:5D with the hash (measured
++12.5% with the gateway). Cap-12 runs submitted through the gateway: `ub-gw35-c144r12`, `ub-gw23-c112r12`.
