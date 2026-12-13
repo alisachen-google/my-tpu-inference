@@ -4419,6 +4419,6 @@ lanes, cap 4). Watchdog `repro/midnight_guard.sh 2255` is running for both.
 
 `PD_VS_AGGREGATED_GAP.md` section 16, `repro/whyshort.py`. Sessions are handed out in a fixed seeded order; a few
 giant sessions (200K to 760K tokens per request) come early in it and are in every run. At 32 lanes they are 22% of
-the requests, at 48 lanes 13% (same sessions, same request count; the 16 extra lanes bring only ordinary sessions of
-100K to 130K), which is the whole drop from 175K to 153K tokens per request. This replaces my earlier "I have not
+the requests, at 48 lanes 13% (8 sessions and 951 requests against 9 and 935, while ordinary requests go from 3,418
+to 6,135), which accounts for the drop from 175K to 153K tokens per request. This replaces my earlier "I have not
 worked out the sampling rule".

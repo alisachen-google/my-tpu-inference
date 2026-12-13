@@ -614,10 +614,12 @@ averages 757K to 761K tokens per request in every run). Splitting each run at th
 | P/D, 48 lanes | 9; 935 (13%); 442K; 38% | 6,135; 108.9K |
 | P/D, 96 lanes | 23; 2,496 (16%); 326K; 38% | 12,962; 102.8K |
 
-- The order in which sessions are handed out is fixed by the benchmark's seed, so every run gets the same giant
-  sessions early. **From 32 to 48 lanes the giant sessions are the same ones and send the same number of requests
-  (951 against 935); the 16 extra lanes bring only ordinary sessions**, so the giants fall from 22% to 13% of the
-  requests and the mean from 175K to 153K.
+- The order in which sessions are handed out is fixed by the benchmark's seed, and several of the same giant
+  sessions are in every run (the one averaging about 760K tokens per request, and two more beyond position 384,
+  appear in all four with nearly the same request counts). **From 32 to 48 lanes the number of giant sessions and
+  of their requests barely changes (8 sessions and 951 requests against 9 and 935), while the ordinary requests
+  nearly double (3,418 to 6,135)**: the 16 extra lanes bring ordinary sessions. The giants fall from 22% to 13%
+  of the requests and the mean from 175K to 153K.
 - From 48 to 96 lanes more giant sessions do appear (23 against 9), but the ordinary ones still outnumber them and
   the mean keeps falling (139K). At several hundred lanes the mean settles near the dataset average: 143K to 145K
   in our 224- and 244-lane hours, 142K to 150K in the GPU vendors' 240- to 1,024-lane runs.
