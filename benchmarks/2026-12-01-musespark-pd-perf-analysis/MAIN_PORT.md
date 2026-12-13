@@ -4422,3 +4422,30 @@ giant sessions (200K to 760K tokens per request) come early in it and are in eve
 the requests, at 48 lanes 13% (8 sessions and 951 requests against 9 and 935, while ordinary requests go from 3,418
 to 6,135), which accounts for the drop from 175K to 153K tokens per request. This replaces my earlier "I have not
 worked out the sampling rule".
+
+### 22:29 UTC: aggregated wave complete: repeats hold, interval 512 is better at caps 4 and 3, and at P/D's TTFT the two systems are level
+
+Aggregated, gsc, one hour, adaptive interval off:
+
+| Lanes; running, verify, interval | Job | tok/s per chip | p90 / p50 | Requests per s | TTFT mean / p90 | Tokens per request | Prediction held? |
+|---|---|---|---|---|---|---|---|
+| 32; 8, 4, 256 (second run) | `j-69e6fb26-0759-464c-bbbf` | 33,142 | 233.2 / 303.2 | 0.764 | 23.6 / 17.4 s | 173,538 | yes (first run 33,123 at 233.6) |
+| 32; 6, 8, 256 | `j-8ac5b8bf-e832-4b6c-b9ca` | 29,522 | 260.0 / 331.2 | 0.666 | 31.2 / 29.2 s | 177,379 | no: 4.6% and 8.2% under the 4-token run of the same cap (30,955 at 283.1) |
+| 32; 5, 8, 256 | `j-c38c19a3-c60e-42fd-91b3` | 27,637 | 299.1 / 370.0 | 0.635 | 35.8 / 32.6 s | 174,116 | throughput yes; 4.8% under the line of its neighbours (falsifier met) |
+| 32; 3, 8, 512 | `j-f779453e-d8fa-44d9-ad6b` | 21,263 | 488.1 / 643.4 | 0.508 | 54.2 / 60.1 s | 167,565 | better than predicted: +8% throughput and +6% p90 against interval 256 (19.5K to 19.8K at 458 to 461) |
+| 22; 4, 8, 256 | `j-d9115188-ddca-46f4-a042` | 22,213 | 377.9 / 469.4 | 0.629 | 23.7 / 34.2 s | 141,294 | yes |
+| 16; 4, 8, 256 | `j-9d8638a5-698b-4626-b5f2` | 22,670 | 315.6 / 447.7 | 0.622 | (payload not archived yet) / 15.4 s | 145,837 | throughput above, p90 well under the range (365 to 390) |
+| 16; 3, 8, 256 | `j-88e87c43-5d7b-444c-917f` | 20,139 | 359.3 / 528.2 | 0.566 | 11.2 / 22.1 s | 142,326 | throughput above, p90 far under the range (450 to 480) |
+
+- **Repeats:** cap 8 twice (33,123 and 33,142 at 233.6 and 233.2), cap 4 twice, cap 3 three times; all within 1.8%.
+- **Interval 512 is better than 256 at both small caps**: cap 4: 25,020 at 388.5 (same throughput, +6% p90); cap 3:
+  21,263 at 488.1 (+8% and +6%). Aggregated line now: 33,123 at 233.6; 30,955 at 283.1; 25,020 at 388.5; 21,263 at
+  488.1. Against VR200 per dollar those are 0.89x, 0.96x, 0.97x and 1.06x.
+- **8-token verify is worse at caps 5 and 6** on the aggregated engine too (40 and 48 rows): equal at cap 4, better
+  at cap 3 and below. Closed.
+- **At a TTFT like P/D's the two systems are level.** With 16 lanes the aggregated engine keeps the small cap but
+  only 12 or 13 requests wait: mean TTFT 11 s, p90 15 to 22 s (P/D best line: mean 5 to 8 s, p90 14 to 19 s). Its
+  points, 22,670 at 315.6 and 20,139 at 359.3, are 3% and 1% under the P/D line there (23,380 and 20,410). The
+  aggregated engine's lead above p90 270 (13% to 21% at 32 lanes, 14% at 22 lanes) is bought with the queue:
+  mean TTFT 24 to 57 s. With fewer lanes the median stays high (448, 528) but p90 falls, because a short queue
+  lets bursts through.
