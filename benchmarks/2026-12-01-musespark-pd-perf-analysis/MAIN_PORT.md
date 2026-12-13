@@ -4028,3 +4028,46 @@ Submitted 18:06 UTC: `j-2b6f3a16-ce41-45fc-991c` (aggregated, 32 lanes, profile 
 (`j-d97a042b-a84a-474c-8c0f`): 2,771 requests in 3,627 s (0.764 per s), 173K tokens per request, 33,122 tok/s per chip,
 p90 / median interactivity 233.6 / 299.0, TTFT p90 21.2 s. Caps 20, 16, 12 and 8 all give 32.7K to 33.3K: at 32
 lanes with interval 256 the aggregated engine is not bound by its decode cap, so a smaller cap should mostly add p90.
+
+### 18:10 UTC: what bounds the aggregated engine at interval 256, and four more aggregated profiles
+
+Read from the eight aggregated controls of this morning and the image's profile file
+(`benchmark/tpu/recipe/configs/muse_spark/agentx.py`, profile = running requests, verify tokens, decode steps
+between prefill batches):
+
+| Lanes | Cap | Requests per s | tok/s per chip | p90 / p50 | TTFT p90 | Tokens per request |
+|---|---|---|---|---|---|---|
+| 32 | 20 | 0.757 | 32,722 | 215.7 / 298.6 | 18.1 s | 172,807 |
+| 32 | 16 | 0.768 | 33,225 | 215.5 / 300.0 | 15.9 s | 173,081 |
+| 32 | 12 | 0.770 | 33,329 | 220.4 / 294.5 | 16.0 s | 173,070 |
+| 32 | 8 | 0.764 | 33,122 | 233.6 / 299.0 | 21.2 s | 173,427 |
+| 26 | 19 | 0.797 | 31,490 | 227.6 / 307.7 | 14.8 s | 157,980 |
+| 26 | 16 | 0.798 | 31,390 | 219.5 / 306.9 | 13.8 s | 157,417 |
+| 22 | 16 | 0.783 | 30,624 | 230.7 / 315.8 | 11.1 s | 156,404 |
+| 16 | 16 | 0.692 | 26,331 | 260.2 / 350.0 | 5.9 s | 152,233 |
+
+- From 22 to 32 lanes and at every cap the engine serves 0.76 to 0.80 requests per s. That is the prefill cadence:
+  one batch of at most 8,192 new tokens per 256 decode steps (about 2.2 s of steps plus the batch) is about 3.3K
+  new tokens per s, and a request needs about 4.4K. The cap does not bind (median speed 295 to 316 at every cap: the
+  median request decodes with two or three others); it only trims the bursts that set p90 (216 at caps 16 to 20,
+  234 at cap 8).
+- So the interval already trades TTFT for interactivity inside the aggregated engine, the same trade as our decode
+  cap, and at 32 lanes it does so on 4 chips with 173K tokens per request. The profile file also shows the designers
+  using small caps and 8-token verify at 1 to 9 lanes (2 running at 8 lanes, 3 with 8-token verify at 7 lanes); what
+  the published points do not do is combine a small cap with 32 lanes.
+- Expectation for the three controls after this reading (the 18:0x predictions were made before it and stay as
+  logged): cap 4 should keep about 0.76 requests per s and lift p90 toward 270 to 290 (about 33K); cap 3 with
+  8-token verify about 31K at 330 to 345; cap 2 with 8-token verify falls to what two slots can turn over
+  (about 0.5 requests per s, 21K at about 400).
+
+Four more aggregated profiles at 32 lanes (4 chips each, one hour), to see the shape rather than three points:
+
+| Profile | Question | Prediction |
+|---|---|---|
+| 6, 4, 256 | between caps 4 and 8 | 33K at p90 245 to 260 |
+| 4, 4, 128 | twice the prefill cadence under a small cap: more throughput for how much p90? | 34K to 37K at p90 225 to 255 |
+| 3, 8, 128 | the same with 8-token verify | 33K to 36K at p90 270 to 310 |
+| 4, 8, 256 | 8-token verify at cap 4 (32 rows) against 4-token (16 rows) | within 5% of the 4, 4, 256 run on both axes |
+
+These seven runs are about the aggregated engine itself, not controls of P/D: if they land as expected the
+aggregated curve moves by more than anything in P/D, and the report's conclusion changes.
