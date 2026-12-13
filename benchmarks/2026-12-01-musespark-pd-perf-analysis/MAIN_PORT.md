@@ -3704,3 +3704,22 @@ the `devjain-tp-best` line there. The target stays `devjain-tp-best`; the caveat
 Predictions reviewed: cap sweep p90 and throughput were 15% to 25% below my step-table estimates (stalls on a
 saturated decode); "32 lanes cap 4 at 24K to 26K, p90 310 to 335" came in at 23,743 and 287.2; "1P:2D cap 3 about
 23K at 340" came in at 21,659 and 297.4; 8-token verify started and ran (388.0 and 413.6).
+
+### 13:50 UTC: third correction today: the P/D prefill does not compute more tokens than aggregated
+
+The per-engine metrics of the 1P:1D runs show 4,417 to 4,631 new tokens per request at 32 to 48 lanes with hit rate
+0.970 to 0.974, the same as the aggregated engine at 10 to 32 lanes (4,220 to 4,520, 0.971 to 0.973). My claim that
+the P/D prefill recomputes the previous turn's output (+21% to +28% tokens) came from comparing P/D at 112 to 144
+lanes with aggregated at 16 to 32 lanes; new tokens per request follow the lane count (table in
+`PD_VS_AGGREGATED_GAP.md` section 11). The replay sends the recorded history, so neither system can reuse
+generated KV. Withdrawn with it: "give the prefill the decode's output KV" as a lever. Told to the user twice
+(09:5x and 11:2x UTC answers); corrected in the next message.
+Lesson (the same as the 09:36 one, again): a difference between two runs at different lane counts is not a
+difference between two systems. Compare at equal lanes first.
+
+Also at this hour: six stale waiters stopped and replaced; finished nap JobSets removed; eleven ratio layouts
+submitted on nap (model read from the bucket mount there, no disk quota involved): 3P:2D 144 lanes cap 20
+(`ub-r32-c144r20`), 4P:3D 176 cap 20 (`ub-r43-c176r20`), 3P:4D 160 cap 16 (`ub-r34-c160r16`), 5P:6D 244 cap 16
+(`ub-r56-c244r16`), 4P:6D 224 cap 8 (`ub-r46-c224r8`), 4P:7D 224 cap 8 (`ub-r47-c224r8`), 5P:8D 260 cap 10
+(`ub-r58-c260r10`), 2P:7D 112 cap 4 (`ub-r27-c112r4`), 3P:8D 144 cap 4 (`ub-r38-c144r4`), 4P:8D 240 cap 12
+(`ub-r48-c240r12`), 6P:9D 336 cap 12 (`ub-r69-c336r12`); layouts of nine or more engines use a 1,800 s phase.

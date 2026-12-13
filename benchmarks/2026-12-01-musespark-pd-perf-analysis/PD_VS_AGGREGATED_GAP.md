@@ -106,8 +106,8 @@ Per engine:
 | Benchmark mix | Tokens per request fall from 150K to 165K at 16 to 48 lanes to 126K to 130K at 64 to 144 | -16% to -21% of tok/s at 112 to 144 lanes |
 | Routing | Hash routing left one prefill with a queue of 9 to 17; least-loaded and active-session placement fixed it (26.2K to 29.4K became 29.6K to 30.0K at 2P:3D). The image gateway still skewed the prefills at 168 lanes | done at 2P:3D; open at 3P:5D 168 |
 | Layout (P:D ratio) | Prefill chips idle 29% to 35% at the best points; the ratio is set by interactivity (decodes), not by prefill load | 0.55 to 0.62 of 4.4 to 4.9 chip-seconds per request |
-| Prefill engine | Device rate about 18K new tokens per s when busy (0.22 chip-ms per token) against the aggregated engine's 0.28 to 0.31 in 200-token steps. But it computes 5,400 to 5,500 new tokens per request against 4,200 to 4,500: the previous turn's output (about 1,000 tokens) is generated on the decode and never reaches the prefill's cache | +21% to +28% tokens, about a quarter cheaper per token: prefill compute per request is equal (1.20 to 1.24 against 1.24 to 1.39) |
-| Cache | Hit rate 0.954 to 0.962 against 0.971 to 0.973; 25% to 34% of hits come back from host | part of the extra tokens |
+| Prefill engine | Device rate about 18K new tokens per s when busy (0.22 chip-ms per token) against the aggregated engine's 0.28 to 0.31 in 200-token steps. New tokens per request are the same as aggregated at the same lane count (correction in section 11) | prefill compute per request is equal or lower (1.20 to 1.24 against 1.24 to 1.39) |
+| Cache | Hit rate 0.970 to 0.974 at 1P:1D with 32 to 48 lanes, as aggregated (0.971 to 0.973); 0.954 to 0.964 at 52 to 184 lanes, where 22% to 50% of hits come back from host | follows the lane count (section 11) |
 | Decode engine | 90% to 96% busy, but at 4 to 8 running requests, where a step costs 8.3 to 11.5 ms. Device-bound at 5 or more running; per-arrival host waits 2.4% to 2.7% (fix ready, unit-tested, not yet run); long stalls 2% on a saturated decode (open) | decode compute per request 2.5 to 2.9 against 2.0 to 2.7 aggregated |
 | Decode kernel | Same megakernel on both sides, same speed: 10.3 ms per step at 6.8 running aggregated, 10.5 ms at 6.5 running on a P/D decode. Step = about 4.2 ms fixed + 0.77 ms per request, so a small batch is expensive per token: 16 running gives 2,470 tok/s per engine, 8 gives 1,790, 4 gives 1,330 to 1,460 | the fixed part is the lever |
 
@@ -116,8 +116,8 @@ Per engine:
 - **On the decode side, yes.** Nothing interrupts a P/D decode, so it holds p90 197 with 5 requests running on
   average and p90 177 with 6.5 to 7.6. The aggregated engine with interval 64 needs about 2.5 to 3.7 running to
   hold p90 185, and reaches p90 222 only with interval 256 and mean TTFT 11.4 s.
-- **On the prefill side, no.** The dedicated prefill engines idle a third of the time and recompute the previous
-  turn's output on every turn.
+- **On the prefill side, no.** The dedicated prefill engines idle a third of the time. (An earlier version also
+  said they recompute the previous turn's output; that was wrong, see section 11.)
 - **Net:** per request served the two cancel to within 11%. P/D does not waste chips relative to aggregated; it
   also does not gain any at the points measured so far.
 
@@ -129,8 +129,8 @@ Per engine:
    about 2.1 requests per s, cap 8 about 1.7, cap 6 about 1.5, cap 4 about 1.3; one prefill delivers up to 1.9.
 2. **Run at 40 to 48 lanes** (150K to 160K tokens per request). 1P:1D at 48 lanes is the one P/D point without the
    mix penalty.
-3. **Give the prefill the decode's output KV**, or stop paying for its absence: about 1,000 of the 5,400 to 5,500
-   new tokens per request. Not built.
+3. ~~Give the prefill the decode's output KV.~~ Withdrawn (section 11): the replay sends the recorded history, so
+   neither system can reuse generated KV, and both compute the same new tokens per request.
 4. **Decode fixed cost per step** (4.2 ms of verify): the kernel-level lever for every high-interactivity point,
    on both systems. Not started.
 
@@ -309,3 +309,33 @@ Interval 256 on image `muse-submission-dcc5fd2f60`, 4 chips, one hour:
 - **Caveat for anyone comparing later:** with interval 256 the aggregated engine at 32 lanes reaches 33,100 to
   33,300 at p90 216 to 234, which is 12% to 18% above the `devjain-tp-best` line there (its 32-lane point uses
   interval 64). `devjain-tp-best` is the agreed target, but it is not the aggregated ceiling between p90 215 and 235.
+
+## 11. Correction: the P/D prefill does not compute more tokens than aggregated
+
+Sections 3 to 6 first said that the P/D prefill computes 5,400 to 5,500 new tokens per request against 4,200 to
+4,500 aggregated because the previous turn's output, generated on the decode, never reaches the prefill's cache.
+That was an inference from comparing runs at different lane counts, and the per-engine metrics of the 1P:1D runs
+contradict it:
+
+| Run | Lanes | Prefill hit rate (device / host share of hits) | New tokens per request |
+|---|---|---|---|
+| Aggregated (interval 64) | 10 / 16 / 26 / 32 | 0.971 to 0.973 | 4,520 / 4,220 / 4,370 / 4,460 |
+| P/D 1P:1D, cap 4 | 32 | 0.974 (81% / 16%) | 4,555 |
+| P/D 1P:1D, cap 8 | 40 | 0.973 (76% / 21%) | 4,417 |
+| P/D 1P:1D, cap 8 | 44 | 0.969 (69% / 28%) | 4,815 |
+| P/D 1P:1D, cap 12 | 48 | 0.970 (64% / 33%) | 4,631 |
+| P/D 1P:1D, cap 12 and cap 16 | 52 | 0.966 (53% to 56% / 40% to 43%) | 4,810 to 4,850 |
+| P/D 1P:2D, cap 12 | 60 | 0.963 (53% / 44%) | 5,160 |
+| P/D 2P:3D, cap 16 | 112 | 0.957 to 0.959 | 5,140 to 5,510 |
+| P/D 3P:5D, cap 16 | 156 | 0.959 to 0.961 | 5,380 to 5,490 |
+| P/D 4P:5D, cap 16 | 184 | 0.956 to 0.964 | 4,950 to 5,630 |
+
+- At the same lane count (32) the two systems compute the same new tokens per request (4,555 against 4,460) at the
+  same hit rate (0.974 against 0.973). There is no P/D penalty.
+- The replay sends each turn's recorded prompt, so the assistant text in the history is the trace's, not what the
+  engine generated. Neither system can reuse generated KV; both compute the previous turn as new tokens.
+- New tokens per request rise with the lane count (4,400 to 4,600 at 32 to 48 lanes, 4,800 at 52, 5,100 to 5,600
+  at 60 to 184), together with the share of hits that come back from host. Whether that is the trace mix at those
+  lane counts or cache pressure is not separated here.
+- What stands: prefill compute per request is equal on both sides, and the P/D loss is idle prefill time.
+- Withdrawn: "the prefill recomputes the previous turn's output (+21% to +28% tokens)" and lever 3 of section 6.
