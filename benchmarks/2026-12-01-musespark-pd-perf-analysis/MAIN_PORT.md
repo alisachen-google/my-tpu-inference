@@ -3603,3 +3603,53 @@ Results of the nine finished nap runs are tabulated in `PD_VS_AGGREGATED_GAP.md`
     and 6; 2P:5D at 112 lanes with cap 4.
 - Answered: the biggest gap to `devjain-tp-best` is -28% at p90 113; by component it is idle prefill chips (0.6 to
   0.8 chip-seconds per request), not the kernels (table in the document, sections 3 and 9).
+
+### 11:40 UTC: ratio sweep without a chip limit submitted (19 layouts, 2P:1D to 6P:9D); "let the prefill decode" assessed
+
+User: "try to use more different ratios without chip number limitation", and "can we add a feature to let prefill
+decode".
+
+Ratio sweep on gsc, one-hour phase (`repro/ratio_gsc.sh`, ids and chips in `lad/ratio.ids`; more than one prefill
+uses the active-session proxy; prefill keeps 16 running):
+
+| Aim | Layout, lanes, decode cap | Job |
+|---|---|---|
+| High-throughput end (prefill-heavy, larger decode batch) | 3P:2D, 144, 24 | `j-fc182705-4479-4f6c-8718` |
+| | 3P:2D, 144, 20 | `j-a6d31582-c94c-41f2-b954` |
+| | 2P:1D, 96, 24 | `j-fbe61c2d-44d8-418e-8611` |
+| | 4P:3D, 176, 20 | `j-09a28fe7-ae25-415b-84f7` |
+| | 1P:1D, 60, 20 | `j-3c3d47bd-ca4e-4211-b854` |
+| | 1P:1D, 64, 24 | `j-d83cbdc6-aca5-45a3-a1ee` |
+| Middle, new ratios and scale | 3P:4D, 160, 16 | `j-0f67cf8e-2bad-44a5-9092` |
+| | 3P:4D, 160, 12 | `j-1465185d-994c-4259-ba50` |
+| | 5P:6D, 244, 16 | `j-a584d90f-a5dd-4404-9981` |
+| | 4P:6D, 224, 12 | `j-a44ceb9f-e2a1-4d81-a783` |
+| | 4P:6D, 224, 8 | `j-14cf7ec7-f5b4-4f00-9c58` |
+| | 4P:7D, 224, 8 | `j-f4b73c1e-cb0b-40dd-aae2` |
+| | 5P:8D, 260, 10 | `j-82d1fd84-0821-47b3-a8b0` |
+| | 4P:8D, 240, 12 | `j-db24838d-6a2d-4b47-8c78` |
+| | 6P:9D, 336, 12 | `j-e909a01b-cb02-4334-b7c3` |
+| High-interactivity end (decode-heavy, small cap) | 2P:7D, 112, 4 | `j-682bdcf5-dfb7-464e-890a` |
+| | 1P:5D, 48, 2 | `j-9ed28c6b-a2b7-4bba-b818` |
+| | 2P:6D, 96, 4 | `j-9f7a04cd-66c8-438f-a418` |
+| | 3P:8D, 144, 4 | `j-01cb9483-2617-4377-9884` |
+
+- Why prefill-heavy with caps 20 and 24: at the high-throughput end the decode is the bound (2,470 tok/s at 16
+  running); at 24 running the step table gives about 3,050 tok/s at about 127 tok/s per request. Cap 20 lost at
+  1P:1D with 48 lanes because that decode was not short of slots; with three prefills in front of two decodes it
+  is. Prediction: 3P:2D at cap 24 gives 35K to 38K tok/s per chip at p90 110 to 125 (today 29,901 at 113.6 and
+  32,429 at 120.3). Falsifier: under 33K, or p90 under 105.
+- Why the large layouts: 224 lanes and more replay 140K to 144K tokens per request against 126K to 130K at 112 to
+  144 lanes. Prediction: 4P:6D at cap 12 reaches the 2P:3D request rate per chip (0.226 to 0.231 per chip-second)
+  with 8% to 12% more tokens per request: 31K to 32.5K at p90 about 177. Falsifier: tokens per request under 135K,
+  or one prefill with more than twice the queue of the others.
+- gsc at submission: 34 of my jobs running, 59 pending; 1,092 chips free in the cluster.
+
+"Let the prefill decode" (assessment, nothing built): needs a hybrid scheduler loop in the prefill engine, decode
+steps on the expert-parallel weight layout (the tuned 4-token plan exists only for the tensor-parallel layout),
+room for local decodes in the prefill's device pool, and routing of a share of conversations to the prefill as
+ordinary requests. A 300 ms prefill forward stalls every request decoding on that engine, so prefill would have to
+be chopped into small steps (about a third more device time per token, as the aggregated engine pays). Ceiling:
+the prefill idle is 0.55 to 0.69 of 4.4 to 4.9 chip-seconds per request, so +13% to +16% requests per chip at
+best. Recommendation given: recover the idle through the ratio first (1P:2D with cap 12 already gave the best
+point at p90 202.5); scope the hybrid engine if more than about 10% of prefill time stays idle after the sweep.
