@@ -4411,3 +4411,6 @@ can be wrong. Two runs, base tree, cap 4, 4-token verify, one hour:
 
 Submitted after the 21:00 cut-off on purpose (`LATE_OK=1`), with a watchdog: a run whose timed hour has not started
 by 22:55 UTC, or that restarts after that, is deleted, and both are resubmitted after 00:00 UTC.
+
+Submitted 22:08 UTC: `j-7e4d2338-1e97-46a7-a405` (1P:3D, 72 lanes, cap 4), `j-b1b6af5e-4c06-4724-b38d` (1P:3D, 60
+lanes, cap 4). Watchdog `repro/midnight_guard.sh 2255` is running for both.
