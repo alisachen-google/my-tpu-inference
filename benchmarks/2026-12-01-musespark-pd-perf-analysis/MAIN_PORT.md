@@ -4073,3 +4073,30 @@ These seven runs are about the aggregated engine itself, not controls of P/D: if
 aggregated curve moves by more than anything in P/D, and the report's conclusion changes.
 Submitted 18:10 UTC (aggregated, 32 lanes, gsc): `j-76688717-9e5d-493d-b655` (6, 4, 256), `j-d3e78c31-428d-4b0c-afc8`
 (4, 4, 128), `j-bad85612-325b-483d-b519` (3, 8, 128), `j-a6fe22aa-cc18-4908-9718` (4, 8, 256).
+
+### 18:42 UTC: restarted runs: a large layout over one hour is the best mid-range point; 8-token verify closed at cap 4; 36 lanes closed
+
+| Layout, lanes, cap | Job | tok/s per chip | p90 / p50 | Requests per s | TTFT mean / p90 | Tokens per request | Against `devjain-tp-best` | Prediction held? |
+|---|---|---|---|---|---|---|---|---|
+| 4P:6D, 224, 8 (one hour) | `j-d17e0575-3657-4acd-b8fc` | 28,569 | 210.6 / 238.5 | 7.906 | 9.2 / 18.9 s | 143,496 | -7.4% | yes (28.5K to 30.5K at 207 to 215, 132K to 142K tokens; nap 1,800 s gave 27,795 at 211.3 with 128K); 14 errors of 28,712 |
+| 1P:2D, 48, 8 | `j-8c3d821c-64c0-425c-8e67` | 26,672 | 237.6 / 335.2 | 2.027 | 3.3 / 6.4 s | 156,864 | -3.0% | no: predicted 27.4K to 28.4K at 212 to 232; it lands on the 1P:1D cap 6 point instead (26,558 at 236.4) |
+| 1P:2D, 48, 4, 8-token verify | `j-0246b034-5641-4169-8181` | 24,163 | 276.7 / 327.0 | 1.892 | 6.3 / 16.4 s | 152,230 | +3.1% | no: falsifier met (p90 not above the 4-token 298.0) |
+| 1P:1D, 36, 10 | `j-5bf06af1-ee99-40a2-83e4` | 29,432 | 181.3 / 211.4 | 1.363 | 2.8 / 6.4 s | 171,674 | -13.5% | no: falsifier met (2.7% under the line of its neighbours) |
+| 1P:1D, 34, 6 | `j-4f3beb97-e590-4b26-8be5` | 26,145 | 235.6 / 261.9 | 1.234 | 6.0 / 15.2 s | 168,434 | -5.9% | no (level with 32 and 36 lanes) |
+
+nap, 1,800 s (indicative): 6P:9D, 336 lanes, cap 12 `ub-r69-c336r12` 28,465 at 174.9 (126K tokens per request, 30
+errors of 24,663).
+
+- **8-token verify pays at caps 2 and 3 only.** At cap 4 it is 32 rows against 16 and loses 7% of p90 and 4% of
+  throughput to the 4-token run. Closed above cap 3.
+- **36 lanes closed** at caps 6, 8 and 10: level with or under 32 and 44 lanes each time.
+- **The large decode-heavy layout is the better mid-range shape once it runs for an hour**: 4P:6D with cap 8 beats
+  every 1P:1D cap 8 run on both axes (28.3K to 28.4K at 204 to 205) and is 7% under the aggregated line where
+  1P:1D is 10% under. Its decodes are full (TTFT mean 9.2 s), so a smaller cap should keep the request rate.
+
+Next (gsc, one hour), predictions:
+
+| Run | Prediction | Falsifier |
+|---|---|---|
+| 4P:6D, 224 lanes, cap 6 | 27.3K to 28.3K at p90 236 to 250 (six decodes at cap 6 take about 7.8 requests per s, what 224 lanes delivered at cap 8) | under 26,672 at a p90 of 237 or more, or errors above 1% |
+| 4P:6D, 224 lanes, cap 10 | 29.3K to 30.3K at p90 185 to 197 | under 29.6K at p90 190 (the line joining 30,745 at 174.2 and 28,951 at 200.0) |
