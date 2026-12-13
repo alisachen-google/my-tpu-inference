@@ -1743,6 +1743,9 @@ Aggregated (TPU7x, 4 chips, our runs): 14,905 at 426.0; 17,984 at 290.6; 27,345 
 | 3P:5D, 144, hash | 1 | 25,363 | 175.2 | 5.7 s | about 29,400 | -14% |
 | **3P:5D, 144, gateway** | 2 | **26,156 and 25,437** | **197.1 and 201.1** | 5.7 and 6.9 s | about 26,280 and 25,930 | **-0.5% and -1.9%** |
 | **3P:5D, 144, active-session proxy** | 1 | **26,462** | **196.7** | 5.0 s | about 26,320 | **+0.5%** |
+| 3P:5D, 144, gateway, cap 12 | 1 | 25,006 | 198.5 | 12.4 s | about 26,160 | -4% |
+| 3P:5D, 120, gateway | 1 | 22,383 | 222.6 | 3.2 s | about 24,020 | -7% |
+| 3P:5D, 168, gateway (one prefill overloaded: queue 21 against 3) | 1 | 23,921 | 188.9 | 31.9 s | about 27,010 | -11% |
 
 P/D is level with aggregated at p90 177 and 197 and 10% to 14% behind at p90 125 to 160. The two points at 197
 are three runs with two different routers, 25,437 to 26,462, all within 2% of aggregated; the point at 177 is a
@@ -1785,7 +1788,7 @@ To pass aggregated across the curve (it is level at 177 and 197; 10% to 14% behi
 
 | Lever | Expected | Status |
 |---|---|---|
-| Cap 12 and balanced routing together at 2P:3D with the proxy, and at 3P:5D | the +12% of the cap on top of the proxy's level: about 30K at p90 near 177 | cap-12 3P:5D run in progress; the combination not yet run |
+| Cap 12 and balanced routing together at 2P:3D with the proxy | the +12% of the cap on top of the proxy's level: about 30K at p90 near 177 | not yet run (credentials). At 3P:5D the cap changes nothing, as expected: its decodes never reach 13 running (25,006 at 198.5 against 25,437 to 26,462 at 197 to 201) |
 | Cap 8 | p90 +26% to +34% from the step-time fit; costs throughput where decodes fill | not run |
 | Host waits on the decode | p90 +2.4% to +2.7% (not +8% to +11%: the regular step is device-bound with 5 or more running, verify is 92% of the cycle; the real host-caused idle is two blocking waits per arriving request) | both waits removed on local branch `muse-main-decode-hostgap`; not yet unit-tested or run |
 | Per-request cost of the verify step (0.77 ms per request) | p90 +13% to +15% for 20% | kernel work, not started |

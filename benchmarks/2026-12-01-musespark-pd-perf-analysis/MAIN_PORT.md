@@ -3336,3 +3336,21 @@ page indices back (about 9 ms per arrival). Both removed on `muse-main-decode-ho
 Kept for later: `SGLANG_TPU_SPEC_H2D_NONBLOCKING` is still an opt-in on this tree and all our numbers assume it
 is on; dedicated verify programs for 13, 14, 15 (0.2 to 0.5 ms at those sizes); skipping relay gathers and stores
 for an unchanged batch (existing `SGLANG_TPU_SPEC_DEFER_RELAY_STORES`).
+
+### 07:03 UTC: 3P:5D gateway curve: 120, 144 and 168 lanes; cap 12 changes nothing there
+
+| Run | Lanes, cap | tok/s per chip | req/s | p90 / p50 interactivity | TTFT mean / p90 | Prefill queues (hits from host) | Decode running mean | Against aggregated |
+|---|---|---|---|---|---|---|---|---|
+| `ub-gw35-c120` | 120, 16 | 22,383 | 5.476 | 222.6 / 320.9 | 2.3 / 3.2 s | 0.4, 1.8, 3.5 (16% to 20%) | 3.3 to 3.9 | -7% (about 24,020) |
+| `ub-gw35-c144`, `ub-gw35-c144b`, `ub-sp-35` | 144, 16 | 26,156 / 25,437 / 26,462 | 6.3 to 6.5 | 197.1 / 201.1 / 196.7 | 5.0 to 6.9 s p90 | 2.0 to 5.4 | 4.4 to 5.1 | -1.9% to +0.5% |
+| `ub-gw35-c144r12` | 144, 12 | 25,006 | 6.222 | 198.5 / 292.1 | 5.1 / 12.4 s | 5.2, 3.8, 2.2 | 4.3 to 4.9 | -4% |
+| `ub-gw35-c168` | 168, 16 | 23,921 | 5.697 | 188.9 / 278.6 | 10.9 / 31.9 s | 3.3, **21.2 (66%)**, 3.1 | 4.3 to 5.1 | -11% (about 27,010) |
+- 144 lanes is the best 3P:5D load; 120 under-uses it and 168 overloads one prefill.
+- **The image gateway does not prevent prefill skew** (second case after 2P:3D run b): at 168 lanes one prefill
+  queues 21 requests with two thirds of its hits from host while the other two queue 3. Requests in flight at
+  placement is not live context. The active-session proxy kept both prefills even in both of its 2P:3D runs; it is
+  the one to run at 168.
+- Cap 12 at 3P:5D: no gain (decodes at 13 or more in 0% to 1% of samples already), as the attribution predicted
+  (+5% estimated, about 0 measured); TTFT p90 12.4 s against 5.0 to 6.9 s, one run.
+- All submitted runs have finished. Nothing can be submitted, cleaned up or published until the credentials
+  are renewed (bucket file of 12-12 22:18 UTC still fails reauthentication).
