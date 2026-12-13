@@ -3324,3 +3324,15 @@ README section 18 added (curve against aggregated, levers, distance to GB300 and
 4P:5D with a 30-minute timed phase, cap 12 at 1P:2D); it refuses to submit within three hours of 00:00 UTC and
 from a tree that is not clean. Still no working credentials (bucket file of 12-12 22:18 UTC fails reauth).
 In their timed phase: `ub-gw35-c120`, `ub-gw35-c168`, `ub-gw35-c144r12`.
+
+### 06:35 UTC: the decode "host gap" lever is withdrawn; two real per-arrival waits fixed locally
+
+Step-by-step decode timeline (INTERACTIVITY_ATTRIBUTION.md, correction section): with 5 or more running the step
+is device-bound; verify is 92% of the cycle at 16; the 1.65 ms "host gap" was measured while verify runs and is
+not idle. Estimate +8% to +11% withdrawn. Real host-caused idle is per arriving request (5.6% of busy time on a
+saturated decode): admission's first-token upload blocked (6.7 ms per admitting step) and preallocation read its
+page indices back (about 9 ms per arrival). Both removed on `muse-main-decode-hostgap` (`fac578d0cc`,
+`e84f5ff509`, counter `ba556ff355`): expected p90 +2.4% to +2.7%. Unit tests and runs wait for credentials.
+Kept for later: `SGLANG_TPU_SPEC_H2D_NONBLOCKING` is still an opt-in on this tree and all our numbers assume it
+is on; dedicated verify programs for 13, 14, 15 (0.2 to 0.5 ms at those sizes); skipping relay gathers and stores
+for an unchanged batch (existing `SGLANG_TPU_SPEC_DEFER_RELAY_STORES`).

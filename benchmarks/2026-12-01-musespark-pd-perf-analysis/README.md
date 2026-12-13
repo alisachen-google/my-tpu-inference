@@ -1787,7 +1787,7 @@ To pass aggregated across the curve (it is level at 177 and 197; 10% to 14% behi
 |---|---|---|
 | Cap 12 and balanced routing together at 2P:3D with the proxy, and at 3P:5D | the +12% of the cap on top of the proxy's level: about 30K at p90 near 177 | cap-12 3P:5D run in progress; the combination not yet run |
 | Cap 8 | p90 +26% to +34% from the step-time fit; costs throughput where decodes fill | not run |
-| Host time between decode steps (about 1.65 ms of a 13 to 19 ms cycle) | p90 +8% to +11% | diagnosis in progress (including how much of it is our own diagnostic logging) |
+| Host waits on the decode | p90 +2.4% to +2.7% (not +8% to +11%: the regular step is device-bound with 5 or more running, verify is 92% of the cycle; the real host-caused idle is two blocking waits per arriving request) | both waits removed on local branch `muse-main-decode-hostgap`; not yet unit-tested or run |
 | Per-request cost of the verify step (0.77 ms per request) | p90 +13% to +15% for 20% | kernel work, not started |
 | Fixed cost of the step (4.2 ms verify + 0.9 ms other programs) | p90 +4% to +6% per ms | kernel work, not started |
 | Lanes per prefill: more cache behind each prefill (GLM holds about 70M tokens per prefill, we hold about 17M; its prefill feeds three decodes, ours about one) | hit rate 0.94 → 0.96 at 60 to 72 lanes would cut new tokens per request by about a third | needs host or decode RAM, or a smaller KV representation; the offload's own headroom is small (hit rate 0.960 → at most 0.966) |

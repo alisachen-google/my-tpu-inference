@@ -76,7 +76,8 @@ only 3% to 13% to the burstiness, and requests after a prefill stall are not ove
 | per-request step cost -20% | +13% | +13% | +14% | +15% |
 | no pauses | +9% | +2% | +2% | +2% |
 | accepted tokens per step +10% | +10% | +10% | +10% | +10% |
-| regular host gap between steps removed (about 1.65 ms) | +8% | +10% | +11% | +10% |
+| ~~regular host gap between steps removed (about 1.65 ms)~~ withdrawn, see the correction below | ~~+8%~~ | ~~+10%~~ | ~~+11%~~ | ~~+10%~~ |
+| the two blocking host waits per arriving request removed (correction below) | +2.6% | +2.6% | | +2.4% (`ub-gw35-c144`) |
 | programs compiled for 13, 14, 15 | +0.2% | +2% | +1% | +3% |
 
 A cap of 12 lowers a full decode's token rate by 13% and a cap of 8 by 28%; where decodes are not full (2P:3D,
@@ -89,7 +90,8 @@ same layout and load (`ub-gw35-c144`): measured 197.1 (+12.5%).
 
 1. Time in the 13-16 program: decode load per engine (cap, balance, decode share), and the per-request step cost.
 2. The load surge in minutes 5 to 11 (client-driven).
-3. Host gap between steps, about 1.65 ms per step: +8% to +11%.
+3. ~~Host gap between steps, about 1.65 ms per step: +8% to +11%.~~ Withdrawn: that interval is not device idle
+   (correction below). What is real is the idle per arriving request: +2.4% to +2.7%.
 4. Accepted tokens per step: +10% for +10%.
 5. Fixed step cost: +4% to +6% per ms.
 6. Pauses during KV transfers: +9% on a saturated decode, +2% otherwise.
@@ -97,3 +99,49 @@ same layout and load (`ub-gw35-c144`): measured 197.1 (+12.5%).
 Not determinable from these logs: what the host does during a pause, exact per-request routing (inferred, about
 90% reliable), closed-loop effects of any change. `dechour.py` overstates decode device busy on these logs (its
 start/complete pairing drifts); the host gap here was measured directly.
+
+## Correction (2026-12-13, later): the "host gap between steps" is not device idle
+
+A step-by-step timeline of the decode (device launch log replayed as a queue, all 3.84M events of `ub-ax-base52`
+consistent with the logged in-flight counts) shows that with 5 or more requests running the step is
+**device-bound**. The host launches the next step's programs while the verify forward is still running and then
+sits 5 to 10 ms blocked in the result wait. The 1.65 ms measured above is the time from the draft walk's
+completion to the host's next launch, during which verify is running throughout: it is not idle, and removing
+host work from the regular step gains nothing. The cycle does not move with that interval (slope -0.19 to
++0.11 ms per ms) and does move with true drained time (+1.3 to +1.6, r about 0.9). Only at 1 to 3 running
+requests is the engine host-bound (the host chain, 6.4 ms, is longer than the device cycle, 6.1 ms).
+
+One decode step at 16 running (ms after the previous verify completes): accept 0.04, draft KV append 0.16, two
+relay stores 0.04, four relay gathers 0.06, select 0.04, draft forward 1.16, draft walk 0.03, **verify 18.45**
+(92% of the cycle; the draft forward is 6%). At 8 running: draft forward 0.87, verify 12.46.
+
+What is real host-caused idle: **per arriving request**. On `ub-ax-base52`, 149 s of 2,661 s (5.6%) is device
+idle while requests run:
+
+| Class | Steps | Idle | Share |
+|---|---|---|---|
+| Admitting steps (launched on a drained device) | 4,855 | 45.6 s | 1.7% |
+| Other steps launched on a drained device, idle under 20 ms (about one per arrival: preallocation) | 3,913 | 36.1 s | 1.4% |
+| Same, 20 ms or more (grows with pool pressure) | 927 | 56.0 s | 2.1% |
+| Late departures, residual | | 11.5 s | 0.4% |
+
+Two blocking waits explain the first two rows (attribution inferred from code plus counts and timing):
+
+- Admission uploaded the request's first token with a call that blocks without pinned memory (TPU has none):
+  6.7 ms per admitting step.
+- Preallocation uploaded the new page indices and read them back for the host request table: about 9 ms per
+  arriving request.
+
+Both are fixed on the local branch `muse-main-decode-hostgap` (`fac578d0cc`, `e84f5ff509`, counter in
+`ba556ff355`): the waits are removed without adding or reordering any device operation. Expected p90
+interactivity gain +2.4% to +2.7% at unchanged arrivals. Not yet unit-tested or run (cluster credentials
+expired). The long stalls (2.1%) are not explained; candidates are eviction with synchronous backups on the
+decode and rank-synchronous host collectives.
+
+Also found: `SGLANG_SCHED_STAGE_LOG` is read nowhere in this tree; the device launch log (`TPU_VMODULE`) is set for
+every server pod by the recipe and writes about 11,000 lines per second across the eight ranks from runtime
+threads, with an expected cost on the step of about zero (upper bound 0.12 ms); a logging-off run is the check.
+
+So the ranking of what limits p90 interactivity is: (1) time in the 13-to-16-wide step (cap, balance, decode
+share: measured +11% to +14%); (2) the verify kernel itself, per request and fixed (92% of the cycle); (3) the
+client's load surge in minutes 5 to 11; (4) accepted tokens per step; (5) per-arrival host waits, +2.4% to +2.7%.
