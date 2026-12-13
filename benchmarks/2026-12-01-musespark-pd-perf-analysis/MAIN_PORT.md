@@ -4395,3 +4395,19 @@ skip), 1P:1D, 16 lanes, cap 1, 8-token verify:
   against 5.38 ms). The rest is per-step host work the aggregated loop does not have: the decode's queue pass
   (1.6 ms of scheduler time per iteration, `process_queue`) and the per-step HiCache acknowledgement poll (the
   aggregated tree polls every 50th step). Both are code, not settings.
+
+### 22:08 UTC: 1P:3D at 72 and 60 lanes, which I had estimated instead of measured (user's question)
+
+I told the user a third decode behind one prefill would lose on the chart because three cap-4 decodes need about 72
+lanes and requests there carry about 130K tokens. That was an estimate: the only 1P:3D runs are at 48 lanes (cap 3:
+19,388 at 337.8; cap 2 with 8-token verify: 18,649 at 411.9), and the 130K is from other layouts. The one-hour
+large layouts came out with a better mix than I expected today (143K to 145K at 224 to 244 lanes), so the estimate
+can be wrong. Two runs, base tree, cap 4, 4-token verify, one hour:
+
+| Run | Prediction | Falsifier of "the third decode loses on the chart" |
+|---|---|---|
+| 1P:3D, 72 lanes, cap 4 | 2.8 to 3.0 requests per s; 128K to 136K tokens per request; 23.0K to 25.0K tok/s per chip at p90 290 to 305; prefill 80% to 88% busy | above 25,061 at a p90 of 295 or more |
+| 1P:3D, 60 lanes, cap 4 | 2.4 to 2.6 requests per s; 136K to 140K tokens per request; 21.5K to 23.5K at p90 300 to 320 | same |
+
+Submitted after the 21:00 cut-off on purpose (`LATE_OK=1`), with a watchdog: a run whose timed hour has not started
+by 22:55 UTC, or that restarts after that, is deleted, and both are resubmitted after 00:00 UTC.
