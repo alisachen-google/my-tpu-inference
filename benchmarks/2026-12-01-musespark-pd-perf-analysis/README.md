@@ -1854,55 +1854,59 @@ feeds). Those are model-kernel and numerics questions outside what was changed h
 - The nap queue stops a job at 120 minutes: 4P:5D (nine engines, 65 minutes to start) did not fit a 45-minute
   timed phase and is reported from its first 36 minutes.
 
-## 19. Update 2026-12-13 (evening): a small fixed batch with the queue in TTFT; P/D against two aggregated lines; the distance to VR200
+## 19. Update 2026-12-13 (night): a capped batch with the queue in TTFT; P/D against two aggregated lines; the distance to VR200
 
 One-hour runs on gsc (every published InferenceX run is 3,590 to 3,630 s). P/D: image `main-1f9d9f683c`, tree
 `cdc6c546b8`, megakernel ports and decode-DRAM offload. Aggregated: image `muse-submission-dcc5fd2f60`, recipe
 `muse-agg-agentx-alisachen` with the profile of the lane count replaced (`PROF=running,verify,interval`) and the
 adaptive interval off. The aggregated target is `devjain-tp-best` (image `muse-submission-fd30f88e01`). Every run,
 prediction and falsifier is in [MAIN_PORT.md](MAIN_PORT.md) (entries of 12-13); the tables with all job ids are at
-the top of [PD_VS_AGGREGATED_GAP.md](PD_VS_AGGREGATED_GAP.md).
+the top of [PD_VS_AGGREGATED_GAP.md](PD_VS_AGGREGATED_GAP.md), and its sections 14 to 16 hold the device-log
+comparison of the two engines and the explanation of the token mix.
 
 ### 19.1 Three TPU lines
 
-tok/s per chip at p90 interactivity; mean TTFT in parentheses where measured; values in italics are straight-line
-interpolations between that line's measured points.
+tok/s per chip at p90 interactivity; mean TTFT in parentheses; values in italics are straight-line interpolations
+between that line's measured points.
 
-| p90 | `devjain-tp-best` (TTFT p90 5 to 10 s) | P/D best line | Aggregated with a small cap, 32 lanes, interval 256 | Best |
+| p90 | `devjain-tp-best` (TTFT p90 5 to 10 s) | P/D best line | Aggregated with a capped batch, 32 lanes | Best |
 |---|---|---|---|---|
 | 113 | 41,528 | 29,901 | | `devjain-tp-best` |
-| 131 | *39,570* | 34,004 (4.0 s) | | `devjain-tp-best` |
-| 156 | *36,790* | 32,990 (5.6 s) | | `devjain-tp-best` |
-| 200 to 216 | *32,000 to 30,300* | 28,951 at 200.0 (7.1 s); 28,569 at 210.6 (9.2 s; single run of a large layout, in doubt, see the daily log at 20:45 UTC) | 33,225 at 215.5 (23.3 s) | aggregated, small cap |
-| 234 to 237 | *28,030 to 27,500* | 26,558 at 236.4 (4.7 s); 26,672 at 237.6 (3.3 s) | 33,123 at 233.6 (24.0 s) | aggregated, small cap |
-| 271 to 283 | *23,970 to 22,920* | 25,438 at 270.6 (4.6 s) | 30,955 at 283.1 (27.6 s) | aggregated, small cap |
-| 298 to 303 | *21,660 to 21,220* | 24,766 at 301.0, mean of three runs (5.9 s) | *29,860 to 29,470* | aggregated, small cap |
-| 327 | *19,200* | 22,031 (8.4 s) | *27,720* | aggregated, small cap |
-| 368 | *16,950* (line to the public 8-lane point) | *20,180* | 24,681 at 368.7 (41.8 s) | aggregated, small cap |
-| 400 to 412 | *15,770 to 15,340* | 18,733 at 400.5 (8.4 s); 18,649 at 411.9 (7.0 s) | *22,990 to 22,380* | aggregated, small cap |
-| 461 | *12,560* | no point | 19,773 at 460.7 (57.3 s) | aggregated, small cap |
+| 130 to 131 | *39,690* | 34,004 at 131.0 (4.0 s) | 42,140 at 129.9 (7.9 s) | aggregated, capped |
+| 156 to 167 | *36,790 to 35,620* | 32,990 at 156.3 (5.6 s) | 39,511 at 167.0 (13.3 s) | aggregated, capped |
+| 200 to 216 | *32,000 to 30,300* | 28,951 at 200.0 (7.1 s); 28,775 at 210.9, mean of two (8.9 s) | 33,225 at 215.5 (23.3 s) | aggregated, capped |
+| 234 to 250 | *28,030 to 25,840* | 26,558 at 236.4 (4.7 s); 26,672 at 237.6 (3.3 s) | 33,133 at 233.4, mean of two (24 s); 32,222 at 250.0 (24.9 s) | aggregated, capped |
+| 271 to 283 | *23,970 to 22,920* | 25,438 at 270.6 (4.6 s) | 30,955 at 283.1 (27.6 s) | aggregated, capped |
+| 298 to 313 | *21,660 to 20,400* | 24,766 at 301.0, mean of three (5.9 s) | 28,538 at 313.0 (33.7 s) | aggregated, capped |
+| 327 | *19,200* | 22,031 (8.4 s) | *27,870* | aggregated, capped |
+| 389 to 412 | *16,200 to 15,340* (line to the public 8-lane point) | 18,733 at 400.5 (8.4 s); 18,649 at 411.9 (7.0 s) | 25,020 at 388.5 (44.0 s) | aggregated, capped |
+| 488 | *10,790* (public points) | no point | 21,263 at 488.1 (54.2 s) | aggregated, capped |
+| 575 | no published TPU point (6,888 at 534.8 is the last) | no point | 14,565 at 575.4 (70.7 s) | aggregated, capped |
 
-- **With TTFT free, the aggregated engine is the best TPU configuration at every p90**: `devjain-tp-best` below p90
-  215 and the small-cap runs above (10% to 57% over `devjain-tp-best` and the public aggregated points).
-- **P/D is 10% to 14% under the best aggregated line below p90 215 and 13% to 21% under it above.** It is 6% to 17%
-  over `devjain-tp-best` from p90 271 to 327 and about 19% over the public aggregated points at 400, which is what
-  I first reported as "P/D ahead"; the small-cap aggregated runs show that lead belonged to the setting.
-- **P/D's advantage is TTFT**: 3 to 9 s mean on its whole line, against 23 to 57 s for the small-cap aggregated
-  runs. At a TTFT near P/D's the aggregated points measured so far are `devjain-tp-best` only.
-- The aggregated small-cap points are single runs; repeats and 16- and 22-lane variants (shorter queue) are
-  running as this is written.
+- **The aggregated engine with a capped batch is the best TPU configuration at every p90 from 130 up**: 6% to 97%
+  over `devjain-tp-best` and the public aggregated points, 14% to 24% over P/D.
+- **Below p90 240 it leads at a TTFT like P/D's** (mean 8 and 13 s at p90 130 and 167). P/D is 15% to 21% behind
+  there. The straight line between the `devjain-tp-best` points at p90 113 and 222, against which I had measured
+  "10% to 14% behind", understated the aggregated engine by 6% to 11%.
+- **Above p90 270 its lead at 32 lanes is bought with the queue** (mean TTFT 28 to 71 s). With 16 lanes and the same
+  caps its TTFT is 4 to 11 s and it is level with P/D: 26,036 at 285.6 (+3% against the P/D line), 22,670 at 315.6
+  (-3%), 20,139 at 359.3 (-2%).
+- **Against `devjain-tp-best` P/D is 6% to 17% ahead from p90 271 to 327** and about 19% over the public aggregated
+  points at 400; that is a line with the capped-batch setting against one without it.
 
 ### 19.2 What moved the lines
 
 | Lever | Where | Measured |
 |---|---|---|
-| A small fixed decode batch, the queue taken in TTFT | P/D decode cap, 1P:1D at 48 lanes | cap 16: 34,004 at p90 131.0; cap 12: 32,990 at 156.3 (+19% p90 for -3% throughput); cap 8: 28,410 at 194.8; cap 6: 25,117 at 222.9 |
-| The same on the aggregated engine | `running` 8, 6, 4, 3 at 32 lanes with interval 256 | 33,123 at 233.6; 30,955 at 283.1; 24,681 at 368.7; 19,773 at 460.7, against `devjain-tp-best` 28,030, 22,920 and the public line 16,950, 12,560: +18%, +35%, +46%, +57% |
-| Lane counts where requests are long | 32 lanes (173K to 181K tokens per request), 48 lanes (153K), against 126K to 145K from 56 lanes up | 1P:1D cap 8: 27.8K to 29.0K at p90 200 to 208 with 32 to 44 lanes against 26,388 at 187.4 with 52 lanes |
+| A capped decode batch, the queue taken in TTFT | P/D decode cap, 1P:1D at 48 lanes | cap 16: 34,004 at p90 131.0; cap 12: 32,990 at 156.3 (+19% p90 for -3% throughput); cap 8: 28,410 at 194.8; cap 6: 25,117 at 222.9 |
+| The same on the aggregated engine | `running` 12 at intervals 64 and 128; 8, 7, 6, 5 at interval 256; 4 and 3 at interval 512; 1, all at 32 lanes | 42,140 at 129.9; 39,511 at 167.0; 33,133 at 233.4; 32,222 at 250.0; 30,955 at 283.1; 28,538 at 313.0; 25,020 at 388.5; 21,263 at 488.1; 14,565 at 575.4. Against `devjain-tp-best` and the public points: +6%, +11%, +18%, +25%, +35%, +40%, +54%, +97% |
+| A longer decode interval at small caps (aggregated) | interval 512 against 256 at caps 4 and 3 | cap 4: 25,020 at 388.5 against 24,898 at 367.0 (mean of two); cap 3: 21,263 at 488.1 against 19,712 at 459.1 (mean of three): +6% p90, 0% to +8% throughput |
+| Lane counts where requests are long | 32 lanes (172K to 182K tokens per request), 48 lanes (153K), against 126K to 145K from 56 lanes up | 1P:1D cap 8: 27.8K to 29.0K at p90 200 to 208 with 32 to 44 lanes against 26,388 at 187.4 with 52 lanes |
 | One prefill in front of two capped decodes | P/D, 48 lanes, cap 4 | 24,766 at 301.0 (three runs within 1.3%) against 1P:1D cap 4: 23,743 at 287.2 (32 lanes), 20,313 at 254.3 (48 lanes); prefill 57.5% busy against 36% |
-| 8-token verify at caps 2 and 3 | both engines | P/D cap 3: 22,031 at 327.3 against 21,659 at 297.4 with 4-token (+10% p90); cap 2: 18.7K at 400 against 17,081 at 330.4. Equal to 4-token at cap 4 on the aggregated engine (24,681 against 24,293), worse on the P/D decode (24,163 at 276.7 against 25,061 at 298.0) |
-| A one-hour phase for large layouts | 4P:6D, 224 lanes, cap 8 | 28,569 at 210.6 with 143K tokens per request against 27,795 at 211.3 with 128K in 1,800 s (+2.8%); the best P/D point from p90 205 to 236 |
+| 8-token verify at caps 2 and 3 (P/D), 4 and below (aggregated) | both engines | P/D cap 3: 22,031 at 327.3 against 21,659 at 297.4 with 4-token; cap 2: 18.7K at 400 against 17,081 at 330.4. Worse from cap 4 (P/D) and from cap 5 (aggregated) |
+| A one-hour phase for large layouts | 4P:6D, 224 lanes, cap 8 | 28,569 and 28,981 at 210.6 and 211.2 with 143K to 144K tokens per request against 27,795 at 211.3 with 128K in 1,800 s; the best P/D point from p90 205 to 236 |
 | Decode wait fixes (engine, local branch `muse-main-decode-hostgap`) | P/D decode | +1.0% at equal p90, mean of eight best-line settings (range -1.9% to +2.1%); +2.0% throughput and +2.5% p90 at 52 lanes with cap 16 (two runs a side) |
+| The aggregated profile's host-path settings on the P/D decode (recompiles frozen, guard filter, guard skip) | P/D decode at caps 1 to 3 | p90 +2.9% at cap 1, +1.3% at cap 2, -0.3% at cap 3; about 0.2 ms of an 8.4 ms step |
 
 ### 19.3 What did not move them (closed, with the run that closed it)
 
@@ -1910,14 +1914,14 @@ interpolations between that line's measured points.
 - **Caps 5, 6 and 8 at 1P:2D**: 48 lanes supply 1.87 to 2.03 requests per s whatever the cap, so above cap 4 the
   layout only loses p90 (25,438 at 270.6; 24,734 at 257.5; 26,672 at 237.6).
 - **Prefill-heavy layouts** (2P:1D, 3P:2D, 4P:3D with caps 20 to 24): 20K to 28K at p90 84 to 99.
-- **Large layouts below p90 200**: 5P:6D 32,183 at 150.9, 3P:4D 30,211 at 170.2, 5P:8D 28,354 at 197.7: within 3% of
-  the 1P:1D line, never above it.
+- **Large layouts below p90 200**: 5P:6D 32,183 at 150.9, 3P:4D 30,211 at 170.2, 5P:8D 28,354 at 197.7, 4P:6D with
+  cap 10 27,620 at 185.6: within 3% of the 1P:1D line or under it.
 - **Remaining stalls on a saturated decode**: the device is 92% busy; 2.6% is the two per-arrival waits (fixed),
   at most 2.2% is left.
 - **"Let the prefill decode"**: at 48 lanes the lanes supply about 2.1 requests per s, so a hybrid pair is bounded
-  near 40K tok/s per chip: parity with `devjain-tp-best` at best, and the aggregated engine is that hybrid already.
-- **On the aggregated engine**: interval 128 (worse than 256 on both axes at caps 4 and 3), cap 2 (worse than cap
-  3 on both axes).
+  near 40K tok/s per chip; the aggregated engine is that hybrid already and reaches 42K at p90 130.
+- **On the aggregated engine**: interval 128 at caps 4 and 3 and interval 64 at cap 8 (dominated), cap 2 (worse
+  than cap 3 on both axes), 8-token verify at caps 5 and 6.
 - **nap phases of 1,800 s** for large layouts: tokens per request drift within a run (108K to 116K in the first ten
   minutes, 135K to 190K later), so they under-read against one-hour runs.
 
@@ -1925,27 +1929,30 @@ interpolations between that line's measured points.
 
 | Layer | P/D | Aggregated |
 |---|---|---|
-| Benchmark supply | A pair of engines needs 48 to 52 lanes to fill its decode, where requests carry 141K to 153K tokens; at 32 lanes (175K) it is lane-starved (1.26 requests per s for 8 chips) | 4 chips are saturated by 22 to 32 lanes, where requests are longest (156K to 173K). Every vendor's small deployments get the long requests (public data: 141K to 180K at 20 to 32 lanes, 121K to 139K at 56 to 76) |
+| Benchmark supply | A pair of engines needs 48 to 52 lanes to fill its decode, where requests carry 141K to 153K tokens; at 32 lanes (175K) it is lane-starved (1.26 requests per s for 8 chips) | 4 chips are saturated by 22 to 32 lanes, where requests are longest (156K to 174K). The benchmark hands out sessions in a fixed order and a few giant sessions (200K to 760K tokens per request) are in every run: 22% of the requests at 32 lanes, 13% at 48 (gap document, section 16). Every vendor's small deployments get the long requests (public data: 141K to 180K at 20 to 32 lanes, 121K to 139K at 56 to 76) |
 | Routing | Not a limit at 1P:1D and 1P:2D (one prefill; sticky least-loaded decode placement) | none |
-| Scheduling | Decode cap sets the median speed; a queue of 2 to 5 requests waits with its KV already transferred | `running` gates admission to prefill; the decode interval sets how often a prefill batch interrupts decoding. At interval 256 and 32 lanes: 0.76 requests per s, half of the lanes waiting for prefill, 2.7 requests decoding |
-| Prefill | Dedicated engine 36% to 58% busy at the best points (1.2 to 1.3 chip-seconds of compute per request, 0.9 to 2.3 idle) | shares the device: 96% busy overall |
-| Decode | 87% to 95% busy; step 4.2 ms + 0.77 ms per running request on the device; host-bound at one to three running requests (7.8 to 8.7 ms per step) | same megakernel; 6.5 to 7.0 ms per step at one or two running requests. Its profile freezes recompiles after warm-up, filters guards and polls HiCache acknowledgements every 50th step, which the P/D profile does not; that these explain the difference is inferred from the profile file, not measured |
-| Kernel | verify forward is 82% of decode device time | same |
+| Scheduling | Decode cap sets the median speed; a queue of 2 to 5 requests waits with its KV already transferred | `running` gates admission to prefill, so once it is 6 or less it sets the request rate (0.76 per s at cap 8, 0.72 at 6, 0.57 at 4, 0.50 at 3); the decode interval sets how often a prefill batch interrupts decoding |
+| Prefill | Dedicated engine 36% to 58% busy at the best points; 61.5 us of device time per new token | shares the device (94% to 96% busy overall); 63.0 us per new token |
+| Decode | 87% to 95% busy; 3.6 chip-seconds per request at p90 298; step cycle 7.1 / 7.6 / 8.4 / 9.3 ms with 1 / 2 / 3 / 4 requests | 4.2 chip-seconds per request at p90 283 (fewer requests share a step, and a prefill batch of 0.4 s interrupts every 1.9 s); step cycle 5.4 / 6.5 / 8.4 / 9.9 ms |
+| Kernel | verify forward is 73% to 82% of decode device time | same |
 
-Per completed request the two systems are level at the far end: 7.0 chip-seconds at p90 327 (P/D, 1P:2D, cap 3,
-8-token verify) and 7.0 at p90 368 (aggregated, cap 4). The aggregated run reads higher on the chart because 32
-lanes carry 10% more tokens per request than 48 and its low-batch step is about 1 ms shorter.
+Two runs side by side (gap document, section 15): aggregated cap 6 at 32 lanes, 30,955 at p90 283, spends 5.59
+chip-seconds per request (prefill 1.12, decode 4.22, idle 0.25); P/D 1P:2D cap 4 at 48 lanes, 25,061 at p90 298,
+spends 6.15 (prefill 1.18, decode 3.58, idle 1.38). The 23.5% between them is that 10% in chip time, all of it
+idle chips, and 12% more tokens per request at 32 lanes.
 
 ### 19.5 Does the P/D run benefit from disaggregation?
 
-- **In TTFT, yes.** The decode never waits behind a prefill batch and the prefill never waits behind decode steps:
-  mean TTFT 3 to 9 s at every interactivity from p90 131 to 412. The aggregated engine reaches the same
-  interactivity only by holding 26 to 29 of its 32 lanes in a queue (mean TTFT 28 to 57 s above p90 280).
-- **In tok/s per chip at equal interactivity, no**, once the aggregated engine is given the same small batch: its
-  four chips do both jobs at 96% busy, while a P/D pair leaves its prefill chips idle 42% to 64% of the time, and
-  no ratio fixes that at the lane counts where requests are long.
-- So P/D is the configuration for a bounded TTFT at high interactivity (+6% to +17% over `devjain-tp-best` from
-  p90 271 to 327 at a similar TTFT), and aggregated is the configuration for the chart as InferenceX draws it.
+- **Its decode does**: nothing interrupts it and more requests share each step, so it spends 15% less device time
+  per request than the aggregated engine at the same interactivity. Its TTFT is the lowest of the three lines (3
+  to 9 s mean everywhere).
+- **The deployment as a whole does not, on this benchmark.** The prefill engine has work for 36% to 58% of the
+  hour, because one prefill engine can serve about 3.5 requests per s and the decodes behind it complete 1 to 2;
+  more decodes need lane counts where requests are shorter. The aggregated engine turns the same idle time into
+  decoding.
+- Net: below p90 240 the aggregated engine is 15% to 21% ahead at a similar TTFT; from p90 270 to 360 the two are
+  level at a similar TTFT (within 3%); with TTFT free the aggregated engine is 14% to 24% ahead and reaches p90 575
+  where P/D stops at 414.
 
 ### 19.6 Per dollar against the GPUs
 
@@ -1953,20 +1960,20 @@ InferenceX API pulled 2026-12-13 18:00 UTC (`data-inferencex-muse-2026-12-13.jso
 million tokens per dollar at $1.03 (TPU7x), $2.31 (GB300), $3.61 (VR200) per accelerator-hour;
 `repro/perdollar.py`. TPU columns are the three lines of 19.1 at the GPU point's p90.
 
-| GPU point (P:D GPUs, lanes) | M tok/$ | `devjain-tp-best` | P/D | Aggregated, small cap | Best TPU against the GPU |
-|---|---|---|---|---|---|
-| VR200 dynamo-trt, p90 124.8 (16:16, 1,024) | 184.0 | 140.6 | 118.8 | | 0.76x |
-| VR200, 142.9 (12:16, 768) | 161.1 | 133.7 | 117.2 | | 0.83x |
-| VR200, 291.5 (16:32, 800) | 109.8 | 77.6 | 87.9 | 106.0 | **0.97x** (was 0.71x) |
-| VR200, 531.9 (8:32, 350) | 61.1 | 25.2 (public points) | | | 0.41x |
-| GB300 dynamo-trt, 125.9 (8:12, 244) | 113.1 | 140.2 | 118.8 | | 1.24x |
-| GB300, 178.9 (8:16, 240) | 98.2 | 119.9 | 106.3 | | 1.22x |
-| GB300, 246.9 (8:24, 244) | 79.9 | 91.7 | 92.0 | 113.7 | **1.42x** (was 1.15x) |
-| GB300, 347.2 (4:16, 100) | 53.0 | 62.0 (public points) | 73.9 | 91.8 | **1.73x** (was 1.17x) |
+| GPU point (P:D GPUs, lanes) | M tok/$ | `devjain-tp-best` | P/D | Aggregated, capped | Best TPU against the GPU | Before today |
+|---|---|---|---|---|---|---|
+| VR200 dynamo-trt, p90 124.8 (16:16, 1,024) | 184.0 | 140.6 | 118.8 | 147.3 | **0.80x** | 0.76x |
+| VR200, 142.9 (12:16, 768) | 161.1 | 133.7 | 117.2 | 144.1 | **0.89x** | 0.83x |
+| VR200, 291.5 (16:32, 800) | 109.8 | 77.6 | 87.9 | 105.8 | **0.96x** | 0.71x |
+| VR200, 531.9 (8:32, 350) | 61.1 | 25.2 (public points) | | 62.6 | **1.02x** | 0.41x |
+| GB300 dynamo-trt, 125.9 (8:12, 244) | 113.1 | 140.2 | 118.8 | 147.3 | **1.30x** | 1.24x |
+| GB300, 178.9 (8:16, 240) | 98.2 | 119.9 | 106.3 | 132.7 | **1.35x** | 1.22x |
+| GB300, 246.9 (8:24, 244) | 79.9 | 91.7 | 92.0 | 113.2 | **1.42x** | 1.15x |
+| GB300, 347.2 (4:16, 100) | 53.0 | 62.0 (public points) | 73.9 | 94.2 | **1.78x** | 1.17x |
+| GB300, 465.1 (4:16, 58) | 36.9 | 42.9 (public points) | | 77.3 | **2.09x** | 1.16x |
 
-At the small-cap points themselves: 33,123 at 233.6 is 0.89x of VR200 there, 30,955 at 283.1 is 0.96x, 24,681 at
-368.7 is 0.92x, 19,773 at 460.7 is 0.92x. The GPU deployments run with a mean TTFT of 1.5 to 2.6 s; these TPU
-points with 24 to 57 s.
+The GPU deployments run with a mean TTFT of 1.5 to 2.6 s. The capped aggregated points carry 8 to 13 s below p90
+170 and 23 to 71 s above p90 215; that difference is not on the chart and has to travel with these ratios.
 
 ### 19.7 What is left, in order
 
@@ -1974,30 +1981,33 @@ To reach VR200 per dollar:
 
 | Range | Where TPU stands | What would close it | Status |
 |---|---|---|---|
-| p90 215 to 461 | 0.89x to 0.97x with the small-cap aggregated profiles (0.71x to 0.78x on `devjain-tp-best`) | adopt the profiles: a table entry per lane count in the submission image's `agentx.py` (running 8, 6, 4 with 4-token verify, 3 with 8-token verify, interval 256, adaptive interval off, 32 lanes) | measured once each; repeats running; needs the image owner, since a submission runs the pinned image as shipped |
-| the same, with TTFT bounded | unknown for aggregated; P/D is +6% to +17% over `devjain-tp-best` from p90 271 to 327 at 5 to 8 s | aggregated small cap at 16 and 22 lanes (fewer requests waiting) | running |
-| p90 113 to 143 | 0.76x to 0.83x (`devjain-tp-best`) | +20% to +31% tok/s per chip at equal p90. The device is 95% busy with decode steps at 53% and prefill at 37% of the chip time: a 20% shorter verify forward is worth about 12%, the P/D prefill program inside the aggregated engine (0.22 against 0.31 chip-ms per token) about 11% | kernel work, not started; the SP+EP aggregated profile exists but failed to start at 48 lanes (daily log, 2026-12-11) |
-| p90 above 461 | 0.41x at 532 | the step floor: 6.5 ms for 4.05 accepted tokens at one request is a median of 627 tok/s, so p90 532 needs a shorter fixed step or more accepted tokens per step | not started |
+| p90 215 to 575 | 0.85x to 1.06x with the capped aggregated profiles (0.41x to 0.78x on `devjain-tp-best` and the public points) | adopt the profiles: a table entry per setting in the submission image's `agentx.py` (32 lanes; running 12 to 5 with 4-token verify at interval 256; 4 and 3 with 8-token verify at interval 512), and a decision on how much TTFT a submission may carry | measured; caps 8, 4 and 3 repeated; needs the image owner, since a submission runs the pinned image as shipped |
+| p90 113 to 170 | 0.80x to 0.90x with cap 12 at intervals 64 and 128 (0.76x to 0.83x on `devjain-tp-best`), at a TTFT of 8 to 13 s | the remaining 10% to 20% is tok/s per chip at equal p90. The device is 95% busy with decode steps at 53% and prefill at 37% of the chip time: a 20% shorter verify forward is worth about 12%, the P/D prefill program inside the aggregated engine cannot be assumed faster (measured equal per token, 61.5 against 63.0 us) | single runs; kernel work not started |
+| the same lines at a TTFT of 5 to 10 s above p90 270 | 16 lanes with caps 6, 4, 3: 26,036 at 285.6, 22,670 at 315.6, 20,139 at 359.3 (0.80x to 0.83x of VR200) and the P/D line (level with them) | either; they are the same height | measured once each |
 
 For P/D itself:
 
 | Lever | Expected | Status |
 |---|---|---|
 | Decode wait fixes | +1% across the line, +2% at high caps | measured; local branch, patch in `repro/decode-hostgap.on-cdc6c546b8.patch`; not upstream |
-| Host path of the decode at one to three running requests (freeze recompiles and turn on the guard filter and guard-skip settings the aggregated profile uses; poll the transfer queue and the HiCache acknowledgements less often) | up to the 1 ms that separates the two engines' low-batch steps: p90 +10% to +15% at caps 1 to 3, nothing at cap 4 and above (device-bound) | the two settings exist in the main tree and are untested in P/D; the polling change is code |
-| Anything that fills the prefill's idle chips | none found: ratios lose the token mix, a hybrid is the aggregated engine | closed |
+| The aggregated profile's host-path settings on the decode | +3% p90 at cap 1, nothing from cap 3 | measured; settings only |
+| The rest of the 1.7 ms that separates the two engines' step at one request (7.1 against 5.4 ms): the decode's per-step queue pass and HiCache acknowledgement poll | p90 up to +15% at caps 1 and 2, nothing at cap 4 and above (device-bound) | code, not started; would not change the ranking against the aggregated engine |
+| A third decode behind one prefill, and more lanes behind it (user's suggestion) | 1P:3D at 60 lanes running; 72 lanes lost to the midnight cutoff; 72, 84, 96 and 120 lanes to run after 00:00 UTC | in progress |
+| Anything else that fills the prefill's idle chips | none found | closed |
 
 ### 19.8 Caveats
 
-- The aggregated small-cap points and most P/D points are single runs; the 1P:2D cap 4 point has three (spread
-  1.3%). Interpolated values are marked.
+- Most points are single runs. Repeated: aggregated caps 8 (two), 4 (two), 3 (three) at interval 256; P/D 1P:2D
+  cap 4 (three), 4P:6D cap 8 (two). All repeats within 1.8%. Interpolated values are marked.
 - The aggregated runs use image `muse-submission-dcc5fd2f60`, `devjain-tp-best` uses `muse-submission-fd30f88e01`;
-  my rerun of the `devjain-tp-best` profiles on the former is within 3% to 8% above its line (26,331 at 260.2 with
-  16 lanes, 30,624 at 230.7 with 22 lanes), so part of the small-cap gain below p90 260 may be the image.
-- TTFT is not on the InferenceX chart. Every number above has its TTFT next to it for that reason.
-- At 16:40 UTC a cluster-side eviction restarted six of my runs; their results are from the second attempt. One
-  repeat failed on a second kill and was resubmitted.
-- Three corrections were made during the day and are kept in the log: the aggregated reference (09:36), the
-  per-GPU field (09:53), and "the P/D prefill recomputes the previous output" (13:43). This section corrects a
-  fourth: "P/D is ahead above p90 270" (18:00), which held only against `devjain-tp-best`.
-
+  my rerun of the `devjain-tp-best` profiles on the former is 3% to 4% above its points in throughput and in p90
+  (26,331 at 260.2 with 16 lanes, 30,624 at 230.7 with 22 lanes), so a few percent of the capped line's lead may be
+  the image.
+- TTFT is not on the InferenceX chart. Every number above has its TTFT next to it for that reason. The rules I
+  have on file set no TTFT limit and the aggregated profile table already caps running requests at low lane
+  counts, but a reviewer judges settings by whether they are production-useful; a mean TTFT of 24 to 71 s may not
+  pass that test.
+- At 16:40 UTC a cluster-side eviction restarted six of my runs; their results are from the second attempt.
+- Four of my statements were corrected during the day and are kept in the log: the aggregated reference (09:36),
+  the per-GPU field (09:53), "the P/D prefill recomputes the previous output" (13:43), "P/D is ahead above p90
+  270" (19:55), and with the last runs "P/D is 10% to 14% behind below p90 215" (22:53: it is 15% to 21%).
