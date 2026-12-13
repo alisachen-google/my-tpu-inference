@@ -4023,3 +4023,8 @@ Without it "P/D is ahead above p90 270" could be the trick and not the disaggreg
 | 2, 8, 256 | 18,733 at 400.5; 18,638 at 407.2 | 20K to 24K at p90 350 to 400 | same, at the far end; p90 under 380 would leave the far end to P/D |
 
 The recipe's model volume became a parameter for this (`MODEL_STORAGE_SIZE`, 704Gi passed; it was fixed at 1Ti).
+Submitted 18:06 UTC: `j-2b6f3a16-ce41-45fc-991c` (aggregated, 32 lanes, profile 4, 4, 256), `j-9d089fc1-2579-4fbd-97cc`
+(3, 8, 256), `j-91f89506-7e70-486e-b671` (2, 8, 256). For reference, the cap 8 control of this morning
+(`j-d97a042b-a84a-474c-8c0f`): 2,771 requests in 3,627 s (0.764 per s), 173K tokens per request, 33,122 tok/s per chip,
+p90 / median interactivity 233.6 / 299.0, TTFT p90 21.2 s. Caps 20, 16, 12 and 8 all give 32.7K to 33.3K: at 32
+lanes with interval 256 the aggregated engine is not bound by its decode cap, so a smaller cap should mostly add p90.
