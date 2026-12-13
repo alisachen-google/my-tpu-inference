@@ -3705,7 +3705,7 @@ Predictions reviewed: cap sweep p90 and throughput were 15% to 25% below my step
 saturated decode); "32 lanes cap 4 at 24K to 26K, p90 310 to 335" came in at 23,743 and 287.2; "1P:2D cap 3 about
 23K at 340" came in at 21,659 and 297.4; 8-token verify started and ran (388.0 and 413.6).
 
-### 13:50 UTC: third correction today: the P/D prefill does not compute more tokens than aggregated
+### 13:43 UTC: third correction today: the P/D prefill does not compute more tokens than aggregated
 
 The per-engine metrics of the 1P:1D runs show 4,417 to 4,631 new tokens per request at 32 to 48 lanes with hit rate
 0.970 to 0.974, the same as the aggregated engine at 10 to 32 lanes (4,220 to 4,520, 0.971 to 0.973). My claim that
