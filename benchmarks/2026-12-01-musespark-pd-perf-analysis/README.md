@@ -1898,7 +1898,7 @@ interpolations between that line's measured points.
 |---|---|---|
 | A small fixed decode batch, the queue taken in TTFT | P/D decode cap, 1P:1D at 48 lanes | cap 16: 34,004 at p90 131.0; cap 12: 32,990 at 156.3 (+19% p90 for -3% throughput); cap 8: 28,410 at 194.8; cap 6: 25,117 at 222.9 |
 | The same on the aggregated engine | `running` 8, 6, 4, 3 at 32 lanes with interval 256 | 33,123 at 233.6; 30,955 at 283.1; 24,681 at 368.7; 19,773 at 460.7, against `devjain-tp-best` 28,030, 22,920 and the public line 16,950, 12,560: +18%, +35%, +46%, +57% |
-| Lane counts where requests are long | 32 lanes (173K to 181K tokens per request), 48 lanes (153K), against 126K to 145K from 56 lanes up | 1P:1D cap 8: 28.3K to 29.0K at p90 200 to 208 with 32 to 44 lanes against 26,388 at 187.4 with 52 lanes |
+| Lane counts where requests are long | 32 lanes (173K to 181K tokens per request), 48 lanes (153K), against 126K to 145K from 56 lanes up | 1P:1D cap 8: 27.8K to 29.0K at p90 200 to 208 with 32 to 44 lanes against 26,388 at 187.4 with 52 lanes |
 | One prefill in front of two capped decodes | P/D, 48 lanes, cap 4 | 24,766 at 301.0 (three runs within 1.3%) against 1P:1D cap 4: 23,743 at 287.2 (32 lanes), 20,313 at 254.3 (48 lanes); prefill 57.5% busy against 36% |
 | 8-token verify at caps 2 and 3 | both engines | P/D cap 3: 22,031 at 327.3 against 21,659 at 297.4 with 4-token (+10% p90); cap 2: 18.7K at 400 against 17,081 at 330.4. Equal to 4-token at cap 4 on the aggregated engine (24,681 against 24,293), worse on the P/D decode (24,163 at 276.7 against 25,061 at 298.0) |
 | A one-hour phase for large layouts | 4P:6D, 224 lanes, cap 8 | 28,569 at 210.6 with 143K tokens per request against 27,795 at 211.3 with 128K in 1,800 s (+2.8%); the best P/D point from p90 205 to 236 |
@@ -1925,11 +1925,11 @@ interpolations between that line's measured points.
 
 | Layer | P/D | Aggregated |
 |---|---|---|
-| Benchmark supply | A pair of engines needs 48 to 52 lanes to fill its decode, where requests carry 141K to 153K tokens; at 32 lanes (175K) it is lane-starved (1.26 requests per s for 8 chips) | 4 chips are saturated by 22 to 32 lanes, where requests are longest (156K to 173K). Every vendor's small deployments get the long requests (public data: 144K to 180K at 20 to 32 lanes, 121K to 139K at 56 to 76) |
+| Benchmark supply | A pair of engines needs 48 to 52 lanes to fill its decode, where requests carry 141K to 153K tokens; at 32 lanes (175K) it is lane-starved (1.26 requests per s for 8 chips) | 4 chips are saturated by 22 to 32 lanes, where requests are longest (156K to 173K). Every vendor's small deployments get the long requests (public data: 141K to 180K at 20 to 32 lanes, 121K to 139K at 56 to 76) |
 | Routing | Not a limit at 1P:1D and 1P:2D (one prefill; sticky least-loaded decode placement) | none |
 | Scheduling | Decode cap sets the median speed; a queue of 2 to 5 requests waits with its KV already transferred | `running` gates admission to prefill; the decode interval sets how often a prefill batch interrupts decoding. At interval 256 and 32 lanes: 0.76 requests per s, half of the lanes waiting for prefill, 2.7 requests decoding |
 | Prefill | Dedicated engine 36% to 58% busy at the best points (1.2 to 1.3 chip-seconds of compute per request, 0.9 to 2.3 idle) | shares the device: 96% busy overall |
-| Decode | 87% to 95% busy; step 4.2 ms + 0.77 ms per running request on the device; host-bound at one to three running requests (7.8 to 8.7 ms per step) | same megakernel; 6.5 to 7.0 ms per step at one or two running requests (frozen recompiles, guard filter, HiCache acknowledgements polled every 50th step) |
+| Decode | 87% to 95% busy; step 4.2 ms + 0.77 ms per running request on the device; host-bound at one to three running requests (7.8 to 8.7 ms per step) | same megakernel; 6.5 to 7.0 ms per step at one or two running requests. Its profile freezes recompiles after warm-up, filters guards and polls HiCache acknowledgements every 50th step, which the P/D profile does not; that these explain the difference is inferred from the profile file, not measured |
 | Kernel | verify forward is 82% of decode device time | same |
 
 Per completed request the two systems are level at the far end: 7.0 chip-seconds at p90 327 (P/D, 1P:2D, cap 3,
@@ -1976,7 +1976,7 @@ To reach VR200 per dollar:
 |---|---|---|---|
 | p90 215 to 461 | 0.89x to 0.97x with the small-cap aggregated profiles (0.71x to 0.78x on `devjain-tp-best`) | adopt the profiles: a table entry per lane count in the submission image's `agentx.py` (running 8, 6, 4 with 4-token verify, 3 with 8-token verify, interval 256, adaptive interval off, 32 lanes) | measured once each; repeats running; needs the image owner, since a submission runs the pinned image as shipped |
 | the same, with TTFT bounded | unknown for aggregated; P/D is +6% to +17% over `devjain-tp-best` from p90 271 to 327 at 5 to 8 s | aggregated small cap at 16 and 22 lanes (fewer requests waiting) | running |
-| p90 113 to 143 | 0.76x to 0.83x (`devjain-tp-best`) | +20% to +31% tok/s per chip at equal p90. The device is 95% busy with decode steps at 53% and prefill at 37% of the chip time: a 20% shorter verify forward is worth about 12%, the P/D prefill program inside the aggregated engine (0.22 against 0.31 chip-ms per token) about 11% | kernel work, not started; the SP+EP aggregated profile exists but did not compile at 48 lanes (section 14) |
+| p90 113 to 143 | 0.76x to 0.83x (`devjain-tp-best`) | +20% to +31% tok/s per chip at equal p90. The device is 95% busy with decode steps at 53% and prefill at 37% of the chip time: a 20% shorter verify forward is worth about 12%, the P/D prefill program inside the aggregated engine (0.22 against 0.31 chip-ms per token) about 11% | kernel work, not started; the SP+EP aggregated profile exists but failed to start at 48 lanes (daily log, 2026-12-11) |
 | p90 above 461 | 0.41x at 532 | the step floor: 6.5 ms for 4.05 accepted tokens at one request is a median of 627 tok/s, so p90 532 needs a shorter fixed step or more accepted tokens per step | not started |
 
 For P/D itself:
