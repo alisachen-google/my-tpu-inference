@@ -3396,7 +3396,7 @@ Credentials are still expired (bucket file of 12-12 22:18 UTC fails reauthentica
     moves by more than 0.3 s per minute, which would put the stalls on the device or in a rank collective.
 - Order when credentials return: `when_adc_back.sh clean`, `render`, `unit`, `publish`, `batch`.
 
-### 09:35 UTC: credentials back; six frontier points published to the dashboard; unit tests and the next batch submitted
+### 09:27 UTC: credentials back; six frontier points published to the dashboard; unit tests and the next batch submitted
 
 Credentials were renewed at 09:22 UTC (bucket copy deleted). My finished JobSets were already gone from the queue.
 
