@@ -3354,3 +3354,35 @@ for an unchanged batch (existing `SGLANG_TPU_SPEC_DEFER_RELAY_STORES`).
   (+5% estimated, about 0 measured); TTFT p90 12.4 s against 5.0 to 6.9 s, one run.
 - All submitted runs have finished. Nothing can be submitted, cleaned up or published until the credentials
   are renewed (bucket file of 12-12 22:18 UTC still fails reauthentication).
+
+### 08:45 UTC: while credentials are blocked: decode fixes reviewed, verify width ruled out, stall check, engine metrics sampler
+
+Credentials are still expired (bucket file of 12-12 22:18 UTC fails reauthentication); nothing was run. Offline work:
+
+- **The two decode wait fixes were reviewed by reading** (`fac578d0cc`, `e84f5ff509` on `muse-main-decode-hostgap`): no
+  defect found.
+  - The non-blocking upload semantics they rely on predate this work (`sglang_tpu/host_upload.py`: torch_tpu copies
+    the host bytes during the call and runs the copy in queue order).
+  - The indices the preallocation now keeps on the host are read only by the host request-table write; the
+    destination sent to the prefill is rebuilt from that table.
+  - Allocators with their own tail allocation (NPU DSV4, hisparse) and the unified pool's storage never receive the
+    new option, because only the TPU allocators compute indices on the host.
+  - The unit step now also runs `test_decode_prealloc_no_host_sync.py` and `test_unified_window_lengths.py`.
+- **Verify width is not a lever for p90 interactivity.** Acceptance is simulated at golden lengths (3.06 tokens per
+  step for the 4-token verify, 4.05 for the 8-token one) and the kernel cost follows rows, running requests times
+  verify width (inferred from the steps every 16 rows; no 8-token run of this engine exists). An 8-token verify
+  would be faster only at 1 to 3 running requests and 20% to 28% slower at 16. The profile's 4 stays.
+- **The long stalls on the saturated decode (56 s, 2.1% of `ub-ax-base52`) are not the free fence.** Its own
+  stats lines for the timed phase: 11,100 non-forward allocations, 517 device waits, 2.85 s in total (longest
+  185 ms). That is 5% of the stall time. The cause is still open.
+- **Engine metrics sampler added to the recipe.** Every engine already exports
+  `sglang:scheduler_stage_seconds_total` (exclusive scheduler wall time by stage) next to queue, pool and token
+  counters; none of it was being saved. Server pod 0 now reads each engine's `/metrics` once a minute and writes the
+  selected series to `engine_metrics.txt.gz` in its job outputs (read-only GETs, no engine change;
+  `ENGINE_METRICS_S=0` turns it off). On TPU the forward-overlap label is always `none` (the forward-active query
+  is wired for cuda only), so the stage clock gives time per stage, not device idle. Checked locally against a fake
+  metrics page; the recipe itself cannot be rendered without credentials (`when_adc_back.sh render` does it first).
+  - Prediction for the 1P:1D decode: the stall minutes show about 1.2 s per minute more in `process_queue`
+    (preallocation or eviction on the decode). Falsifier: no stage other than `process_batch_result` and `idle`
+    moves by more than 0.3 s per minute, which would put the stalls on the device or in a rank collective.
+- Order when credentials return: `when_adc_back.sh clean`, `render`, `unit`, `publish`, `batch`.
