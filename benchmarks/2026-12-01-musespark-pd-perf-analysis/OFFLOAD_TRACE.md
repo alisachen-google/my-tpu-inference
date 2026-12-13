@@ -265,3 +265,26 @@ Never-pushed reasons in the old run: window slice not in host 0.38M, in-flight c
 Reading: the lever is not "push more". It is what the push does to the prefill's own host copy (the victim
 mark) and whether a recall is worth its cost. Next: the controls; then a variant that pushes WITHOUT marking the
 prefill's copy as the next victim.
+
+## Controls without the verification log (2026-12-13)
+
+1P:2D, 60 lanes, 2,700 s, same queue, log OFF:
+
+| Run | Variant | tok/s per chip | req/s | p90 interactivity | TTFT mean / p90 (s) | Hit rate | Pushes started / declined | Tokens recalled | Errors |
+|---|---|---|---|---|---|---|---|---|---|
+| `ub-of2-base60` | main + offload (no fix branch) | 25,775 | 2.284 | 186.0 | 8.9 / 23.3 | 0.9438 | 1,478 / 78 | 34.7M | 0 |
+| `ub-of2-old60` | fix branch, old release | 25,624 (-0.6%) | 2.236 (-2.1%) | 195.2 | 9.2 / 26.7 | 0.9446 | 1,461 / 81 | 33.1M | 0 |
+| `ub-of2-c60` | release at once + whole push + tail on resident prefix | 23,558 (-8.6%) | 2.064 (-9.6%) | 179.3 | 11.0 / 35.3 | 0.9380 | 2,355 / 71 | 62.3M | 0 |
+
+- **The verification log costs 14% to 20%** (same build and mode: 20,760 with the log, 25,624 without) and causes
+  errors; it is for dedicated diagnostic runs only. The branch itself in the old mode equals main.
+- **The fixes make serving worse (-9%)**: 60% more pushes, 80% more tokens recalled, hit rate -0.6 points. The
+  pusher's stall was throttling a churn: each stored push marks the prefill's host copy as the next victim, the
+  copy is evicted within two to three minutes, and the session has to recall it.
+- Today's base (25,775) is 6.7% above yesterday's identical base (24,159): one pair at this layout cannot show less
+  than about 7%. The -9% is just outside that, and agrees with the logged run of the same variant.
+- Comments with these numbers were added to draft PRs #2855 and #2856.
+
+Open question this raises: is the offload net positive at 1P:2D at all? Two runs without the offload
+(`ub-of3-nooff60a`, `ub-of3-nooff60b`) are queued. Next code candidate: push without the victim mark (the decode
+copy becomes a spare, the prefill's own LRU decides what leaves), and a push rate bound.
