@@ -1741,11 +1741,12 @@ Aggregated (TPU7x, 4 chips, our runs): 14,905 at 426.0; 17,984 at 290.6; 27,345 
 | **2P:3D, 112, gateway, cap 12** | 1 | **29,209** | **177.4** | 14.6 s | about 28,930 | **+1%** |
 | 1P:2D, 60 | 4 | 24,159 to 25,775 | 186 to 191 | 23 to 30 s | about 26,900 to 27,300 | -5% to -11% |
 | 3P:5D, 144, hash | 1 | 25,363 | 175.2 | 5.7 s | about 29,400 | -14% |
-| **3P:5D, 144, gateway** | 1 | **26,156** | **197.1** | 5.7 s | about 26,280 | **-0.5%** |
+| **3P:5D, 144, gateway** | 2 | **26,156 and 25,437** | **197.1 and 201.1** | 5.7 and 6.9 s | about 26,280 and 25,930 | **-0.5% and -1.9%** |
 | **3P:5D, 144, active-session proxy** | 1 | **26,462** | **196.7** | 5.0 s | about 26,320 | **+0.5%** |
 
 P/D is level with aggregated at p90 177 and 197 and 10% to 14% behind at p90 125 to 160. The two points at 197
-are two runs with two different routers within 1.2% of each other; the point at 177 is a single run. In this
+are three runs with two different routers, 25,437 to 26,462, all within 2% of aggregated; the point at 177 is a
+single run. In this
 region the aggregated curve trades about 205 tok/s per chip for one unit of p90, so a gain of 10% in p90 at
 constant throughput is worth about 10% of throughput at constant p90.
 

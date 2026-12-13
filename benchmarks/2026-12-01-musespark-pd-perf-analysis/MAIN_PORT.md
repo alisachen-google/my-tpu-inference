@@ -3312,3 +3312,15 @@ Throughput is not better (2% to 4% under the same-hour base, inside noise): fewe
 time in cache waits. The no-gate collapse is the window tier: 18.9M of 28.2M lost tokens are full KV the prefill
 still held and could not resume from; mechanism not established (three candidate paths; cheapest check is a
 30-minute rerun with `SGLANG_SWA_DROP_DIAG=1`). The two window switches were already on in all these runs.
+
+### 06:21 UTC: third 3P:5D run with balanced routing; report section 18 written
+
+`ub-gw35-c144b` (repeat of the gateway run): 25,437 tok/s per chip, 6.321 req/s, p90 / p50 201.1 / 288.2, TTFT
+4.0 / 6.9 s; prefill queues 2.2 / 5.4 / 3.5 (hit rate 0.951 to 0.965), decodes 4.4 to 5.1 running. Three 3P:5D
+runs at 144 lanes with balanced routing now read 26,156 at 197.1, 26,462 at 196.7 and 25,437 at 201.1: -0.5%,
++0.5% and -1.9% against the aggregated curve at the same p90.
+README section 18 added (curve against aggregated, levers, distance to GB300 and VR200, what is left).
+`ubench-muse/next_batch.sh` holds the next submissions (cap 12 and cap 8 on the proxy, 128 lanes under the cap,
+4P:5D with a 30-minute timed phase, cap 12 at 1P:2D); it refuses to submit within three hours of 00:00 UTC and
+from a tree that is not clean. Still no working credentials (bucket file of 12-12 22:18 UTC fails reauth).
+In their timed phase: `ub-gw35-c120`, `ub-gw35-c168`, `ub-gw35-c144r12`.
