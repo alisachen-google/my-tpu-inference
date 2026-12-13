@@ -3877,3 +3877,33 @@ More results:
 
 Submitted 15:37 UTC: `j-d17e0575-3657-4acd-b8fc` (4P:6D, 224 lanes, cap 8, 40 chips), `j-c2be8077-a2a4-42da-afd0`
 (5P:6D, 244 lanes, cap 16, 44 chips).
+
+### 15:50 UTC: the unexplained stalls on a saturated decode are worth 2% at most; item closed
+
+Device launch log and engine metrics of the decode in `j-223fa1ca-8c2f-45f1-b636` (1P:1D, 48 lanes, cap 12, one
+hour, 6,012 requests; decode at its cap in the median minute):
+
+| Device time of the decode, 3,596 s | Seconds | Share |
+|---|---|---|
+| Verify forwards (4 to 40 ms, 13.6 ms each) | 2,961 | 82.3% |
+| Small programs (0.13 ms each) | 317 | 8.8% |
+| Programs of 40 ms and more (326 of them) | 27 | 0.8% |
+| Idle in gaps under 1 ms (between programs of one step) | 118 | 3.3% |
+| Idle in gaps of 1 to 20 ms | 93 | 2.6% |
+| Idle in gaps of 20 to 100 ms | 35 | 1.0% |
+| Idle in gaps over 100 ms | 44 | 1.2% |
+
+- The 1-to-20 ms class is the two blocking waits per arriving request (15.7 ms x 6,012 arrivals = 94 s). The
+  decode wait fixes on `muse-main-decode-hostgap` remove them; that is the +2.0% throughput already measured.
+- What is left is at most 2.2% (79 s in gaps over 20 ms), and part of it is the decode having nothing to run
+  (the sampled running count drops to 2 to 9 in a fifth of the minutes).
+- Decode-side eviction is not it: 41.6 s of scheduler time in 754 evictions on rank 0 (55 ms each, 1.2% of the
+  hour), concentrated in the minutes where the pool is nearly full (up to 2.4 s per minute; in those minutes
+  `process_queue` rises from 8 s to 15 to 22 s per minute and the allocation wait of an arriving transfer from
+  20 ms to 1 to 5.6 s). That is queueing of arrivals, and the device keeps stepping through most of it.
+- The earlier prediction ("stall minutes show about 1.2 s per minute more in `process_queue`") holds in direction
+  (it rises by 6 to 13 s in the three worst minutes), but the device idle behind it is small.
+- **Closed:** after the wait fixes the decode's device is about 96% to 97% busy when it has work. No further
+  engine-side gain above 1% to 2% is available on the P/D decode outside the kernel itself.
+- `repro/emmin.py` prints the per-minute table (its "steps" column is per-request verify calls, not steps; the
+  scheduler iteration counter is the step count).
