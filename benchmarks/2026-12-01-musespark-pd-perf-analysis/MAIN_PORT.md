@@ -3283,3 +3283,32 @@ host tokens are on a decode. Without the gate: 15,170 (-41%). Correction: the de
 the waiter installs it every minute and the token check fails. No submission, cleanup or dash update until a
 fresh one arrives. Running without me: `ub-sp-35`, `ub-gw23-c112r12` (cap 12), `ub-gw35-c144b`; loading:
 `ub-gw35-c144r12`, `ub-gw35-c120`, `ub-gw35-c168`.
+
+### 06:15 UTC: cap 12 raises p90 interactivity by 12% at no throughput cost; 3P:5D point repeats; offload gate does cut lost prefixes
+
+**Decode cap 12** (`MUSE_PD_PROFILE=12:4:64`), 2P:3D, 112 lanes, image gateway (sticky + least loaded), 2,700 s:
+| Run | Cap | tok/s per chip | req/s | p90 / p50 interactivity | TTFT mean / p90 | Errors |
+|---|---|---|---|---|---|---|
+| `ub-gw-man-a` | 16 | 28,779 | 4.493 | 158.9 / 218.5 | 6.0 / 13.9 s | 1 |
+| `ub-gw-man-b` | 16 | 26,051 | 4.225 | 159.8 / 233.3 | 8.9 / 18.4 s | 0 |
+| `ub-sp-23a` (sticky proxy) | 16 | 29,581 | 4.604 | 159.1 / 218.2 | 5.2 / 11.5 s | 0 timed |
+| `ub-sp-23b` (sticky proxy) | 16 | 30,026 | 4.711 | 156.1 / 213.2 | 4.8 / 9.6 s | 0 timed |
+| `ub-gw23-c112r12` | **12** | 29,209 | 4.562 | **177.4** / 214.0 | 6.1 / 14.6 s | 0 |
+Prediction from the step-time attribution: +12% at cap 12. Measured: 177.4 against 156 to 160 (+11% to +14%), with
+throughput at the top of the cap-16 range. The slow tail was the 13-to-16-wide step; the cap removes it and the
+decodes were not full, so nothing is paid. Against aggregated at p90 177.4 (interpolated about 28,930): **+1.0%**.
+First P/D point on or above the aggregated curve. Single run; the 3P:5D cap-12 run is in its timed phase.
+
+**3P:5D at 144 lanes repeats** with the other router: `ub-sp-35` (sticky proxy) 26,462 tok/s per chip, 6.475 req/s,
+p90 / p50 196.7 / 284.3, TTFT 3.1 / 5.0 s; `ub-gw35-c144` (gateway) was 26,156 at 197.1. Two runs, two routers,
+within 1.2%: level with aggregated at p90 197 (about 26,280 interpolated).
+
+**Offload follow-up** (OFFLOAD_FIX_POSTMORTEM.md section 11): the earlier lost-prefix numbers used the client's
+cached-token figure, which overstates what the prefill resumed from; redone from the prefill's first-admission
+prefix (matches its batch counter within 2% in ten runs). On that accounting the gated variant loses 4.84M to
+5.24M prefix tokens per phase against 6.62M to 7.10M for main + offload and 7.62M to 7.75M without the offload;
+the 120-to-300 s bucket is at 2.2% to 3.2% (main 3.7% to 7.5%; 23.8% with the stall removed and the mark kept).
+Throughput is not better (2% to 4% under the same-hour base, inside noise): fewer tokens computed, a little more
+time in cache waits. The no-gate collapse is the window tier: 18.9M of 28.2M lost tokens are full KV the prefill
+still held and could not resume from; mechanism not established (three candidate paths; cheapest check is a
+30-minute rerun with `SGLANG_SWA_DROP_DIAG=1`). The two window switches were already on in all these runs.

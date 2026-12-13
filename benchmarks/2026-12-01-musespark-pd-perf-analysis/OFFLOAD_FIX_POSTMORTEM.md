@@ -877,8 +877,9 @@ Checks that would settle it, cheapest first: (1) rerun `ub-of4-g0` for 30 minute
 chain: device walk, host LRU walk or landing) and with the verification log, after adding the prefill's host
 window pool occupancy to its gauge (the decode's gauge has it, the prefill's does not); (2) the same run with
 `SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES=1`, and separately with `SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED=1`, the
-two existing switches written for "full KV cached and no boundary a match can end at" (their setting in the
-recipe of these runs was not checked; the defaults are off); (3) host locks of the push and of the recall plan
+two existing switches written for "full KV cached and no boundary a match can end at" (checked afterwards: BOTH were on,
+set to 1 on the prefill, in every run of this document, `ub-of4-g0` included; so check (2) is void, the first
+path above is less likely than it reads, and the windows were lost with both switches on); (3) host locks of the push and of the recall plan
 on the Full component only.
 
 The gate avoids the condition, it does not remove the fault: the same tree already loses 12% to 28% of the
@@ -898,7 +899,9 @@ elsewhere. First, the time the prefill spends in cache waits: 979 to 1,197 s of 
 offload and 1,498 to 1,514 s without it; the runs without the offload are 9% to 12% below main and spend 300 to
 535 s more there, and the gated variant may have given 100 to 200 s back (not separable from noise). Second,
 the window tier: "full KV held, not resumable" is 0.4M to 0.6M in the gated runs, 1.4M to 1.8M without the
-offload and two thirds of the no-gate collapse, and two switches for it exist untested here. The decode-resident
+offload and two thirds of the no-gate collapse, (the two existing switches for it,
+`SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES` and `SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED`, were already on in all these
+runs, so what remains is not covered by them). The decode-resident
 prefix share is not a throughput lever at a prefill-bound layout: it removes transfer bytes, the prefill still
 has to hold the prefix to compute the new tokens, and the run that raised the share from 41% to 46% of requests
 to 61% to 65% by pushing active sessions is the one that collapsed.
