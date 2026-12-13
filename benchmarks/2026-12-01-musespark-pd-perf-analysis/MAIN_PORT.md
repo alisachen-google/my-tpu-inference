@@ -3487,3 +3487,41 @@ Also at this hour:
   (`j-f6b81771-0d64-44c3-8b88`), 2 came from the diagnostic counter polling an event the pipeline loop's tests
   script call by call, 1 was the new test inheriting an old failure. Counter made opt-in for the decode loop
   (`0e87d9e16f`); rerun `j-d6f6652c-dd43-4e43-9a96`: 131 passed, the same 5 old failures, none new.
+
+### 10:16 UTC: fair comparison with `devjain-tp-best` written up; the gap is mostly token mix; small-cap 1P:1D sweep and aggregated controls in flight
+
+User's request: a fair comparison of our best curve with `devjain-tp-best`, the gap analysed from routing to
+kernel, whether the devices are busy and the kernel good, and whether P/D benefits from disaggregation; TTFT may be
+traded because it is not on the chart. Written up in `PD_VS_AGGREGATED_GAP.md`. In short:
+
+- On tok/s per chip P/D is 14% to 24% behind `devjain-tp-best` at p90 131 to 223.
+- Per request served it is within 11% and ahead at p90 156 to 177 (chip-seconds per request 4.25 / 4.38 / 4.94
+  against about 4.46 / 4.71 / 4.93). The rest is tokens per request: 127K to 131K at 112 to 144 lanes against 155K
+  to 163K at 16 to 32 lanes. Mean input per request is a function of the lane count (table in the document; same
+  value on different engines, clusters and run lengths at the same lane count).
+- Device time (launch log): P/D prefill chips 65% to 71% busy, queue empty at 41% to 66% of batch formations; P/D
+  decode chips 90% to 96% busy at 4 to 8 running requests; aggregated 95% busy at 26 to 32 lanes, 80% to 88% at 10
+  to 16. By program name the aggregated hour at 32 lanes is 1.99 chip-seconds of decode steps and 1.39 of prefill
+  steps per request (README 16.7 had 2.9 and 0.8 from a duration threshold; the total is the same).
+- P/D prefill computes 5,400 to 5,500 new tokens per request against 4,200 to 4,500 aggregated (the previous
+  turn's output is recomputed), at about a quarter less device time per token: equal prefill compute per request.
+- Decode kernel speed is the same on both sides (10.3 ms per step at 6.8 running aggregated, 10.5 ms at 6.5 P/D).
+- New tools: `repro/enghour.py` (one engine's timed window, any role), `ubench-muse/pdhour.sh` (all engines of a
+  nap run), `ubench-muse/tracemix.py` (requests and input tokens per source trace), `ubench-muse/gscres.sh`.
+
+Runs submitted on gsc (one-hour phase, tree `wt-main-best-offload` `cdc6c546b8`, prefill keeps 16 running,
+`ubench-muse/capsweep_gsc.sh`), predictions in the document:
+- 1P:1D decode cap sweep at 52 lanes: cap 12 `j-90181b47-fb87-4233-b5f4`, 10 `j-c927e5ea-679d-4176-9ef5`, 8
+  `j-9c78a50b-3c3e-48fc-b807`, 6 `j-c9eaa07f-bbbe-4b4a-9803`, 4 `j-3a0800d1-e952-4e26-9bb6`; 44 lanes cap 8
+  `j-0e51bb96-bf5f-40d6-8254`.
+- Same at the lane counts with more tokens per request: 48 lanes cap 8 `j-6024242b-e9b5-4ba2-b1b0`, 10
+  `j-f346b473-ba4d-462e-a651`, 12 `j-223fa1ca-8c2f-45f1-b636`, 6 `j-2a91f55b-6bfd-430e-8a23`; 40 lanes cap 8
+  `j-9154eee0-15e1-4c71-95b0`; 44 lanes cap 10 `j-26c775d1-5803-4bb2-bed1`.
+- Aggregated controls, interval 256, device log: the four of 09:53 that started (16, 22, 26, 32 lanes) plus 26
+  lanes running 16 `j-ef39cea5-2951-47af-8698`, 32 lanes running 16 `j-c4ada5fb-9357-4e7b-8f6d`, 12
+  `j-8d47d829-033b-4091-a373`, 8 `j-d97a042b-a84a-474c-8c0f`. The 24- and 28-lane controls failed at start
+  ("TpuSpecWorker only supports SGLANG_SIMULATE_ACC_TOKEN_MODE=fixed": those concurrencies are not in the image's
+  swept set) and were deleted.
+- Fast accuracy check of the decode wait fixes (128K, two rounds): control `j-70717f7d-ac7a-4da5-a46c`, branch
+  `j-32323ad1-47e8-4fa6-a0ce`.
+- All ten nap runs of 09:27 were admitted at once and are loading.
