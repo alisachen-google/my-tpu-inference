@@ -215,6 +215,13 @@ decode RAM); the decode is a page store without decisions; only nodes leaving th
 recall fetches exactly the remote nodes; push-ahead window with stored-first eviction so eviction never waits
 on the network. Cost: the decode can no longer serve its own request from its pool copy (unmeasured today).
 
+> **Correction (2026-12-13, later).** The two sections below ("First hardware runs ..." and "Controls without the
+> verification log") contain wrong conclusions. All six logged runs crossed 00:00:00 UTC in their timed phase, and
+> at that instant every session's cached prefix stopped matching (hit rate per five minutes 0.96 → 0.06 → 0.64 →
+> 0.96; nothing evicted). The "verification log costs 14% to 20%", the errors and the hit rates of 0.89 to 0.93
+> are that event; before midnight the log has no measurable cost. The corrected analysis, with the KV movement
+> budget and the cause of each regression, is in [OFFLOAD_FIX_POSTMORTEM.md](OFFLOAD_FIX_POSTMORTEM.md).
+
 ## First hardware runs of the fixes with the verification log (2026-12-13)
 
 Tree `muse-main-offload-fixes`, nap queue, 2,700 s, verification log ON in all six. Same-queue base without this

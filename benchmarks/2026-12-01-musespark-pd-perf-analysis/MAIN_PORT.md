@@ -3153,3 +3153,22 @@ All layouts against the aggregated curve at the same p90 interactivity (aggregat
 - Gateway (image's own router, manual + min_load on both pools, X-SMG-Routing-Key): smoke `ub-gw-smoke2` 1,329
   of 1,329 requests, 0 errors, TTFT 0.8 / 1.5 s at 32 lanes. Full runs `ub-gw-man-a`, `ub-gw-man-b`, `ub-gw-ca`
   (cache_aware, balance threshold 4) running at 2P:3D 112 lanes.
+
+### 02:59 UTC: CORRECTION: runs that cross 00:00 UTC lose every cached prefix; three conclusions withdrawn
+
+Found by the offload post-mortem and checked on `ub-r45-c184`: at 00:00:00 UTC the prefill's hit rate per five
+minutes goes 0.963 → 0.061 → 0.639 → 0.962, with nothing evicted. Cause not verified (a date in the rendered
+prompt is the guess). Runs whose timed phase crossed midnight: the six offload-fix runs with the verification log
+(`ub-of-*`) and 4P:5D `ub-r45-c184`.
+Withdrawn:
+- "The verification log costs 14% to 20% and causes errors": before midnight the logged old-behaviour run is the
+  fastest of its group (28,766 tok/s per chip over the first 1,500 s against 25,594 to 27,450). No measurable cost.
+- "4P:5D is 17% below 2P:3D, its hit rate fell to 0.92, sub-agents scatter across four prefills": the run spent
+  about ten of its 45 minutes rebuilding the cache. Point removed from the dash; 4P:5D resubmitted through the
+  gateway as `ub-gw45-c184`.
+- "Variant d lowers the hit rate by three points": before midnight it is 0.9571 against 0.9621.
+Standing: fix variant c loses more prefixes for sessions idle 120 to 300 s (21% of returns against 2% to 5%);
+release-at-once alone is about -11%; a stored push's victim mark plus the loss of the stall's accidental idle
+filter is the mechanism (OFFLOAD_FIX_POSTMORTEM.md). PR comments on #2855 and #2856 corrected in place.
+Rule: no timed phase across 00:00 UTC; on a sudden hit-rate collapse check the clock first. The 2026-12-12 00:31
+UTC outlier ("larger free-ahead reserve hurts", -20%) is probably the same artifact and should be re-read.
