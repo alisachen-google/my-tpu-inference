@@ -4316,3 +4316,19 @@ lanes, cap 1, 8-token verify), `j-8a8cacb3-2699-4b10-bebf` (1P:2D, 40, cap 2, 8-
 Aggregated: `j-b093d563-2a3e-47ce-ae9e` (32 lanes; 20, 4, 128), `j-d184d1dd-3d62-46f2-bb47` (32; 12, 4, 128),
 `j-a6575990-b481-42b6-8d94` (32; 12, 4, 64), `j-19bb3cb6-0ea9-4f1e-b14d` (32; 8, 4, 64), `j-54ec6a1a-6a59-41ff-a1b1`
 (16; 6, 4, 256).
+
+### 20:45 UTC: 4P:6D neighbours put the cap 8 point in doubt; repeat submitted
+
+| Layout, lanes, cap (gsc, one hour) | Job | tok/s per chip | p90 / p50 | Requests per s | TTFT mean / p90 | Tokens per request | Against `devjain-tp-best` | Prediction held? |
+|---|---|---|---|---|---|---|---|---|
+| 4P:6D, 224, 6 | `j-57682493-6678-4b36-8aec` | 25,470 | 234.7 / 262.6 | 7.062 | 13.7 / 29.0 s | 143,204 | -8.6% | no: predicted 27.3K to 28.3K at 236 to 250; falsifier met; 32 errors of 25,619 |
+| 4P:6D, 224, 10 | `j-392a4149-b71e-4a1d-886c` | 27,620 | 185.6 / 254.8 | 7.607 | 10.4 / 25.1 s | 144,189 | -17.8% | no: predicted 29.3K to 30.3K at 185 to 197; falsifier met; 12 errors |
+
+- Cap 6 costs request rate (7.06 against 7.91 per s at cap 8): six decodes at cap 6 are the bound; my prediction
+  assumed they would keep the cap 8 rate. Not a best-line point.
+- **Cap 10 gives less throughput than cap 8 (27,620 against 28,569) at a lower p90.** Throughput should not fall
+  when the cap rises, so one of the two is off by 3% to 5%; identical runs of large layouts have differed by that
+  much before. The cap 8 point (28,569 at 210.6, "7% under the aggregated line") is therefore not established.
+  One repeat of it is submitted. Falsifier for "28,569 was representative": the repeat under 27.7K.
+- The newest aggregated and host-path runs sat in the queue for 30 to 40 minutes (fair-share priority p3 and p4)
+  and started their pods at about 20:40; no eviction. Their timed hours end by about 22:15 UTC.
