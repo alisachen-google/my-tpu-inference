@@ -1704,7 +1704,7 @@ aggregated; its layout keeps it below.
 | Right | Use the idle prefill chips for decode at low load (the prefill engine keeps short requests and decodes them itself) | removes the factor 0.6 at low load | idea only; no code |
 | Left (p90 below 115) | Cache capacity behind the prefill and loads that overlap the forward | moves the knee from 52 lanes outward | offload done; timer runs out |
 
-## 18. Update 2026-12-13: P/D reaches the aggregated curve at p90 interactivity 177 and 197; what moved it, what did not, and the distance to GB300 and VR200
+## 18. Update 2026-12-13: what moved the P/D curve, what did not, and the distance to aggregated, GB300 and VR200 (two corrections inside: 18.2 and 18.4)
 
 All P/D runs here are main (image `main-1f9d9f683c`) with the megakernel ports and the decode-DRAM offload, AgentX
 trace replay, 45-minute timed phase on the nap queue unless noted, none crossing 00:00 UTC (see 18.6). Details by
@@ -1790,20 +1790,35 @@ constant throughput is worth about 10% of throughput at constant p90.
 - **Prefix-matching routing** (`cache_aware`): moves conversations away from their cache; half the throughput.
 - **More prefill share** (4P:5D): no better than 2P:3D per chip at the same p90, but TTFT p90 6 s.
 
-### 18.4 Distance to GB300 and VR200 (InferenceX API pulled 2026-12-13; runs of 2026-12-07 and 12-08)
+### 18.4 Distance to GB300 and VR200 (corrected 2026-12-13 10:40 UTC; InferenceX API pulled the same hour)
+
+> **Correction.** The first version of this section used `input_tput_per_gpu`, which is input throughput divided by
+> the *prefill* GPUs only (GB300 180,181; VR200 366,318), and concluded GB300 was 2.4x to 3.3x and VR200 3.1x to
+> 3.9x ahead per dollar. The per-accelerator figure is `tput_per_gpu`, total throughput over all GPUs of the
+> deployment (GB300 72,584; VR200 184,472 at p90 125). The dashboard's VR200 sheet always held the right values.
 
 Per accelerator-hour prices: TPU7x $1.03, GB300 $2.31, VR200 $3.61 (team convention). Million tokens per dollar =
-tok/s per accelerator x 3600 / 1e6 / price. GPU figures are input tokens per second per GPU (output is under 1%).
+total tok/s per accelerator x 3600 / 1e6 / price. TPU aggregated is `devjain-tp-best` (straight line between its
+points at p90 113.1, 221.9, 252.8, 342.6); "ours" is the P/D best line (section 18.2 and the frontier sheet).
 
-| p90 interactivity | TPU7x P/D (ours) | TPU7x aggregated (ours) | GB300 disaggregated | VR200 disaggregated | GB300 / ours | VR200 / ours |
-|---|---|---|---|---|---|---|
-| about 125 | 119 (34,004) | 139 (39,715) | 281 (180,181) | 365 (366,318) | 2.4x | 3.1x |
-| about 177 | 102 (29,209) | 101 (interpolated) | 293 (187,763 at 178.9) | about 362 (interpolated) | 2.9x | 3.5x |
-| about 197 | 92 (26,156 to 26,462) | 92 (interpolated) | about 299 (interpolated) | about 357 (interpolated) | 3.3x | 3.9x |
+| GPU curve, p90 | P:D GPUs | tok/s per GPU | M tok/$ | TPU aggregated there, M tok/$ | TPU aggregated / GPU | Our P/D there, M tok/$ | Our P/D / GPU |
+|---|---|---|---|---|---|---|---|
+| GB300 dynamo-trt, 125.9 | 8:12 | 72,584 | 113.1 | 140.2 (40,120) | 1.24x | 118.8 (34,004) | 1.05x |
+| GB300 dynamo-trt, 178.9 | 8:16 | 63,026 | 98.2 | 119.9 (34,316) | 1.22x | 101.3 (28,997) | 1.03x |
+| GB300 dynamo-trt, 246.9 | 8:24 | 51,259 | 79.9 | 91.7 (26,250) | 1.15x | no point | |
+| GB300 dynamo-trt, 347.2 | 4:16 | 33,984 | 53.0 | 61.3 (17,527, extrapolated 5 units) | 1.16x | no point | |
+| GB300 dynamo-sglang, 133.0 | 24:32 | 62,955 | 98.1 | 137.5 | 1.40x | 117.8 | 1.20x |
+| GB300 dynamo-sglang, 196.1 | 8:16 | 46,342 | 72.2 | 113.4 | 1.57x | 92.8 | 1.28x |
+| GB300 dynamo-sglang, 221.2 | 8:24 | 38,713 | 60.3 | 103.7 | 1.72x | 78.9 | 1.31x |
+| VR200 dynamo-trt, 124.8 | 16:16 | 184,472 | 184.0 | 140.6 | 0.76x | 118.8 | 0.65x |
+| VR200 dynamo-trt, 142.9 | 12:16 | 161,568 | 161.1 | 133.7 | 0.83x | 112.3 | 0.70x |
+| VR200 dynamo-trt, 291.5 | 16:32 | 110,100 | 109.8 | 77.6 | 0.71x | no point | |
 
-Both GPU curves are nearly flat from p90 125 to 250 (GB300 180K to 204K per GPU, VR200 366K to 374K up to p90
-143 and 328K at 292) while ours falls from 34K to 26K, so the distance grows with interactivity. Their layouts
-are decode-heavy (GB300: 4 or 8 prefill GPUs to 12 to 32 decode GPUs) and their median TTFT is 0.4 to 1.5 s.
+- Per dollar, TPU7x aggregated is ahead of GB300 disaggregated by 15% to 24% (best GB300 curve) and behind VR200
+  disaggregated by 17% to 29%. Our P/D is level with GB300 disaggregated (dynamo-trt) and 30% to 35% behind VR200.
+- Per accelerator, GB300 is 1.8x and VR200 4.6x a TPU7x chip at p90 125.
+- The GPU deployments are decode-heavy (GB300 8 prefill to 12 to 24 decode GPUs) with mean TTFT 1.5 to 1.7 s; the
+  TPU aggregated point at 32 lanes has mean TTFT 6.5 s.
 
 ### 18.5 What is left, in order of expected size
 

@@ -3448,3 +3448,42 @@ dominate my 16-lane rerun. Against that line the same P/D points are 15% to 24% 
 - The dashboard itself was right all along: it plots `devjain-tp-best`. My tables were not.
 - Next: aggregated control with interval 256 and no adaptive switch on today's image, same queue and run length, at
   the loads that land between p90 170 and 230 (the dashboard line has no measurement between 113 and 222).
+
+### 10:40 UTC: second correction: the GPU per-dollar ratios in README 18.4 used the wrong API field
+
+Asked how `devjain-tp-best` compares with the GB300 disaggregated curve per dollar. A fresh pull of the InferenceX
+API showed that my GB300 and VR200 figures of this morning (180,181 and 366,318 tok/s "per GPU") were
+`input_tput_per_gpu`: input throughput over the prefill GPUs only. Total throughput over all GPUs
+(`tput_per_gpu`) is 72,584 for GB300 (8 prefill + 12 decode GPUs, p90 125.9) and 184,472 for VR200 (16 + 16,
+p90 124.8). Check that settles it: total_tput_tps / (prefill + decode GPUs) equals `tput_per_gpu` on every row, and
+the TPU row of the same API (42,364 per chip at 32 lanes) is total over its 4 chips.
+
+Corrected per dollar ($1.03 / $2.31 / $3.61), at equal p90 interactivity (README 18.4 rewritten):
+- TPU7x aggregated (`devjain-tp-best`) against GB300 disaggregated dynamo-trt: 1.24x at 125.9, 1.22x at 178.9, 1.15x
+  at 246.9, 1.16x at 347.2. Against GB300 dynamo-sglang: 1.40x to 1.72x.
+- Our P/D best against GB300 dynamo-trt: 1.05x at 125.9, 1.03x at 178.9.
+- Against VR200 disaggregated: TPU aggregated 0.71x to 0.83x, our P/D 0.65x to 0.70x.
+- Withdrawn: "GB300 is 2.4x to 3.3x and VR200 3.1x to 3.9x ahead of us per dollar".
+- Lesson: for a disaggregated deployment, check the per-accelerator figure against total / (prefill + decode
+  accelerators) before using it; `*_per_gpu` and `*_per_total_gpu` differ in this API.
+
+Also at this hour:
+- Fair-comparison sheet on dash `d-98daa381-510e-4d1f-8641`: `alisachen-muse-tpu7x-pd-best-frontier` (eight best P/D
+  points: `j-f3907970-07eb-436c-8add`, `j-b9982b79-957c-437d-9ec7`, `j-4ac7e207-0a90-434b-995a`,
+  `j-049ef150-c770-45e8-9d0d`, `j-987b9163-7e8b-4bac-8d58`, `j-eff1a6ed-965c-416a-bdf0`, `j-459835a8-cdee-4ea8-af6c`,
+  `j-579a2bbf-8cc7-424e-9c62`).
+- `devjain-tp-best` profiles read from its job recipes (image `muse-submission-fd30f88e01`, 3,600 s): 10 lanes
+  (running 8, verify 4, interval 256), 16 lanes (16, 4, 256), 22 lanes (16, 4, 256, adaptive interval off), 32 lanes
+  (20, 4, 64, adaptive off). The image's own profiles use interval 64 at 10 to 32 lanes, which is what my reruns ran.
+- Aggregated controls with that profile and the device log, on gsc, image `muse-submission-dcc5fd2f60`
+  (`muse-agg-agentx.yaml` gained `PROF` and `NO_ADAPTIVE`): 22 lanes `j-c9532c8c-1efa-4a90-877e`, 16
+  `j-7582e587-10f9-4e6c-b508`, 24 `j-76e2bbcf-4bc7-4049-a56f`, 26 `j-16eaecc1-49d4-4c71-b3a9`, 28
+  `j-c6a7ba73-7911-47f5-8567`, 32 `j-11668f00-8671-4634-b1e7`. They fill the dashboard line's gap between p90 113
+  and 222 and show how busy the aggregated chips are at each load.
+- Aggregated engine with the image's interval-64 profile, device log (`repro/agghour.py`): busy 80.5% at 10 lanes,
+  88.3% at 16, 95.7% at 26, 95.3% at 32; requests decoding on average 1.7 / 2.5 / 6.2 / 7.8; new tokens computed
+  1,985 / 2,995 / 4,541 / 4,700 per second at hit rate 0.971 to 0.973.
+- Unit tests of `muse-main-decode-hostgap`: the first run had 8 failures; 5 are on the base tree too
+  (`j-f6b81771-0d64-44c3-8b88`), 2 came from the diagnostic counter polling an event the pipeline loop's tests
+  script call by call, 1 was the new test inheriting an old failure. Counter made opt-in for the decode loop
+  (`0e87d9e16f`); rerun `j-d6f6652c-dd43-4e43-9a96`: 131 passed, the same 5 old failures, none new.
