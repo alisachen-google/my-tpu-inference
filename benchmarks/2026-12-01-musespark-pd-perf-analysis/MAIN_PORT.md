@@ -4129,3 +4129,26 @@ cap 10), 40 chips each.
   `d-98daa381-510e-4d1f-8641`.
 - Public curve file saved as `data-inferencex-muse-2026-12-13.json`; `repro/perdollar.py` updated to the 18:42 best
   line.
+
+### 18:49 UTC: inside the aggregated engine at 32 lanes and interval 256 (device log of two controls)
+
+| | Cap 8 `j-d97a042b-a84a-474c-8c0f` | Cap 16 `j-c4ada5fb-9357-4e7b-8f6d` |
+|---|---|---|
+| Device busy | 95.9% | 95.5% |
+| Verify forwards (8.2 ms each) | 52.3% of the hour, 63.7 per s | 50.0%, 60.4 per s |
+| Everything else on the device (prefill pieces of about 1 ms, small decode programs) | 41.9% | 43.9% |
+| Prefill batches | 0.43 per s, 7,742 new tokens each, 3,361 new tokens per s | 0.43 per s, 7,957 each, 3,390 per s |
+| Requests waiting when a prefill batch forms (mean / p50 / p90) | 15.8 / 15 / 29 | 15.5 / 14 / 29 |
+| Requests decoding (mean / p50 / p90 / max) | 2.71 / 2 / 5 / 8 | 2.78 / 3 / 5 / 12 |
+
+- The engine is device-bound, not throttled: 96% busy, half of the 32 lanes waiting for prefill at any time (hence
+  the 24 s mean TTFT), and only 2.7 requests decoding. The cap of 8 or 16 almost never binds, which is why the two
+  runs are the same.
+- This revises my expectation for the small-cap aggregated runs in flight downward. A cap of 4 binds only above the
+  third quartile of the running count, so it should add little p90; and `max_running_requests` gates admission to
+  prefill in the aggregated engine, so a binding cap also starves the prefill batch (now 7.7K of its 8,192 tokens)
+  and should cost throughput. Revised guess: cap 4 about 29K to 33K at p90 240 to 270; cap 3 with 8-token verify
+  faster in the median (two requests in a 16-row step accept 4.05 tokens) but lower in throughput. The runs decide.
+- Why it is at 33K with p90 216 to 234 where P/D 1P:1D at the same 32 lanes is at 27.8K with p90 208: same 173K
+  to 176K tokens per request, but 4 chips at 96% busy against 8 chips of which the prefill's four are 36% to 43%
+  busy.
