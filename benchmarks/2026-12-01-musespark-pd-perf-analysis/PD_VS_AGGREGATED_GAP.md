@@ -339,3 +339,30 @@ contradict it:
   lane counts or cache pressure is not separated here.
 - What stands: prefill compute per request is equal on both sides, and the P/D loss is idle prefill time.
 - Withdrawn: "the prefill recomputes the previous turn's output (+21% to +28% tokens)" and lever 3 of section 6.
+
+## 12. Device time at the new best 1P:1D points: the prefill is half idle
+
+Device launch log of chip 0 over the one-hour timed phase (`repro/gschour.sh`), per completed request:
+
+| Run | Total chip-seconds | Decode chips: busy + idle | Prefill chips: busy + idle | Prefill busy share | Prefill queue empty at batch formation | Decode running (mean, median) |
+|---|---|---|---|---|---|---|
+| 48 lanes, cap 12 (32,990 at 156.3) `j-223fa1ca-8c2f-45f1-b636` | 4.69 | 2.16 + 0.19 | 1.28 + 1.07 | 54.5% | 75.8% | 9.5, 12 |
+| 40 lanes, cap 8 (28,287 at 203.9) `j-9154eee0-15e1-4c71-95b0` | 5.74 | 2.72 + 0.15 | 1.23 + 1.64 | 42.9% | 87.0% | 6.6, 8 |
+| 32 lanes, cap 4 (23,743 at 287.2) `j-53476ffc-748e-4cf7-8450` | 7.17 | 3.30 + 0.29 | 1.28 + 2.30 | 35.8% | 92.1% | 3.65, 4 |
+
+- The decode is the bound by construction (92% to 95% busy, at its cap most of the time, 4 to 5 requests queued).
+- Prefill compute per request is constant (1.23 to 1.28 chip-seconds); its idle time is 23% to 32% of everything the
+  pair spends, the larger the smaller the cap.
+- **Why the ratio cannot simply fix this at these points:** a second decode behind the same prefill needs about
+  twice the lanes to stay full, and above 48 lanes the tokens per request fall (153K at 48 lanes, 136K at 56 to 60,
+  126K to 130K at 64 to 144). 1P:2D with cap 12 at 60 lanes gave 27,305 at 202.5 against 28,287 at 203.9 for 1P:1D
+  with cap 8 at 40 lanes: the gain from a busier prefill was paid back in the token mix.
+- **So this is the case for letting the prefill decode** (the user's suggestion): it adds decode capacity at the
+  same lane count on chips that are idle. Bound at 48 lanes: with no decode queue the lanes would cycle in about
+  23.5 s instead of 28.1 s, about 2.0 requests per s instead of 1.71, about +19% tok/s per chip at the same token
+  mix, if the prefill's idle half can decode 0.3 requests per s without slowing its own forwards. That would put
+  the point near 39K at p90 about 156 to 170, against 36.8K to 35.3K for `devjain-tp-best`. Not built; the
+  obstacles are the ones listed in the 11:40 log entry (hybrid scheduler loop, decode plan on the expert-parallel
+  layout, 300 ms prefill forwards stalling local decodes).
+- In flight to test the cheaper variants first: 1P:2D at 48 and 32 lanes with cap 4, 1P:3D at 48 lanes with cap 3
+  (`j-c17e7531-25a3-4826-8770`, `j-d4c1d590-1382-41c8-9329`, `j-200c72a4-f8d6-465c-a923`).
