@@ -3525,3 +3525,53 @@ Runs submitted on gsc (one-hour phase, tree `wt-main-best-offload` `cdc6c546b8`,
 - Fast accuracy check of the decode wait fixes (128K, two rounds): control `j-70717f7d-ac7a-4da5-a46c`, branch
   `j-32323ad1-47e8-4fa6-a0ce`.
 - All ten nap runs of 09:27 were admitted at once and are loading.
+
+### 11:05 UTC: high-interactivity P/D points requested; twelve runs submitted; rules on per-point offload settings; early read of cap 8
+
+User: "Above p90 223 we have no point at all ... let's generate points on the low throughput and high
+interactivity on the p/d curve", and asked what the biggest gap to `devjain-tp-best` is and whether different KV
+offloading settings may be submitted for different points.
+
+- Biggest gap on tok/s per chip: -28% at p90 113 (29,901 at 64 lanes against 41,528), then -24% at p90 223; no P/D
+  point above 223 while the aggregated line has 25,462 at 252.8 and 17,915 at 342.6.
+- Rules (my reading of the InferenceX `CONTRIBUTING.md` and review checklist, plus the public data): points of
+  one curve may be different recipe variants ("including new topology or other recipe dimensions"), each with
+  its own fingerprint; published curves vary the offload backend (GB300 disaggregated dynamo-trt: mooncake on four
+  points, native on three) and its DRAM size (618 to 5,416 GB) per point, and several hardware lines have both
+  offload-on and offload-off points. Conditions: one pinned image per curve, run as shipped; every variant's
+  settings documented as production-useful in the official recipe or cookbook.
+- How the high end is reached on the aggregated side: the image's own profiles cap running requests at 1 to 4 for
+  1 to 9 lanes (for example 8 lanes: running 2, verify 4), so a small cap with a queue is an established setting.
+
+Runs (gsc, one hour, `repro/hi_intv_gsc.sh`, prefill keeps 16 running; decode capacity estimated from the step
+table: cap 4 about 1.3 requests per s, cap 3 about 1.0, cap 2 about 0.7, cap 1 about 0.4):
+
+| Layout | Lanes, cap, verify | Job | Predicted tok/s per chip at p90 |
+|---|---|---|---|
+| 1P:1D | 40, 4, 4 | `j-1a5e5ef2-8537-4a53-9070` | 23K to 25K at 310 to 335 |
+| 1P:1D | 32, 4, 4 | `j-53476ffc-748e-4cf7-8450` | 24K to 26K at 310 to 335 (164K tokens per request at 32 lanes) |
+| 1P:1D | 32, 3, 4 | `j-191dc97f-3f2a-4d8c-9f61` | 19K to 21K at 335 to 355 |
+| 1P:1D | 22, 2, 4 | `j-af3f1902-4590-4074-8ae9` | 13K to 14K at 355 to 375 |
+| 1P:1D | 16, 1, 4 | `j-46b169de-1967-4437-b95f` | 7K to 8K at 390 to 430 |
+| 1P:1D | 22, 2, 8 | `j-4014d08e-ed22-4748-9ad0` | about 14K to 16K at 420 to 450 (untuned 8-token plan; may fail to start) |
+| 1P:1D | 16, 1, 8 | `j-be2fde6f-b828-4448-9ff6` | about 9K to 10K at 480 to 520 |
+| 1P:2D | 48, 4, 4 | `j-8a1bece8-abf4-44cc-93c8` | prefill-bound near 1.9 requests per s: 23K to 25K at 320 or more |
+| 1P:2D | 48, 3, 4 | `j-6801fcfa-10c2-4da1-8eae` | about 23K at 340 |
+| 1P:2D | 48, 3, 4, decode policy power_of_two | `j-d4b177a0-28e4-44ff-8bb7` | as above; shorter decode queues than sticky placement |
+| 1P:2D | 32, 2, 4 | `j-6fa4d7d5-204c-4a87-919c` | about 18K at 360 |
+| 1P:3D | 48, 2, 4 | `j-689984dc-1997-4320-a319` | about 19K to 20K at 360 |
+
+Reference to beat: `devjain-tp-best` 25,462 at 252.8 and 17,915 at 342.6; public TPU aggregated curve 14,837 at
+425.5 and 8,844 at 518.1. Falsifiers: p90 more than 10% under the cap's kernel speed (333 / 356 / 373 / 430 tok/s
+for cap 4 / 3 / 2 / 1) means stalls dominate at small batches; throughput under 80% of the estimate means the
+decode is not kept full or the host chain bounds the step (the engine is host-bound at 1 to 3 running requests).
+
+Early read of `ub-sp23-c112r8` (2P:3D, cap 8, 24 minutes into its timed phase, from the new engine metrics):
+4.71 requests per s (same as cap 12 and cap 16), decodes at 5.9 to 7.2 running with 4 to 9 queued, KV transfer
+0.41 to 0.44 s per request, queue time 1.2 to 2.0 s on the prefills and 3.2 to 5.8 s on the decodes. The stage
+clock's label is `category` and it is per rank (`emstat.py` fixed to read rank 0). Final numbers when the run ends.
+
+Decode wait fixes: fast accuracy check identical to the base tree, 8 of 8 answers in both rounds
+(`j-70717f7d-ac7a-4da5-a46c` control, `j-32323ad1-47e8-4fa6-a0ce` branch). AgentX comparison at 1P:1D, 52 lanes,
+one hour: control `j-26c9f1ee-de95-49fe-8b3a`, `j-a1cf91f5-c124-4e58-a365`; branch `j-1a137bc0-7855-4985-bf3b`,
+`j-465387d9-7da8-4691-9660`.
