@@ -3395,3 +3395,40 @@ Credentials are still expired (bucket file of 12-12 22:18 UTC fails reauthentica
     (preallocation or eviction on the decode). Falsifier: no stage other than `process_batch_result` and `idle`
     moves by more than 0.3 s per minute, which would put the stalls on the device or in a rank collective.
 - Order when credentials return: `when_adc_back.sh clean`, `render`, `unit`, `publish`, `batch`.
+
+### 09:35 UTC: credentials back; six frontier points published to the dashboard; unit tests and the next batch submitted
+
+Credentials were renewed at 09:22 UTC (bucket copy deleted). My finished JobSets were already gone from the queue.
+
+**Published to dash `d-98daa381-510e-4d1f-8641`** (carrier jobs, result read from each run's bucket file; chips = 4 per
+engine as on the other sheets). New sheet `alisachen-muse-tpu7x-pd-main-stickyproxy-agentx` added (job count 35 -> 41).
+
+| Run | Layout, lanes, routing | tok/s per chip | p90 interactivity | Against aggregated there | Sheet | Carrier job |
+|---|---|---|---|---|---|---|
+| `ub-sp-23b` | 2P:3D, 112, active-session proxy | 30,026 | 156.1 | -10% | stickyproxy | `j-b9982b79-957c-437d-9ec7` |
+| `ub-sp-23a` | 2P:3D, 112, active-session proxy | 29,581 | 159.1 | -10% | stickyproxy | `j-4ac7e207-0a90-434b-995a` |
+| `ub-gw23-c112r12` | 2P:3D, 112, gateway, cap 12 | 29,209 | 177.4 | +1% | gateway | `j-049ef150-c770-45e8-9d0d` |
+| `ub-sp-35` | 3P:5D, 144, active-session proxy | 26,462 | 196.7 | +0.5% | stickyproxy | `j-987b9163-7e8b-4bac-8d58` |
+| `ub-gw35-c144` (published 12-13 03:48) | 3P:5D, 144, gateway | 26,156 | 197.1 | -0.5% | gateway | `j-eff1a6ed-965c-416a-bdf0` |
+| `ub-gw35-c144b` | 3P:5D, 144, gateway | 25,437 | 201.1 | -1.9% | gateway | `j-459835a8-cdee-4ea8-af6c` |
+| `ub-gw35-c120` | 3P:5D, 120, gateway | 22,383 | 222.6 | -7% | gateway | `j-579a2bbf-8cc7-424e-9c62` |
+
+- Left off the dashboard on purpose, both dominated by the 144-lane points and both in README 18.2: `ub-gw35-c168`
+  (23,921 at 188.9, one prefill overloaded) and `ub-gw35-c144r12` (25,006 at 198.5, cap 12 has no effect at 3P:5D).
+- Reading of the two points the user asked about: at p90 177 and at p90 197 to 201 P/D is **level** with aggregated
+  (+1%, +0.5%, -0.5%, -1.9%), not above it: identical runs differ by more than that. The 177 point is one run.
+- Request accounting of the published runs: 0 to 13 errored requests per run (of 12,246 to 17,642 profiled).
+
+**Recipe render check passed** (1,069 lines against 1,048 before, the sampler block once; rendered launch script
+passes `bash -n`, no unreplaced placeholders).
+
+**Submitted:**
+- Unit tests of `muse-main-decode-hostgap`: `j-dac3a9bd-0da6-4738-aaac` (ten test files).
+- Batch of ten nap runs from the clean tree `wt-main-best-offload` (`cdc6c546b8`), all with the engine metrics
+  sampler: cap 12 twice and cap 8 on the proxy at 2P:3D; cap 8 at 3P:5D; a third repeat of the proxy at cap 16
+  (`ub-sp23-c112c`, also the control for the sampler); 128 lanes under cap 12; 3P:5D at 156 and 168 lanes on the
+  proxy; 4P:5D with a 1,800 s timed phase; cap 12 at 1P:2D.
+- Predictions (first-order estimates, README 18 and the attribution): cap 12 on the proxy lands at p90 175 to 180
+  with throughput within 3% of 29,581 to 30,026; cap 8 at 2P:3D reaches p90 200 or more with at most 5% less
+  throughput; the proxy keeps the three prefills within 2x of each other at 168 lanes. Falsifiers: cap 12 p90
+  below 170 or throughput below 28,000; cap 8 throughput below 27,000; a prefill queue above 3x the others at 168.
