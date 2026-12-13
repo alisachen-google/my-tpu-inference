@@ -3907,3 +3907,59 @@ hour, 6,012 requests; decode at its cap in the median minute):
   engine-side gain above 1% to 2% is available on the P/D decode outside the kernel itself.
 - `repro/emmin.py` prints the per-minute table (its "steps" column is per-request verify calls, not steps; the
   scheduler iteration counter is the step count).
+
+### 17:51 UTC: wave results; the 1P:2D point repeats; 8-token verify extends the curve to p90 400; a cluster eviction at 16:40
+
+Results (gsc, one-hour phase):
+
+| Layout, lanes, cap | Job | tok/s per chip | p90 / p50 | Requests per s | TTFT mean / p90 | Tokens per request | Against `devjain-tp-best` | Prediction held? |
+|---|---|---|---|---|---|---|---|---|
+| 1P:2D, 48, 4 (repeat) | `j-0a4f3f1a-8dd7-4933-9a6d` | 24,432 | 301.8 / 345.6 | 1.865 | 6.1 / 14.3 s | 156,113 | +14.5% | yes (24.5K to 25.5K at 290 to 305; 0.3% under the range) |
+| 1P:2D, 48, 5 | `j-dc3205a9-a12a-4643-861b` | 25,438 | 270.6 / 325.3 | 1.982 | 4.6 / 11.0 s | 153,014 | +6.1% | throughput 1.4% under the range; 1.1% under the line joining its neighbours (falsifier met, within run spread) |
+| 1P:2D, 48, 6 | `j-ba386836-b259-4657-b3b7` | 24,734 | 257.5 / 330.9 | 1.929 | 5.3 / 11.3 s | 152,804 | -1.3% | no: predicted 26.8K to 27.8K at 236 to 252 |
+| 1P:2D, 48, 3, 8-token verify | `j-9ea84dcc-402e-402d-83af` | 22,031 | 327.3 / 375.9 | 1.708 | 8.4 / 18.6 s | 153,715 | +14.7% | throughput yes, p90 8 under the range (5 errors) |
+| 1P:2D, 40, 2, 8-token verify | `j-fcaf0043-95dd-4f61-9843` | 18,733 | 400.5 / 455.8 | 1.376 | 8.4 / 20.7 s | 162,301 | beyond its last point (17,915 at 342.6) | throughput 6% under, p90 above the range |
+| 1P:2D, 32, 2, 8-token verify | `j-6750b1c6-062d-4ca8-be12` | 18,638 | 407.2 / 472.7 | 1.250 | 4.8 / 12.7 s | 177,818 | beyond | yes |
+| 1P:1D, 36, 8 | `j-bea1527e-5a04-493c-b73e` | 28,349 | 205.2 / 229.0 | 1.326 | 4.1 / 9.3 s | 169,950 | -9.9% | no: falsifier met (under 28.6K at 205) |
+| 1P:1D, 38, 8 | `j-d11974b4-9cfe-4f9d-a0fd` | 28,444 | 204.3 / 226.7 | 1.376 | 4.7 / 10.9 s | 164,230 | -9.9% | no |
+| 1P:1D, 36, 6 | `j-0d6f2bdd-a20f-4373-b7d3` | 26,260 | 235.7 / 259.9 | 1.261 | 6.8 / 15.2 s | 165,563 | -5.4% | no: falsifier met |
+| 5P:6D, 244, 16 | `j-c2be8077-a2a4-42da-afd0` | 32,183 | 150.9 / 201.8 | 9.688 | 4.0 / 7.5 s | 145,139 | -13.9% | yes (31.5K to 33.5K at 147 to 153; 9 errors of 35,175) |
+
+nap (1,800 s phase, indicative only): 2P:7D, 112 lanes, cap 4 `ub-r27-c112r4` 18,452 at 334.0; 3P:8D, 144, cap 4
+`ub-r38-c144r4` 18,430 at 326.1; 5P:8D, 260, cap 10 `ub-r58-c260r10` 28,454 at 193.1 (132K tokens per request);
+4P:8D, 240, cap 12 `ub-r48-c240r12` 23,880 at 215.4; 3P:4D, 160, cap 16 (2,700 s) `ub-r34-c160r16` 29,113 at 153.4.
+
+What this says:
+
+- **The 1P:2D point holds**: 25,061 at 298.0 and 24,432 at 301.8, mean 24,747 at 299.9, 15% above the aggregated
+  line. A third repeat failed on infrastructure (below) and is resubmitted.
+- **At 48 lanes the lanes supply 1.87 to 1.98 requests per s whatever the cap** (cap 4, 5, 6: 1.865 to 1.952, 1.982,
+  1.929). My cap 6 prediction assumed 2.15 and was 9% too high. So above cap 4 the 1P:2D layout only loses p90:
+  cap 4 is its best setting, cap 5 is level with the line, cap 6 is under it.
+- **1P:1D is flat in the lane count from 32 to 48 lanes** at caps 6 and 8: 28.3K to 28.9K at p90 200 to 205 (cap 8)
+  and 26.3K to 26.6K at 236 (cap 6). More lanes bring more, shorter requests (176K tokens at 32 lanes, 170K at 36,
+  164K at 38 to 40, 155K at 44) and the product does not move. The 36-lane idea is closed.
+- **8-token verify is the setting above p90 300**: cap 3 gives 22,031 at 327.3 (4-token cap 3 at the same layout:
+  21,659 at 297.4), cap 2 gives 18.6K to 18.7K at 400 to 407 (4-token cap 2: 17,081 at 330.4). These replace
+  20,158 at 327.1, 15,292 at 388.0 and 7,836 at 413.6 on the best line.
+- **A one-hour phase gives large layouts their token mix back**: 5P:6D at 244 lanes carries 145K tokens per request
+  over the hour against 130K in the 1,800 s nap run, and 32,183 against 31,009 tok/s per chip (+3.8%; the request
+  rate fell from 10.4 to 9.7 per s). It is 3% under our 1P:1D line at that p90 and 14% under the aggregated line.
+
+**Cluster eviction at 16:40:11 to 16:40:17 UTC.** Six of my gsc runs were torn down together ("Non-Kueue node
+preemption detected (EvictionByEvictionAPI)") and re-queued by the job manager. Five are in the timed phase of their
+second attempt (started 17:19 to 17:31): `j-8c3d821c-64c0-425c-8e67` (1P:2D, 48, cap 8), `j-0246b034-5641-4169-8181`
+(cap 4, 8-token), `j-5bf06af1-ee99-40a2-83e4` (36 lanes, cap 10), `j-4f3beb97-e590-4b26-8be5` (34, cap 6),
+`j-d17e0575-3657-4acd-b8fc` (4P:6D). The sixth, `j-d61c91a6-a751-473e-a5f9` (1P:2D, 48, cap 4, repeat), lost a
+server container to a kill (exit 137, reason Error, not OOMKilled) at 17:35:05 in its second attempt and the JobSet
+failed on its restart limit. No engine error in either attempt. Not caused by my jobs as far as I can tell (all
+volumes were bound, 68 of them); most likely nodes drained for another booking.
+
+**Next wave (gsc, one hour), predictions:**
+
+| Run | Prediction | Falsifier |
+|---|---|---|
+| 1P:2D, 48 lanes, cap 4, third repeat (base tree) | 24.4K to 25.1K at p90 296 to 303 | under 24.0K or under p90 285 |
+| 5P:8D, 260 lanes, cap 10 (nap: 28,454 at 193.1, 132K tokens) | 140K to 146K tokens per request; 29.3K to 30.8K at p90 188 to 197 | within 2% of the nap value |
+| 1P:2D, 48 lanes, cap 2, 8-token verify | 19.8K to 20.8K at p90 380 to 395 | under 19.2K at 390 (the line joining 22,031 at 327.3 and 18,733 at 400.5) |
+| Decode wait fixes (`muse-main-decode-hostgap`, `0e87d9e16f`) on eight best-line settings: 1P:1D 48/16, 48/12, 44/10, 44/8, 32/6; 1P:2D 48/4, 48/5; 1P:2D 48/3 with 8-token verify | each 1.5% to 3% better than its base run in throughput at equal p90 (moving along the local slope) | mean gain over the eight under 1% |
