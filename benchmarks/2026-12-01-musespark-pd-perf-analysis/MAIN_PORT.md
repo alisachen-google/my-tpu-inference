@@ -4004,3 +4004,22 @@ Added run (gsc, base tree): 1P:3D, 48 lanes, cap 2, 8-token verify. Prediction: 
 (three decodes take the 2.0 requests per s that 48 lanes supply without filling). Falsifier: not above 18,638 at
 407.2 on both metrics.
 Submitted 18:03 UTC: `j-72afb118-073d-4460-b8c5` (1P:3D, 48 lanes, cap 2, 8-token verify, 16 chips).
+
+### 18:06 UTC: three aggregated controls with the small-cap trick, to test whether the high-p90 win is the disaggregation
+
+The comparison target stays `devjain-tp-best` (user's instruction). But the P/D points that are above it (p90 271 to
+407) all use a setting its four jobs do not: a small fixed decode batch with the queue taken in TTFT, and 8-token
+verify at caps 2 and 3. This morning's aggregated controls with interval 256 at 32 lanes already sit above the
+`devjain-tp-best` line in the middle (33,123 at 233.6 with cap 8, +18%; 33,329 at 220.4 with cap 12, +12%;
+`j-d97a042b-a84a-474c-8c0f`, `j-8d47d829-033b-4091-a373`), and the cap 4 control was among those I deleted unrun.
+Without it "P/D is ahead above p90 270" could be the trick and not the disaggregation, the same kind of error as the
+09:36 correction. Three runs, 4 chips each, gsc, one hour, image `muse-submission-dcc5fd2f60`, 32 lanes, interval
+256, adaptive interval off:
+
+| Aggregated profile (running, verify, interval) | Compares with P/D | Prediction | What it decides |
+|---|---|---|---|
+| 4, 4, 256 | 25,438 at 270.6; 25,061 at 298.0 | 29K to 32K at p90 255 to 280 (decode capacity of a shared engine at cap 4 about 0.77 requests per s x 169K tokens; prefill batches every 256 steps cost about 13% of speed) | above 25.5K at p90 265 or more: the aggregated engine with the same trick beats P/D there too |
+| 3, 8, 256 | 22,031 at 327.3 | 26K to 29K at p90 290 to 330 | same, at p90 327 |
+| 2, 8, 256 | 18,733 at 400.5; 18,638 at 407.2 | 20K to 24K at p90 350 to 400 | same, at the far end; p90 under 380 would leave the far end to P/D |
+
+The recipe's model volume became a parameter for this (`MODEL_STORAGE_SIZE`, 704Gi passed; it was fixed at 1Ti).
