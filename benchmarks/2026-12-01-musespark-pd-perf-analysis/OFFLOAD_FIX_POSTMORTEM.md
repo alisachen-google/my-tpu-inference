@@ -599,3 +599,306 @@ Reading:
 
 Open: the per-conversation classification of lost prefixes for these four runs (the 120 to 300 s bucket) and the
 cause of the no-gate collapse.
+
+---
+
+## 11. Lost-prefix budget of the gated runs, and the cause of the no-gate collapse (2026-12-13)
+
+Read-only analysis of `ub-of4-base`, `ub-of4-g180a`, `ub-of4-g180b`, `ub-of4-g0` and, because they finished in the
+meantime, the two runs without the offload (`ub-of3-nooff60a`, `ub-of3-nooff60b`: 23,023 and 22,396 tok/s per
+chip, 2.026 and 2.049 req/s, 0 errors, timed 03:24 to 04:09 UTC). Same extracts and scripts as before in
+`/mnt/disks/scratch/alisachen/tmp/lad/offpm/`; new scripts `scripts/pfsplit.py` (budget on the prefill's own
+numbers), `idlewait.py`, `series2.py`, `lostsplit.py`. The verification log was off in these runs, so there are
+no per-push or per-recall lines and no pool gauges: only the cumulative `push` / `recall` / `landing` lines, the
+`Recompute diag` lines and the `Cache wait diag` lines. Code read at `b2d84e0bdc`.
+
+### 11.1 A correction to sections 3 to 7 first: the client's cached-token figure understates recompute
+
+Sections 3.3, 4.2, 4.4 and 7 took the cached prefix of a request from the client's
+`usage_prompt_cache_read_tokens`. That figure is not the prefix the prefill resumed from. In 35 to 84 requests
+per run (334 in `ub-of4-g0`) it is larger than the `prefix` of the request's first `Recompute diag` line, by
+2.6M to 6.1M tokens per run (8.6M in `ub-of4-g0`). In 11 to 30 of those requests per run it equals the line's
+`full_kv_hit`: KV that the prefill holds but cannot resume from is then reported to the client as cached,
+although the prefill recomputes it. In most of the others it is above even that. Example, `ub-of4-base`: a
+request of 85,711 tokens that the prefill admitted with nothing held (`prefix=0`, `full_kv_hit=0`,
+`uncached=85711`) is reported with 83,456 cached tokens; its second diag line, five seconds later, has
+`prefix=80128`. *(Inference)* the usage figure reflects a later admission of the same request, which matches KV
+the request itself has just computed. Not traced in the code.
+
+This section therefore uses the prefill's own numbers: the prefix of a request is the `prefix` of its first
+`Recompute diag` line (logged when the request must compute 4,096 tokens or more; joined on exact prompt length
+and time), and the client's figure only for requests without such a line (they compute under 4,096 tokens).
+Check: summed over the profiled requests this gives the tokens the prefill computed, within -0.4% to +1.9% of
+the prefill's own `Prefill batch` counter in all ten runs (for example 35.11M against 35.11M in `ub-of4-base`,
+45.12M against 45.18M in `ub-of4-g0`). Everything else is defined as before: expected prefix = previous turn's
+prompt floored to a page; lost-prefix turn = 4,096 tokens or more of it recomputed; idle gap = this request's
+start minus the previous turn's end.
+
+What changes in the earlier sections:
+
+- Lost prefix of main + offload is 6.6M to 7.1M per phase in all four runs, not 3.6M to 5.0M, and it is far more
+  uniform than the client figure suggested.
+- "The prefill credits a constant 30.2M to 31.1M uncached tokens" (sections 1 and 4.2) was the client's credit.
+  The prefill computes 32.3M to 36.5M tokens per phase in the nine runs that did not collapse.
+- **The reading rule of section 7 would have given the wrong answer.** On the client's figure the runs without
+  the offload lose less (2.33M and 2.86M) than main (3.58M to 4.97M). On the prefill's numbers they lose more
+  (7.62M and 7.75M against 6.62M to 7.10M): the client's figure hides 6.0M and 6.1M tokens of their recompute
+  against 3.0M to 4.1M in main.
+- The findings on fix variant c hold and are stronger: `ub-of2-c60` loses 10.44M against 6.62M to 7.10M, and
+  23.8% of the turns in its 120 to 300 s bucket against 3.7% to 7.5%.
+- Any "hit rate (client)" in this document is too high by those tokens: 0.3 to 0.8 points in the runs that did
+  not collapse, 1.8 points in `ub-of4-g0`.
+
+### 11.2 Uncached budget and lost-prefix classes: base against gated
+
+Whole timed phase, prefill's own numbers. "Computed" = tokens the prefill computed for the profiled requests.
+"Full KV gone" = expected prefix beyond `full_kv_hit`; "held, not resumable" = `full_kv_hit` minus the prefix the
+request resumed from (the full KV is in the tree, on the device or in host RAM, but no node with a whole window
+above it lets a match end there).
+
+| Run | Variant | Requests | Computed (M) | First turns (M) | New tokens of returning turns (M) | Lost prefix (M) / turns | of which full KV gone / held, not resumable (M) | Lost prefix per request | Computed per request | Client-side figure: lost prefix (M) / turns |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `ub-of4-base` | main + offload | 6,142 | 35.11 | 10.29 | 17.82 | 7.00 / 82 | 6.42 / 0.59 | 1,140 | 5,716 | 4.49 / 68 |
+| `ub-of4-g180a` | gate 180 s, no mark | 5,910 | 32.47 | 10.09 | 17.13 | 5.24 / 51 | 4.61 / 0.64 | 887 | 5,493 | 3.80 / 44 |
+| `ub-of4-g180b` | gate 180 s, no mark | 6,002 | 32.33 | 10.03 | 17.47 | 4.84 / 50 | 4.48 / 0.36 | 805 | 5,387 | 3.17 / 41 |
+| `ub-of4-g0` | no gate, no mark | 3,625 | 45.12 | 5.27 | 11.68 | 28.17 / 815 | 9.26 / 18.91 | 7,771 | 12,447 | 19.50 / 702 |
+| `ub-of3-nooff60a` | no offload | 5,528 | 33.10 | 9.17 | 16.31 | 7.62 / 72 | 5.81 / 1.81 | 1,378 | 5,988 | 2.86 / 38 |
+| `ub-of3-nooff60b` | no offload | 5,588 | 32.95 | 9.00 | 16.19 | 7.75 / 74 | 6.34 / 1.41 | 1,387 | 5,896 | 2.33 / 37 |
+| `ub-of2-base60` | main + offload (earlier) | 6,211 | 35.17 | 10.34 | 17.84 | 6.99 / 79 | 6.68 / 0.31 | 1,124 | 5,661 | 3.85 / 62 |
+| `ub-ax2-base60` | main + offload (earlier) | 5,783 | 33.49 | 9.52 | 16.87 | 7.10 / 73 | 6.02 / 1.08 | 1,227 | 5,790 | 4.97 / 60 |
+| `ub-of2-old60` | fix branch, old mode (earlier) | 6,095 | 34.26 | 10.02 | 17.61 | 6.62 / 74 | 5.99 / 0.64 | 1,086 | 5,620 | 3.58 / 55 |
+| `ub-of2-c60` | mark kept, stall removed (earlier) | 5,635 | 36.50 | 9.54 | 16.52 | 10.44 / 133 | 9.91 / 0.53 | 1,852 | 6,477 | 6.21 / 100 |
+
+Gains against the same-hour base `ub-of4-base` (and, for tok/s, against the mean of the four main + offload
+runs, 25,302):
+
+| Run | Requests | Lost prefix | Lost prefix per request | Computed per request | Tokens computed | tok/s per chip | tok/s vs mean of four main runs |
+|---|---|---|---|---|---|---|---|
+| `ub-of4-g180a` | -3.8% | -25.1% | -22.2% | -3.9% | -7.5% | -4.4% | -3.1% |
+| `ub-of4-g180b` | -2.3% | -30.9% | -29.2% | -5.8% | -7.9% | -2.6% | -1.2% |
+| `ub-of4-g0` | -41.0% | +302% | +582% | +118% | +28.5% | -40.9% | -40.0% |
+| `ub-of3-nooff60a` | -10.0% | +8.9% | +20.9% | +4.7% | -5.7% | -10.2% | -9.0% |
+| `ub-of3-nooff60b` | -9.0% | +10.7% | +21.7% | +3.2% | -6.2% | -12.7% | -11.5% |
+
+Lost prefix by the idle gap before the turn: turns / lost turns (share) / lost M tokens.
+
+| Run | under 30 s | 30 to 120 s | 120 to 300 s | 300 s and more | 120 to 300 s share on the client figure |
+|---|---|---|---|---|---|
+| `ub-of4-base` | 4,624 / 7 (0.2%) / 0.47 | 322 / 3 (0.9%) / 0.09 | 228 / 17 (7.5%) / 1.06 | 161 / 55 (34.2%) / 5.38 | 5.7% |
+| `ub-of4-g180a` | 4,501 / 5 (0.1%) / 0.41 | 280 / 3 (1.1%) / 0.10 | 220 / **7 (3.2%)** / 0.49 | 159 / **36 (22.6%)** / 4.24 | 2.7% |
+| `ub-of4-g180b` | 4,521 / 6 (0.1%) / 0.38 | 305 / 4 (1.3%) / 0.06 | 230 / **5 (2.2%)** / 0.39 | 160 / **35 (21.9%)** / 4.01 | 1.7% |
+| `ub-of4-g0` | 2,760 / 546 (19.8%) / 18.30 | 181 / 107 (59.1%) / 2.91 | 146 / 86 (58.9%) / 2.82 | 127 / 76 (59.8%) / 4.15 | 50.0% |
+| `ub-of3-nooff60a` | 4,205 / 6 (0.1%) / 0.40 | 279 / 3 (1.1%) / 0.09 | 202 / 12 (5.9%) / 0.48 | 151 / 51 (33.8%) / 6.64 | 1.5% |
+| `ub-of3-nooff60b` | 4,201 / 5 (0.1%) / 0.36 | 297 / 3 (1.0%) / 0.07 | 203 / 15 (7.4%) / 0.65 | 150 / 51 (34.0%) / 6.67 | 2.0% |
+| `ub-of2-base60` | 4,681 / 5 (0.1%) / 0.32 | 309 / 4 (1.3%) / 0.08 | 232 / 13 (5.6%) / 0.80 | 160 / 57 (35.6%) / 5.79 | 4.7% |
+| `ub-ax2-base60` | 4,370 / 5 (0.1%) / 0.47 | 291 / 4 (1.4%) / 0.15 | 215 / 8 (3.7%) / 0.51 | 161 / 56 (34.8%) / 5.98 | 2.3% |
+| `ub-of2-old60` | 4,578 / 5 (0.1%) / 0.40 | 331 / 2 (0.6%) / 0.03 | 228 / 14 (6.1%) / 0.81 | 160 / 53 (33.1%) / 5.39 | 4.8% |
+| `ub-of2-c60` | 4,237 / 11 (0.3%) / 1.03 | 302 / 13 (4.3%) / 1.04 | 206 / 49 (23.8%) / 2.29 | 156 / 60 (38.5%) / 6.08 | 21.4% |
+
+What the lost turns look like (first `Recompute diag` line of each):
+
+| Run | Lost turns | 4,096+ tokens of full KV gone | 4,096+ held, not resumable | `swa_branch` set | Nothing held (`full_kv_hit` under 4,096) | Resumed from a host window below full KV that was still on the device (`host_loaded` > `host_promised`): turns / M tokens | TTFT of lost turns p50 / mean (s) | TTFT of kept returning turns p50 / mean (s) |
+|---|---|---|---|---|---|---|---|---|
+| `ub-of4-base` | 82 | 78 | 15 | 20 | 30 | 7 / 0.30 | 22.1 / 31.4 | 2.7 / 8.4 |
+| `ub-of4-g180a` | 51 | 46 | 15 | 22 | 18 | 6 / 0.67 | 27.0 / 42.3 | 3.3 / 8.9 |
+| `ub-of4-g180b` | 50 | 46 | 14 | 20 | 21 | 5 / 0.39 | 23.3 / 37.8 | 2.9 / 8.8 |
+| `ub-of4-g0` | 815 | 642 | 673 | 752 | 14 | 285 / 43.70 | 75.3 / 75.3 | 2.5 / 10.8 |
+| `ub-of3-nooff60a` | 72 | 62 | 36 | 47 | 26 | 11 / 0.77 | 48.6 / 51.6 | 3.4 / 10.2 |
+| `ub-of3-nooff60b` | 74 | 63 | 37 | 46 | 27 | 7 / 0.35 | 44.7 / 48.8 | 4.0 / 11.4 |
+| `ub-of2-base60` | 79 | 77 | 10 | 17 | 36 | 5 / 0.23 | 19.3 / 29.5 | 2.8 / 7.8 |
+| `ub-ax2-base60` | 73 | 71 | 14 | 21 | 33 | 6 / 0.46 | 22.9 / 39.9 | 3.2 / 9.5 |
+| `ub-of2-old60` | 74 | 72 | 11 | 17 | 36 | 7 / 0.32 | 25.2 / 30.4 | 2.7 / 8.3 |
+| `ub-of2-c60` | 133 | 132 | 14 | 21 | 48 | 7 / 0.30 | 34.5 / 41.4 | 3.0 / 9.6 |
+
+Answers:
+
+- **Did the gate bring the 120 to 300 s bucket back?** Yes, and below the old behaviour: 3.2% and 2.2% of the
+  turns that return after 2 to 5 minutes lose their prefix, against 3.7% to 7.5% in the four main + offload runs,
+  23.8% with the mark kept and the stall removed, and 5.9% and 7.4% without the offload. (On the client figure of
+  section 4.2: 2.7% and 1.7% against 2.3% to 5.7% and 21.4%.)
+- **It also cuts the 300 s bucket by a third**: 36 and 35 lost turns of 159 and 160 (22.6%, 21.9%) against 53 to
+  57 of 160 (33.1% to 35.6%) in main and 51 of 151 and 150 without the offload. Main + offload is no better than
+  no offload for sessions idle five minutes or more; the gated variant without the mark is.
+- **Lost prefix in total**: 5.24M and 4.84M against 6.62M to 7.10M (four main runs) and 7.62M and 7.75M (no
+  offload). Both gated runs are outside the spread of the four main runs, on tokens (-25% to -31% against the
+  same-hour base), on turns (51 and 50 against 73 to 82) and per request (887 and 805 against 1,086 to 1,227).
+  The remark in section 10 that "fewer lost prefixes per request than main" is not supported holds for the
+  totals it used (new tokens per request); on the per-turn accounting the prediction is met.
+- **Resolved from section 7: the offload is net positive at 1P:2D 60 lanes.** Main + offload: 24,159 to 25,775
+  tok/s per chip; no offload: 23,023 and 22,396 (-9.0% and -11.5% against the mean of main), with 12% to 28% more
+  lost prefix per request (1,378 and 1,387 against 1,086 to 1,227) and 329 to 535 s more of the phase in
+  `get_next_batch_to_run` (table below). Two runs against four.
+
+Is anything worse in the gated runs that explains 2% to 4% less throughput than the same-hour base?
+
+| Prefill, rank 0, timed phase | Four main + offload runs (range) | `ub-of4-base` | `ub-of4-g180a` | `ub-of4-g180b` | `ub-of3-nooff60a` | `ub-of3-nooff60b` | `ub-of4-g0` |
+|---|---|---|---|---|---|---|---|
+| Tokens computed (M) | 33.5 to 35.2 | 35.11 | 32.47 | 32.33 | 33.10 | 32.95 | 45.12 |
+| Stage `process_batch_result` (s) | 750 to 824 | 814 | 711 | 706 | 828 | 742 | 1,160 |
+| Stage `get_next_batch_to_run` (s) | 979 to 1,169 | 979 | 1,093 | 1,176 | 1,498 | 1,514 | 1,081 |
+| Wait: eviction for an allocation (s) | 698 to 890 | 698 | 756 | 874 | 1,119 | 1,124 | 560 |
+| Wait: backup ack (s) | 644 to 830 | 644 | 697 | 823 | 1,057 | 1,062 | 449 |
+| Wait: for the running forward (s) | 455 to 654 | 455 | 516 | 650 | 831 | 836 | 319 |
+| Wait: host load, s / loads | 347 to 432 / 2,215 to 2,555 | 347 / 2,503 | 356 / 2,395 | 422 / 2,214 | 514 / 2,394 | 526 / 2,611 | 232 / 1,510 |
+| Host eviction calls / s in them | 53,406 to 63,252 / 42 to 48 | 53,406 / 42 | 71,257 / 42 | 64,179 / 39 | 91,148 / 48 | 91,331 / 44 | 60,354 / 160 |
+| Synchronous backups at eviction (count) | 82,784 to 92,130 | 82,784 | 96,639 | 88,265 | 111,906 | 113,756 | 69,558 |
+
+- Nothing in the lost-prefix accounting is worse: every bucket and class is equal or better, and the gated runs
+  compute 3.9% and 5.8% fewer tokens per request.
+- What is lower is the amount of work the prefill got through: 32.47M and 32.33M tokens computed against 35.11M
+  in the same-hour base (-7.5%, -7.9%), below all four main runs (33.5M to 35.2M) and equal to the runs without
+  the offload (33.0M, 33.1M). About 105 s less `process_batch_result` and 114 s and 197 s more
+  `get_next_batch_to_run` than the same-hour base.
+- **It cannot be told from noise.** `ub-of4-base` has the shortest cache waits of the four main runs; the gated
+  runs (1,093 s, 1,176 s) are inside or 7 s above main's range (979 to 1,169 s), as are their requests (5,910 and
+  6,002 in 5,783 to 6,211) and tok/s per chip (24,521 and 24,989 in 24,159 to 25,775).
+- If there is a systematic part, it is here *(inference)*: on the counters that describe how much eviction work
+  the host tier does, both gated runs sit between main and no offload (host eviction calls 64K and 71K against 53K
+  to 63K and 91K; synchronous backups 88K and 97K against 83K to 92K and 112K to 114K). With the mark, the
+  prefill's host evictions fell on whole pushed paths; without it the tree's own LRU does that work. The saved
+  recompute (about 2M tokens, 6% of the prefill's compute) would then be paid back in cache waits. Three or more
+  runs a side on `get_next_batch_to_run` would settle it.
+- Costs that did rise: new tokens landed on the decodes, 45.4M and 47.0M against 34.3M (+32%, +37%), and in
+  `ub-of4-g180b` recalled tokens that were already on the prefill's device, 13.1M against 7.3M.
+
+### 11.3 The no-gate collapse (`ub-of4-g0`)
+
+**What collapses is the window tier, not the full KV.** Of the 28.17M lost-prefix tokens, 18.91M (67%) are full
+KV the prefill still held and could not resume from; 673 of the 815 lost turns have 4,096 tokens or more of it
+and `swa_branch` is set in 752. In the other nine runs this class is 0.31M to 1.81M. "Full KV gone" also rises
+(9.26M against 4.5M to 6.7M in the main, gated and no-offload runs), mostly as the newest few thousand tokens of
+sessions that came back within 30 s (5.02M over 546 turns). In 285 lost turns the request resumed from a
+boundary whose window was in host RAM while the full KV below it was still on the device (`host_loaded` above
+`host_promised`, 43.7M tokens; 5 to 11 turns and 0.2M to 0.8M in every other run): **the device had dropped
+these sessions' windows and kept their full KV, and the newest boundary had no window anywhere.**
+
+Time course, 3-minute buckets of the timed phase (requests by end time, lost turns by start time; counters from
+the cumulative lines):
+
+| min | req/s | TTFT mean (s) | Queue mean | Hit rate (batches) | New tokens (M) | Lost turns | Full KV gone / held, not resumable (M) | Pushes started (tails) | Recalls inserted / abandoned for no host memory | Host tokens evicted: stored on a decode / not stored (M) | Host eviction call (ms each) | Synchronous backups classed "other" |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 to 3 | 2.11 | 1.0 | 0.6 | 0.9255 | 2.30 | 8 | 0.19 / 0.20 | 41 (14) | 9 / 0 | 0.63 / 0.00 | 2.0 | 0 |
+| 3 to 6 | 1.28 | 3.3 | 8.2 | 0.9544 | 1.34 | 30 | 0.92 / 1.21 | 65 (33) | 31 / 0 | 1.62 / 0.07 | 1.2 | 0 |
+| 6 to 9 | 0.67 | 72.2 | 21.8 | 0.8787 | 2.55 | 7 | 0.29 / 0.27 | 73 (51) | 13 / 0 | 1.68 / 0.02 | 0.9 | 0 |
+| 9 to 12 | 3.01 | 12.8 | 15.0 | 0.9614 | 2.72 | 7 | 0.03 / 0.24 | 197 (139) | 8 / 0 | 2.20 / 0.19 | 0.6 | 0 |
+| 12 to 15 | 2.69 | 4.0 | 4.6 | 0.9592 | 2.93 | 28 | 0.33 / 0.59 | 166 (102) | 38 / 0 | 1.79 / 0.14 | 1.0 | 0 |
+| 15 to 18 | 1.93 | 12.4 | 15.3 | 0.9319 | 3.13 | 23 | 0.81 / 0.47 | 130 (83) | 32 / 0 | 2.63 / 0.11 | 1.2 | 0 |
+| 18 to 21 | 1.43 | 24.7 | 16.7 | 0.9010 | 3.34 | 87 | 0.46 / 2.22 | 87 (59) | 24 / 0 | 1.28 / 0.44 | 1.6 | 0 |
+| 21 to 24 | 1.16 | 35.6 | 14.7 | 0.9025 | 3.10 | 95 | 0.52 / 1.76 | 62 (29) | 25 / 0 | 0.87 / 0.77 | 1.7 | 1 |
+| 24 to 27 | 1.01 | 45.5 | 15.2 | 0.8869 | 3.23 | 85 | 0.69 / 1.69 | 22 (12) | 22 / 7 | 0.76 / 0.58 | 3.8 | 113 |
+| 27 to 30 | 0.96 | 42.7 | 15.4 | 0.8831 | 3.29 | 101 | 1.18 / 1.97 | 14 (2) | 13 / 5 | 0.22 / 0.59 | 4.6 | 253 |
+| 30 to 33 | 0.69 | 59.4 | 14.2 | 0.8526 | 3.18 | 72 | 0.79 / 1.72 | 22 (10) | 16 / 1 | 0.94 / 0.52 | 2.6 | 35 |
+| 33 to 36 | 0.78 | 57.1 | 16.8 | 0.8341 | 3.44 | 81 | 0.86 / 1.93 | 8 (4) | 15 / 10 | 0.77 / 0.48 | 4.7 | 225 |
+| 36 to 39 | 0.74 | 63.2 | 18.8 | 0.8179 | 3.49 | 81 | 0.89 / 2.31 | 4 (1) | 7 / 8 | 0.60 / 0.50 | 5.3 | 308 |
+| 39 to 42 | 0.74 | 81.5 | 19.6 | 0.8318 | 3.21 | 78 | 0.84 / 1.68 | 12 (2) | 9 / 6 | 0.21 / 0.64 | 5.5 | 210 |
+| 42 to 45 | 0.83 | 70.9 | 18.1 | 0.8063 | 3.52 | 32 | 0.47 / 0.66 | 17 (7) | 13 / 2 | 0.85 / 0.73 | 5.6 | 160 |
+
+(The slow bucket at 6 to 9 minutes is in the gated runs too: `ub-of4-g180a` 1.48 req/s, queue 18, 3 lost turns.)
+
+Loss rate of returning turns by how long the session had been off the prefill when the request was admitted
+(idle gap + queue wait; queue wait = `waited` of the first `Recompute diag` line, else the TTFT): turns / lost
+turns (share) / lost M.
+
+| Idle gap + queue wait | `ub-of4-g0`, first 18 min | `ub-of4-g0`, after minute 18 | `ub-of4-g180a` | `ub-of4-g180b` | `ub-of4-base` | `ub-of3-nooff60a` | `ub-of2-c60` |
+|---|---|---|---|---|---|---|---|
+| 0 to 20 s | 1,437 / 6 (0.4%) / 0.26 | 418 / 11 (2.6%) / 0.27 | 3,762 / 4 (0.1%) / 0.25 | 3,775 / 6 (0.2%) / 0.38 | 3,835 / 4 (0.1%) / 0.28 | 3,408 / 5 (0.1%) / 0.34 | 3,504 / 4 (0.1%) / 0.30 |
+| 20 to 40 s | 199 / 6 (3.0%) / 0.21 | 407 / **353 (86.7%)** / 11.71 | 516 / 1 (0.2%) / 0.15 | 545 / 0 (0.0%) / 0.00 | 613 / 2 (0.3%) / 0.19 | 552 / 0 (0.0%) / 0.00 | 447 / 6 (1.3%) / 0.39 |
+| 40 to 60 s | 91 / 11 (12.1%) / 0.41 | 180 / 150 (83.3%) / 5.21 | 228 / 2 (0.9%) / 0.05 | 222 / 2 (0.9%) / 0.03 | 224 / 2 (0.9%) / 0.05 | 232 / 2 (0.9%) / 0.04 | 278 / 2 (0.7%) / 0.54 |
+| 60 to 120 s | 47 / 12 (25.5%) / 0.31 | 103 / 78 (75.7%) / 2.06 | 249 / 0 (0.0%) / 0.00 | 247 / 1 (0.4%) / 0.01 | 248 / 1 (0.4%) / 0.01 | 265 / 1 (0.4%) / 0.07 | 286 / 9 (3.1%) / 0.67 |
+| 120 to 300 s | 101 / 28 (27.7%) / 0.88 | 100 / 80 (80.0%) / 2.51 | 243 / 8 (3.3%) / 0.54 | 261 / 3 (1.1%) / 0.17 | 251 / 17 (6.8%) / 1.05 | 224 / 10 (4.5%) / 0.42 | 222 / 47 (21.2%) / 2.18 |
+| 300 s and more | 80 / 40 (50.0%) / 3.47 | 51 / 40 (78.4%) / 0.88 | 162 / 36 (22.2%) / 4.24 | 166 / 38 (22.9%) / 4.25 | 164 / 56 (34.1%) / 5.43 | 156 / 54 (34.6%) / 6.75 | 164 / 65 (39.6%) / 6.36 |
+
+Reading, in order of time:
+
+1. **From the start the prefill's host tier holds a resumable boundary for much less time than in any other
+   run.** In the first 18 minutes, with throughput still normal in the good buckets (2.7 to 3.0 req/s at a hit
+   rate of 0.96), 12% of the turns that had been off the prefill for 40 to 60 s lose their prefix, 26% at 60 to
+   120 s and 28% at 120 to 300 s; the gated, base and no-offload runs lose 0% to 1% up to 120 s.
+2. Between minutes 13 and 17 the queue grows from 2 to 18 requests at an unchanged hit rate (0.945 to 0.961),
+   while recalls run at 11 to 14 a minute (0 to 13 per three minutes in `ub-of4-g180a`) and pushes at 36 to 61 a
+   minute, over half of them tails.
+3. **From minute 18 any session that was off the prefill for more than about 20 s has lost its newest boundary**:
+   87% at 20 to 40 s, 76% to 83% beyond, 2.6% under 20 s. Throughput is then set by recompute: 0.7 to 1.4 req/s
+   at 3.1M to 3.5M new tokens per three minutes, lost turns wait 30 s in the queue on average (TTFT p50 75 s),
+   and the wait itself keeps every session past the 20 s. This is the amplifier; it is not the origin (step 1).
+4. From minute 24 the host side fails to make room: 39 recalls abandoned for no host memory (none in any other
+   run), 1,316 synchronous backups of 2.3K tokens on average that `cache_wait_diag` classes "other" (the
+   copy-ahead walk reached the node and queued no copy: by its code no host room, a stale window, or only
+   component state missing; none in any other run), host eviction calls at 2.6 to 5.6 ms each instead of 0.6 to
+   2.0. Pushes fall to 4 to 22 per three minutes with no slot in use (0 to 0.2 in flight on average), so the
+   selection finds nothing pushable, and the prefill evicts as many host tokens that no decode holds as tokens
+   that one does (0.5M to 0.7M against 0.2M to 0.9M per three minutes; 25% of the phase's host evictions against
+   0.5% and 1.8% in the gated runs): host KV is leaving before it could be pushed.
+
+The candidates, each against the data and the code:
+
+| Candidate | Verdict | Data | Code |
+|---|---|---|---|
+| Plain host eviction of full KV | Not the driver | Host tokens evicted 22.8M against 37.4M and 35.7M in the gated runs, 6.3K per request against 6.3K and 6.0K; 67% of the lost tokens are KV the prefill still holds | |
+| The window (SWA) tier loses boundaries | **Yes: this is the class that grows** | 18.91M of 28.17M; `swa_branch` set in 752 of 815 lost turns; full KV still on the device below a host window in 285 turns (43.7M tokens); the step at 20 s | A match can end at a node only with a whole window of sliding-window KV above it (`create_match_validator`). The prefill's device window pool is 313,344 tokens (153 windows), its host window pool 1,834,240 (895 windows) |
+| The draft sidecar displaced | Not a separate event | `pulled_draft_swa_tokens` equals `pulled_swa_tokens` in every run | The sidecar has no allocator; it is addressed by the window pool's host pages (`radix_host_ops.draft_swa_host_pool`) |
+| A path host-locked by a push in flight when its next turn arrives: the request waits or recomputes | Ruled out | At most 0.83 pushes in flight on average in any 3-minute bucket, never 4 at a 30 s sample | Host locks are reference counts; the load-back and the admission take their own (`UnifiedRadixCache.load_back`, `_lock_node(..., lock_host=True)`) and none tests for another holder. A host lock blocks host eviction, duplicate reclaim and the write-back drop of the node. It is not neutral for windows, see below |
+| Recalls landing over other sessions' host KV | Contributes, through the window pool rather than the full pool | Recalls inserted 275 against 77 and 96 (gated) and 125 (base); they land 563,200 tokens of windows, 31% of the host window pool (9% and 11% gated, 14% base); 39 fail for memory; 16.5M recalled tokens adopted as backups of device-resident nodes | A landing makes room in the window pool by evicting that pool's LRU tail (`_reserve_host_landing`), and when the tail is a host leaf the whole leaf goes, full KV included (`SWAComponent._evict_host_node`): window pressure evicts full KV out of the full tier's order |
+| Copy channel or transfer link saturated by tail pushes | Ruled out | `ub-of4-g0` moves less than the gated runs: 920 pushes against 1,141 and 1,139, 21.9M new tokens landed against 45.4M and 47.0M, 44.2M tokens recalled in 2,720 s (16K a second against read rates of 250K to 490K, section 4.3); backup ack waits 32 ms each against 70 to 98, host loads 153 ms against 139 to 191 | |
+| Congestion feedback | Yes, as the amplifier | Step 3 above | |
+
+How pushing active sessions strips windows is **not established** from these logs: there is no counter of the
+window pools and `SGLANG_SWA_DROP_DIAG` was off. The code offers three paths, all specific to a push or recall on
+a path that is in use, which is what the gate prevents (with a gate the pusher also skips a leaf while a request
+that ended on it is queued or running; with 0 the whole test is off, `_pick_coldest_host_leaf`). *(Inference for
+all three; they are not exclusive.)*
+
+- **Windows dropped from the device without a host copy.** The device window walk backs a slice up before
+  dropping it only for a node without a Full host copy; for a node that has one the slice is dropped unless
+  `SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES` is on (`SWAComponent._evict_device_next_node` and `_walk_backs_up`;
+  the code's own comment: "A Full host copy says nothing about the window: a loaded-back or copied-ahead node can
+  hold a device-only window slice"). The offload makes that state: a recall gives every device-resident node of
+  the recalled range a Full host copy and no window (`adopt_received_backups` calls `commit_backup(node, pages,
+  {})`; 16.5M tokens here, 6.6M and 13.1M gated, 7.3M base), and a push or recall host lock keeps Full host
+  copies of device nodes from being reclaimed as duplicates while it is held. This is the path that fits the
+  285 turns with full KV on the device and no device window. The same walk, on loaded-back or copied-ahead
+  nodes, is the likely source of the 1.4M to 1.8M "held, not resumable" in the runs without the offload.
+- **The host window pool's eviction order.** `lock_host_path` takes `inc_host_lock_ref` on every node of the
+  path, which for the window component locks each node's trailing window: the slices leave the pool's LRU list
+  and are put back at its most-recent end on release (`SWAComponent.acquire_component_lock` /
+  `release_component_lock`). The tree's own copy-ahead pins Full only, with the comment that an SWA host lock
+  "would hold a window of ancestors off the SWA host LRU and steer SWA host eviction onto host leaves"
+  (`hicache_write_back_copy_ahead._pin_full_host`). Without the gate these cycles run on active paths after every
+  turn, so their old slices stay young and the slices of sessions that are waiting to return, and whole young
+  host leaves, are evicted instead (the "not stored" evictions). With the mark (`ub-of2-c60`) the pushed path
+  was evicted from the full host tier soon after and its slices with it, which would explain why that run lost
+  9% and not 41%.
+- **A host window pool that cannot take new slices.** The room failures of step 4. Whether the pool is held by
+  locks, by slices outside its LRU list or by something else cannot be read; the failures start six minutes after
+  the losses, so they may be a consequence.
+
+Checks that would settle it, cheapest first: (1) rerun `ub-of4-g0` for 30 minutes with `SGLANG_SWA_DROP_DIAG=1`
+(one line per window dropped while its node keeps full KV, with the node's tier, `backuped` flag and caller
+chain: device walk, host LRU walk or landing) and with the verification log, after adding the prefill's host
+window pool occupancy to its gauge (the decode's gauge has it, the prefill's does not); (2) the same run with
+`SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES=1`, and separately with `SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED=1`, the
+two existing switches written for "full KV cached and no boundary a match can end at" (their setting in the
+recipe of these runs was not checked; the defaults are off); (3) host locks of the push and of the recall plan
+on the Full component only.
+
+The gate avoids the condition, it does not remove the fault: the same tree already loses 12% to 28% of the
+turns off the prefill for 40 to 300 s before anything collapses, and no gate between 0 and 180 s was run.
+
+### 11.4 What this says about the next step
+
+With the gate and without the mark the offload is close to its useful limit for hit rate at this layout. The
+gated runs still lose 4.8M to 5.2M tokens of prefix per phase, 15% to 16% of what the prefill computes; serving
+all of it would move the prefill's hit rate from 0.9593 and 0.9601 to at most 0.966, and 4.0M to 4.2M of it is
+35 or 36 turns of sessions idle five minutes or more whose full KV is gone from the prefill and was not brought
+back from a decode: a question of how much KV the three hosts keep for that long (12.3M tokens on the prefill,
+13.2M on each decode, of which the decodes evicted 10M to 19M landed tokens per 1,500 s in the logged runs), not
+of push policy, which is at 2% to 3% in the 120 to 300 s bucket and at 0% to 1% below it. The offload already
+recovers a third of what a prefill without it loses (4.8M to 5.2M against 7.6M to 7.8M). The larger levers are
+elsewhere. First, the time the prefill spends in cache waits: 979 to 1,197 s of a 2,700 s phase with the
+offload and 1,498 to 1,514 s without it; the runs without the offload are 9% to 12% below main and spend 300 to
+535 s more there, and the gated variant may have given 100 to 200 s back (not separable from noise). Second,
+the window tier: "full KV held, not resumable" is 0.4M to 0.6M in the gated runs, 1.4M to 1.8M without the
+offload and two thirds of the no-gate collapse, and two switches for it exist untested here. The decode-resident
+prefix share is not a throughput lever at a prefill-bound layout: it removes transfer bytes, the prefill still
+has to hold the prefix to compute the new tokens, and the run that raised the share from 41% to 46% of requests
+to 61% to 65% by pushing active sessions is the one that collapsed.
