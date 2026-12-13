@@ -4276,3 +4276,9 @@ All gsc, one hour, 4 chips, image `muse-submission-dcc5fd2f60`, adaptive interva
 | 16; 3, 8, 256 | far end with bounded TTFT | 17K to 19K at 450 to 480, TTFT p90 25 to 35 s | |
 
 The last three are the comparison P/D needs: an aggregated engine at a TTFT near P/D's.
+
+Submitted 19:59 UTC (aggregated): `j-3d6eac99-b59c-45ee-b142` and `j-fc33a6a3-b17c-475d-b43a` (32 lanes; 3, 8, 256,
+repeats), `j-e635c34b-9188-4d9c-a3ac` (32; 4, 8, 256, repeat), `j-69e6fb26-0759-464c-bbbf` (32; 8, 4, 256, repeat),
+`j-c38c19a3-c60e-42fd-91b3` (32; 5, 8, 256), `j-8ac5b8bf-e832-4b6c-b9ca` (32; 6, 8, 256), `j-91f6b377-2a14-43cf-81e4`
+(32; 4, 8, 512), `j-f779453e-d8fa-44d9-ad6b` (32; 3, 8, 512), `j-d9115188-ddca-46f4-a042` (22; 4, 8, 256),
+`j-9d8638a5-698b-4626-b5f2` (16; 4, 8, 256), `j-88e87c43-5d7b-444c-917f` (16; 3, 8, 256).
