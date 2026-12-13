@@ -3790,3 +3790,38 @@ dominate.
 | 1P:2D, 32, cap 2, 8-token verify | 18.5K to 20K at p90 380 to 400 | under 17K |
 
 The 8-token predictions rest on one data point (22 lanes, cap 2) and are the least certain.
+
+### 15:40 UTC: nine runs submitted; a 36-lane set added; one stuck run deleted
+
+- Submitted (gsc, 12 chips each, ids in the order of the 15:30 table): `j-d61c91a6-a751-473e-a5f9` and
+  `j-0a4f3f1a-8dd7-4933-9a6d` (1P:2D, 48 lanes, cap 4, repeats), `j-dc3205a9-a12a-4643-861b` (cap 5),
+  `j-ba386836-b259-4657-b3b7` (cap 6), `j-8c3d821c-64c0-425c-8e67` (cap 8), `j-0246b034-5641-4169-8181` (cap 4,
+  8-token verify), `j-9ea84dcc-402e-402d-83af` (cap 3, 8-token), `j-fcaf0043-95dd-4f61-9843` (40 lanes, cap 2,
+  8-token), `j-6750b1c6-062d-4ca8-be12` (32 lanes, cap 2, 8-token).
+- `j-32356e1d-8f6d-40dc-923d` (4P:6D, 224 lanes, cap 12, gsc) sat in the queue for 86 minutes with its quota
+  reserved: "GKE slice activation retry limit reached (2/2)", one slice STALE after a failed topology operation.
+  Deleted (mine); not resubmitted, since the nap run of the same layout with cap 8 has landed.
+- Trace check for sweet spots: the per-trace data of twelve runs (`lad/mix/`) shows no usable structure beyond what
+  the table of lane counts already says. Runs sample different traces and different parts of the same trace
+  (per-trace mean input differs by a median 18% between the 48-lane and 144-lane runs), so the mix cannot be read
+  off a trace order. The measured means are smooth in the lane count: highest at 32 to 36 lanes (174K to 182K),
+  165K at 40, 150K to 157K at 44 to 48, 141K at 52, 124K to 139K from 56 to 224.
+- **36 lanes for 1P:1D.** One run exists (cap 16: 173,616 tokens per request, 1.385 requests per s, lane-bound).
+  36 lanes supply 12% more requests than 32 at nearly the same tokens per request, so wherever the decode's
+  capacity is above the lane supply (caps 6 and up) 36 lanes should beat both 32 and 44. Predictions:
+
+| Run (1P:1D) | Prediction | Falsifier |
+|---|---|---|
+| 36 lanes, cap 8 | 29.0K to 30.0K at p90 200 to 210 | under 28.6K at 205 (no gain over 28,951 at 200.0) |
+| 36 lanes, cap 6 | 27.2K to 28.2K at p90 230 to 240 | not 2% above 26,558 at a p90 of 230 or more |
+| 36 lanes, cap 10 | 29.6K to 30.4K at p90 180 to 190 | under the line joining 30,745 at 174.2 and 28,951 at 200.0 |
+| 38 lanes, cap 8 | 29.0K to 30.0K at p90 198 to 208 (token mix at 38 lanes not measured) | as for 36 lanes, cap 8 |
+| 34 lanes, cap 6 | 26.8K to 27.6K at p90 233 to 240 (mix at 34 not measured) | under 26,558 |
+
+- **Sizing of "let the prefill decode" with today's data.** At 48 lanes the lanes supply at most about 2.1 requests
+  per s (measured with no decode queue: 2.12 at 1P:5D, 2.00 at 1P:3D), and requests carry 153K tokens, so a pair
+  whose prefill decodes in its idle time is bounded by 2.1 x 153K / 8 = 40K tok/s per chip. The aggregated line is
+  39.6K at p90 131 and 36.8K at 156. A hybrid therefore reaches parity at best in the range where P/D is behind,
+  and above p90 250 the plain ratio (one prefill, two capped decodes) is already ahead without an engine change.
+  Recorded as: not worth the multi-day engine change on today's numbers; reopen only if the token mix at higher
+  lane counts changes.
