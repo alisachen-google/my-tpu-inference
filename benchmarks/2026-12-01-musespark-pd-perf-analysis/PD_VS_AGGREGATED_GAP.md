@@ -13,7 +13,7 @@ true only against the four `devjain-tp-best` jobs**: an aggregated engine given 
 batch, the queue taken in TTFT) is above P/D at every p90.
 
 **1. Aggregated with a small cap** (32 lanes, 4 chips, image `muse-submission-dcc5fd2f60`, decode interval 256,
-adaptive interval off; dash sheet `alisachen-muse-tpu7x-agg-smallcap-frontier`; single runs, repeats in flight):
+adaptive interval off unless noted; dash sheet `alisachen-muse-tpu7x-agg-smallcap-frontier`; caps 3 and 4 repeated, the others single runs):
 
 | Profile (running, verify) | Job | tok/s per chip | p90 / p50 | TTFT mean / p90 | Against the `devjain-tp-best` line (public aggregated points past 343) |
 |---|---|---|---|---|---|
@@ -21,9 +21,10 @@ adaptive interval off; dash sheet `alisachen-muse-tpu7x-agg-smallcap-frontier`; 
 | 12, 4 | `j-8d47d829-033b-4091-a373` | 33,329 | 220.4 / 294.5 | 23.5 / 16.0 s | +12% |
 | 8, 4 | `j-d97a042b-a84a-474c-8c0f` | 33,123 | 233.6 / 299.0 | 24.0 / 21.2 s | +18% |
 | 6, 4 | `j-76688717-9e5d-493d-b655` | 30,955 | 283.1 / 336.5 | 27.6 / 28.1 s | +35% |
-| 4, 8 | `j-a6fe22aa-cc18-4908-9718` | 24,681 | 368.7 / 462.7 | 41.8 / 49.2 s | +46% |
+| 4, 8 (two runs) | `j-a6fe22aa-cc18-4908-9718`, `j-e635c34b-9188-4d9c-a3ac` | 24,681 and 25,115 | 368.7 / 462.7 and 365.3 / 459.4 | 42 / 45 to 49 s | +46% to +47% |
 | 4, 4 | `j-2b6f3a16-ce41-45fc-991c` | 24,293 | 368.3 / 440.5 | 43.2 / 58.4 s | +43% |
-| 3, 8 | `j-9d089fc1-2579-4fbd-97cc` | 19,773 | 460.7 / 627.5 | 57.3 / 84.0 s | +57% |
+| 4, 8, interval 512 | `j-91f6b377-2a14-43cf-81e4` | 25,020 | 388.5 / 481.5 | 44.0 / 39.3 s | +54% |
+| 3, 8 (three runs) | `j-9d089fc1-2579-4fbd-97cc`, `j-3d6eac99-b59c-45ee-b142`, `j-fc33a6a3-b17c-475d-b43a` | 19,545 to 19,817 | 457.8 to 460.7 / 619 to 628 | 57 / 82 to 94 s | +55% to +57% |
 
 Not on this line: interval 128 (worse than 256 on both axes at caps 4 and 3), cap 2 (worse than cap 3 on both).
 

@@ -4362,3 +4362,36 @@ chip-seconds per request in P/D (idle +1.13, decode -0.64, prefill +0.06; +10%) 
 reading of mine (section 14's note that the buckets do not separate prefill from decode) is resolved: in the
 aggregated log a prefill batch is one long program (p50 386 ms) under the same name as the decode steps, so the
 split has to be by duration.
+
+### 21:50 UTC: aggregated repeats hold; interval 512 is better than 256 at cap 4; the guard settings give the P/D decode 2.5% to 3%
+
+Aggregated, 32 lanes (gsc, one hour):
+
+| Profile (running, verify, interval) | Job | tok/s per chip | p90 / p50 | TTFT mean / p90 | Against the first run | Prediction held? |
+|---|---|---|---|---|---|---|
+| 3, 8, 256, second run | `j-3d6eac99-b59c-45ee-b142` | 19,817 | 458.8 / 624.3 | 57.2 / 94.0 s | +0.2%, -0.4% | yes |
+| 3, 8, 256, third run | `j-fc33a6a3-b17c-475d-b43a` | 19,545 | 457.8 / 619.2 | 57.7 / 81.7 s | -1.2%, -0.6% | yes |
+| 4, 8, 256, second run | `j-e635c34b-9188-4d9c-a3ac` | 25,115 | 365.3 / 459.4 | 42.1 / 45.1 s | +1.8%, -0.9% | yes |
+| 4, 8, 512 | `j-91f6b377-2a14-43cf-81e4` | 25,020 | 388.5 / 481.5 | 44.0 / 39.3 s | against interval 256 (mean of two, 24,898 at 367.0): +0.5% throughput, +5.9% p90 | yes (p90 +5% to +10% at 0% to -5% throughput) |
+
+- **The cap 3 point is established**: three runs, 19,545 to 19,817 at p90 457.8 to 460.7 (spread 1.4% and 0.6%).
+  The cap 4 point has two runs within 1.8%.
+- **Interval 512 beats 256 at cap 4** (same throughput, p90 388.5 against 367): half as many prefill
+  interruptions and the cap, not the prefill cadence, sets the request rate. It replaces the interval-256 cap 4
+  runs on the aggregated line. Interval 512 at cap 3 is still running.
+
+P/D decode with the aggregated profile's guard settings (recompiles frozen after warm-up, guard filter, guard
+skip), 1P:1D, 16 lanes, cap 1, 8-token verify:
+
+| | Base `j-be2fde6f-b828-4448-9ff6` | With the settings `j-23c80ef8-294c-4e14-bcb3` | Change |
+|---|---|---|---|
+| tok/s per chip | 7,836 | 7,978 | +1.8% |
+| p90 / p50 interactivity | 413.6 / 476.3 | 425.8 / 488.2 | +2.9% / +2.5% |
+
+- Under the prediction (median +4% to +8%), above the falsifier (2%). It is about 0.2 ms of an 8.4 ms step, the
+  size the tree's own comment gives for these settings. The run served the whole hour with recompiles frozen, so
+  the P/D decode compiles nothing at serving time.
+- So guard evaluation is a small part of the 1.7 ms that separates the two engines' step at one request (7.10
+  against 5.38 ms). The rest is per-step host work the aggregated loop does not have: the decode's queue pass
+  (1.6 ms of scheduler time per iteration, `process_queue`) and the per-step HiCache acknowledgement poll (the
+  aggregated tree polls every 50th step). Both are code, not settings.
