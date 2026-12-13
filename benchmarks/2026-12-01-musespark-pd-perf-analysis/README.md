@@ -7,6 +7,8 @@ over Raiden, AgentX trace replay), against TPU aggregated serving and the VR200 
 The step-by-step record of every idea tried, including the wrong ones, is in [JOURNAL.md](JOURNAL.md).
 
 Later work (2026-12-12): the write-back idle-time work on the prefill, with metrics and cycle diagrams, is in
+**Read first (2026-12-13): [PD_VS_AGGREGATED_GAP.md](PD_VS_AGGREGATED_GAP.md), the fair comparison with the best aggregated curve; it corrects section 18.**
+
 [WRITE_BACK_JOURNEY.md](WRITE_BACK_JOURNEY.md); the decode-DRAM offload trace (duplication, coverage, transfer
 headroom, architecture note) is in [OFFLOAD_TRACE.md](OFFLOAD_TRACE.md); the daily log is [MAIN_PORT.md](MAIN_PORT.md).
 
@@ -1708,7 +1710,8 @@ aggregated; its layout keeps it below.
 
 All P/D runs here are main (image `main-1f9d9f683c`) with the megakernel ports and the decode-DRAM offload, AgentX
 trace replay, 45-minute timed phase on the nap queue unless noted, none crossing 00:00 UTC (see 18.6). Details by
-topic: [INTERACTIVITY_ATTRIBUTION.md](INTERACTIVITY_ATTRIBUTION.md), [WRITE_BACK_JOURNEY.md](WRITE_BACK_JOURNEY.md),
+topic: [PD_VS_AGGREGATED_GAP.md](PD_VS_AGGREGATED_GAP.md) (fair comparison with `devjain-tp-best`, later than this section and
+correcting it), [INTERACTIVITY_ATTRIBUTION.md](INTERACTIVITY_ATTRIBUTION.md), [WRITE_BACK_JOURNEY.md](WRITE_BACK_JOURNEY.md),
 [OFFLOAD_FIX_POSTMORTEM.md](OFFLOAD_FIX_POSTMORTEM.md), [GLM_PD_COMPARISON.md](GLM_PD_COMPARISON.md), daily log
 [MAIN_PORT.md](MAIN_PORT.md).
 

@@ -1,0 +1,160 @@
+# P/D against the best aggregated curve: a fair comparison and where the gap is (2026-12-13)
+
+Muse Spark, AgentX, TPU7x. "Aggregated" here is `devjain-tp-best`, the aggregated line on dash
+`d-98daa381-510e-4d1f-8641`, not my own reruns of the submission profile (see the correction in README 18.2).
+Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubench-muse/tracemix.py`.
+
+## 1. The two curves
+
+`devjain-tp-best` (4 chips, 3,600 s, image `muse-submission-fd30f88e01`; profile = running requests, verify
+tokens, decode steps between prefill batches):
+
+| Lanes | Profile | Job | tok/s per chip | p90 / median interactivity | Requests per s | TTFT mean |
+|---|---|---|---|---|---|---|
+| 10 | 8, 4, 256 | `j-3f8f7558-3cd9-43d0-bad9` | 17,915 | 342.6 / 453.1 | 0.437 | 2.5 s |
+| 16 | 16, 4, 256 | `j-a9854b16-951f-4748-8d6c` | 25,462 | 252.8 / 348.1 | 0.677 | 3.7 s |
+| 22 | 16, 4, 256, adaptive interval off | `j-70831c76-1413-4fe6-9bb7` | 29,601 | 221.9 / 301.5 | 0.765 | 11.4 s |
+| 32 | 20, 4, 64, adaptive interval off | `j-c4ff0378-70df-4de9-9a9c` | 41,528 | 113.1 / 148.0 | 1.010 | 7.6 s |
+
+The image's own profiles use interval 64 at every load; interval 256 is what lifts the 10- to 22-lane points.
+
+Our P/D best points (dash sheet `alisachen-muse-tpu7x-pd-best-frontier`):
+
+| p90 | Layout, lanes | Job (carrier for nap runs) | tok/s per chip | `devjain-tp-best` there | Gap |
+|---|---|---|---|---|---|
+| 131.0 | 1P:1D, 48 | `j-f3907970-07eb-436c-8add` | 34,004 | about 39,570 | -14% |
+| 156.1 | 2P:3D, 112, active-session routing | `j-b9982b79-957c-437d-9ec7` | 30,026 | about 36,810 | -18% |
+| 159.1 | 2P:3D, 112, active-session routing | `j-4ac7e207-0a90-434b-995a` | 29,581 | about 36,490 | -19% |
+| 177.4 | 2P:3D, 112, gateway, cap 12 | `j-049ef150-c770-45e8-9d0d` | 29,209 | about 34,480 | -15% |
+| 196.7 | 3P:5D, 144, active-session routing | `j-987b9163-7e8b-4bac-8d58` | 26,462 | about 32,360 | -18% |
+| 197.1 | 3P:5D, 144, gateway | `j-eff1a6ed-965c-416a-bdf0` | 26,156 | about 32,320 | -19% |
+| 201.1 | 3P:5D, 144, gateway | `j-459835a8-cdee-4ea8-af6c` | 25,437 | about 31,880 | -20% |
+| 222.6 | 3P:5D, 120, gateway | `j-579a2bbf-8cc7-424e-9c62` | 22,383 | 29,507 | -24% |
+
+"There" is a straight line between the aggregated points; it has no measurement between p90 113 and 222, which
+is where six of our eight points sit. Same chip on both sides, so the per-dollar gap is the same percentage.
+
+## 2. The gap is two factors, and the larger one is not engine efficiency
+
+tok/s per chip = requests per chip-second x tokens per request.
+
+| p90 | Chip-seconds per request, P/D | Aggregated there (interpolated) | P/D against aggregated | Tokens per request, P/D | Aggregated | P/D against aggregated |
+|---|---|---|---|---|---|---|
+| 131 | 4.52 | 4.17 | 8% worse | 154K | 163K | -6% |
+| 156 | 4.25 | 4.46 | 5% better | 127K | 161K | -21% |
+| 177 | 4.38 | 4.71 | 7% better | 128K | 159K | -19% |
+| 197 | 4.94 | 4.93 | equal | 131K | 157K | -17% |
+| 223 | 5.84 | 5.24 | 11% worse | 131K | 155K | -15% |
+
+Aggregated chip-seconds per request are measured at p90 113.1 (3.96) and 221.9 (5.23) and interpolated between;
+the controls of section 7 replace the interpolation.
+
+(Tokens per request are input plus output on both sides.)
+
+**Per request served, P/D is within 11% of the best aggregated curve and ahead at p90 156 to 177. What reads as
+-15% to -24% on the dashboard is mostly that our multi-engine runs replay requests with fewer tokens.**
+
+### The token mix follows the lane count
+
+Mean input tokens per request (profiled requests; several independent runs per lane count agree within 2%):
+
+| Lanes | 10 | 16 | 22 | 26 | 32 | 40 | 48 | 52 | 56 | 64 | 112 | 120 | 144 | 244 (GB300) | 1,024 (VR200) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| K tokens | 163 | 150 to 153 | 154 | 153 | 164 | 160 | 149 to 153 | 141.5 | 136 | 129 | 126 to 127 | 130 | 130 | 144 | 142 |
+
+- Same lane count, different engines and clusters: 48 lanes 149.4K to 152.9K over five runs (submission line,
+  main, main with offload); 52 lanes 141.3K to 141.6K over three runs (nap 45 minutes and gsc one hour). So it is
+  a property of the replay at that concurrency, not of the system or the run length.
+- A run consumes more traces the more lanes it has (60 traces at 32 lanes, 103 at 48, 258 at 144), and the traces
+  it adds beyond the first 50 to 60 are shorter: in the 144-lane run the 51 traces shared with the 32-lane
+  aggregated run average 272K tokens per request, the other 207 average 108K.
+- Output tokens per request are the same everywhere (976 to 1,047), and so is the prefill work per request (section
+  3). A request with a shorter cached context costs about the same to serve and is credited fewer tokens.
+- Consequence: 64 to 144 lanes is the worst place to sit on this metric; 16 to 48 lanes is the best. Any layout
+  that needs 112 to 144 lanes starts 16% to 21% behind a 4-chip engine at 16 to 32 lanes before efficiency counts.
+
+## 3. Where the chip time goes (device launch log of chip 0, timed phase)
+
+Chip-seconds per completed request. Aggregated rows are my reruns of the image's interval-64 profile (the only
+aggregated runs with a device log so far); programs are attributed by name (`get_logits_mul` = decode step,
+`compile_mlir_as_strided` of 5 ms or more = prefill step of about 200 tokens, shorter = small per-step programs).
+
+| Run | p90 | Total | Decode steps | Prefill | Small programs, draft | Idle |
+|---|---|---|---|---|---|---|
+| Aggregated, 32 lanes `j-34ab7828-8c77-454d-aa22` | 113.7 | 3.79 | 1.99 | 1.39 | 0.22 | 0.18 |
+| Aggregated, 26 lanes `j-bb4eec8f-4019-44b7-aeb2` | 124.9 | 3.85 | 2.16 | 1.24 | 0.28 | 0.17 |
+| Aggregated, 16 lanes `j-520a4d80-c95c-4ce3-b8d4` | 185.1 | 5.64 | 2.66 | 1.26 | 1.06 | 0.66 |
+| P/D 2P:3D, cap 12 (`ub-gw23-c112r12`) | 177.4 | 4.38 | 2.48 (decode chips busy) | 1.20 (prefill chips busy) | in decode | 0.55 prefill + 0.15 decode |
+| P/D 3P:5D, 144 lanes (`ub-sp-35`) | 196.7 | 4.94 | 2.92 | 1.24 | in decode | 0.62 prefill + 0.17 decode |
+
+(README 16.7 split the aggregated hour at a 40 ms program length and called 2.9 of it decoding and 0.8
+prefilling; by program name it is 2.0 and 1.4. The total, 3.8, is unchanged.)
+
+Per engine:
+
+| | Prefill engines | Decode engines |
+|---|---|---|
+| 2P:3D, cap 12 | 67% to 69% busy; 12.2K to 12.5K new tokens per s; 5.9K to 6.3K per batch; hit rate 0.953 to 0.962, 33% to 34% of hits from host; queue empty at 41% to 52% of batch formations | 93% to 95% busy; 6.5 to 7.6 requests running on average; step 10.5 to 11.5 ms |
+| 2P:3D, cap 16, active-session routing (`ub-sp-23b`) | 69% to 71% busy; 12.6K to 12.9K new tokens per s; queue empty 41% to 56% | (being read) |
+| 3P:5D, 144 lanes | 65% to 68% busy; 11.8K to 11.9K new tokens per s; 5.4K to 5.8K per batch; hit rate 0.954 to 0.961, 25% to 28% from host; queue empty 56% to 66% | 90% to 96% busy; 4.2 to 5.3 running on average (p90 8 to 9); step 8.3 to 9.4 ms |
+| Aggregated, interval 64 | one engine: 80.5% busy at 10 lanes, 88.3% at 16, 95.7% at 26, 95.3% at 32; hit rate 0.971 to 0.973 | 1.7 / 2.5 / 6.2 / 7.8 requests decoding (batch-line mean) |
+
+## 4. Layer by layer
+
+| Layer | What the data say | Size |
+|---|---|---|
+| Benchmark mix | Tokens per request fall from 150K to 165K at 16 to 48 lanes to 126K to 130K at 64 to 144 | -16% to -21% of tok/s at 112 to 144 lanes |
+| Routing | Hash routing left one prefill with a queue of 9 to 17; least-loaded and active-session placement fixed it (26.2K to 29.4K became 29.6K to 30.0K at 2P:3D). The image gateway still skewed the prefills at 168 lanes | done at 2P:3D; open at 3P:5D 168 |
+| Layout (P:D ratio) | Prefill chips idle 29% to 35% at the best points; the ratio is set by interactivity (decodes), not by prefill load | 0.55 to 0.62 of 4.4 to 4.9 chip-seconds per request |
+| Prefill engine | Device rate about 18K new tokens per s when busy (0.22 chip-ms per token) against the aggregated engine's 0.28 to 0.31 in 200-token steps. But it computes 5,400 to 5,500 new tokens per request against 4,200 to 4,500: the previous turn's output (about 1,000 tokens) is generated on the decode and never reaches the prefill's cache | +21% to +28% tokens, about a quarter cheaper per token: prefill compute per request is equal (1.20 to 1.24 against 1.24 to 1.39) |
+| Cache | Hit rate 0.954 to 0.962 against 0.971 to 0.973; 25% to 34% of hits come back from host | part of the extra tokens |
+| Decode engine | 90% to 96% busy, but at 4 to 8 running requests, where a step costs 8.3 to 11.5 ms. Device-bound at 5 or more running; per-arrival host waits 2.4% to 2.7% (fix ready, unit-tested, not yet run); long stalls 2% on a saturated decode (open) | decode compute per request 2.5 to 2.9 against 2.0 to 2.7 aggregated |
+| Decode kernel | Same megakernel on both sides, same speed: 10.3 ms per step at 6.8 running aggregated, 10.5 ms at 6.5 running on a P/D decode. Step = about 4.2 ms fixed + 0.77 ms per request, so a small batch is expensive per token: 16 running gives 2,470 tok/s per engine, 8 gives 1,790, 4 gives 1,330 to 1,460 | the fixed part is the lever |
+
+## 5. Does the P/D run benefit from disaggregation?
+
+- **On the decode side, yes.** Nothing interrupts a P/D decode, so it holds p90 197 with 5 requests running on
+  average and p90 177 with 6.5 to 7.6. The aggregated engine with interval 64 needs about 2.5 to 3.7 running to
+  hold p90 185, and reaches p90 222 only with interval 256 and mean TTFT 11.4 s.
+- **On the prefill side, no.** The dedicated prefill engines idle a third of the time and recompute the previous
+  turn's output on every turn.
+- **Net:** per request served the two cancel to within 11%. P/D does not waste chips relative to aggregated; it
+  also does not gain any at the points measured so far.
+
+## 6. What follows
+
+1. **Trade TTFT for interactivity on a small layout** (TTFT is not on the chart). Hold the decode at a small fixed
+   batch and keep it full with a queue: the decode then runs at its cap all the time, every request gets the
+   cap's speed, and waiting moves to TTFT. Expected decode capacity at 1,030 output tokens per request: cap 12
+   about 2.1 requests per s, cap 8 about 1.7, cap 6 about 1.5, cap 4 about 1.3; one prefill delivers up to 1.9.
+2. **Run at 40 to 48 lanes** (150K to 160K tokens per request). 1P:1D at 48 lanes is the one P/D point without the
+   mix penalty.
+3. **Give the prefill the decode's output KV**, or stop paying for its absence: about 1,000 of the 5,400 to 5,500
+   new tokens per request. Not built.
+4. **Decode fixed cost per step** (4.2 ms of verify): the kernel-level lever for every high-interactivity point,
+   on both systems. Not started.
+
+## 7. Runs in flight (gsc, one-hour timed phase)
+
+Predictions written before the results.
+
+| Runs | Jobs | Prediction | Falsifier |
+|---|---|---|---|
+| 1P:1D, 52 lanes, decode cap 12 / 10 / 8 / 6 / 4 (prefill keeps 16) | `j-90181b47-fb87-4233-b5f4`, `j-c927e5ea-679d-4176-9ef5`, `j-9c78a50b-3c3e-48fc-b807`, `j-c9eaa07f-bbbe-4b4a-9803`, `j-3a0800d1-e952-4e26-9bb6` | p90 about 175 / 195 / 210 / 250 / 320; throughput about 32K / 32K / 29K to 31K / 26K / 22K to 24K | cap 8 below 27K or below p90 195; hit rate below 0.95 |
+| 1P:1D, 44 lanes cap 8 and cap 10; 40 lanes cap 8 | `j-0e51bb96-bf5f-40d6-8254`, `j-26c775d1-5803-4bb2-bed1`, `j-9154eee0-15e1-4c71-95b0` | fewer lanes: less waiting, more tokens per request; 28K to 30K at p90 205 to 225 | decode not full (mean running under 6) and throughput under 26K |
+| 1P:1D, 48 lanes, cap 12 / 10 / 8 / 6 | `j-223fa1ca-8c2f-45f1-b636`, `j-f346b473-ba4d-462e-a651`, `j-6024242b-e9b5-4ba2-b1b0`, `j-2a91f55b-6bfd-430e-8a23` | the 153K-token mix: cap 8 about 31K to 32K at p90 about 205, on or above the aggregated line (31.4K) | cap 8 below 29K |
+| Aggregated, interval 256: 16 lanes (16, 4, 256), 22 (16, 4, 256), 26 (19, 4, 256), 32 (20, 4, 256) | `j-7582e587-10f9-4e6c-b508`, `j-c9532c8c-1efa-4a90-877e`, `j-16eaecc1-49d4-4c71-b3a9`, `j-11668f00-8671-4634-b1e7` | 16 and 22 lanes reproduce `devjain-tp-best` within 5% on image `muse-submission-dcc5fd2f60`; 26 and 32 lanes fill the line between p90 113 and 222 | 22 lanes below 28K or below p90 205 |
+| Aggregated with the same trade: 26 lanes running 16; 32 lanes running 16 / 12 / 8, interval 256 | `j-ef39cea5-2951-47af-8698`, `j-c4ada5fb-9357-4e7b-8f6d`, `j-8d47d829-033b-4091-a373`, `j-d97a042b-a84a-474c-8c0f` | the aggregated line also moves right when its running cap is lowered; this is the line P/D has to beat if both sides trade TTFT | no change against (20, 4, 256) |
+
+Two controls at 24 and 28 lanes failed at start (the image only serves its own swept concurrencies) and were
+deleted: `j-76e2bbcf-4bc7-4049-a56f`, `j-c6a7ba73-7911-47f5-8567`.
+
+Also running on nap (45-minute phase, submitted 09:27 UTC): cap 12 twice and cap 8 at 2P:3D, cap 8 at 3P:5D, a
+third repeat of 2P:3D at cap 16, 128 lanes under cap 12, 3P:5D at 156 and 168 lanes, 4P:5D, cap 12 at 1P:2D.
+
+## 8. Against the GPUs, per dollar (corrected; README 18.4)
+
+`devjain-tp-best` is ahead of GB300 disaggregated by 15% to 24% per dollar (dynamo-trt; 40% to 72% ahead of
+dynamo-sglang) and behind VR200 disaggregated by 17% to 29%. Our P/D best line is level with GB300 disaggregated
+(dynamo-trt) and 30% to 35% behind VR200. GB300 at 244 lanes and VR200 at 1,024 lanes replay 142K to 144K tokens
+per request, between our two regimes.
