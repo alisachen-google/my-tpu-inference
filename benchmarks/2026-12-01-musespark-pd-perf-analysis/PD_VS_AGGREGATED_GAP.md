@@ -24,7 +24,7 @@ adaptive interval off unless noted; dash sheet `alisachen-muse-tpu7x-agg-smallca
 | 4, 8 (two runs) | `j-a6fe22aa-cc18-4908-9718`, `j-e635c34b-9188-4d9c-a3ac` | 24,681 and 25,115 | 368.7 / 462.7 and 365.3 / 459.4 | 42 / 45 to 49 s | +46% to +47% |
 | 4, 4 | `j-2b6f3a16-ce41-45fc-991c` | 24,293 | 368.3 / 440.5 | 43.2 / 58.4 s | +43% |
 | 4, 8, interval 512 | `j-91f6b377-2a14-43cf-81e4` | 25,020 | 388.5 / 481.5 | 44.0 / 39.3 s | +54% |
-| 3, 8 (three runs) | `j-9d089fc1-2579-4fbd-97cc`, `j-3d6eac99-b59c-45ee-b142`, `j-fc33a6a3-b17c-475d-b43a` | 19,545 to 19,817 | 457.8 to 460.7 / 619 to 628 | 57 / 82 to 94 s | +55% to +57% |
+| 3, 8 (three runs) | `j-9d089fc1-2579-4fbd-97cc`, `j-3d6eac99-b59c-45ee-b142`, `j-fc33a6a3-b17c-475d-b43a` | 19,545 to 19,817 | 457.8 to 460.7 / 619 to 628 | 57 / 82 to 94 s | +53% to +57% |
 
 Not on this line: interval 128 (worse than 256 on both axes at caps 4 and 3), cap 2 (worse than cap 3 on both).
 
