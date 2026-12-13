@@ -11,6 +11,9 @@ import json, sys
 
 PRICE = {"tpu": 1.03, "gb300": 2.31, "vr200": 3.61}
 AGG = [(113.1, 41528), (221.9, 29601), (252.8, 25462), (342.6, 17915)]
+# Aggregated engine at 32 lanes with a small cap and interval 256 (my runs, image muse-submission-dcc5fd2f60):
+# caps 16, 12, 8, 6 (4-token verify), 4 and 3 (8-token verify). TTFT p90 16 to 84 s.
+AGGT = [(215.5, 33225), (220.4, 33329), (233.6, 33123), (283.1, 30955), (368.7, 24681), (460.7, 19773)]
 PD = [(131.0, 34004), (156.3, 32990), (168.6, 30894), (174.2, 30745), (200.0, 28951), (210.6, 28569), (236.4, 26558),
       (237.6, 26672), (270.6, 25438), (298.0, 25061), (301.8, 24432), (327.3, 22031), (400.5, 18733), (407.2, 18638),
       (413.6, 7836)]
@@ -34,17 +37,18 @@ rows = d if isinstance(d, list) else d.get("data") or d.get("benchmarks") or d.g
 pub = sorted((r["metrics"]["p90_intvty"], r["metrics"]["tput_per_gpu"]) for r in rows if r.get("hardware") == "tpuv7")
 agg_ext = AGG + [p for p in pub if p[0] > AGG[-1][0]]
 print("public tpuv7 aggregated points:", ", ".join(f"{t:,.0f} at {p:.1f}" for p, t in pub))
-print("| GPU curve, p90 | P:D GPUs | Lanes | tok/s per GPU | M tok/$ | TPU aggregated there (tok/s per chip) | M tok/$ | vs GPU | TPU P/D there | M tok/$ | vs GPU | Best TPU vs GPU |")
-print("|---|---|---|---|---|---|---|---|---|---|---|---|")
+print("| GPU curve, p90 | P:D GPUs | Lanes | tok/s per GPU | M tok/$ | devjain-tp-best there (tok/s per chip) | M tok/$ | vs GPU | TPU P/D there | M tok/$ | vs GPU | Aggregated small-cap there | M tok/$ | vs GPU | Best TPU vs GPU |")
+print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 for hw, fw in (("vr200", "dynamo-trt"), ("gb300", "dynamo-trt"), ("gb300", "dynamo-sglang")):
     sel = [r for r in rows if r.get("hardware") == hw and r.get("framework") == fw and r.get("disagg")]
     for r in sorted(sel, key=lambda r: r["metrics"]["p90_intvty"]):
         m = r["metrics"]; p = m["p90_intvty"]; t = m["tput_per_gpu"]
         if p > 540:
             continue
-        g = mtok(t, PRICE[hw]); a = at(agg_ext, p); q = at(PD, p)
+        g = mtok(t, PRICE[hw]); a = at(agg_ext, p); q = at(PD, p); u = at(AGGT, p)
         am = mtok(a, PRICE["tpu"]) if a else None; qm = mtok(q, PRICE["tpu"]) if q else None
+        um = mtok(u, PRICE["tpu"]) if u else None
         ext = " (public points)" if a and p > AGG[-1][0] else ""
-        best = max(x for x in (am, qm) if x is not None) if (am or qm) else None
+        best = max(x for x in (am, qm, um) if x is not None) if (am or qm or um) else None
         f = lambda x, n=1: "" if x is None else f"{x:,.{n}f}"
-        print(f"| {hw.upper()} {fw}, {p:.1f} | {r.get('num_prefill_gpu')}:{r.get('num_decode_gpu')} | {r.get('conc')} | {t:,.0f} | {g:.1f} | {f(a,0)}{ext} | {f(am)} | {'' if am is None else f'{am/g:.2f}x'} | {f(q,0)} | {f(qm)} | {'' if qm is None else f'{qm/g:.2f}x'} | {'' if best is None else f'{best/g:.2f}x'} |")
+        print(f"| {hw.upper()} {fw}, {p:.1f} | {r.get('num_prefill_gpu')}:{r.get('num_decode_gpu')} | {r.get('conc')} | {t:,.0f} | {g:.1f} | {f(a,0)}{ext} | {f(am)} | {'' if am is None else f'{am/g:.2f}x'} | {f(q,0)} | {f(qm)} | {'' if qm is None else f'{qm/g:.2f}x'} | {f(u,0)} | {f(um)} | {'' if um is None else f'{um/g:.2f}x'} | {'' if best is None else f'{best/g:.2f}x'} |")

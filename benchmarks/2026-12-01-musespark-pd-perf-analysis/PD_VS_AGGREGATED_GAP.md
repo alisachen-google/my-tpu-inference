@@ -5,42 +5,65 @@ Muse Spark, AgentX, TPU7x. "Aggregated" here is `devjain-tp-best`, the aggregate
 Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubench-muse/tracemix.py`.
 
 <!-- BEST-LINE-START -->
-## Current best line (updated 18:42 UTC, 2026-12-13)
+## Current state (updated 20:06 UTC, 2026-12-13): three TPU lines
 
-All gsc one-hour runs on the base tree `cdc6c546b8`, dash sheet `alisachen-muse-tpu7x-pd-best-frontier`. "Aggregated
-there" is the straight line through the four `devjain-tp-best` points. Sections 1 to 13 below are the analysis in
-the order it was done; where they disagree with this table, this table is newer.
+All runs are one hour on gsc. Sections 1 to 13 below are the analysis in the order it was done; where they
+disagree with this block, this block is newer. In particular **"P/D is ahead of aggregated above p90 250" was
+true only against the four `devjain-tp-best` jobs**: an aggregated engine given the same setting (a small fixed
+batch, the queue taken in TTFT) is above P/D at every p90.
 
-| p90 | Layout, lanes, decode cap | Job | tok/s per chip | Aggregated there | Gap | TTFT mean |
+**1. Aggregated with a small cap** (32 lanes, 4 chips, image `muse-submission-dcc5fd2f60`, decode interval 256,
+adaptive interval off; dash sheet `alisachen-muse-tpu7x-agg-smallcap-frontier`; single runs, repeats in flight):
+
+| Profile (running, verify) | Job | tok/s per chip | p90 / p50 | TTFT mean / p90 | Against the `devjain-tp-best` line (public aggregated points past 343) |
+|---|---|---|---|---|---|
+| 16, 4 | `j-c4ada5fb-9357-4e7b-8f6d` | 33,225 | 215.5 / 300.0 | 23.3 / 15.9 s | +10% |
+| 12, 4 | `j-8d47d829-033b-4091-a373` | 33,329 | 220.4 / 294.5 | 23.5 / 16.0 s | +12% |
+| 8, 4 | `j-d97a042b-a84a-474c-8c0f` | 33,123 | 233.6 / 299.0 | 24.0 / 21.2 s | +18% |
+| 6, 4 | `j-76688717-9e5d-493d-b655` | 30,955 | 283.1 / 336.5 | 27.6 / 28.1 s | +35% |
+| 4, 8 | `j-a6fe22aa-cc18-4908-9718` | 24,681 | 368.7 / 462.7 | 41.8 / 49.2 s | +46% |
+| 4, 4 | `j-2b6f3a16-ce41-45fc-991c` | 24,293 | 368.3 / 440.5 | 43.2 / 58.4 s | +43% |
+| 3, 8 | `j-9d089fc1-2579-4fbd-97cc` | 19,773 | 460.7 / 627.5 | 57.3 / 84.0 s | +57% |
+
+Not on this line: interval 128 (worse than 256 on both axes at caps 4 and 3), cap 2 (worse than cap 3 on both).
+
+**2. P/D best line** (base tree `cdc6c546b8`; dash sheet `alisachen-muse-tpu7x-pd-best-frontier`):
+
+| p90 | Layout, lanes, decode cap | Job | tok/s per chip | TTFT mean | Against `devjain-tp-best` | Against the aggregated small-cap line |
 |---|---|---|---|---|---|---|
-| 131.0 | 1P:1D, 48, 16 | `j-f3907970-07eb-436c-8add` | 34,004 | 39,570 | -14% | 4.0 s |
-| 156.3 | 1P:1D, 48, 12 | `j-223fa1ca-8c2f-45f1-b636` | 32,990 | 36,790 | -10% | 5.6 s |
-| 168.6 | 1P:1D, 48, 10 | `j-f346b473-ba4d-462e-a651` | 30,894 | 35,440 | -13% | 7.6 s |
-| 174.2 | 1P:1D, 44, 10 | `j-26c775d1-5803-4bb2-bed1` | 30,745 | 34,830 | -12% | 4.9 s |
-| 200.0 | 1P:1D, 44, 8 | `j-4e44f715-57d0-4e08-b7cd` | 28,951 | 32,000 | -10% | 7.1 s |
-| 210.6 | 4P:6D, 224, 8 | `j-d17e0575-3657-4acd-b8fc` | 28,569 | 30,840 | -7% | 9.2 s |
-| 236.4 | 1P:1D, 32, 6 | `j-2c61977c-6d03-445c-b35d` | 26,558 | 27,660 | -4% | 4.7 s |
-| 237.6 | 1P:2D, 48, 8 | `j-8c3d821c-64c0-425c-8e67` | 26,672 | 27,500 | -3% | 3.3 s |
-| 270.6 | 1P:2D, 48, 5 | `j-dc3205a9-a12a-4643-861b` | 25,438 | 23,970 | **+6%** | 4.6 s |
-| 298.0 | 1P:2D, 48, 4 | `j-c17e7531-25a3-4826-8770` | 25,061 | 21,660 | **+16%** | 5.6 s |
-| 301.8 | 1P:2D, 48, 4 (repeat) | `j-0a4f3f1a-8dd7-4933-9a6d` | 24,432 | 21,340 | **+14%** | 6.1 s |
-| 327.3 | 1P:2D, 48, 3, 8-token verify | `j-9ea84dcc-402e-402d-83af` | 22,031 | 19,200 | **+15%** | 8.4 s |
-| 400.5 | 1P:2D, 40, 2, 8-token verify | `j-fcaf0043-95dd-4f61-9843` | 18,733 | beyond its last point (17,915 at 342.6); +19% on the line to the public 8-lane point (14,837 at 425.5) | | 8.4 s |
-| 407.2 | 1P:2D, 32, 2, 8-token verify | `j-6750b1c6-062d-4ca8-be12` | 18,638 | beyond; +20% on that line | | 4.8 s |
-| 413.6 | 1P:1D, 16, 1, 8-token verify | `j-be2fde6f-b828-4448-9ff6` | 7,836 | beyond | | 18.7 s |
+| 131.0 | 1P:1D, 48, 16 | `j-f3907970-07eb-436c-8add` | 34,004 | 4.0 s | -14% | (no small-cap point below p90 215) |
+| 156.3 | 1P:1D, 48, 12 | `j-223fa1ca-8c2f-45f1-b636` | 32,990 | 5.6 s | -10% | |
+| 168.6 | 1P:1D, 48, 10 | `j-f346b473-ba4d-462e-a651` | 30,894 | 7.6 s | -13% | |
+| 174.2 | 1P:1D, 44, 10 | `j-26c775d1-5803-4bb2-bed1` | 30,745 | 4.9 s | -12% | |
+| 200.0 | 1P:1D, 44, 8 | `j-4e44f715-57d0-4e08-b7cd` | 28,951 | 7.1 s | -10% | -13% (33,225 at 215.5 dominates) |
+| 210.6 | 4P:6D, 224, 8 | `j-d17e0575-3657-4acd-b8fc` | 28,569 | 9.2 s | -7% | -14% |
+| 236.4 | 1P:1D, 32, 6 | `j-2c61977c-6d03-445c-b35d` | 26,558 | 4.7 s | -4% | -20% |
+| 237.6 | 1P:2D, 48, 8 | `j-8c3d821c-64c0-425c-8e67` | 26,672 | 3.3 s | -3% | -19% |
+| 270.6 | 1P:2D, 48, 5 | `j-dc3205a9-a12a-4643-861b` | 25,438 | 4.6 s | +6% | -19% |
+| 298.0 | 1P:2D, 48, 4 | `j-c17e7531-25a3-4826-8770` | 25,061 | 5.6 s | +16% | -16% |
+| 301.8 | 1P:2D, 48, 4 (second run) | `j-0a4f3f1a-8dd7-4933-9a6d` | 24,432 | 6.1 s | +14% | -17% |
+| 303.3 | 1P:2D, 48, 4 (third run) | `j-5bf906d5-9ca9-483b-ad90` | 24,805 | 6.1 s | +17% | -16% |
+| 327.3 | 1P:2D, 48, 3, 8-token verify | `j-9ea84dcc-402e-402d-83af` | 22,031 | 8.4 s | +15% | -21% |
+| 400.5 | 1P:2D, 40, 2, 8-token verify | `j-fcaf0043-95dd-4f61-9843` | 18,733 | 8.4 s | +19% (line to the public 8-lane point) | -19% |
+| 407.2 | 1P:2D, 32, 2, 8-token verify | `j-6750b1c6-062d-4ca8-be12` | 18,638 | 4.8 s | +20% | -18% |
+| 413.6 | 1P:1D, 16, 1, 8-token verify | `j-be2fde6f-b828-4448-9ff6` | 7,836 | 18.7 s | | |
 
-- **Above p90 250 P/D is ahead of the `devjain-tp-best` line** (+6% at 271, +14% to +16% at 298 to 302 in two
-  runs, +15% at 327) and continues to p90 400 at 18.7K tok/s per chip.
-- **From p90 131 to 200 it is 10% to 14% behind; 7% behind at 211 (large layout, one-hour phase); 3% to 4% behind
-  at 237.** The 1P:1D part is flat against every setting tried (lanes 32 to 48, caps 6 to 16).
-- **The high-throughput end is the largest gap:** 29,901 at p90 113.6 against 41,528 at 113.1 (-28%).
-- Settings that make the line: a fixed small decode batch with the queue taken in TTFT (not on the chart); 32 to 48
-  lanes for one or two decodes; one prefill in front of two capped decodes above p90 250; 8-token verify at caps 2
-  and 3 (not at cap 4: 24,163 at 276.7 against 4-token 25,061 at 298.0).
-- **Open, and it decides what this table means:** `devjain-tp-best` does not use the small-cap setting. Seven
-  aggregated runs at 32 lanes with caps 2 to 6 are in flight (`MAIN_PORT.md`, entries of 18:0x and 18:1x UTC); this
-  morning's aggregated runs with caps 8 to 20 and interval 256 already give 33.1K to 33.3K at p90 216 to 234, above
-  both lines.
+**3. `devjain-tp-best`** (the aggregated target): 41,528 at 113.1; 29,601 at 221.9; 25,462 at 252.8; 17,915 at
+342.6; TTFT p90 5 to 10 s.
+
+What the three lines say:
+
+- **With TTFT free, the aggregated engine with a small cap is the best TPU configuration from p90 215 up**: 10% to
+  57% above `devjain-tp-best` and 13% to 21% above P/D. Below p90 215 `devjain-tp-best` itself is the best line and
+  P/D is 10% to 14% under it (28% under at the high-throughput end, 29,901 at 113.6 against 41,528 at 113.1).
+- **P/D is ahead only on TTFT.** Its points above p90 270 carry a mean TTFT of 5 to 8 s; the aggregated small-cap
+  runs at the same interactivity carry 28 to 57 s (p90 28 to 84 s). At a TTFT near P/D's the only aggregated
+  points measured are `devjain-tp-best`, which P/D beats by 6% to 17% from p90 271 to 327. Aggregated runs with
+  the small cap and fewer lanes (16 and 22, so fewer requests wait) are in flight to fill that comparison.
+- Per request the two systems are level at the far end (7.0 chip-seconds per request for both at p90 327 to 368).
+  The aggregated engine is ahead on the chart because 32 lanes carry 160K to 173K tokens per request against 153K
+  at 48, and because its step with one or two requests decoding is about 1 ms shorter than our P/D decode's.
+- The 1P:2D point is solid as a measurement (three runs, spread 1.3%); what was incomplete was the reference.
 <!-- BEST-LINE-END -->
 
 ## 1. The two curves
