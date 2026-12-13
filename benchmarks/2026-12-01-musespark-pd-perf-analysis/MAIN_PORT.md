@@ -4510,3 +4510,24 @@ P/D:
   84 lanes: between the two. 120 lanes: same request rate as 96, TTFT mean 25 to 40 s, p90 250 to 270.
   96 lanes, cap 5: 27K to 29K at p90 240 to 262. Falsifier of "more lanes help the 1P:3D layout on the chart":
   none of them above the P/D line at its p90 (25,438 at 270.6; 26,672 at 237.6).
+
+### 23:05 UTC: dashboard updated; aggregated profiles for the rest of the curve prepared for 00:00 UTC (user's requests)
+
+Dashboard `d-98daa381-510e-4d1f-8641`: sheet `alisachen-muse-tpu7x-pd-best-frontier` holds the 17 P/D runs of the
+best line; `alisachen-muse-tpu7x-agg-smallcap-frontier` the 12 aggregated runs of the capped line (the four
+interval-256 runs at caps 4 and 3 removed, overtaken by interval 512); new sheet
+`alisachen-muse-tpu7x-agg-smallcap-fewlanes` with the four 16- and 22-lane aggregated runs. The description still
+describes the old content: `cdk dash edit` refuses to run without a terminal, so that is left to the user.
+
+Aggregated profiles to submit after 00:00 UTC (`repro/after_midnight.sh`, one hour, adaptive interval off), with
+predictions:
+
+| Lanes; running, verify, interval | Why | Prediction |
+|---|---|---|
+| 32; 16, 4, 64 | high-throughput end, between cap 12 (42,140 at 129.9) and cap 20 (41,528 at 113.1) | 41.5K to 43K at p90 115 to 125 |
+| 32; 16, 4, 32 and 32; 20, 4, 32 | the same end with twice the prefill cadence | 42K to 45K at p90 95 to 112; falsifier: not above 41,528 in throughput |
+| 32; 12, 4, 96 | between the points at 130 and 167 | 40K to 41.5K at 142 to 155 |
+| 32; 10, 4, 128 and 32; 12, 4, 192 and 32; 10, 4, 256 | between 167 and 216 | 38K to 39K at 175 to 185; 35.5K to 37K at 185 to 200; 33K to 34K at 222 to 232 |
+| 16; 8, 4, 256 and 16; 5, 4, 256 | low TTFT (4 to 8 s) | 25.5K to 26.5K at 255 to 275; 23.5K to 25K at 295 to 320 |
+| 22; 6, 4, 256 and 26; 6, 4, 256 | between 16 and 32 lanes in TTFT | 26K to 28K and 27.5K to 29.5K at 280 to 290 |
+| 32; 12, 4, 64 and 32; 12, 4, 128 and 32; 6, 4, 256, repeats | single runs on the line | within 3% of the first runs |
