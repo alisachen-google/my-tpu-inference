@@ -4152,3 +4152,32 @@ cap 10), 40 chips each.
 - Why it is at 33K with p90 216 to 234 where P/D 1P:1D at the same 32 lanes is at 27.8K with p90 208: same 173K
   to 176K tokens per request, but 4 chips at 96% busy against 8 chips of which the prefill's four are 36% to 43%
   busy.
+
+### 19:51 UTC: third repeat of the 1P:2D point; far end flat in lanes; five of eight fix-tree runs
+
+Base tree (gsc, one hour):
+
+| Layout, lanes, cap | Job | tok/s per chip | p90 / p50 | Requests per s | TTFT mean / p90 | Tokens per request | Against `devjain-tp-best` | Prediction held? |
+|---|---|---|---|---|---|---|---|---|
+| 1P:2D, 48, 4 (third run) | `j-5bf906d5-9ca9-483b-ad90` | 24,805 | 303.3 / 345.8 | 1.907 | 6.1 / 15.6 s | 155,066 | +16.9% | yes (24.4K to 25.1K at 296 to 303); 4 errors of 6,924 |
+| 1P:2D, 48, 2, 8-token verify | `j-3fa772ce-1b09-44ba-a1aa` | 18,805 | 391.0 / 438.9 | 1.474 | 14.0 / 29.1 s | 152,011 | beyond its last point | no: falsifier met (2.1% under the line of its neighbours); 18 errors of 5,364 |
+
+- **1P:2D, 48 lanes, cap 4, three runs:** 25,061 at 298.0, 24,432 at 301.8, 24,805 at 303.3. Mean 24,766 at 301.0,
+  spread 1.3% in throughput and 0.9% in p90; 15.7% above the `devjain-tp-best` line at that p90 (21,410).
+- **The far end is flat in the lane count too:** cap 2 with 8-token verify gives 18.6K to 18.8K at 32, 40 and 48
+  lanes; only p90 moves (407, 400, 391) with how full the two decodes are.
+
+Decode wait fixes (`muse-main-decode-hostgap`, `0e87d9e16f`) against the base tree at the same setting, one run
+each unless noted; the last column moves the fix run to the base run's p90 along the best line's local slope:
+
+| Setting | Base tree | Fix tree | Throughput | p90 | Gain at equal p90 |
+|---|---|---|---|---|---|
+| 1P:1D, 44 lanes, cap 10 | 30,745 at 174.2 (`j-26c775d1-5803-4bb2-bed1`) | 31,070 at 178.7 (`j-b9a794eb-27a7-403c-bef2`) | +1.1% | +2.6% | +2.1% |
+| 1P:1D, 44, cap 8 | 28,784 at 199.8 (mean of `j-4e44f715-57d0-4e08-b7cd`, `j-0e51bb96-bf5f-40d6-8254`) | 29,178 at 202.5 (`j-4030cf5f-01f2-4622-91ea`) | +1.4% | +1.4% | +2.0% |
+| 1P:1D, 32, cap 6 | 26,558 at 236.4 (`j-2c61977c-6d03-445c-b35d`) | 26,692 at 238.3 (`j-36cbc93e-38ec-4947-a17a`) | +0.5% | +0.8% | +1.1% |
+| 1P:2D, 48, cap 4 | 24,766 at 301.0 (mean of three) | 25,146 at 297.1 (`j-62bb2bda-7546-42d4-b0e2`) | +1.5% | -1.3% | +1.3% |
+| 1P:2D, 48, cap 3, 8-token verify | 22,031 at 327.3 (`j-9ea84dcc-402e-402d-83af`) | 21,960 at 323.9 (`j-376b7124-4a77-45c8-8406`) | -0.3% | -1.0% | -1.9% |
+
+Five of eight so far: mean gain at equal p90 +0.9%, largest where the decode takes the most arrivals per second
+(higher caps), about zero at caps 3 and 4. Single runs against a run-to-run spread of 1.3%, so only the average
+means anything. Pending: 1P:1D 48 lanes at caps 16 and 12, 1P:2D cap 5.
