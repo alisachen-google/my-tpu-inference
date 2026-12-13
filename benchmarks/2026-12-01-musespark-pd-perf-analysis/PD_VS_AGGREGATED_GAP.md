@@ -4,6 +4,41 @@ Muse Spark, AgentX, TPU7x. "Aggregated" here is `devjain-tp-best`, the aggregate
 `d-98daa381-510e-4d1f-8641`, not my own reruns of the submission profile (see the correction in README 18.2).
 Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubench-muse/tracemix.py`.
 
+<!-- BEST-LINE-START -->
+## Current best line (updated 17:56 UTC, 2026-12-13)
+
+All gsc one-hour runs on the base tree `cdc6c546b8`, dash sheet `alisachen-muse-tpu7x-pd-best-frontier`. "Aggregated
+there" is the straight line through the four `devjain-tp-best` points. Sections 1 to 13 below are the analysis in
+the order it was done; where they disagree with this table, this table is newer.
+
+| p90 | Layout, lanes, decode cap | Job | tok/s per chip | Aggregated there | Gap | TTFT mean |
+|---|---|---|---|---|---|---|
+| 131.0 | 1P:1D, 48, 16 | `j-f3907970-07eb-436c-8add` | 34,004 | 39,570 | -14% | 4.0 s |
+| 156.3 | 1P:1D, 48, 12 | `j-223fa1ca-8c2f-45f1-b636` | 32,990 | 36,790 | -10% | 5.6 s |
+| 168.6 | 1P:1D, 48, 10 | `j-f346b473-ba4d-462e-a651` | 30,894 | 35,440 | -13% | 7.6 s |
+| 174.2 | 1P:1D, 44, 10 | `j-26c775d1-5803-4bb2-bed1` | 30,745 | 34,830 | -12% | 4.9 s |
+| 200.0 | 1P:1D, 44, 8 | `j-4e44f715-57d0-4e08-b7cd` | 28,951 | 32,000 | -10% | 7.1 s |
+| 204.3 | 1P:1D, 38, 8 | `j-d11974b4-9cfe-4f9d-a0fd` | 28,444 | 31,530 | -10% | 4.7 s |
+| 205.2 | 1P:1D, 36, 8 | `j-bea1527e-5a04-493c-b73e` | 28,349 | 31,430 | -10% | 4.1 s |
+| 207.9 | 1P:1D, 32, 8 | `j-1798b7d9-0b5e-4139-8550` | 27,800 | 31,140 | -11% | 2.9 s |
+| 236.4 | 1P:1D, 32, 6 | `j-2c61977c-6d03-445c-b35d` | 26,558 | 27,660 | -4% | 4.7 s |
+| 270.6 | 1P:2D, 48, 5 | `j-dc3205a9-a12a-4643-861b` | 25,438 | 23,970 | **+6%** | 4.6 s |
+| 298.0 | 1P:2D, 48, 4 | `j-c17e7531-25a3-4826-8770` | 25,061 | 21,660 | **+16%** | 5.6 s |
+| 301.8 | 1P:2D, 48, 4 (repeat) | `j-0a4f3f1a-8dd7-4933-9a6d` | 24,432 | 21,340 | **+14%** | 6.1 s |
+| 327.3 | 1P:2D, 48, 3, 8-token verify | `j-9ea84dcc-402e-402d-83af` | 22,031 | 19,200 | **+15%** | 8.4 s |
+| 400.5 | 1P:2D, 40, 2, 8-token verify | `j-fcaf0043-95dd-4f61-9843` | 18,733 | beyond its last point (17,915 at 342.6) | | 8.4 s |
+| 407.2 | 1P:2D, 32, 2, 8-token verify | `j-6750b1c6-062d-4ca8-be12` | 18,638 | beyond | | 4.8 s |
+| 413.6 | 1P:1D, 16, 1, 8-token verify | `j-be2fde6f-b828-4448-9ff6` | 7,836 | beyond | | 18.7 s |
+
+- **Above p90 250 P/D is ahead of the aggregated line** (+6% at 271, +14% to +16% at 298 to 302 in two runs, +15% at
+  327) and continues to p90 400 at 18.7K tok/s per chip, past the aggregated line's last point.
+- **From p90 131 to 208 it is 10% to 14% behind, at 236 4% behind.** This part is flat against every setting
+  tried today (lanes 32 to 48, caps 6 to 16, layouts up to 5P:6D).
+- **The high-throughput end is the largest gap:** 29,901 at p90 113.6 against 41,528 at 113.1 (-28%).
+- Settings that make the line: a fixed small decode batch with the queue taken in TTFT (not on the chart); 32 to 48
+  lanes; one prefill in front of two capped decodes above p90 250; 8-token verify at caps 2 and 3.
+<!-- BEST-LINE-END -->
+
 ## 1. The two curves
 
 `devjain-tp-best` (4 chips, 3,600 s, image `muse-submission-fd30f88e01`; profile = running requests, verify

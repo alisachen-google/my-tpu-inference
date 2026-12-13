@@ -3963,3 +3963,14 @@ volumes were bound, 68 of them); most likely nodes drained for another booking.
 | 5P:8D, 260 lanes, cap 10 (nap: 28,454 at 193.1, 132K tokens) | 140K to 146K tokens per request; 29.3K to 30.8K at p90 188 to 197 | within 2% of the nap value |
 | 1P:2D, 48 lanes, cap 2, 8-token verify | 19.8K to 20.8K at p90 380 to 395 | under 19.2K at 390 (the line joining 22,031 at 327.3 and 18,733 at 400.5) |
 | Decode wait fixes (`muse-main-decode-hostgap`, `0e87d9e16f`) on eight best-line settings: 1P:1D 48/16, 48/12, 44/10, 44/8, 32/6; 1P:2D 48/4, 48/5; 1P:2D 48/3 with 8-token verify | each 1.5% to 3% better than its base run in throughput at equal p90 (moving along the local slope) | mean gain over the eight under 1% |
+
+Submitted 17:52 to 17:54 UTC, gsc one-hour runs. Base tree: `j-5bf906d5-9ca9-483b-ad90` (1P:2D, 48 lanes, cap 4, third
+repeat), `j-3fa772ce-1b09-44ba-a1aa` (1P:2D, 48, cap 2, 8-token verify), `j-37f7c18b-7cf5-42eb-9037` (5P:8D, 260
+lanes, cap 10, 52 chips). Decode-wait-fix tree `0e87d9e16f`: `j-bb575954-f09a-4cc3-b11a` (1P:1D, 48, cap 16),
+`j-234ed9d2-61ba-47c1-900b` (48, cap 12), `j-b9a794eb-27a7-403c-bef2` (44, cap 10), `j-4030cf5f-01f2-4622-91ea`
+(44, cap 8), `j-36cbc93e-38ec-4947-a17a` (32, cap 6), `j-62bb2bda-7546-42d4-b0e2` (1P:2D, 48, cap 4),
+`j-64e3eb8d-c13b-4556-a3eb` (1P:2D, 48, cap 5), `j-376b7124-4a77-45c8-8406` (1P:2D, 48, cap 3, 8-token verify).
+`cdk job cmp-recipe j-0a4f3f1a-8dd7-4933-9a6d j-62bb2bda-7546-42d4-b0e2` shows only the run name and the mapped
+tree (`wt-main-best-offload` against `wt-main-loadahead`).
+Dashboard: ten more runs published; best-line sheet now holds the sixteen points of the table at the top of
+`PD_VS_AGGREGATED_GAP.md`.
