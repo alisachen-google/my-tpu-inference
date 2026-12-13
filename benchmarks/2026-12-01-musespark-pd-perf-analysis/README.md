@@ -6,9 +6,9 @@ over Raiden, AgentX trace replay), against TPU aggregated serving and the VR200 
 
 The step-by-step record of every idea tried, including the wrong ones, is in [JOURNAL.md](JOURNAL.md).
 
-Later work (2026-12-12): the write-back idle-time work on the prefill, with metrics and cycle diagrams, is in
 **Read first (2026-12-13): [PD_VS_AGGREGATED_GAP.md](PD_VS_AGGREGATED_GAP.md), the fair comparison with the best aggregated curve; it corrects section 18.**
 
+Later work (2026-12-12): the write-back idle-time work on the prefill, with metrics and cycle diagrams, is in
 [WRITE_BACK_JOURNEY.md](WRITE_BACK_JOURNEY.md); the decode-DRAM offload trace (duplication, coverage, transfer
 headroom, architecture note) is in [OFFLOAD_TRACE.md](OFFLOAD_TRACE.md); the daily log is [MAIN_PORT.md](MAIN_PORT.md).
 
