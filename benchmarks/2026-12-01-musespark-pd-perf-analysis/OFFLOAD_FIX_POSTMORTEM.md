@@ -543,3 +543,59 @@ variants that tok/s cannot.
   (120.1 to 120.8 s in every decline of `ub-of-a-old60`), not traced in the code.
 - **The 1P:1D runs** were read only for the midnight test and the first-1,500 s throughput; no budget was built
   for them.
+
+---
+
+## 10. Follow-up runs: idle gate and no victim mark (2026-12-13, 04:33 to 05:26 UTC, clear of midnight)
+
+Tree `muse-main-offload-fixes` at `b2d84e0bdc` (unit tests 283 passed): commits `a30b2cebc5` (idle gate on
+pushes, `SGLANG_DRAM_OFFLOAD_PUSH_MIN_IDLE_S`, default 180), `697ada06e3` (a stored push no longer marks the
+prefill's copy as the next victim), `236c79757a` (release at once, whole push after `prefix_missing` and tail push on
+a device-resident prefix are the defaults), `b2d84e0bdc` (decode counts the prefix it holds for its own requests).
+1P:2D, 60 lanes, 2,700 s, same queue and hour.
+
+| Run | Variant | tok/s per chip | req/s | p90 / p50 interactivity | TTFT mean / p90 (s) | Hit rate (last 3/4 of batches) | Errors |
+|---|---|---|---|---|---|---|---|
+| `ub-of4-base` | main + offload | 25,651 | 2.251 | 190.9 / 282.4 | 9.5 / 26.0 | 0.9576 | 0 |
+| `ub-of4-g180a` | gate 180 s, no mark | 24,521 (-4.4%) | 2.165 (-3.8%) | 187.5 / 292.5 | 9.5 / 25.6 | 0.9583 | 0 |
+| `ub-of4-g180b` | gate 180 s, no mark | 24,989 (-2.6%) | 2.199 (-2.3%) | 192.4 / 289.4 | 9.9 / 27.3 | 0.9590 | 0 |
+| `ub-of4-g0` | no gate, no mark | 15,170 (-40.9%) | 1.329 (-41.0%) | 195.9 / 328.8 | 27.5 / 90.1 | 0.9066 | 0 |
+
+Four runs of main + offload at this point now read 24,159 / 25,775 / 25,624 (old mode on the fix branch) / 25,651:
+the gated variant (mean 24,755) is 2% under their mean (25,302), inside their 6.7% spread.
+
+Counters (rank 0, whole log):
+
+| | `ub-of4-base` | `ub-of4-g180a` | `ub-of4-g180b` | `ub-of4-g0` |
+|---|---|---|---|---|
+| pushes started / declined | 1,430 / 84 | 1,262 / 26 | 1,255 / 25 | 1,376 / 35 |
+| tail pushes | 478 | 402 | 402 | 842 |
+| mean idle age of a pushed session | n/a (no counter) | 194 s | 193 s | 37 s |
+| pushed copies used again before eviction | n/a | 19% | 19% | 48% |
+| host tokens evicted: stored on a decode / not stored | n/a | 37.7M / 0.7M | 37.1M / 0.2M | 19.7M / 6.1M |
+| recalls / tokens recalled | 137 / 33.9M | 83 / 20.4M | 101 / 31.1M | 286 / 46.5M |
+| of those, already on the prefill's device | 8.7M | 6.7M | 14.0M | 17.7M |
+| new prompt tokens, last 3/4 of batches | 39.4M | 37.6M | 36.6M | 50.7M |
+| prefill queue, mean | 8.7 | 9.6 | 8.2 | 14.0 |
+| decode's own requests that found a prefix on the decode | n/a | 45% and 41% | 46% and 46% | 65% and 61% |
+| share of their prompt tokens already on the decode | n/a | 47% and 39% | 46% and 50% | 71% and 68% |
+
+Reading:
+
+- **The gate does what it was built for**: pushed sessions are 3 minutes idle (194 s), 19% of pushed copies are
+  used again before eviction (48% without the gate, 12% with the old stall), declines fall from 84 to 25, recalls
+  by a quarter to 40%, and 98% to 99% of the host tokens the prefill evicts are on a decode.
+- **It does not raise throughput or the hit rate** (0.958 to 0.959 against 0.958). The offload behaves better and
+  serving is the same, within noise: the prediction "fewer lost prefixes per request than main" is not supported
+  by these totals (new tokens per request about 1% to 5% lower, requests per second 2% to 4% lower).
+- **Without the gate it collapses** (-41%, hit rate 0.907, TTFT p90 90 s), far worse than the earlier variant
+  that kept the victim mark (-9%). The mechanism is not established: host evictions are lower than in the gated
+  runs, so the lost prefixes do not come from plain host eviction. The gate is not optional once the stall is
+  removed.
+- **Correction to the "tail-only transfer" finding.** The earlier estimate (13% to 22% of requests find a prefix
+  on the decode) was a lower bound from a proxy. The decode's own counter gives 41% to 46% of requests and 39% to
+  50% of prompt tokens with the gate, and 61% to 65% of requests without it: tail-only transfer already applies
+  to almost half the requests when the offload is on.
+
+Open: the per-conversation classification of lost prefixes for these four runs (the 120 to 300 s bucket) and the
+cause of the no-gate collapse.

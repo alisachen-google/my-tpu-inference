@@ -3250,3 +3250,36 @@ gap between steps (1.65 ms) removed → +8% to +11%, perfect decode balance +20%
   own diagnostic logging); tail-only KV transfer: verified mostly missing, counter added, not built;
   per-request and fixed step cost: kernel work, not started; accepted tokens per step: not started (the
   benchmark's simulated acceptance fixes it per verify width).
+
+### 05:39 UTC: active-session routing is the best 2P:3D so far; offload gate is neutral; 4P:5D is fine; credentials still blocked
+
+**GLM-style active-session sticky proxy** (recipe option `ROUTER_KIND=stickyproxy`: a proxy on pod 0 that places a
+new conversation on the prefill with the fewest sessions active in the last 900 s, in front of one image gateway
+per prefill with sticky decodes; 2P:3D, 112 lanes, 2,700 s):
+| Run | tok/s per chip | req/s | p90 / p50 interactivity | TTFT mean / p90 | Timed-phase errors | Sessions per prefill | Requests per prefill | New tokens per prefill | Prefill queue | Decode running mean |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `ub-sp-23a` | 29,581 | 4.604 | 159.1 / 218.2 | 5.2 / 11.5 s | 0 | 1,145 / 1,126 | 6,757 / 7,068 | 34.2M / 34.2M | 3.7 / 3.7 | 7.7, 6.7, 7.1 |
+| `ub-sp-23b` | 30,026 | 4.711 | 156.1 / 213.2 | 4.8 / 9.6 s | 0 | 1,084 / 1,126 | 7,344 / 6,745 | 35.5M / 36.0M | 2.9 / 5.3 | |
+Earlier at the same point: hash, six runs 26,184 to 29,397 (TTFT p90 11 to 22 s); image gateway with min_load, two
+runs 28,779 and 26,051 (13.9 and 18.4 s). Both proxy runs are above every earlier run, 1.5% apart, with both
+prefills even in both. The 13 and 6 errors `ubres.sh` prints are all in the first 12 s of warm-up ("no responses
+with actual content"); none in the timed phase. Against aggregated at p90 156 to 159 (about 32,700 to 33,300
+interpolated): -9% to -10%. It is a recipe-level script, like the GLM runs' (not part of the shipped image).
+
+**4P:5D through the gateway** `ub-gw45-c184`: stopped by the queue's 120-minute limit 36 minutes into the timed
+phase (the nine engines took 65 minutes to come up). From its per-request export, first 2,160 s (method checked
+on `ub-gw35-c144`: reproduces its summary to 0.3%): 28,623 tok/s per chip, 7.591 req/s, p90 / p50 159.5 / 219.0,
+TTFT 3.3 / 6.0 s, client hit rate 0.961. So 4P:5D is not worse than 2P:3D: the earlier 23,008 was the midnight
+artifact. A 36-minute window reads about 4% low against 45 minutes on the comparison run. To rerun with a
+shorter timed phase so that it fits the limit.
+
+**Offload, idle gate 180 s + no victim mark** (`ub-of4-*`, details in OFFLOAD_FIX_POSTMORTEM.md section 10):
+24,521 and 24,989 against a same-hour base of 25,651 (-2.6% to -4.4%, inside the 6.7% spread of four bases); hit
+rate unchanged; pushes land on sessions idle 194 s; 19% of pushed copies reused before eviction; 98% of evicted
+host tokens are on a decode. Without the gate: 15,170 (-41%). Correction: the decode's own counter shows 41% to
+46% of requests already find their prefix on the decode (61% to 65% without the gate), not 13% to 22%.
+
+**Credentials**: the file at gs://alisachen/tmp/adc.json is dated 2026-12-12 22:18 UTC and fails reauthentication;
+the waiter installs it every minute and the token check fails. No submission, cleanup or dash update until a
+fresh one arrives. Running without me: `ub-sp-35`, `ub-gw23-c112r12` (cap 12), `ub-gw35-c144b`; loading:
+`ub-gw35-c144r12`, `ub-gw35-c120`, `ub-gw35-c168`.
