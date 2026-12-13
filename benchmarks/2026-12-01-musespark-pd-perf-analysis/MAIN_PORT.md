@@ -4209,3 +4209,52 @@ means anything. Pending: 1P:1D 48 lanes at caps 16 and 12, 1P:2D cap 5.
   step at one request), and its tree polls the HiCache acknowledgements every 50th step instead of every step
   (about 0.9 ms of host time; that switch is not in the main tree). Both main-tree settings exist in
   `sglang_tpu/envs.py`. At caps 1 to 3 our decode is host-bound (device 74% to 92% busy), so this is worth a run.
+
+### 19:59 UTC: six aggregated small-cap results; fix-tree set complete; 5P:8D over one hour
+
+Aggregated engine, 32 lanes, gsc, one hour, image `muse-submission-dcc5fd2f60`, adaptive interval off:
+
+| Profile (running, verify, interval) | Job | tok/s per chip | p90 / p50 | Requests per s | TTFT p90 | Tokens per request | Prediction (18:0x / 18:1x) |
+|---|---|---|---|---|---|---|---|
+| 8, 4, 256 (this morning) | `j-d97a042b-a84a-474c-8c0f` | 33,123 | 233.6 / 299.0 | 0.764 | 21.2 s | 173,427 | |
+| 4, 4, 256 | `j-2b6f3a16-ce41-45fc-991c` | 24,293 | 368.3 / 440.5 | 0.573 | 58.4 s | 169,447 | 29K to 32K at 255 to 280: wrong on both, p90 far higher, throughput lower |
+| 4, 8, 256 | `j-a6fe22aa-cc18-4908-9718` | 24,681 | 368.7 / 462.7 | 0.575 | 49.2 s | 171,801 | within 5% of the 4-token run: yes |
+| 4, 4, 128 | `j-d3e78c31-428d-4b0c-afc8` | 22,955 | 321.7 / 387.4 | 0.559 | 64.0 s | 164,123 | 34K to 37K at 225 to 255: wrong; worse than interval 256 on both axes |
+| 3, 8, 256 | `j-9d089fc1-2579-4fbd-97cc` | 19,773 | 460.7 / 627.5 | 0.495 | 84.0 s | 159,841 | 26K to 29K at 290 to 330: wrong, same direction |
+| 3, 8, 128 | `j-bad85612-325b-483d-b519` | 18,361 | 353.0 / 522.3 | 0.490 | 93.2 s | 149,832 | 33K to 36K at 270 to 310: wrong; worse than interval 256 on both axes |
+| 2, 8, 256 | `j-91f89506-7e70-486e-b671` | 17,232 | 400.8 / 488.3 | 0.486 | 96.9 s | 141,716 | 20K to 24K at 350 to 400: throughput wrong; worse than cap 3 on both axes |
+| 6, 4, 256 | `j-76688717-9e5d-493d-b655` | pending | | | | | |
+
+- **The cap is the bound in the aggregated engine once it is 4 or less** (0.57 and 0.50 requests per s against
+  0.76): it gates admission to prefill, as the 18:48 note expected, and my throughput predictions ignored that.
+  What I did not expect is how far p90 moves: with one or two requests decoding the step is 6.5 to 7 ms.
+- **Interval 256 beats 128 at both caps on both axes**; more frequent prefill batches only interrupt the few
+  decoding requests. Cap 2 is worse than cap 3 on both axes (the median falls from 627 to 488, so the cap 2 profile
+  probably pads a lone request to a wider step on this image); closed. 8-token verify at cap 4 equals 4-token.
+- **Aggregated line with this setting:** 33,123 at 233.6, 24.3K to 24.7K at 368, 19,773 at 460.7. Against it the P/D
+  best line is 17% under at p90 271, 14% at 301, 18% at 327, 17% at 368 and 16% to 18% at 400 to 412. Against
+  `devjain-tp-best` and the public points the same aggregated line is +18%, +43% to +46% and +57%.
+- **TTFT is what separates them:** p90 49 to 97 s for these aggregated runs (21 s at cap 8), 6 to 19 s for every
+  point of the P/D best line. With TTFT free the tuned aggregated engine is the better TPU configuration at every
+  p90; with TTFT held near 10 s the P/D points above p90 270 have no aggregated competitor measured yet (the
+  `devjain-tp-best` points have TTFT p90 5 to 10 s and are 6% to 16% under P/D there).
+
+P/D (gsc, one hour):
+
+| Run | Job | tok/s per chip | p90 / p50 | Requests per s | TTFT mean / p90 | Tokens per request | Note |
+|---|---|---|---|---|---|---|---|
+| 5P:8D, 260 lanes, cap 10 | `j-37f7c18b-7cf5-42eb-9037` | 28,354 | 197.7 / 281.0 | 10.260 | 5.6 / 11.4 s | 142,692 | falsifier met: within 0.4% of the 1,800 s nap run (28,454 at 193.1); 2.6% under our line; 9 errors of 37,249 |
+| 1P:3D, 48 lanes, cap 2, 8-token verify | `j-72afb118-073d-4460-b8c5` | 18,649 | 411.9 / 474.1 | 1.906 | 7.0 / 17.8 s | 155,514 | level with the two-decode runs (18.6K to 18.8K at 391 to 407); 6 errors |
+
+Decode wait fixes, last three of eight (base against fix tree, gain at equal p90):
+
+| Setting | Base tree | Fix tree | Throughput | p90 | Gain at equal p90 |
+|---|---|---|---|---|---|
+| 1P:1D, 48 lanes, cap 16 | 34,004 at 131.0 (`j-f3907970-07eb-436c-8add`) | 34,185 at 135.7 (`j-bb575954-f09a-4cc3-b11a`) | +0.5% | +3.6% | +1.1% |
+| 1P:1D, 48, cap 12 | 32,990 at 156.3 (`j-223fa1ca-8c2f-45f1-b636`) | 33,118 at 158.5 (`j-234ed9d2-61ba-47c1-900b`) | +0.4% | +1.4% | +1.5% |
+| 1P:2D, 48, cap 5 | 25,438 at 270.6 (`j-dc3205a9-a12a-4643-861b`) | 25,678 at 274.3 (`j-64e3eb8d-c13b-4556-a3eb`) | +0.9% | +1.4% | +1.1% |
+
+**All eight: mean gain at equal p90 +1.0%** (range -1.9% to +2.1%; seven of eight positive; throughput alone +0.7%,
+p90 alone +1.1%). The prediction was 1.5% to 3% each with a falsifier at a mean under 1%: it sits on the falsifier.
+The fix is real but worth about 1% on the best line, and 2% only where the decode takes the most arrivals (52
+lanes, cap 16, the A/B of this morning).
