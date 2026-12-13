@@ -3878,7 +3878,7 @@ More results:
 Submitted 15:37 UTC: `j-d17e0575-3657-4acd-b8fc` (4P:6D, 224 lanes, cap 8, 40 chips), `j-c2be8077-a2a4-42da-afd0`
 (5P:6D, 244 lanes, cap 16, 44 chips).
 
-### 15:50 UTC: the unexplained stalls on a saturated decode are worth 2% at most; item closed
+### 15:45 UTC: the unexplained stalls on a saturated decode are worth 2% at most; item closed
 
 Device launch log and engine metrics of the decode in `j-223fa1ca-8c2f-45f1-b636` (1P:1D, 48 lanes, cap 12, one
 hour, 6,012 requests; decode at its cap in the median minute):
