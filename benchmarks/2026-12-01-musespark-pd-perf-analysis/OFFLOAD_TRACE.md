@@ -214,3 +214,54 @@ decode RAM); the decode is a page store without decisions; only nodes leaving th
 (leaf-first, so a prefix moves only when it is cold itself); the prefill owns eviction in the decode's pool;
 recall fetches exactly the remote nodes; push-ahead window with stored-first eviction so eviction never waits
 on the network. Cost: the decode can no longer serve its own request from its pool copy (unmeasured today).
+
+## First hardware runs of the fixes with the verification log (2026-12-13)
+
+Tree `muse-main-offload-fixes`, nap queue, 2,700 s, verification log ON in all six. Same-queue base without this
+branch: 1P:2D 60 lanes 24,159 tok/s per chip, 2.118 req/s, hit rate 0.9423, 0 errors; 1P:1D 64 lanes 29,929,
+1.836, 0.9387, 6 errors.
+
+| Run | Variant | tok/s per chip | req/s | p90 interactivity | TTFT p90 (s) | Hit rate | Errors |
+|---|---|---|---|---|---|---|---|
+| `ub-of-a-old60` | old release behaviour | 20,760 | 1.814 | 181.9 | 18.8 | 0.9258 | 14 |
+| `ub-of-b-rel60` | declined push released at once | 18,934 | 1.658 | 195.5 | 28.5 | 0.9225 | 15 |
+| `ub-of-c-push60` | + whole push after `prefix_missing`, tail on a resident prefix | 21,033 | 1.821 | 178.5 | 19.8 | 0.9275 | 25 |
+| `ub-of-d-all60` | + recall missing only, host-only victim mark | 14,348 | 1.234 | 209.6 | 70.6 | 0.8954 | 9 |
+| `ub-of-a-old64` (1P:1D) | old release behaviour | 23,828 | 1.437 | 124.3 | 25.8 | 0.9177 | 40 |
+| `ub-of-d-all64` (1P:1D) | all | 17,886 | 1.067 | 103.2 | 66.5 | 0.8900 | 32 |
+
+**Every run on this branch is 14% to 20% below the base, including the "old behaviour" control.** Either the
+verification log is not free (it watches every eviction) or the branch changes behaviour even with the old
+release mode. Controls without the log are running (`ub-of2-base60`, `ub-of2-old60`, `ub-of2-c60`). Until they
+are back, no fix on this branch counts as a gain, and draft PRs #2855 / #2856 carry that caveat.
+
+What the verification log answers (question 3: is everything evicted from the prefill host tier offloaded?):
+
+| Host tokens leaving the prefill | old | release at once | + whole push | all |
+|---|---|---|---|---|
+| lost in total | 48.5M | 50.9M | 56.2M | 44.2M |
+| stored on a decode before leaving | 47.2M (97.3%) | 50.9M (100%) | 56.2M (100%) | 44.2M (100%) |
+| never pushed | 1.29M (2.7%) | 0 | 0 | 0.02M |
+| of the lost, victim-marked by a push | 43.0M (89%) | 50.9M (100%) | 55.0M (98%) | 43.2M (98%) |
+
+Never-pushed reasons in the old run: window slice not in host 0.38M, in-flight cap 0.10M, path not in host
+0.08M, not selected 0.01M (the rest unclassified). So:
+
+- **Almost everything that leaves the prefill host tier is already on a decode** (97% before the fix, 100%
+  after). The push side was not where prefixes were being lost; the falsifier of the plan fired.
+- **The offload chooses what the prefill evicts.** 89% to 100% of the host tokens lost were victim-marked by a
+  push: the prefill's host tier now turns over 44M to 56M tokens in 45 minutes because the push marks them.
+- A stored push's prefill copy lives 134 to 187 s on average before it is evicted, and is re-accessed in 298
+  (old) to 936 (whole push) cases first.
+- Pushes: 1,292 started / 88 declined (old) → 2,416 / 627 (release at once: the freed slot retries the same
+  tail and is declined again, 624 times) → 2,037 / 54 (with the whole push). **Releasing at once without the
+  whole-push fallback multiplies declines by seven**: PR #2855 alone is incomplete.
+- Recalls roughly double with the stall gone (70 pulls, 18.9M tokens → 165 to 225 pulls, 39M to 43M), and a
+  quarter to a third of recalled tokens are still re-fetched device-resident KV (adopted 4.9M to 13.8M).
+- "Recall missing only" + "host-only victim mark" (variant d) lowers the hit rate by three points (0.927 →
+  0.895) and throughput by a third: dropped until understood (anchored pulls 81, resident tokens not pulled
+  only 0.1M, so the switch barely acted; the host-only mark is the suspect).
+
+Reading: the lever is not "push more". It is what the push does to the prefill's own host copy (the victim
+mark) and whether a recall is worth its cost. Next: the controls; then a variant that pushes WITHOUT marking the
+prefill's copy as the next victim.

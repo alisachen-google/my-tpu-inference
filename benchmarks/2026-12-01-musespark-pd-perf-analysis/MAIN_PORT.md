@@ -3086,3 +3086,21 @@ Local commits on `muse-main-best-offload-scaleout` (upstream candidates, 153 rou
 session / size / time, `db47889e7e` parser `sgl-model-gateway/scripts/mini_lb_route_trace.py`.
 Queued by the owner's priority: 3P:5D at 168 and 144 lanes (`ub-r35-c168`, `ub-r35-c144`, hash routing as the
 2P:3D runs). Running: 4P:5D `ub-r45-c184`, six offload fix runs `ub-of-*`.
+
+### 00:24 UTC: offload fixes on hardware: every run on the branch is below base; 97% to 100% of evicted host KV was already on a decode
+
+Six runs with the verification log on (details and tables in OFFLOAD_TRACE.md): 1P:2D 60 lanes 14,348 to
+21,033 tok/s per chip against a base of 24,159; 1P:1D 64 lanes 23,828 and 17,886 against 29,929. Hit rates
+0.890 to 0.928 against 0.938 to 0.942; 9 to 40 errors. Even the old-behaviour control is 14% to 20% down, so
+the log or the branch itself costs: controls without the log submitted (`ub-of2-base60`, `ub-of2-old60`,
+`ub-of2-c60`).
+- evict-verify: of the host tokens leaving the prefill, 97.3% (old) to 100% (with the fix) were stored on a
+  decode first; 89% to 100% of them were victim-marked by a push. The push side loses nothing; the offload
+  itself decides the prefill's host evictions.
+- Releasing a declined push at once without the whole-push fallback: declines 88 → 627.
+- Variant with recall-missing-only + host-only victim mark: hit rate 0.895, -31%: dropped.
+Also today: a 60-second decode starvation traced to one prefill recomputing a 185K-token uncached tail chunk
+by chunk (one request per batch, queue of 31 not moving, 44 of 60 s in eviction ack waits) while the other
+prefill ran no batch. Gateway smoke: the image's router starts, but came up before the engines and gave up
+registering; recipe now starts it after the engines are healthy (`ub-gw-smoke2`). GB300 comparison and GLM
+comparison written (GLM_PD_COMPARISON.md). Running: 3P:5D 168 / 144 lanes, 4P:5D 184 lanes.
