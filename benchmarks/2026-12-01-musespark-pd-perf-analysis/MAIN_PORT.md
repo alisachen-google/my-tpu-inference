@@ -4577,3 +4577,11 @@ prefill cache hit rate (0.966 to 0.970 at 48 lanes per prefill today), new token
 
 Also in this wave, three aggregated profiles for the high-throughput end at 32 lanes (16, 4, 64; 16, 4, 32; 20, 4,
 32), the reference P/D is compared with below p90 130. The other aggregated profiles prepared at 23:05 wait.
+
+Wave A submitted 23:38 to 23:40 UTC. P/D: `j-5a7d640d-93ac-4d08-9e4e` (3P:5D, 228 lanes, cap 16),
+`j-33e16445-3233-435c-9b60` (3P:6D, 240, cap 12), `j-5654171f-4073-4cdf-8de8` (3P:7D, 230, cap 8),
+`j-45aec84c-f4fb-40e0-a119` (2P:5D, 160, cap 8), `j-35a81acd-5d4d-4de7-b2f3` (3P:9D, 224, cap 4),
+`j-cc14fe9e-debb-4f4c-bcc3` (1P:3D, 76, cap 4), `j-e8f486f1-4d2d-4323-b291` (1P:3D, 88, cap 5),
+`j-92806a43-77c6-4440-8abb` (1P:2D, 84, cap 16). Aggregated, 32 lanes: `j-f3c00dd2-fd79-4752-9caa` (16, 4, 64),
+`j-fe801e78-3f84-4bc1-98e2` (16, 4, 32), `j-10d4c28c-1f23-4b27-89b1` (20, 4, 32).
+The user restated the goal at 23:3x: prefill and decode busy time both up; runs are judged on that first.
