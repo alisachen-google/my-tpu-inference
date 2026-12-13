@@ -4003,3 +4003,4 @@ InferenceX API pulled again (109 rows, identical to the 09:50 pull). New reading
 Added run (gsc, base tree): 1P:3D, 48 lanes, cap 2, 8-token verify. Prediction: 18.8K to 19.6K at p90 405 to 420
 (three decodes take the 2.0 requests per s that 48 lanes supply without filling). Falsifier: not above 18,638 at
 407.2 on both metrics.
+Submitted 18:03 UTC: `j-72afb118-073d-4460-b8c5` (1P:3D, 48 lanes, cap 2, 8-token verify, 16 chips).
