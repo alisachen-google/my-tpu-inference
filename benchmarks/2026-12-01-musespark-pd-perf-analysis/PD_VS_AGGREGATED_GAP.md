@@ -407,3 +407,16 @@ A pair of engines is lane-starved at the lane counts where requests are long (32
 to 8 chips), and a layout large enough to use every chip needs lane counts where requests are 20% to 27% shorter.
 The aggregated engine on 4 chips is saturated by 22 to 32 lanes, in the long-request range. The 4P:6D layout
 already serves 14% more requests per chip-second than the aggregated line at the same p90.
+
+### Device time at the new best point (1P:2D, 48 lanes, cap 4, `j-c17e7531-25a3-4826-8770`)
+
+| Engine | Device busy | Running (mean, median) | Queue (mean) |
+|---|---|---|---|
+| Prefill | 57.5% (9,199 new tokens per s; batch queue empty at 68.8% of formations) | | 1.2 |
+| Decode 1 | 87.0% | 3.12, 4 | 1.6 |
+| Decode 2 | 88.0% | 3.22, 4 | 2.0 |
+
+Per completed request: 6.09 chip-seconds, of which decode 3.55 busy + 0.51 idle and prefill 1.17 busy + 0.86 idle.
+Against 1P:1D at 32 lanes with cap 4 (7.17 chip-seconds: decode 3.30 + 0.29, prefill 1.28 + 2.30) the second
+decode turns 1.4 chip-seconds of prefill idle per request into decode work, at the lane count where requests
+carry 153K tokens. The decodes are not always full (running mean 3.1 to 3.2 of 4), which is why p90 holds at 298.

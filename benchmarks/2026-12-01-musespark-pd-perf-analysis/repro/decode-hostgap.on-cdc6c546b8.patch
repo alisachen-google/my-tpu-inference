@@ -1,0 +1,1163 @@
+From ba556ff355b4215ef81906e6c350dd070d2f92a0 Mon Sep 17 00:00:00 2001
+From: alisachen-google <280552753+alisachen-google@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 05:50:28 +0000
+Subject: [PATCH 1/4] [Diag] [TPU] kv free fence: count the forwards formed
+ after the previous one finished
+
+Under overlap the scheduler forms and launches step N+1 while forward N runs, so the
+device runs the two back to back. A batch formed after forward N has already finished
+starts on a device with nothing queued: that step's start is set by the host, not by
+the device. On a P/D decode (device log of run ub-ax-base52, rank 0, timed phase) this
+is every step that admits a transferred request (4,866 of 4,868, about 6.7 ms of
+device idle each at five or more running requests) and 3% to 4% of the other steps.
+
+The fence already tracks the unprocessed forwards. It now polls the latest one's
+copy_done when the next batch is formed (one query per step, never a wait) and adds
+both counts to its periodic stats line:
+
+    ...; forwards formed <n>, <m> after the previous one finished
+
+A batch formed with no unprocessed forward (idle server, or a loop that processes each
+result before the next launch) is not counted, nor is a result whose copy has not been
+submitted.
+---
+ sglang_tpu/kv_free_fence.py                   |  34 ++++-
+ .../tpu/test_tpu_kv_free_fence.py             | 128 ++++++++++++++++--
+ 2 files changed, 151 insertions(+), 11 deletions(-)
+
+diff --git a/sglang_tpu/kv_free_fence.py b/sglang_tpu/kv_free_fence.py
+index 5bb250093b..2be464ef9b 100644
+--- a/sglang_tpu/kv_free_fence.py
++++ b/sglang_tpu/kv_free_fence.py
+@@ -68,8 +68,12 @@ class _AfterInFlight(msgspec.Struct, frozen=True):
+ class KVFreeFenceStats(msgspec.Struct):
+     """Counts since the last stats line; page counts are summed over page pools.
+     Device syncs per non-forward pool allocation rise if eviction frees stop
+-    skipping the hold."""
++    skipping the hold. A forward formed after the one before it finished could
++    not be queued behind it: the device had no forward to run in between, so
++    the host, not the device, set that step's start."""
+ 
++    forwards_formed: int = 0
++    forwards_formed_after_previous_finished: int = 0
+     pages_held: int = 0
+     pages_freed_idle: int = 0
+     pages_freed_past_write_horizon: int = 0
+@@ -155,9 +159,32 @@ class KVFreeFence:
+         processed ahead of its launch: that processing can finish a request
+         the batch still writes."""
+         assert not self._in_flight or self._in_flight[-1][2] is not None
++        self.stats.forwards_formed += 1
++        if self._latest_forward_finished():
++            self.stats.forwards_formed_after_previous_finished += 1
+         self._formed += 1
+         self._in_flight.append((self._formed, self._time_counter(), None))
+ 
++    def _latest_forward_finished(self) -> bool:
++        """Whether the latest launched forward, its result still unprocessed, has
++        already finished. A batch formed in time is queued behind that forward
++        and runs back to back with it; one formed after it finished starts on
++        a device that ran out of queued work. False with no unprocessed
++        forward: an idle server, or a loop that processes each result before
++        the next launch."""
++        if not self._in_flight:
++            return False
++        seq, _, result = self._in_flight[-1]
++        if seq <= self._device_done:
++            # A device sync waited for it.
++            return True
++        copy_done = result.copy_done
++        if copy_done is None or getattr(result, "delay_sample_func", None) is not None:
++            # No result copy was submitted (yet), so there is nothing to poll.
++            return False
++        # Polled, never waited for: this only counts.
++        return bool(copy_done.query())
++
+     def on_forward_launched(self, result) -> None:
+         """Call when the formed batch's result is queued for deferred
+         processing (overlap)."""
+@@ -264,7 +291,8 @@ class KVFreeFence:
+             "write horizon %d, borrowed %d, held now %d; non-forward pool "
+             "allocations %d, device syncs %d (%.3f per allocation, %.1f ms), "
+             "longest %.1f ms; %d forwards in flight; DMA reads deferred %d, "
+-            "immediate %d, past write horizon %d",
++            "immediate %d, past write horizon %d; forwards formed %d, %d after "
++            "the previous one finished",
+             window_s,
+             stats.pages_held,
+             stats.pages_freed_idle,
+@@ -280,6 +308,8 @@ class KVFreeFence:
+             stats.dma_reads_deferred,
+             stats.dma_reads_immediate,
+             stats.dma_reads_past_write_horizon,
++            stats.forwards_formed,
++            stats.forwards_formed_after_previous_finished,
+         )
+ 
+     @contextmanager
+diff --git a/test/registered/unit/hardware_backend/tpu/test_tpu_kv_free_fence.py b/test/registered/unit/hardware_backend/tpu/test_tpu_kv_free_fence.py
+index d603d8681a..1ebe94ed65 100644
+--- a/test/registered/unit/hardware_backend/tpu/test_tpu_kv_free_fence.py
++++ b/test/registered/unit/hardware_backend/tpu/test_tpu_kv_free_fence.py
+@@ -64,8 +64,12 @@ _install = functools.partial(
+ 
+ 
+ class _CopyDone:
+-    def __init__(self, log):
++    def __init__(self, log, done=False):
+         self.log = log
++        self.done = done
++
++    def query(self):
++        return self.done
+ 
+     def synchronize(self):
+         self.log.append("copy_done")
+@@ -537,19 +541,30 @@ class TestOverlapLoopWiring(CustomTestCase):
+         self.assertEqual(held_at_processing, [0, 0] if disable_overlap else [0, 2])
+         self.assertEqual(allocator.held_pages.num_pages, 0)
+         self.assertEqual(log, ["copy_done", "copy_done"])
++        return scheduler.kv_free_fence
++
++    _LOOPS = [
++        (Scheduler.event_loop_overlap, False),
++        (Scheduler.event_loop_overlap, True),
++        (Scheduler.event_loop_overlap_disagg_prefill, False),
++        (Scheduler.event_loop_overlap_disagg_decode, False),
++        (Scheduler.event_loop_overlap_disagg_decode, True),
++    ]
+ 
+     def test_pages_freed_by_a_result_wait_for_the_next_forward(self):
+-        loops = [
+-            (Scheduler.event_loop_overlap, False),
+-            (Scheduler.event_loop_overlap, True),
+-            (Scheduler.event_loop_overlap_disagg_prefill, False),
+-            (Scheduler.event_loop_overlap_disagg_decode, False),
+-            (Scheduler.event_loop_overlap_disagg_decode, True),
+-        ]
+-        for loop, disable_overlap in loops:
++        for loop, disable_overlap in self._LOOPS:
+             with self.subTest(loop=loop.__name__, disable_overlap=disable_overlap):
+                 self._run(loop, disable_overlap=disable_overlap)
+ 
++    def test_every_formed_batch_is_counted_and_none_as_formed_late(self):
++        """Batch B forms while forward A still runs, or after A's result was
++        processed: neither is a batch the device had to wait for."""
++        for loop, disable_overlap in self._LOOPS:
++            with self.subTest(loop=loop.__name__, disable_overlap=disable_overlap):
++                stats = self._run(loop, disable_overlap=disable_overlap).stats
++                self.assertEqual(stats.forwards_formed, 2)
++                self.assertEqual(stats.forwards_formed_after_previous_finished, 0)
++
+ 
+ class TestRadixEvictionUnderFence(CustomTestCase):
+     """Radix eviction frees skip the hold only for nodes no running forward can
+@@ -820,6 +835,101 @@ class TestRetireCompleted(CustomTestCase):
+         self.assertEqual(ran, ["read"])
+ 
+ 
++class _UnsubmittedCopy:
++    """The copy event of a result whose sampling, and so its copy, is deferred."""
++
++    def query(self):
++        raise AssertionError("polled a copy before it was submitted")
++
++
++class TestForwardsFormedAfterThePreviousFinished(CustomTestCase):
++    """A batch formed while the forward before it runs is queued behind it and
++    the device runs the two back to back. One formed after that forward
++    finished starts on a device with nothing left to run: the host set the
++    step's start. The fence counts both, by polling only."""
++
++    def _late(self, fence):
++        return fence.stats.forwards_formed_after_previous_finished
++
++    def test_batch_formed_while_the_previous_forward_runs_is_not_late(self):
++        fence = KVFreeFence(synchronize_device=_no_device_sync)
++        _launch_polled(fence)
++        _launch_polled(fence)
++        _launch_polled(fence)
++        self.assertEqual(fence.stats.forwards_formed, 3)
++        self.assertEqual(self._late(fence), 0)
++
++    def test_batch_formed_after_the_previous_forward_finished_is_late(self):
++        fence = KVFreeFence(synchronize_device=_no_device_sync)
++        first = _launch_polled(fence)
++        first.done = True
++        _launch_polled(fence)
++        self.assertEqual(self._late(fence), 1)
++        # The second forward still runs: the third batch is in time, whatever
++        # the first, older forward reports.
++        _launch_polled(fence)
++        self.assertEqual(fence.stats.forwards_formed, 3)
++        self.assertEqual(self._late(fence), 1)
++
++    def test_only_the_latest_forward_decides(self):
++        """With two forwards unprocessed, the device still has the newer one to
++        run when the older has finished."""
++        fence = KVFreeFence(synchronize_device=_no_device_sync)
++        first = _launch_polled(fence)
++        _launch_polled(fence)
++        first.done = True
++        _launch_polled(fence)
++        self.assertEqual(self._late(fence), 0)
++
++    def test_batch_formed_with_no_unprocessed_forward_is_not_late(self):
++        """The first batch of an idle server, and a batch of a loop that
++        processes each result before it forms the next, wait for no forward."""
++        log = []
++        fence = KVFreeFence(synchronize_device=_no_device_sync)
++        for _ in range(3):
++            result = SimpleNamespace(copy_done=_CopyDone(log, done=True))
++            fence.on_batch_formed()
++            fence.on_forward_launched(result)
++            fence.on_forward_done(result)
++        self.assertEqual(fence.stats.forwards_formed, 3)
++        self.assertEqual(self._late(fence), 0)
++
++    def test_forward_a_device_sync_waited_for_has_finished(self):
++        fence = KVFreeFence(synchronize_device=lambda: None)
++        _launch_polled(fence)
++        fence.wait_for_in_flight()
++        _launch_polled(fence)
++        self.assertEqual(self._late(fence), 1)
++
++    def test_result_without_a_submitted_copy_is_not_polled(self):
++        fence = KVFreeFence(synchronize_device=_no_device_sync)
++        fence.on_batch_formed()
++        fence.on_forward_launched(SimpleNamespace(copy_done=None))
++        fence.on_batch_formed()
++        fence.on_forward_launched(
++            SimpleNamespace(copy_done=_UnsubmittedCopy(), delay_sample_func=lambda: 0)
++        )
++        fence.on_batch_formed()
++        self.assertEqual(fence.stats.forwards_formed, 3)
++        self.assertEqual(self._late(fence), 0)
++
++    def test_stats_line_reports_both_counts_and_starts_a_new_window(self):
++        fence = KVFreeFence(synchronize_device=_no_device_sync)
++        with (
++            patch("sglang_tpu.kv_free_fence._STATS_LOG_INTERVAL_S", 0.0),
++            self.assertLogs("sglang_tpu.kv_free_fence", level="INFO") as logs,
++        ):
++            first = _launch_polled(fence)
++            first.done = True
++            _launch_polled(fence)
++            fence.retire_completed()
++        self.assertIn(
++            "forwards formed 2, 1 after the previous one finished", logs.output[-1]
++        )
++        self.assertEqual(fence.stats.forwards_formed, 0)
++        self.assertEqual(self._late(fence), 0)
++
++
+ class TestPPLoopWiring(CustomTestCase):
+     def test_backup_of_a_running_chunk_waits_for_its_launch_event(self):
+         """A PP stage forms chunk 2 right after launching chunk 1; the backup
+-- 
+2.49.1
+
+
+From fac578d0cc5b1267337c3549ba22c604d8ad5f58 Mon Sep 17 00:00:00 2001
+From: alisachen-google <280552753+alisachen-google@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 05:53:40 +0000
+Subject: [PATCH 2/4] [Perf] [TPU] disaggregation: decode admits a transferred
+ request without waiting for the forward in flight
+
+process_prebuilt uploaded the arriving requests' first token with async_h2d, whose copy
+is non-blocking only with pinned host memory. TPU has none, and a blocking upload on
+torch_tpu returns only once every program already queued has run
+(sglang_tpu/host_upload.py). So on every admission the scheduler sat out the forward in
+flight, and the seed stores and the whole next step were issued to an idle device.
+
+Device log of run ub-ax-base52 (1P:1D, timed phase, rank 0): 4,866 of 4,868 admitting
+steps were launched on a drained device, their seed stores 0.45 ms after it drained.
+Of all other steps 3.5% were; of the steps that only drop a finished request, which
+re-pad the batch state as an admission does, 2.8% to 6.0% by batch size. An admitting
+step idles the device for 6.7 ms at the median with five or more requests running
+(step cycle 30.7 ms against 19.8 ms at 13 to 16 running), 52.6 s of the 2,668 s. One
+decode each of ub-gw-man-a and ub-gw35-c144 shows the same: all 3,803 and all 3,110
+admitting steps.
+
+async_h2d_tensor queues the copy with or without pinned memory: pinned staging where
+it exists, as before, and a non-blocking pageable copy elsewhere. torch_tpu takes the
+host bytes during the call and runs the copy in queue order, so the seed stores and
+the next step's relay gathers read the token as before
+(test/registered/tpu/unit/test_host_upload.py pins both properties). No device
+operation is added, removed or reordered; only the host no longer waits.
+
+SGLANG_TPU_PD_DRAIN_BEFORE_ADMIT=1 still waits for the device before the seed, which
+is the previous behaviour and the control for an A/B.
+---
+ .../decode_schedule_batch_mixin.py            |  10 +-
+ test/registered/tpu/unit/test_host_upload.py  |  50 +++++++-
+ .../test_decode_prebuilt_no_host_sync.py      | 108 ++++++++++++++++++
+ 3 files changed, 163 insertions(+), 5 deletions(-)
+ create mode 100644 test/registered/unit/disaggregation/test_decode_prebuilt_no_host_sync.py
+
+diff --git a/python/sglang/srt/disaggregation/decode_schedule_batch_mixin.py b/python/sglang/srt/disaggregation/decode_schedule_batch_mixin.py
+index 4014d7ff45..88ff3a128a 100644
+--- a/python/sglang/srt/disaggregation/decode_schedule_batch_mixin.py
++++ b/python/sglang/srt/disaggregation/decode_schedule_batch_mixin.py
+@@ -13,7 +13,7 @@ from sglang.srt.model_executor.forward_mode import ForwardMode
+ from sglang.srt.platforms import current_platform
+ from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
+ from sglang.srt.utils import is_tpu
+-from sglang.srt.utils.device import async_h2d
++from sglang.srt.utils.device import async_h2d, async_h2d_tensor
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -178,8 +178,12 @@ class ScheduleBatchDisaggregationDecodeMixin:
+         # Same placement as prefill: None uploads now, a backend may keep the
+         # host-built first token on CPU until its relay pads it.
+         input_device = current_platform.get_batch_input_device(self) or self.device
+-        last_tokens_tensor = async_h2d(
+-            last_tokens, dtype=torch.int64, device=input_device
++        # Queued, never waited for, with or without pinned memory. Where a
++        # pageable upload blocks until the device has run everything queued
++        # (TPU), a blocking one here held the arriving requests' seed and the
++        # whole next step behind the forward in flight, on every admission.
++        last_tokens_tensor = async_h2d_tensor(
++            torch.tensor(last_tokens, dtype=torch.int64), input_device
+         )
+ 
+         spec_info = self.spec_algorithm.build_disagg_draft_input(
+diff --git a/test/registered/tpu/unit/test_host_upload.py b/test/registered/tpu/unit/test_host_upload.py
+index 2c45bce1ba..376c724d5f 100644
+--- a/test/registered/tpu/unit/test_host_upload.py
++++ b/test/registered/tpu/unit/test_host_upload.py
+@@ -5,8 +5,9 @@ queued on the TPU has finished. In GLM-5.3-Flash MTP the track-id upload in
+ ``_pad_mamba_tracking`` and the row-count uploads waited for the draft or the
+ whole target verify every round, and the TPU then idled while the host caught
+ up. Multimodal row placement had the same wait right after the vision encoder
+-launch. Each case below queues ~100 ms of TPU work and times the host call: a call
+-that waited for the queue takes ~100 ms instead of well under 5 ms.
++launch, and a P/D decode's admission of a transferred request waited for the
++forward in flight. Each case below queues ~100 ms of TPU work and times the host
++call: a call that waited for the queue takes ~100 ms instead of well under 5 ms.
+ 
+ The last case pins the torch_tpu behavior the helpers rely on: a non-blocking
+ upload copies the host bytes during the call, so callers may reuse or drop the
+@@ -17,6 +18,7 @@ import math
+ import time
+ import unittest
+ from types import SimpleNamespace
++from unittest.mock import MagicMock, patch
+ 
+ import torch
+ 
+@@ -138,6 +140,50 @@ class TestHostUploadDoesNotWait(CustomTestCase):
+         expected[rows] = src.cpu()
+         self.assertTrue(torch.equal(dest.cpu(), expected))
+ 
++    def test_decode_prebuilt_first_token(self):
++        """Bug regression: a P/D decode uploaded an arriving request's first
++        token blocking, so every admission waited out the forward in flight
++        and the next step was issued to an idle TPU."""
++        from sglang.srt.disaggregation.decode_schedule_batch_mixin import (
++            ScheduleBatchDisaggregationDecodeMixin,
++        )
++
++        mixin = "sglang.srt.disaggregation.decode_schedule_batch_mixin"
++        seeded = []
++
++        def seed(batch, last_tokens, future_map):
++            seeded.append(last_tokens)
++            return last_tokens
++
++        class Batch(ScheduleBatchDisaggregationDecodeMixin):
++            def __init__(self):
++                self.device = DEV
++                self.tree_cache = None
++                self.reqs = [
++                    SimpleNamespace(
++                        output_ids=[7, token], swa_branching_seqlen=None, grammar=None
++                    )
++                    for token in (11, 22)
++                ]
++                self.spec_algorithm = SimpleNamespace(build_disagg_draft_input=seed)
++
++        def call():
++            Batch().process_prebuilt(MagicMock())
++            return seeded[-1]
++
++        with (
++            patch(f"{mixin}.checkpoint_kv_cache"),
++            # No host staging: the token goes to the batch's device, as on a
++            # speculative P/D decode.
++            patch(
++                f"{mixin}.current_platform",
++                SimpleNamespace(get_batch_input_device=lambda batch: None),
++            ),
++        ):
++            out = self._assert_no_wait("process_prebuilt", call)
++        self.assertEqual(out.device.type, DEV.type)
++        self.assertEqual(out.cpu().tolist(), [11, 22])
++
+     def test_upload_copies_host_bytes_at_call_time(self):
+         from sglang_tpu.host_upload import upload
+ 
+diff --git a/test/registered/unit/disaggregation/test_decode_prebuilt_no_host_sync.py b/test/registered/unit/disaggregation/test_decode_prebuilt_no_host_sync.py
+new file mode 100644
+index 0000000000..f7519ca5c4
+--- /dev/null
++++ b/test/registered/unit/disaggregation/test_decode_prebuilt_no_host_sync.py
+@@ -0,0 +1,108 @@
++"""A P/D decode admits a transferred request by uploading the token the prefill
++sampled for it and seeding the relay with it. That upload is queued, never
++waited for, whether or not the device has pinned host memory.
++
++A blocking pageable upload synchronizes with the device. Where it returns only
++once everything queued has run (torch_tpu, sglang_tpu/host_upload.py), the
++scheduler sat out the forward in flight on every admission: the arriving
++requests' seed and the whole next step were issued to an idle device, and every
++running request waited for them.
++"""
++
++import unittest
++from types import SimpleNamespace
++from unittest.mock import MagicMock, patch
++
++import torch
++
++from sglang.srt.disaggregation.decode_schedule_batch_mixin import (
++    ScheduleBatchDisaggregationDecodeMixin,
++)
++from sglang.test.ci.ci_register import register_cpu_ci
++from sglang.test.test_utils import CustomTestCase
++
++register_cpu_ci(est_time=5, suite="base-a-test-cpu")
++
++_MIXIN = "sglang.srt.disaggregation.decode_schedule_batch_mixin"
++
++
++class _Batch(ScheduleBatchDisaggregationDecodeMixin):
++    """Just enough of a prebuilt ScheduleBatch for process_prebuilt."""
++
++    def __init__(self, first_tokens, spec_info):
++        self.device = torch.device("cpu")
++        self.tree_cache = None
++        self.reqs = [
++            SimpleNamespace(
++                # The prompt's last token, then the token the prefill sampled.
++                output_ids=[7, token],
++                swa_branching_seqlen=None,
++                grammar=None,
++            )
++            for token in first_tokens
++        ]
++        self.req_pool_indices = torch.arange(1, len(first_tokens) + 1)
++        self.input_ids = "unset"
++        self.spec_info = None
++        self.seeded = []
++        self._spec_info = spec_info
++        self.spec_algorithm = SimpleNamespace(build_disagg_draft_input=self._seed)
++
++    def _seed(self, batch, last_tokens, future_map):
++        self.seeded.append(last_tokens)
++        return self._spec_info
++
++
++def _process_prebuilt(batch, future_map):
++    """Run process_prebuilt on a device without pinned host memory; return the
++    non_blocking argument of every Tensor.to it issued."""
++    uploads = []
++    tensor_to = torch.Tensor.to
++
++    def recording_to(tensor, *args, **kwargs):
++        uploads.append(kwargs.get("non_blocking", False))
++        return tensor_to(tensor, *args, **kwargs)
++
++    with (
++        patch(f"{_MIXIN}.checkpoint_kv_cache"),
++        # No host staging: the first token goes to the batch's device.
++        patch(
++            f"{_MIXIN}.current_platform",
++            SimpleNamespace(get_batch_input_device=lambda batch: None),
++        ),
++        patch("sglang.srt.utils.device.is_pin_memory_available", return_value=False),
++        patch.object(torch.Tensor, "to", recording_to),
++    ):
++        batch.process_prebuilt(future_map)
++    return uploads
++
++
++class TestDecodePrebuiltNoHostSync(CustomTestCase):
++    def test_first_token_upload_does_not_block_without_pinned_memory(self):
++        spec_info = object()
++        batch = _Batch([11, 22], spec_info)
++        uploads = _process_prebuilt(batch, MagicMock())
++
++        # One upload, and it is not a blocking one.
++        self.assertEqual(uploads, [True])
++        (seed,) = batch.seeded
++        self.assertEqual(seed.dtype, torch.int64)
++        self.assertEqual(seed.tolist(), [11, 22])
++        self.assertIs(batch.spec_info, spec_info)
++
++    def test_non_spec_batch_stashes_the_uploaded_token_in_the_relay(self):
++        batch = _Batch([5], spec_info=None)
++        future_map = MagicMock()
++        uploads = _process_prebuilt(batch, future_map)
++
++        self.assertEqual(uploads, [True])
++        future_map.stash.assert_called_once()
++        rows, payload = future_map.stash.call_args.args
++        self.assertIs(rows, batch.req_pool_indices)
++        self.assertIs(payload.bonus_tokens, batch.seeded[0])
++        self.assertEqual(payload.bonus_tokens.tolist(), [5])
++        self.assertIsNone(batch.input_ids)
++
++
++if __name__ == "__main__":
++    unittest.main()
+-- 
+2.49.1
+
+
+From e84f5ff509e84a55b7460482f92a355bd954a9b9 Mon Sep 17 00:00:00 2001
+From: alisachen-google <280552753+alisachen-google@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 06:26:16 +0000
+Subject: [PATCH 3/4] [Perf] [TPU] disaggregation: decode preallocates an
+ arriving request without reading its page indices back
+
+The TPU allocators compute a preallocation's page indices on the host, and the decode's
+request table is host-resident. alloc_extend_swa_tail (and alloc_extend) still uploaded
+the indices, and _pre_alloc's req_to_token_pool.write read them back for the table
+(values.cpu()). A read-back on torch_tpu returns only once the device has run everything
+queued, so on every preallocation the scheduler sat out the forward in flight and issued
+the next step to an idle device. 94eb03b715 removed the first such read-back of these
+indices, for the full-to-SWA mapping; this was the second.
+
+Device log of run ub-ax-base52 (1P:1D, timed phase, rank 0; 4,868 admissions): next to
+the admitting steps, 4,840 steps were launched on a drained device, about one per
+arriving request. With five or more requests running, 97% of them had their first
+program launched 3 ms or more after the device drained, 7.1 ms at the median with 13 to
+16 running, where such a step's cycle was 35.1 ms against 19.7 ms. The 3,913 of them
+that idled the device for under 20 ms cost 36.1 s of the 2,661 s with requests running
+(1.36%; 1.29% of the time at 13 to 16 running, 1.35% and 1.18% on one decode each of
+ub-gw-man-a and ub-gw35-c144). The log has no host-side trace: the attribution rests on
+this code path and on that signature, and test_host_upload times the wait on a TPU.
+
+alloc_for_decode_prealloc now asks a host-computing allocator for the indices as
+computed when the request table they go to is on the host, and alloc_extend_swa_tail
+takes return_host like alloc_extend does. Nothing else read the device copy: the
+destination sent to the prefill is built from the request table. The pages taken, the
+table and the full-to-SWA mapping are the same; one upload and one read-back are gone.
+Other allocators and device-resident tables are unchanged.
+
+The preallocation was never meant to wait for the device. The KV free fence keeps it off
+pages a running forward may still write and syncs the device itself when it must, and
+_send_kv_metadata holds the destination behind an event recorded on the forward stream.
+Both are untouched.
+---
+ python/sglang/srt/disaggregation/decode.py    |  17 +-
+ python/sglang/srt/mem_cache/allocator/swa.py  |  13 +-
+ .../sglang/srt/mem_cache/static_kv_storage.py |   4 +
+ test/registered/tpu/unit/test_host_upload.py  |  58 ++++-
+ ...est_tpu_pd_decode_prealloc_host_indices.py | 207 ++++++++++++++++++
+ 5 files changed, 293 insertions(+), 6 deletions(-)
+ create mode 100644 test/registered/unit/hardware_backend/tpu/test_tpu_pd_decode_prealloc_host_indices.py
+
+diff --git a/python/sglang/srt/disaggregation/decode.py b/python/sglang/srt/disaggregation/decode.py
+index 21016a4538..ea2f7e9906 100644
+--- a/python/sglang/srt/disaggregation/decode.py
++++ b/python/sglang/srt/disaggregation/decode.py
+@@ -3350,7 +3350,9 @@ def alloc_for_decode_prealloc(
+     tree_cache=None,
+ ) -> torch.Tensor:
+     """``window_tails`` maps each window pool to its live tail, the only part of
+-    the new pages it binds with ``uses_swa_tail``; ``tree_cache`` is the step's."""
++    the new pages it binds with ``uses_swa_tail``; ``tree_cache`` is the step's.
++    ``req_to_token_pool`` is the request table the caller writes the returned
++    indices to."""
+     req.kv.allocate_prealloc(fill_len)
+     if allocator.page_size == 1:
+         return storage.take_tokens(
+@@ -3358,7 +3360,17 @@ def alloc_for_decode_prealloc(
+         )
+     # Host-computing allocators (TPU) read only the CPU lengths and last_loc;
+     # device copies of them would only be read back.
+-    device = "cpu" if allocator.extend_indices_on_host else allocator.device
++    on_host = allocator.extend_indices_on_host
++    device = "cpu" if on_host else allocator.device
++    # The same holds for the indices they return when the request table these
++    # go to is on the host too: the write would read a device copy back, and
++    # where a read-back returns only once the device has run everything queued
++    # (TPU), every preallocation sat out the forward in flight.
++    host_indices = (
++        on_host
++        and req_to_token_pool is not None
++        and req_to_token_pool.req_to_token.device.type == "cpu"
++    )
+     last_loc = (
+         prefix_indices[-1:].to(dtype=torch.int64, device=device)
+         if prefix_len > 0
+@@ -3393,6 +3405,7 @@ def alloc_for_decode_prealloc(
+         tree_cache=tree_cache,
+         # The rows a peer's KV lands in: the receive writes them first.
+         receive=True,
++        **({"return_host": True} if host_indices else {}),
+     )
+     if uses_swa_tail and kv_loc is not None:
+         for name, tail in window_tails.items():
+diff --git a/python/sglang/srt/mem_cache/allocator/swa.py b/python/sglang/srt/mem_cache/allocator/swa.py
+index 954e323d21..71856da233 100644
+--- a/python/sglang/srt/mem_cache/allocator/swa.py
++++ b/python/sglang/srt/mem_cache/allocator/swa.py
+@@ -414,8 +414,12 @@ class SWATokenToKVPoolAllocator(BaseTokenToKVPoolAllocator):
+         last_loc: torch.Tensor,  # last_loc for full layers
+         extend_num_tokens: int,
+         swa_tail_len: int,
++        return_host: bool = False,
+     ):
+-        """Allocate full KV for the whole extend and SWA KV only for the tail."""
++        """Allocate full KV for the whole extend and SWA KV only for the tail.
++
++        ``return_host``: the full-attention locations as the host computed
++        them, with no upload. Requires ``extend_indices_on_host``."""
+         assert self.page_size > 1
+         assert len(seq_lens_cpu) == 1, "SWA tail allocation currently supports bs=1"
+         assert len(prefix_lens_cpu) == 1
+@@ -438,6 +442,7 @@ class SWATokenToKVPoolAllocator(BaseTokenToKVPoolAllocator):
+                 last_loc,
+                 extend_num_tokens,
+                 num_new_pages=num_full_pages,
++                **({"return_host": True} if return_host else {}),
+             )
+ 
+         # Allocators that compute indices on the host (TPU) also keep the
+@@ -445,6 +450,9 @@ class SWATokenToKVPoolAllocator(BaseTokenToKVPoolAllocator):
+         # ones once, instead of reading device indices back for the mapping
+         # (a read-back that waits for the queued forward).
+         on_host = self.extend_indices_on_host
++        assert on_host or not return_host, (
++            "host indices come only from allocators that compute them there"
++        )
+         host_kwargs = {"return_host": True} if on_host else {}
+         alloc_full_indices = self.full_attn_allocator.alloc_extend(
+             prefix_lens,
+@@ -458,7 +466,8 @@ class SWATokenToKVPoolAllocator(BaseTokenToKVPoolAllocator):
+         )
+         assert alloc_full_indices is not None
+         alloc_full_indices_host = alloc_full_indices if on_host else None
+-        if on_host:
++        if on_host and not return_host:
++            # A caller that keeps the indices on the host skips the upload.
+             alloc_full_indices = alloc_full_indices_host.to(
+                 self.device, non_blocking=True
+             )
+diff --git a/python/sglang/srt/mem_cache/static_kv_storage.py b/python/sglang/srt/mem_cache/static_kv_storage.py
+index 8abe1be5b7..73efb06428 100644
+--- a/python/sglang/srt/mem_cache/static_kv_storage.py
++++ b/python/sglang/srt/mem_cache/static_kv_storage.py
+@@ -349,6 +349,10 @@ class StaticKVStorage:
+         if window_tails is not None:
+             # A static pool keeps one window.
+             (window_tail,) = window_tails.values()
++            if return_host:
++                # Opt-in allocators hand a caller that keeps them on the host
++                # the indices as computed, with no upload.
++                extra_alloc_kwargs["return_host"] = True
+             with self._write_scope(receive):
+                 out = allocator.alloc_extend_swa_tail(
+                     prefix_lens=prefix_lens,
+diff --git a/test/registered/tpu/unit/test_host_upload.py b/test/registered/tpu/unit/test_host_upload.py
+index 376c724d5f..3e1914dd32 100644
+--- a/test/registered/tpu/unit/test_host_upload.py
++++ b/test/registered/tpu/unit/test_host_upload.py
+@@ -6,8 +6,10 @@ queued on the TPU has finished. In GLM-5.3-Flash MTP the track-id upload in
+ whole target verify every round, and the TPU then idled while the host caught
+ up. Multimodal row placement had the same wait right after the vision encoder
+ launch, and a P/D decode's admission of a transferred request waited for the
+-forward in flight. Each case below queues ~100 ms of TPU work and times the host
+-call: a call that waited for the queue takes ~100 ms instead of well under 5 ms.
++forward in flight. A read-back waits the same way: a P/D decode's preallocation
++read its new page indices back from the TPU for a host table. Each case below
++queues ~100 ms of TPU work and times the host call: a call that waited for the
++queue takes ~100 ms instead of well under 5 ms.
+ 
+ The last case pins the torch_tpu behavior the helpers rely on: a non-blocking
+ upload copies the host bytes during the call, so callers may reuse or drop the
+@@ -184,6 +186,58 @@ class TestHostUploadDoesNotWait(CustomTestCase):
+         self.assertEqual(out.device.type, DEV.type)
+         self.assertEqual(out.cpu().tolist(), [11, 22])
+ 
++    def test_decode_prealloc_request_table_write(self):
++        """Bug regression: a P/D decode uploaded an arriving request's page
++        indices and read them back to write its host request table, so every
++        preallocation waited out the forward in flight."""
++        from sglang.srt.disaggregation.decode import (
++            DecodeReqToTokenPool,
++            alloc_for_decode_prealloc,
++        )
++        from sglang.srt.managers.schedule_batch import ReqKvInfo
++        from sglang.srt.mem_cache.static_kv_storage import StaticKVStorage
++        from sglang_tpu.allocator_tpu import TpuPagedTokenToKVPoolAllocator
++
++        page_size, fill_len = 16, 64
++        allocator = TpuPagedTokenToKVPoolAllocator(
++            size=64 * page_size,
++            page_size=page_size,
++            dtype=torch.bfloat16,
++            device=DEV,
++            kvcache=None,
++            need_sort=False,
++        )
++        storage = StaticKVStorage(None, allocator)
++        table = DecodeReqToTokenPool(
++            size=2,
++            max_context_len=fill_len,
++            device=str(DEV),
++            enable_memory_saver=False,
++            pre_alloc_size=2,
++        )
++        self.assertEqual(table.req_to_token.device.type, "cpu")
++
++        def call():
++            kv_loc = alloc_for_decode_prealloc(
++                storage,
++                allocator,
++                req=SimpleNamespace(kv=ReqKvInfo()),
++                fill_len=fill_len,
++                delta_len=fill_len,
++                prefix_len=0,
++                total_prefix_len=0,
++                prefix_indices=None,
++                uses_swa_tail=False,
++                window_tails={},
++                req_to_token_pool=table,
++            )
++            # The write DecodePreallocQueue._pre_alloc does with them.
++            table.write((1, slice(0, fill_len)), kv_loc)
++            return kv_loc
++
++        kv_loc = self._assert_no_wait("decode preallocation", call)
++        self.assertEqual(table.req_to_token[1, :fill_len].tolist(), kv_loc.tolist())
++
+     def test_upload_copies_host_bytes_at_call_time(self):
+         from sglang_tpu.host_upload import upload
+ 
+diff --git a/test/registered/unit/hardware_backend/tpu/test_tpu_pd_decode_prealloc_host_indices.py b/test/registered/unit/hardware_backend/tpu/test_tpu_pd_decode_prealloc_host_indices.py
+new file mode 100644
+index 0000000000..cb3466a75a
+--- /dev/null
++++ b/test/registered/unit/hardware_backend/tpu/test_tpu_pd_decode_prealloc_host_indices.py
+@@ -0,0 +1,207 @@
++"""A P/D decode on TPU computes an arriving request's page indices on the host
++and writes them into a request table that lives on the host too, so they reach
++the table as the allocator computed them.
++
++Uploading them first made the table write read them back. On torch_tpu a
++read-back returns only once the device has run everything queued, so every
++preallocation sat out the forward in flight and the next step was issued to an
++idle device.
++
++"meta" stands in for the TPU here: a meta tensor carries no data, so reading
++device indices back to the host raises.
++"""
++
++import unittest
++from types import SimpleNamespace
++from unittest.mock import patch
++
++import torch
++
++from sglang.srt.disaggregation.decode import (
++    DecodeReqToTokenPool,
++    alloc_for_decode_prealloc,
++)
++from sglang.srt.managers.schedule_batch import ReqKvInfo
++from sglang.srt.mem_cache.allocator import swa
++from sglang.srt.mem_cache.static_kv_storage import StaticKVStorage
++from sglang.srt.mem_cache.swa_memory_pool import SWAKVPool
++from sglang.test.ci.ci_register import register_cpu_ci
++from sglang.test.test_utils import CustomTestCase
++from sglang_tpu.allocator_tpu import TpuPagedTokenToKVPoolAllocator
++from sglang_tpu.tpu_platform import TpuSRTPlatform
++
++register_cpu_ci(est_time=5, suite="base-a-test-cpu")
++
++PAGE = 4
++NUM_PAGES = 16
++FILL_LEN = 5 * PAGE
++SWA_TAIL = 2 * PAGE
++
++
++def _host_table():
++    # A TPU engine's request table is host-resident.
++    table = DecodeReqToTokenPool(
++        size=2,
++        max_context_len=NUM_PAGES * PAGE,
++        device="tpu:0",
++        enable_memory_saver=False,
++        pre_alloc_size=2,
++    )
++    assert table.req_to_token.device.type == "cpu"
++    return table
++
++
++def _paged_allocator():
++    return TpuPagedTokenToKVPoolAllocator(
++        size=NUM_PAGES * PAGE,
++        page_size=PAGE,
++        dtype=torch.bfloat16,
++        device="meta",
++        kvcache=None,
++        need_sort=False,
++    )
++
++
++def _swa_allocator(device="meta"):
++    kv_pool = SWAKVPool(
++        size=NUM_PAGES * PAGE,
++        size_swa=NUM_PAGES * PAGE,
++        page_size=PAGE,
++        dtype=torch.bfloat16,
++        head_num=1,
++        head_dim=8,
++        swa_attention_layer_ids=[1],
++        full_attention_layer_ids=[0],
++        device="cpu",
++    )
++    return swa.SWATokenToKVPoolAllocator(
++        size=NUM_PAGES * PAGE,
++        size_swa=NUM_PAGES * PAGE,
++        page_size=PAGE,
++        dtype=torch.bfloat16,
++        device=device,
++        kvcache=kv_pool,
++        need_sort=False,
++    )
++
++
++def _prealloc(allocator, *, swa_tail, table):
++    """One arriving request's preallocation, as `DecodePreallocQueue._pre_alloc`
++    asks for it."""
++    return alloc_for_decode_prealloc(
++        StaticKVStorage(None, allocator),
++        allocator,
++        req=SimpleNamespace(kv=ReqKvInfo()),
++        fill_len=FILL_LEN,
++        delta_len=FILL_LEN,
++        prefix_len=0,
++        total_prefix_len=0,
++        prefix_indices=None,
++        uses_swa_tail=swa_tail is not None,
++        window_tails=(
++            {}
++            if swa_tail is None
++            else dict.fromkeys(allocator.window_pool_names(), swa_tail)
++        ),
++        req_to_token_pool=table,
++    )
++
++
++class TestDecodePreallocHostIndices(CustomTestCase):
++    def setUp(self):
++        # The SWA allocator takes its inner allocators, and where its
++        # full-to-SWA mapping lives, from the platform.
++        for tpu in (
++            patch.object(swa, "_is_tpu", True),
++            patch.object(swa, "current_platform", TpuSRTPlatform()),
++            patch.object(
++                swa,
++                "TpuPagedTokenToKVPoolAllocator",
++                TpuPagedTokenToKVPoolAllocator,
++                create=True,
++            ),
++        ):
++            tpu.start()
++            self.addCleanup(tpu.stop)
++
++    def _allocators(self):
++        return (
++            ("paged", _paged_allocator, None),
++            ("swa_tail", _swa_allocator, SWA_TAIL),
++        )
++
++    def test_indices_for_a_host_table_are_written_without_a_read_back(self):
++        for name, make_allocator, swa_tail in self._allocators():
++            with self.subTest(name):
++                table = _host_table()
++                kv_loc = _prealloc(make_allocator(), swa_tail=swa_tail, table=table)
++
++                self.assertEqual(kv_loc.device.type, "cpu")
++                # Pages 1..5 of a fresh pool; page 0 is the padding page.
++                self.assertEqual(kv_loc.tolist(), list(range(PAGE, PAGE + FILL_LEN)))
++                # The write `_pre_alloc` does with them.
++                table.write((1, slice(0, len(kv_loc))), kv_loc)
++                self.assertEqual(
++                    table.req_to_token[1, :FILL_LEN].tolist(), kv_loc.tolist()
++                )
++
++    def test_indices_stay_on_the_device_without_a_host_table(self):
++        device_table = SimpleNamespace(
++            req_to_token=torch.empty(2, NUM_PAGES * PAGE, device="meta")
++        )
++        for name, make_allocator, swa_tail in self._allocators():
++            for table in (None, device_table):
++                with self.subTest(name, table=table is not None):
++                    kv_loc = _prealloc(make_allocator(), swa_tail=swa_tail, table=table)
++                    self.assertEqual(kv_loc.device.type, "meta")
++                    self.assertEqual(len(kv_loc), FILL_LEN)
++
++    def test_swa_tail_takes_the_same_pages_and_mapping_either_way(self):
++        on_host, on_device = _swa_allocator(), _swa_allocator()
++        kv_loc = _prealloc(on_host, swa_tail=SWA_TAIL, table=_host_table())
++        _prealloc(on_device, swa_tail=SWA_TAIL, table=None)
++
++        for inner in ("full_attn_allocator", "swa_attn_allocator"):
++            self.assertEqual(
++                getattr(on_host, inner).free_pages.tolist(),
++                getattr(on_device, inner).free_pages.tolist(),
++            )
++        mapping = on_host.full_to_swa_index_mapping
++        self.assertTrue(torch.equal(mapping, on_device.full_to_swa_index_mapping))
++        # Only the window's tail is bound to sliding-window pages.
++        self.assertTrue((mapping[kv_loc[-SWA_TAIL:].long()] > 0).all())
++        self.assertFalse(mapping[kv_loc[:-SWA_TAIL].long()].any())
++
++
++class TestSwaTailHostReturnNeedsHostIndices(CustomTestCase):
++    def test_an_allocator_that_computes_on_the_device_refuses(self):
++        with (
++            patch.object(swa, "_is_tpu", False),
++            patch.object(swa, "_is_npu", False),
++            patch.object(
++                swa,
++                "current_platform",
++                SimpleNamespace(get_paged_allocator_cls=lambda: None),
++            ),
++        ):
++            allocator = _swa_allocator(device="cpu")
++            self.assertFalse(allocator.extend_indices_on_host)
++            zero = torch.zeros(1, dtype=torch.int64)
++            seq = torch.tensor([FILL_LEN], dtype=torch.int64)
++            with self.assertRaisesRegex(AssertionError, "host indices"):
++                allocator.alloc_extend_swa_tail(
++                    zero,
++                    zero,
++                    seq,
++                    seq,
++                    zero - 1,
++                    FILL_LEN,
++                    swa_tail_len=SWA_TAIL,
++                    return_host=True,
++                )
++            # Nothing was taken before the refusal.
++            self.assertEqual(allocator.full_available_size(), NUM_PAGES * PAGE)
++
++
++if __name__ == "__main__":
++    unittest.main()
+-- 
+2.49.1
+
+
+From 0e87d9e16f1447183b16d0e2a28a7d36cf29c489 Mon Sep 17 00:00:00 2001
+From: alisachen-google <280552753+alisachen-google@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 09:48:39 +0000
+Subject: [PATCH 4/4] [Diag] [TPU] kv free fence: count late-formed forwards
+ only where a loop asks
+
+The counter added in ba556ff355 polled the latest forward's copy event in
+on_batch_formed for every loop. Loops that schedule their own polls of the same
+events (the pipeline loop, through retire_completed) then saw one poll more than
+they issue, which two of their tests script call by call
+(TestPPLoopWiring.test_backup_of_a_running_chunk_waits_for_its_launch_event and
+its P/D prefill variant).
+
+The fence now polls only when count_late_forwards is set, and only the P/D
+decode loop sets it: that loop reads a forward's copy event solely when it
+processes the result. Elsewhere the stats line prints 'not counted' in place of
+the second number.
+---
+ python/sglang/srt/disaggregation/decode.py    |  6 +++
+ sglang_tpu/kv_free_fence.py                   | 15 ++++--
+ .../tpu/test_tpu_kv_free_fence.py             | 52 ++++++++++++++-----
+ 3 files changed, 58 insertions(+), 15 deletions(-)
+
+diff --git a/python/sglang/srt/disaggregation/decode.py b/python/sglang/srt/disaggregation/decode.py
+index ea2f7e9906..45e1e5f78c 100644
+--- a/python/sglang/srt/disaggregation/decode.py
++++ b/python/sglang/srt/disaggregation/decode.py
+@@ -4297,6 +4297,12 @@ class SchedulerDisaggregationDecodeMixin:
+     def event_loop_overlap_disagg_decode(self: Scheduler):
+         self.result_queue = deque()
+         self.last_batch: Optional[ScheduleBatch] = None
++        fence = getattr(self, "kv_free_fence", None)
++        if fence is not None:
++            # This loop reads a forward's copy event only when it processes the
++            # result, so the fence may poll it: it counts the batches formed
++            # after the forward before them had finished.
++            fence.count_late_forwards = True
+         defer_prealloc = (
+             envs.SGLANG_ENABLE_NV_MEGA_RUNTIME_OPTIMIZATION.get()
+             and envs.SGLANG_ENABLE_NV_MEGA_PDDEC_RUNTIME_OPTIMIZATION.get()
+diff --git a/sglang_tpu/kv_free_fence.py b/sglang_tpu/kv_free_fence.py
+index 2be464ef9b..fce4f6b170 100644
+--- a/sglang_tpu/kv_free_fence.py
++++ b/sglang_tpu/kv_free_fence.py
+@@ -98,6 +98,11 @@ class KVFreeFence:
+         )
+ 
+         self._time_counter = get_and_increase_time_counter
++        # Set by a loop that never polls a launched forward itself: the fence
++        # then polls the latest one as each batch forms, to count the batches
++        # formed after it finished. Off elsewhere, where a loop schedules its
++        # own polls of the same events (retire_completed).
++        self.count_late_forwards = False
+         self._synchronize_device = synchronize_device
+         self._formed = 0
+         # (seq, formation time on the radix tree's counter, result) of formed
+@@ -160,7 +165,7 @@ class KVFreeFence:
+         the batch still writes."""
+         assert not self._in_flight or self._in_flight[-1][2] is not None
+         self.stats.forwards_formed += 1
+-        if self._latest_forward_finished():
++        if self.count_late_forwards and self._latest_forward_finished():
+             self.stats.forwards_formed_after_previous_finished += 1
+         self._formed += 1
+         self._in_flight.append((self._formed, self._time_counter(), None))
+@@ -291,7 +296,7 @@ class KVFreeFence:
+             "write horizon %d, borrowed %d, held now %d; non-forward pool "
+             "allocations %d, device syncs %d (%.3f per allocation, %.1f ms), "
+             "longest %.1f ms; %d forwards in flight; DMA reads deferred %d, "
+-            "immediate %d, past write horizon %d; forwards formed %d, %d after "
++            "immediate %d, past write horizon %d; forwards formed %d, %s after "
+             "the previous one finished",
+             window_s,
+             stats.pages_held,
+@@ -309,7 +314,11 @@ class KVFreeFence:
+             stats.dma_reads_immediate,
+             stats.dma_reads_past_write_horizon,
+             stats.forwards_formed,
+-            stats.forwards_formed_after_previous_finished,
++            (
++                stats.forwards_formed_after_previous_finished
++                if self.count_late_forwards
++                else "not counted"
++            ),
+         )
+ 
+     @contextmanager
+diff --git a/test/registered/unit/hardware_backend/tpu/test_tpu_kv_free_fence.py b/test/registered/unit/hardware_backend/tpu/test_tpu_kv_free_fence.py
+index 1ebe94ed65..a86e0843de 100644
+--- a/test/registered/unit/hardware_backend/tpu/test_tpu_kv_free_fence.py
++++ b/test/registered/unit/hardware_backend/tpu/test_tpu_kv_free_fence.py
+@@ -556,14 +556,18 @@ class TestOverlapLoopWiring(CustomTestCase):
+             with self.subTest(loop=loop.__name__, disable_overlap=disable_overlap):
+                 self._run(loop, disable_overlap=disable_overlap)
+ 
+-    def test_every_formed_batch_is_counted_and_none_as_formed_late(self):
++    def test_decode_loop_counts_every_formed_batch_and_none_as_formed_late(self):
+         """Batch B forms while forward A still runs, or after A's result was
+-        processed: neither is a batch the device had to wait for."""
++        processed: neither is a batch the device had to wait for. Only the
++        P/D decode loop asks the fence to count."""
+         for loop, disable_overlap in self._LOOPS:
++            if loop is not Scheduler.event_loop_overlap_disagg_decode:
++                continue
+             with self.subTest(loop=loop.__name__, disable_overlap=disable_overlap):
+-                stats = self._run(loop, disable_overlap=disable_overlap).stats
+-                self.assertEqual(stats.forwards_formed, 2)
+-                self.assertEqual(stats.forwards_formed_after_previous_finished, 0)
++                fence = self._run(loop, disable_overlap=disable_overlap)
++                self.assertTrue(fence.count_late_forwards)
++                self.assertEqual(fence.stats.forwards_formed, 2)
++                self.assertEqual(fence.stats.forwards_formed_after_previous_finished, 0)
+ 
+ 
+ class TestRadixEvictionUnderFence(CustomTestCase):
+@@ -851,8 +855,32 @@ class TestForwardsFormedAfterThePreviousFinished(CustomTestCase):
+     def _late(self, fence):
+         return fence.stats.forwards_formed_after_previous_finished
+ 
+-    def test_batch_formed_while_the_previous_forward_runs_is_not_late(self):
++    def _counting_fence(self, synchronize_device=_no_device_sync):
++        """A fence as the P/D decode loop sets it up."""
++        fence = KVFreeFence(synchronize_device=synchronize_device)
++        fence.count_late_forwards = True
++        return fence
++
++    def test_fence_no_loop_asked_to_count_never_polls(self):
++        """Loops that poll launched forwards themselves (retire_completed)
++        must see no poll from the fence between theirs."""
+         fence = KVFreeFence(synchronize_device=_no_device_sync)
++        with (
++            patch("sglang_tpu.kv_free_fence._STATS_LOG_INTERVAL_S", 0.0),
++            self.assertLogs("sglang_tpu.kv_free_fence", level="INFO") as logs,
++        ):
++            for _ in range(2):
++                fence.on_batch_formed()
++                fence.on_forward_launched(SimpleNamespace(copy_done=_UnsubmittedCopy()))
++            self.assertEqual(self._late(fence), 0)
++            fence._maybe_log_stats()
++        self.assertIn(
++            "forwards formed 2, not counted after the previous one finished",
++            logs.output[-1],
++        )
++
++    def test_batch_formed_while_the_previous_forward_runs_is_not_late(self):
++        fence = self._counting_fence()
+         _launch_polled(fence)
+         _launch_polled(fence)
+         _launch_polled(fence)
+@@ -860,7 +888,7 @@ class TestForwardsFormedAfterThePreviousFinished(CustomTestCase):
+         self.assertEqual(self._late(fence), 0)
+ 
+     def test_batch_formed_after_the_previous_forward_finished_is_late(self):
+-        fence = KVFreeFence(synchronize_device=_no_device_sync)
++        fence = self._counting_fence()
+         first = _launch_polled(fence)
+         first.done = True
+         _launch_polled(fence)
+@@ -874,7 +902,7 @@ class TestForwardsFormedAfterThePreviousFinished(CustomTestCase):
+     def test_only_the_latest_forward_decides(self):
+         """With two forwards unprocessed, the device still has the newer one to
+         run when the older has finished."""
+-        fence = KVFreeFence(synchronize_device=_no_device_sync)
++        fence = self._counting_fence()
+         first = _launch_polled(fence)
+         _launch_polled(fence)
+         first.done = True
+@@ -885,7 +913,7 @@ class TestForwardsFormedAfterThePreviousFinished(CustomTestCase):
+         """The first batch of an idle server, and a batch of a loop that
+         processes each result before it forms the next, wait for no forward."""
+         log = []
+-        fence = KVFreeFence(synchronize_device=_no_device_sync)
++        fence = self._counting_fence()
+         for _ in range(3):
+             result = SimpleNamespace(copy_done=_CopyDone(log, done=True))
+             fence.on_batch_formed()
+@@ -895,14 +923,14 @@ class TestForwardsFormedAfterThePreviousFinished(CustomTestCase):
+         self.assertEqual(self._late(fence), 0)
+ 
+     def test_forward_a_device_sync_waited_for_has_finished(self):
+-        fence = KVFreeFence(synchronize_device=lambda: None)
++        fence = self._counting_fence(lambda: None)
+         _launch_polled(fence)
+         fence.wait_for_in_flight()
+         _launch_polled(fence)
+         self.assertEqual(self._late(fence), 1)
+ 
+     def test_result_without_a_submitted_copy_is_not_polled(self):
+-        fence = KVFreeFence(synchronize_device=_no_device_sync)
++        fence = self._counting_fence()
+         fence.on_batch_formed()
+         fence.on_forward_launched(SimpleNamespace(copy_done=None))
+         fence.on_batch_formed()
+@@ -914,7 +942,7 @@ class TestForwardsFormedAfterThePreviousFinished(CustomTestCase):
+         self.assertEqual(self._late(fence), 0)
+ 
+     def test_stats_line_reports_both_counts_and_starts_a_new_window(self):
+-        fence = KVFreeFence(synchronize_device=_no_device_sync)
++        fence = self._counting_fence()
+         with (
+             patch("sglang_tpu.kv_free_fence._STATS_LOG_INTERVAL_S", 0.0),
+             self.assertLogs("sglang_tpu.kv_free_fence", level="INFO") as logs,
+-- 
+2.49.1
+
