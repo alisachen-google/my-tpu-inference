@@ -508,3 +508,80 @@ carry 153K tokens. The decodes are not always full (running mean 3.1 to 3.2 of 4
 - The device-log buckets of `repro/agghour.py` do not separate prefill from decode reliably at these caps (the
   program names change with the batch shape), so no prefill / decode split is given here.
 
+## 15. Why the aggregated run is ahead: prefill and decode of two runs side by side (21:39 UTC)
+
+The two runs with the closest interactivity: aggregated, 32 lanes, cap 6, interval 256
+(`j-76688717-9e5d-493d-b655`: 30,955 tok/s per chip at p90 283.1, median 336.5, 4 chips) and P/D, one prefill and
+two decodes capped at 4, 48 lanes (`j-c17e7531-25a3-4826-8770`: 25,061 at p90 298.0, median 347.0, 12 chips).
+Device launch log of chip 0 of every engine, programs split by duration (`repro/aggsplit.py`: 40 ms and more is
+a prefill forward, 2 to 40 ms a decode step, under 2 ms a small program), the scheduler's batch lines, and each
+engine's own counters.
+
+### Where each run's chip time goes, per completed request
+
+| Chip-seconds per request | Aggregated | P/D | Difference |
+|---|---|---|---|
+| Prefill forwards | 1.12 | 1.18 | P/D +0.06 |
+| Decode steps and small programs | 4.22 (3.75 + 0.47) | 3.58 | P/D -0.64 |
+| Idle | 0.25 | 1.38 (prefill engine 0.87, decode engines 0.51) | P/D +1.13 |
+| **Total** | **5.59** | **6.15** | P/D +0.56 (+10%) |
+| Tokens per request | 172,981 | 154,030 (152,989 input) | aggregated +12% |
+| tok/s per chip = tokens / chip-seconds | 30,955 | 25,061 | aggregated +23.5% |
+
+### Prefill
+
+| | Aggregated engine | P/D prefill engine |
+|---|---|---|
+| Device time per new token | 63.0 us (0.252 chip-ms) | 61.5 us (0.246 chip-ms) |
+| New tokens per request | 4,425 | 4,690 |
+| Cache hit rate | 97.44% | 96.96% |
+| Forwards per s; duration p10 / p50 / p90 | 0.52; 180 / 386 / 584 ms | 1.95; 150 / 257 / 477 ms |
+| New tokens per batch | 6,874 | 5,164 |
+| New tokens per s | 3,168 | 9,219 |
+| Share of the engine's hour | 20.0% | 56.7% busy, 42.4% idle |
+| Requests waiting when a batch forms (mean) | 17.5 of 32 lanes | 1.2 (none in 69% of the batches) |
+| Queue wait before prefill (mean) | 25.2 s | 0.7 s |
+
+Prefill is the same work at the same cost in both runs. The difference is what the chips do between forwards: the
+P/D prefill engine waits 42% of the hour, the aggregated engine decodes.
+
+### Decode
+
+| | Aggregated engine | P/D decode engines (each of two) |
+|---|---|---|
+| Share of the engine's hour in decode steps and small programs | 75.6% | 87% to 89% |
+| Decode steps per s | 104 | 103 to 110 |
+| Device time per step (verify forward + small programs) | 6.46 + 0.80 = 7.26 ms | 6.86 to 7.43 + 1.23 to 1.37 = 8.1 to 8.8 ms |
+| Requests sharing a step (mean) | 2.33 | 3.1 to 3.2 |
+| Device time per request per step | 3.12 ms | 2.6 to 2.7 ms |
+| Step cycle with 1 / 2 / 3 / 4 requests decoding (median) | 5.38 / 6.49 / 8.35 / 9.91 ms | 7.10 / 7.63 / 8.35 / 9.27 ms |
+| Time spent with 1 or 2 / 3 / 4 or more requests decoding | 56% / 25% / 19% | 30% / 14% / 55% |
+| Interruptions | a prefill forward of 387 ms every 1.9 s (20% of the hour) | none |
+| Per-request speed, median / p90 | 336.5 / 283.1 tok/s | 347.0 / 298.0 tok/s |
+
+The P/D decode is the more efficient of the two per request (3.58 against 4.22 chip-seconds): more requests share
+each step and nothing interrupts it. The aggregated engine holds the same per-request speed differently: fewer
+requests per step, steps that are 15% to 24% shorter at one and two requests, and a fifth of the time lost to
+prefill forwards.
+
+### Why the aggregated run is ahead by 23.5%
+
+1. **Idle chips, +18% for aggregated.** P/D leaves 22% of its chip time idle (1.38 of 6.15 chip-seconds per
+   request); the aggregated engine 4.5% (0.25). The P/D prefill engine has work for 57% of the hour because two
+   decodes capped at 4 take 1.95 requests per s and 48 lanes supply no more; the decode engines idle 11% to 13%
+   because they are not always full (3.1 to 3.2 of 4). The aggregated engine never idles because 17 of its 32
+   lanes are always queued and one device takes whichever job is ready. With the aggregated run's idle share the
+   P/D run would be at about 30.7K.
+2. **Tokens per request, +12% for aggregated.** 32 lanes carry 173K tokens per request, 48 lanes 154K. A 4-chip
+   engine is full at 32 lanes; a 12-chip P/D layout needs 48.
+3. **Decode efficiency, -11% for aggregated** (it gives some back): 4.22 against 3.58 chip-seconds per request.
+4. **Prefill compute: equal** (1.12 against 1.18).
+
+1.18 x 1.12 / 1.11 x 1.01 is the 1.235 measured. What the aggregated run pays for it is the queue that keeps its
+device busy: mean TTFT 27.6 s against 5.6 s.
+
+What this leaves for P/D: its engines are not slower. To use its idle time it would need either a third decode
+behind the prefill (needs about 72 lanes, where requests carry 130K tokens: lower on the chart) or a queue as long
+as the aggregated run's, which a capped decode cannot turn into throughput (more lanes at the same cap gave no more
+requests per s in every run today).
+
