@@ -5180,4 +5180,7 @@ Branch `muse-main-decode-keep-host` (`613c70cca2`), serving recipe, no reclaim e
   hour.
 - Next: repeats at 88 lanes, then 100 lanes (cap 5 and 6) on this branch to find where the curve tops out now.
 
-Submitted 
+Submitted 14:18 UTC on `muse-main-decode-keep-host`: 88 lanes cap 5 repeat `j-6c4f6dfc-494d-4429-982e`; 100 lanes
+cap 5 `j-99793e37-dd49-4e3c-b835`, cap 6 `j-330c2ec3-6a83-42cf-b764`. Prediction: 88 repeat 17,500 or more; 100 lanes at least
+as high as 88 (18,000+), p90 near 255 at cap 6. Falsifier: 100-lane runs below the 88-lane run (then the next ceiling is
+reached; read the cause from prefill busy and lost-prefix numbers).
