@@ -4959,3 +4959,11 @@ Background agent, own worktree `/mnt/disks/scratch/alisachen/tmp/wt-swa-keep`, b
   (from about 2.0M tokens an hour); tok/s per chip within +-3% of the three-run mean 24,766 or above; hit rate
   +0.1 to +0.3 points; KV answers identical to control. Falsifiers: loss within 10% of control; scheduler wait per
   batch up by more than 30 ms; any changed KV answer.
+
+### 04:58 UTC: window-slice fix passes the KV answer check
+
+128K, 8 prompts, two rounds (round 2 from cache, 130,304 of 130,375 tokens cached): control `j-e6198b03-4ab9-4ae7-8bee`
+and fix `j-0a63572a-6ae9-4ce0-927a` give identical answers in 8 of 8 prompts in both rounds (right / wrong / missing
+31 / 9 / 8 and 37 / 7 / 4 on both; the wrong ones are the model's own, the same on both trees). Falsifier "any changed
+KV answer" did not fire. AgentX `j-0cc29f79-7cc8-4eb8-894e` and the decode keep-copies test `j-65c04449-f79e-4c62-9ca3`
+still running.
