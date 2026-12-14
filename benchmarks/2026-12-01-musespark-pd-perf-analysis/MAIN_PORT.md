@@ -5126,3 +5126,18 @@ control `j-e8f486f1-4d2d-4323-b291`:
 Single run a side at 88 lanes. Prediction held (lost-prefix tokens at least 25% lower, req/s up). The gain grows
 with lanes (76: +6.8% tok/s over three, 88: +18%), as expected if the lost-prefix feedback loop is the cause.
 Files: `data/kv-hit-highconc/lost.j-9d66455c-c9e6-4b17-bdd0.txt`, `rc.j-9d66455c-c9e6-4b17-bdd0.txt.gz`.
+
+### 11:33 UTC: decode keeps host copies, 76 lanes, three a side: +8.1% tok/s, +9.8% req/s
+
+1P:3D, 76 lanes, cap 4. Controls: `j-cc14fe9e-debb-4f4c-bcc3` 17,079 / 2.040, `j-0135904a-5f15-4ab9-b25f` 17,186 / 2.101 (TTFT
+mean 30.2 s, p90 278.0, 1 error), `j-6871babb-cbd3-4473-bae2` 16,357 / 1.991 (33.6 s, p90 276.0, 36 errors). Keep copies:
+`j-65c04449-f79e-4c62-9ca3` 18,578 / 2.284, `j-05880542-c607-4032-8f9a` 17,776 / 2.165, `j-38ba1a2f-c37d-4f6c-91e6` 18,355 / 2.282.
+
+| | Control mean (3) | Keep copies mean (3) | Gain |
+|---|---|---|---|
+| tok/s per chip | 16,874 | 18,236 | +8.1% |
+| req/s | 2.044 | 2.244 | +9.8% |
+
+Every keep-copies run is above every control (lowest keep 17,776 > highest control 17,186). With the 88-lane pair (+18.0%),
+the lever holds. Next: the code change (branch `muse-main-decode-keep-host`, no flag: the offload decode's host stack sets
+`keeps_full_host_duplicates`), unit tests, fast synthetic check, then an AgentX run against these controls.
