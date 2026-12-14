@@ -4811,3 +4811,13 @@ of this prompt):
 - Started (background, read-only): a trace of why a giant prefix is gone from device, host and decode DRAM
   within minutes (size limits of a push or pull, filtered offers, host eviction order, routing to another
   decode). Started (background, own worktree): root cause and fix with unit tests for D.
+
+Last three of the wave (03:12 UTC). Write_through twins of the multi-prefill layouts, opposite sign to the
+single-prefill pairs: 3P:5D 228 lanes cap 16 `j-34c3e2c6-9a4c-410d-af9a` 20,766 tok/s per chip at p90 164.7
+(4.842 req/s, TTFT 35.9 s, 61 errors) against write_back 18,643 at 192.1 (4.530): +11.4% tok/s, +6.9% req/s,
+p90 -14%; 3P:7D 230 cap 8 `j-94d92dfc-f679-4a16-9b44` 17,045 at 221.4 (4.904, 35.1 s, 19) against 14,763 at 240.0
+(4.485): +15.5%, +9.3%, p90 -8%. Five pairs: -8.2%, -7.3%, -4.4%, +11.4%, +15.5%. Single runs a side; identical
+multi-engine runs have differed by 10%, so the sign for multi-prefill layouts is not established. Both stay far
+below the line either way. Aggregated (16,4,32) `j-fe801e78-3f84-4bc1-98e2`: 43,754 at p90 95.0 / 122.5, TTFT p90
+5.3 s (more throughput than (16,4,64) 43,247 at 120.4, lower interactivity). Aggregated (20,4,32)
+`j-10d4c28c-1f23-4b27-89b1`: server exits at start in three attempts; not a profile this image runs.
