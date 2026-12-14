@@ -4764,3 +4764,20 @@ or more 4.7% (54 ms before a prefill batch, 476 times).
 **Aggregated (16,4,64) at 32 lanes** `j-f3c00dd2-fd79-4752-9caa`: 43,247 tok/s per chip at p90 120.4 / 154.4, TTFT
 p90 5.9 s, 0 failed: above (12,4,64) 42,140 at 129.9 on both axes and above `devjain-tp-best` 41,528 at 113.1 in
 throughput (+4.1%, p90 +6.5%).
+
+### 03:09 UTC: stress test with the decode DRAM offload: rounds 2 to 4 fall from 31.8 / 44.2 / 55.3 s to 21.3 / 17.2 / 17.2 s
+
+gsc, 16 GB prefill host tier, 96 GB decode pool, same client as 2026-12-12.
+
+| Run | Rounds 1 / 2 / 3 / 4 (s) | Hit rate | New tokens | Recalls from decode | Gain in rounds 2 / 3 / 4 |
+|---|---|---|---|---|---|
+| `j-891acd7b-c0c5-4096-bc3e` base tree, offload off | 142.2 / 31.8 / 44.2 / 55.3 | 0.538 | 4.7M | | |
+| `j-8c3cb780-ca01-4d84-91d9` base tree, offload on | 141.8 / 21.3 / 17.2 / 17.2 | 0.717 | 3.8M | 63 (7.6M tokens) | -33% / -61% / -69% |
+| `j-35220ad1-918d-46cf-b9e5` deferral tree, offload on | 136.4 / 21.4 / 16.4 / 16.8 | 0.717 | 3.8M | 63 (7.9M tokens) | -33% / -63% / -70% |
+
+- Prediction held (hit rate 0.70 or more, rounds at least 20% shorter). The "memory-bound, at least 13 of 72 turns
+  must recompute" conclusion of 2026-12-12 was a property of running the stress test without the offload; with
+  it the rounds equal the 32 GB host run of that day (16.1 / 16.0 / 16.2 s).
+- Deferral tree against base tree, both with offload: same rounds (within 5%), same hit rate; synchronous
+  backups at eviction 9.9M -> 3.8M tokens. Neutral on time, as predicted.
+- Errors 7 / 9 / 9 in the bench log (pattern count, not yet read line by line; the 2026-12-12 runs had 0).
