@@ -5158,3 +5158,24 @@ Python and Rust tree cores both read it.
 - AgentX (serving recipe, no reclaim env): 76 lanes cap 4 `j-f915d562-7e57-4a6d-833b`, `j-5b63a0e0-a430-418f-b1d2`;
   88 lanes cap 5 `j-c9868956-f4c0-4ba9-86d6`. Prediction: within noise of the env-switch runs (76: 18,236 mean, 88:
   16,785), i.e. at least +5% over the 76 controls (16,874) and +12% at 88 (14,219). Falsifier: 76-lane runs below 17,200.
+
+### 14:17 UTC: code change "decode keeps host copies" at AgentX: 76 lanes +5.2%, 88 lanes +29.3%
+
+Branch `muse-main-decode-keep-host` (`613c70cca2`), serving recipe, no reclaim env.
+
+| Lanes, cap | Run | tok/s per chip | req/s | p90 / p50 | TTFT mean / p90 |
+|---|---|---|---|---|---|
+| 76, 4 | `j-f915d562-7e57-4a6d-833b` | 18,181 | 2.227 | 276.9 / 328.1 | 27.2 / 60.9 s |
+| 76, 4 | `j-5b63a0e0-a430-418f-b1d2` | 17,322 | 2.149 | 275.4 / 325.1 | 29.6 / 67.3 s |
+| | mean (2) vs control mean (3) 16,874 / 2.044 | 17,752 (+5.2%) | 2.188 (+7.0%) | | |
+| 88, 5 | `j-c9868956-f4c0-4ba9-86d6` | 18,392 | 2.357 | 263.8 / 321.3 | 33.0 / 77.8 s |
+| | vs control `j-e8f486f1-4d2d-4323-b291` 14,219 / 1.799 | +29.3% | +31.0% | -2.6 / -1.5 | -14.7 / -34.0 s |
+
+- Prediction held (76-lane runs both above 17,200; 88 at least +12%). At 76 the code runs (17,752 mean) sit a little
+  below the env-switch runs (18,236 mean, three); the ranges overlap (17,322 to 18,181 against 17,776 to 18,578).
+- At 88 lanes the code run is above the env-switch run (18,392 against 16,785): with the decode keeping its copies, 88
+  lanes at cap 5 now beats 76 lanes at cap 4 on tok/s per chip and req/s, at p90 263.8. More lanes now add throughput
+  instead of losing it to recompute.
+- Client errors (3, 22, 50) are all in the warm-up phase (`InvalidInferenceResultError`, no content), none in the timed
+  hour.
+- Next: repeats at 88 lanes, then 100 lanes (cap 5 and 6) on this branch to find where the curve tops out now.
