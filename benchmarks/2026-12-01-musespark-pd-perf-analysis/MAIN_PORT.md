@@ -4967,3 +4967,17 @@ and fix `j-0a63572a-6ae9-4ce0-927a` give identical answers in 8 of 8 prompts in 
 31 / 9 / 8 and 37 / 7 / 4 on both; the wrong ones are the model's own, the same on both trees). Falsifier "any changed
 KV answer" did not fire. AgentX `j-0cc29f79-7cc8-4eb8-894e` and the decode keep-copies test `j-65c04449-f79e-4c62-9ca3`
 still running.
+
+### 05:21 UTC: PR 2730 forward times by context: first attempt does not validate
+
+User asked for the PR's prefill forward times split by context (0-32K, 32-128K, 128-256K, 256K+), contiguous
+against table, to compare with a colleague's anvil microbench (8,192 rows: 151.8 ms at its shortest setting).
+New `repro/ctxbucket.py` (each "Prefill batch" line matched in order to the next forward of 40 ms or more; context
+= #cached-token + #new-token of the batch). On the table run `j-11cec81e-190e-489e-8d5a` (two prefill logs, pods
+qzfxk and xvk82): 8,192-row means 348.7 and 408.1 ms against the PR's 363.9, and the 0-32K bucket holds half of
+all 8,192-row forwards with the longest p90. Two defects, so the table is not given yet:
+- the batch line counts only the prefix-cache hit at admission; a continuing chunk of a long prompt reads the
+  chunks already computed, which the line does not count, so long-context chunks fall into 0-32K;
+- the pod and window do not reproduce the PR's means (the PR's selection is not recorded in this log).
+Needs a per-chunk context (prefix at admission plus chunks already computed per request), from the scheduler's
+chunked-request state or a log line per chunk.
