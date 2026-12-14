@@ -5234,3 +5234,14 @@ instead of 1/4. Prediction: prefill-bound at 2 x 2.33 = 4.66 req/s = 0.166 req/s
 tok/s per chip 19.5K to 20.7K at p90 near 263; if the 25 decode slots bind first (1P:3D used 15 slots for 2.33 req/s:
 25 slots -> 3.9 req/s) it is 0.139 per chip, -5%. Falsifier: tok/s per chip below 18,183 (the 1P:3D mean) with both
 prefills under 13K new tok/s each, which would say decode, not prefill, is what binds.
+
+16:36 UTC correction and resubmission. The 1P:3D high-lane points (18K at p90 263) are well below the P/D best
+line (1P:2D, 48 lanes, cap 5 `j-dc3205a9-a12a-4643-861b`: 25,438 at p90 270.6): the +28% is against a weak control.
+1P:3D at 88 lanes makes the same req/s as 1P:2D at 48 with a third decode more. Deleted my queued 2P:5D 176-lane run
+`j-267cf659-2355-4d70-b4a8` (88 lanes per prefill, the lossy regime); kept `j-0ec0f90e-4b10-4602-bc16` (2P:5D, 160) as
+the prefill-ratio point. Submitted the fix on the best-line layout, 1P:2D cap 5 (12 chips serving; `cmp-recipe`
+against `j-dc3205a9-a12a-4643-861b` differs only in the tree): 48 lanes `j-73683b9c-c141-4deb-ac80`, 56
+`j-c3de1a30-cffa-4ebf-b3ec`, 64 `j-d3dc5f0c-9e8b-49fd-8a09`. Prediction: 48 within noise of 25,438 (the cache is
+clean there, hit 0.97); 56 and 64 above it (+3% to +8%) if lost prefixes were what stopped more lanes on 1P:2D before
+(1P:2D at 60 and 76 lanes was 3% to 8% lower than at 48). Falsifier: 56 and 64 at or below 25,438, which would mean
+prefill compute, not the cache, stops 1P:2D above 48 lanes.
