@@ -655,3 +655,54 @@ averages 757K to 761K tokens per request in every run). Splitting each run at th
   does: a 4-chip deployment that is full at 32 lanes has a fifth of its requests from giant sessions, a 12- or
   16-chip deployment that needs 48 to 72 lanes has an eighth.
 
+
+## 17. The high-throughput end of P/D: what bounds it and what is being tried (2026-12-14, 20:30 to 21:00 UTC)
+
+Where it stands: P/D 34,004 tok/s per chip at p90 131.0 (1P:1D, 48 lanes, cap 16, `j-f3907970-07eb-436c-8add`);
+aggregated with a capped batch 42,140 at 129.9 and 43,247 at 120.4 (32 lanes). P/D is 19% to 21% behind.
+Scripts: `repro/slowdec.py`, `repro/slowfit.py`, `repro/mixload.py`, `repro/pfsum.py`. Log: MAIN_PORT.md, 2026-12-14 20:3x to 20:5x.
+
+**17.1 The pair in tokens per second.** The 8 chips deliver 272K input tok/s. The decode engine is the bound; the
+prefill engine is 57% busy. Two aggregated engines on 8 chips deliver 346K.
+
+**17.2 One prefill is worth about one cap-16 decode, so the ratio cannot fix it.** A prefill delivers 285K to 310K
+tok/s at any lane count measured (48 lanes 1.99 req/s x 156K; 56 lanes 2.15 x 142K; 88 lanes 2.33 x 124K at 80%
+busy), because the new tokens per prompt token rise with the lanes (3.0% at 48, 4.4% at 88). A layout with fewer
+prefill chips per decode needs more than that from each prefill: 3P:4D 363K, 2P:3D 408K, 1P:2D 544K. Even a prefill
+100% busy at the 88-lane mix gives 370K to 397K. Measured today on the keep-host branch: 2P:5D at 128 lanes makes
+the same requests per chip as 1P:2D at 48 (0.168 against 0.166) with 15% fewer tokens per request.
+
+**17.3 The decode is full a third of the time.** Requests decoding (first token to end) over the hour: 16 for 31%
+of the time, 15 for 9%, 10 to 14 for 26%, 5 to 9 for 25%, fewer for 8%. The 48 lanes arrive in bursts; throughput
+follows the mean (12.4 over requests), p90 interactivity follows the bursts (the slow decile decodes with 15.6
+others and waited 8.7 s for its first token; the rest 12.1 and 3.5 s).
+
+**17.4 A decode slot costs the same for any prompt.** Per-request inter-token time (ms) = 1.51 + 0.290 x requests
+decoding + 0.054 x (context sum / 150K), R2 0.71. Output rate n / ITL(n): 1,877 tok/s at 8, 2,128 at 12, 2,281 at
+16; weighted by the time shares above 1,995 (measured 1,970). Always full: +14%.
+
+**17.5 So tok/s per chip here is requests per s times prompt size, and under a queue the large prompts lose.**
+Every queue is first come first served. The 300K+ sessions are a fixed set (rate = 15.8 / (55.6 s + TTFT) fits
+three runs); from 48 to 64 lanes on 1P:2D cap 5 their TTFT goes 6.1 -> 17.1 s and their requests 0.256 -> 0.208 per
+s (-19%), while requests under 100K grow. That is why more lanes add requests per s (+8%) and no tok/s. Section 16
+called the mix a property of the session list; under a queue the serving order changes it too.
+
+**17.6 Levers at this end.**
+
+| Lever | Status | Size |
+|---|---|---|
+| Keep the decode full (more lanes) and admit the longest prompt first (`schedule_policy=lpf`, branch `muse-main-lpf`) | unit tests pass; 1P:1D cap 16 at 56, 64, 80 lanes against first come first served in flight | predicted +7% to +12% at equal lanes; see the caution below |
+| Decode wait fixes (branch `muse-main-decode-hostgap`) | measured, two runs a side at 52 lanes cap 16 | +2.0% throughput, +2.5% p90 |
+| Decode keeps host copies (branch `muse-main-decode-keep-host`) | measured | +28% at 88 lanes on 1P:3D (a lossy regime below the line); +2.2% at 1P:2D 48 lanes (one run) |
+| Decode cap above 16 | closed | cap 24 at 64 lanes: 32,384 at p90 82.2; the step grows as fast as the batch |
+| Fewer prefill chips per decode | closed for now (17.2) | needs a prefill that delivers 360K+ tok/s |
+| Let the prefill engine decode in its idle time | not built (section 12) | bound about +19% at 48 lanes |
+| Raise what one prefill delivers at 80+ lanes (cache reach, copy chain) | keep-host was step one (1.80 -> 2.33 req/s at 88 lanes) | each +0.1 req/s per prefill is about +1.7% per chip at balance |
+
+**Caution on `lpf`.** It does not make an engine faster. It moves the queue's wait from large prompts to small ones,
+and the benchmark counts prompt tokens. A modest use (a queue of ten to twenty requests) restores the large
+sessions' own request rate; with many more lanes the same policy would select a much heavier mix while small
+requests wait a minute or more. That is a decision about how to run the benchmark, to be taken by the owner, and a
+comparison with the aggregated engine or a GPU curve is only fair if they get the same ordering (the aggregated
+engine has the same first-come queue; `lpm`, which the GLM AgentX P/D config already uses on its prefill, is the
+stock policy closest to it).
