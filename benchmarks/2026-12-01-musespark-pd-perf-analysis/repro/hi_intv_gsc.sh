@@ -3,7 +3,8 @@
 # (cdk, one-hour timed phase). One prefill (16 running) in front of <decodes> decodes capped at <cap> running
 # requests; with more than one decode the image's gateway places requests (decode policy manual + min_load by
 # default, or power_of_two). <verify> is the draft verify width (4 default; 8 has the golden acceptance 4.05).
-# Env: TREE=<serving tree> (default the base tree), SFX=<text added to the run name, e.g. to mark another tree or a repeat>.
+# SPOL=<schedule policy> sets schedule_policy on the prefill and the decode (default: the config's fcfs) and adds it to the run name.
+# Env: NPF=<prefills> (default 1; more than one adds "<n>p" to the run name), TREE=<serving tree> (default the base tree), SFX=<text added to the run name, e.g. to mark another tree or a repeat>.
 set -u
 # LATE_OK=1 skips the 21:00 UTC cut-off; use it only with a watchdog that deletes the job if its timed hour cannot end before 00:00 UTC.
 H=$(date -u +%H); if [ "$H" -ge 21 ] && [ "${LATE_OK:-0}" != 1 ]; then echo "too close to 00:00 UTC ($H h): not submitting"; exit 1; fi
@@ -22,15 +23,17 @@ if [ "${NOTABLE:-0}" = 1 ]; then PEA=${PEA/'\"SGLANG_TPU_MUSE_EP_PLACE_FILE\":\"
 [ -n "${DEXTRA:-}" ] && DEA="$DEA,$DEXTRA"
 T=${TREE:-/mnt/disks/scratch/alisachen/tmp/wt-main-best-offload}
 [ -z "$(git -C $T status --short)" ] || { echo "tree $T is not clean: not submitting"; exit 1; }
-for x in $1; do IFS=: read -r l c nd vq pol <<< "$x"; nd=${nd:-1}; vq=${vq:-4}; pol=${pol:-manual}
+for x in $1; do IFS=: read -r l c nd vq pol <<< "$x"; nd=${nd:-1}; vq=${vq:-4}; pol=${pol:-manual}; np=${NPF:-1}
   # Each engine pod gets its own model volume: 506 GiB of weights plus the compile cache. The regional disk quota
   # is shared by everyone, so ask for what is needed, not the recipe's 1,024 GiB.
-  rx="MODEL_STORAGE_SIZE=${MSZ:-704Gi}"; sfx="hi${nd}d${SFX:-}"; [ "$vq" != 4 ] && sfx="${sfx}v$vq"; [ "$pol" != manual ] && sfx="${sfx}p2"
-  if [ "$nd" -gt 1 ]; then
-    idle=""; [ $(( (1 + nd) % 2 )) = 1 ] && idle="IDLE_PODS=1 "
+  rx="MODEL_STORAGE_SIZE=${MSZ:-704Gi}"; sfx="hi${nd}d${SFX:-}"; [ "$np" != 1 ] && sfx="${np}p$sfx"; [ "$vq" != 4 ] && sfx="${sfx}v$vq"; [ "$pol" != manual ] && sfx="${sfx}p2"
+  if [ $((np + nd)) -gt 2 ]; then
+    idle=""; [ $(( (np + nd) % 2 )) = 1 ] && idle="IDLE_PODS=1 "
     rx="$rx ${idle}ROUTER_KIND=gateway ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=$pol ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn CLIENT_ENV={\"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID\":\"1\"}"
   fi
   [ "$WPOL" = write_through ] && sfx="${sfx}wt"
   [ "${NOTABLE:-0}" = 1 ] && sfx="${sfx}nt"
-  env NP=1 ND=$nd VQ=$vq ${WPOL:+WP=$WPOL} ${rx:+RX="$rx"} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":16' DEX="$DEA" PX="$PXA" PEX="$PEA" bash repro/submkep.sh $l $c 3600 $sfx 2>&1 | tail -1 | cut -c1-90 | sed "s/\$/ | lanes $l cap $c decodes $nd verify $vq policy $pol/"
+  pax='\"hicache_swa_fraction\":0.3,\"max_running_requests\":16'; dax=""
+  if [ -n "${SPOL:-}" ]; then pax="$pax,"'\"schedule_policy\":\"'"$SPOL"'\"'; dax='\"schedule_policy\":\"'"$SPOL"'\"'; sfx="${sfx}${SPOL}"; fi
+  env NP=$np ND=$nd VQ=$vq ${WPOL:+WP=$WPOL} ${rx:+RX="$rx"} MKTREE=$T PAX="$pax" ${dax:+DAX="$dax"} DEX="$DEA" PX="$PXA" PEX="$PEA" bash repro/submkep.sh $l $c 3600 $sfx 2>&1 | tail -1 | cut -c1-90 | sed "s/\$/ | lanes $l cap $c decodes $nd verify $vq policy $pol/"
 done

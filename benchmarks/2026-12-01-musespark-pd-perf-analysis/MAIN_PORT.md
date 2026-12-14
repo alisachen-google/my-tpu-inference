@@ -5483,3 +5483,8 @@ different functions). Unit jobs on the default cluster, 15 test files:
 
 The eight failures (four tests, four subtests of two more) are the base tree's on this image; the combined branch
 adds none and its eight extra passes are the `lpf` tests. Not yet run on TPU: waiting for gsc.
+
+21:27 UTC: fallback armed. `repro/midnight_wave.sh` waits for 00:00 UTC and for the gsc JobSet webhook to stay
+ready for three minutes, then submits the plan file's runs on `muse-main-pd-best` and waits for them: first come
+first served at 48, 56, 64, 80 lanes and `lpf` at 56, 64, 80 lanes (1P:1D, cap 16). The plan is read when it fires;
+it will be cut down to what tonight's runs leave open. `repro/hi_intv_gsc.sh` updated (`NPF`, `SPOL`).
