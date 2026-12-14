@@ -5297,3 +5297,5 @@ Prefill rank 0, timed hour:
   which is what 2P:5D (2.5) tests (`j-dc61e8cb-720c-4d1c-90df`, queued).
 - The change is neutral to slightly positive on the best line (+2.2%, one run; the control's own spread is 1.3%),
   and fixes a 28% loss in the high-lane regime. It holds up as a robustness fix, pending the 2P hang above.
+
+Submitted 18:29 UTC: 2P:5D 128 lanes cap 5 `j-89495926-e88f-4b9a-960d` (64 lanes per prefill). Prediction: 2P:5D beats 1P:2D per chip at p90 near 265 (26.5K to 28K) if 2.5 decodes per prefill balances both sides; falsifier: below 25,997.
