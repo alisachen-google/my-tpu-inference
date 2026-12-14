@@ -5354,3 +5354,69 @@ Predictions: cap 16 at 56 and 64 lanes 34.5K to 36K at p90 120 to 131 (decode fu
 fall 6% to 11% but the steps get shorter with them). Cap 24 at 64 and 72 lanes: prefill-bound near 2.2 req/s,
 35.5K to 37.5K at p90 75 to 95, TTFT 15 to 30 s. Falsifiers: cap 16 at 64 lanes at or below 34,004 (then more lanes
 do not fill the decode usefully); cap 24 at or below 34,004 (then a larger batch does not pay even with supply).
+
+### 20:51 UTC: high-throughput end: the decode is full a third of the time, its cost is per request, and large prompts fall behind under load; gsc down; policy `lpf` written
+
+**gsc cannot take new jobs.** The three runs of 20:35 (`j-71be3fcd-0376-46e1-a413`, `j-bd9be158-bb9c-4b3f-952a`,
+`j-7bf098d4-c5a2-4011-86fd`) and a probe at 20:43 (`j-fe549772-550d-4339-bd35`) failed at submission:
+"failed to create K8s JobSet: etcdserver: mvcc: database space exceeded" (cluster control plane, five retries each).
+Running jobs are not affected. Default cluster: only spot nodes free (44 chips single-host, 24 multi-host).
+
+**Correction to the 20:3x entry.** Cap 24 at 64 lanes was already measured on the base tree:
+`j-d83cbdc6-aca5-45a3-a1ee`, 32,384 at p90 82.2 (130K tokens per request), and cap 16 at 52 lanes twice (33,286
+and 34,153 at p90 122.7 and 129.6). My predictions of 35.5K to 37.5K for cap 24 and 34.5K to 36K for cap 16 with
+more lanes did not account for them; they are likely high. The cap-24 runs did not start (above).
+
+**Offline analysis of the best high-throughput run** `j-f3907970-07eb-436c-8add` (1P:1D, 48 lanes, cap 16, 34,004
+at p90 131.0), from the client's per-request log (`repro/slowdec.py`, `repro/slowfit.py`, `repro/mixload.py`):
+
+1. **p90 interactivity is the 10th percentile of per-request speed** (131.0; median 158.9). Checked against the
+   result file.
+2. **The decode is at its cap 31% of the hour.** Share of time by requests decoding (first token to end): 16: 31%,
+   15: 9%, 10 to 14: 26%, 5 to 9: 25%, under 5: 8%. Mean over requests 12.4. The run is supply-limited: 48 lanes
+   arrive in bursts. Throughput follows the mean, p90 follows the bursts: the slow decile decodes with 15.6 others
+   (the rest 12.1) and waited 8.7 s for its first token (the rest 3.5 s).
+3. **Decode cost is per request, hardly per context token.** Per-request ITL (ms) = 1.51 + 0.290 x requests decoding
+   + 0.054 x (context sum / 150K), R2 0.71 (the two regressors are correlated; their sum, about 0.34 ms per
+   request, is the solid part). Output rate at n requests, n / ITL(n): 1,877 tok/s at 8, 2,128 at 12, 2,281 at 16.
+   Weighted by the measured time shares that is 1,995 tok/s (measured 1,970); always full it would be 2,281, +14%.
+   Batch load explains 39% of the slow decile's extra ITL; the rest is the request's own acceptance.
+4. **So tok/s per chip at this end = requests per s x prompt tokens per request**, and a slot costs the same for a
+   20K prompt as for a 500K one.
+5. **Large prompts fall behind when a queue forms.** 1P:2D cap 5 on the keep-host branch, by prompt size:
+
+| Prompt | 48 lanes: req/s, TTFT | 56 lanes | 64 lanes | Share of tokens (48 -> 64) |
+|---|---|---|---|---|
+| 300K or more | 0.256, 6.1 s | 0.234, 11.9 s | 0.208, 17.1 s | 42.8% -> 37.9% |
+| 100K to 300K | 0.706, 3.9 s | 0.738, 9.0 s | 0.747, 15.6 s | 40.5% -> 43.4% |
+| 30K to 100K | 0.772, 3.9 s | 0.838, 8.4 s | 0.830, 14.8 s | 15.5% -> 17.0% |
+| under 30K | 0.257, 4.9 s | 0.338, 10.6 s | 0.349, 17.6 s | 1.2% -> 1.7% |
+| all | 1.991, 310K tok/s | 2.149, 306K | 2.135, 295K | |
+
+   The 300K+ sessions are a fixed set (about 16 lanes, cycle 56 s without the wait: rate = 15.8 / (55.6 + TTFT)
+   fits all three). Every queue is first come first served (`schedule_policy` is `fcfs` in
+   `benchmark/tpu/recipe/configs/muse_spark/agentic.py`), so they wait like everyone else, their rate falls 19%
+   from 48 to 64 lanes, and the requests that replace them carry a tenth of the tokens. This, not only the mix of
+   the added lanes, is why more lanes give more requests per s and no more tok/s.
+6. Where requests wait on a loaded decode (`j-d3dc5f0c-9e8b-49fd-8a09`, decode 0-1, cap 5): 4.1 running, 5.7 in the
+   preallocation queue, 5.8 in transfer, 2.7 transferred and waiting for a slot. Both decode queues are in arrival
+   order; the prefill's own queue holds 5.2.
+
+**Idea.** Keep the decode full (more lanes, TTFT traded) and admit the longest prompt first, so that the queue is
+paid by the small requests. The GLM AgentX P/D config in the same tree already runs its prefill with
+`schedule_policy: lpm` (longest cached prefix first), but the decode's two queues ignore the policy, and a rank
+by cache state can differ between the ranks of a TP group. Prompt length cannot.
+
+**Change.** Branch `muse-main-lpf` (one commit `48d4fb3ec7` on `muse-main-decode-keep-host`): schedule policy
+`lpf` (longest prompt first; arrival order among equals; health probes not held back). It orders the waiting
+queue of a prefill or aggregated engine and, on a decode, the preallocation queue and the transferred requests
+waiting for a slot. 45 source lines in three files; nine unit tests. Unit jobs on the default cluster:
+`j-b3ed83a1-097b-420d-9cc6` (branch), `j-7a425461-2c51-4858-9be1` (base tree, same files).
+
+**What this is and is not.** It does not make either engine faster. It moves the wait from large prompts to small
+ones; the benchmark counts prompt tokens, so the number rises. Estimate from the fit above for 1P:2D cap 5 at 64
+lanes: 300K+ requests back to about 0.27 per s, +10% tok/s per chip against first come first served at 64 lanes,
+about +5% against the best 48-lane point. With many more lanes the same policy can pick a much heavier mix (small
+requests then wait a minute or more); that is a choice about the benchmark, not an engine gain, and any comparison
+with the aggregated engine or a GPU curve has to give them the same ordering. To run when gsc takes jobs: 1P:1D
+cap 16 at 64 and 80 lanes, `lpf` against `fcfs` at equal lanes, reporting the size mix and TTFT by size class.
