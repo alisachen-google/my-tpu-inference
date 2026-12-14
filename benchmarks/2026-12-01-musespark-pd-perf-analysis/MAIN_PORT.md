@@ -4838,3 +4838,31 @@ below the line either way. Aggregated (16,4,32) `j-fe801e78-3f84-4bc1-98e2`: 43,
 
 Only about one verify forward in eight is preceded by a gap (26K of 212K); the others are issued back to back.
 The fix branch lowers how often a gap occurs, not its length.
+
+### 03:23 UTC: lost prefixes traced (not proven per request): idle time and queue wait, not size; decode pools fill; one recipe-only test submitted
+
+Read-only trace of the 88-lane run `j-e8f486f1-4d2d-4323-b291` (background agent; measured unless marked):
+- Whole-prefix loss of returning turns of 60K tokens or more: 0.1% when the conversation was idle under 60 s,
+  13% to 23% at 170 to 310 s idle; the same rate for 60K-200K prompts as for 200K and more. **Not size.**
+  (My "giant conversations" reading is corrected: they dominate the lost tokens because they are large, not
+  because they are lost more often.)
+- For turns idle 170 s or more: 0 of 120 lost when first scheduled within 30 s of arrival, 10% at 30 to 60 s,
+  26% to 39% at 60 s or more of queue wait.
+- Onset: 0 of 20 such turns lost before 00:49 UTC, 40 of 114 after 00:59. The decodes' window host pools
+  (823,552 tokens each) filled at 00:51 to 00:52 and their full host pools (13.23M) at 00:53 to 01:03.
+- Working set 20M to 22M tokens per 300 s at 88 sessions against 12M to 15M at 48; the prefill host tier is
+  12.30M tokens of full KV (not the 20M I had on file) and pinned full.
+- Ruled out: push or pull size limits (767K tokens is 2,996 pages, under 3,072); routing to another decode
+  (gateway manual policy is sticky on the conversation; by configuration, not by log).
+- Inferred from code, not proven: past 2 to 3 minutes idle the prefill no longer holds the prefix and recovery
+  depends on the decode; once decode pools are full its copy is no longer offerable (write-back reclaims host
+  copies of device-resident nodes first, `unified_tree_core.py:2412`), or the offer is filtered against coverage
+  computed once when the request was first seen and never refreshed (`prefill_dram_prefix_puller.py:201-211`).
+  All 99 declined pushes are `prefix_missing`. The saved logs have no per-push, per-offer or per-eviction line.
+- This is a feedback loop: more lanes -> longer queue wait -> more prefixes lost -> more recompute -> longer wait.
+
+Recipe-only test (decode keeps host copies of device-resident nodes): 1P:3D, 76 lanes, cap 4, decode env
+`SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`, control `j-cc14fe9e-debb-4f4c-bcc3` (17,079 at 279.3, 2.040 req/s,
+hit rate 0.938). Prediction: tokens of lost prefixes (`repro/noprefix_join.py`) at least halved, hit rate 0.945
+or more, req/s +3% or more. Falsifier: lost-prefix tokens not 25% lower (then the decode's reclaim is not the
+path, and the coverage refresh is next, which needs code).
