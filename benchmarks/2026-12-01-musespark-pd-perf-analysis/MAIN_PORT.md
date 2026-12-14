@@ -5015,3 +5015,19 @@ device-resident nodes makes pushed prefixes unofferable) is supported. Single ru
 the switch is an env flag: if it holds, the decode's default for pushed paths should change instead.
 Extracts for the cloudtop agent (items 1 to 6) in `data/kv-hit-highconc/` with a README; item 7 (offer diag) being
 written on branch `muse-main-offload-offer-diag`.
+
+### 06:35 UTC: credentials restored; window-slice fix on AgentX: -17% loss (prediction -30% failed); runs submitted
+
+Credentials installed 06:32 (bucket copy deleted through the storage API, HTTP 204).
+
+Window-slice fix, AgentX 1P:2D 48 lanes cap 4 `j-0cc29f79-7cc8-4eb8-894e`: 23,824 tok/s per chip at p90 295.5, 1.890 req/s,
+TTFT 6.3 s, input 150,174 tokens per request, 2 errors, hit rate 0.958. Window-missing loss in the timed hour (rows
+with full_kv_hit > prefix): 56 requests / 1.80M tokens against 62 / 2.17M on `j-c17e7531-25a3-4826-8770` (-17%).
+Prediction (-30% or more) failed; falsifier (within 10%) did not fire. Throughput -3.8% against the three-run mean
+24,766 (outside the predicted +-3%; input tokens per request 150K against about 153K; single run). Verdict: works
+partly; not yet a gain. PR stays draft.
+
+Submitted 06:32 to 06:34 (stored recipes checked):
+- no placement table: `j-322be297-4166-4f0d-a5c0` (1P:2D 48), `j-fa25fdb0-85b2-41eb-9a46` (1P:3D 60), `j-d0455aee-5e19-48c1-b5f0` (1P:3D 76);
+- decode keeps host copies: repeats `j-05880542-c607-4032-8f9a`, `j-38ba1a2f-c37d-4f6c-91e6` (76 lanes), `j-69914e3b-771b-4b3d-8c21` (88 lanes cap 5, control `j-e8f486f1-4d2d-4323-b291`);
+- offer diagnostics on the decodes (branch `muse-main-offload-offer-diag`, no keep-copies): `j-a6300003-0b79-42b0-a17a` (76 lanes).
