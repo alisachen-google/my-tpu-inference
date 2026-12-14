@@ -5420,3 +5420,32 @@ about +5% against the best 48-lane point. With many more lanes the same policy c
 requests then wait a minute or more); that is a choice about the benchmark, not an engine gain, and any comparison
 with the aggregated engine or a GPU curve has to give them the same ordering. To run when gsc takes jobs: 1P:1D
 cap 16 at 64 and 80 lanes, `lpf` against `fcfs` at equal lanes, reporting the size mix and TTFT by size class.
+
+### 20:56 UTC: `lpf` unit tests pass; gsc back; four runs submitted (longest prompt first against first come first served)
+
+- Unit jobs (default cluster, image `main-1f9d9f683c`, six test files): branch `j-075b156f-4a73-4c36-973c` 207 passed,
+  4 failed, 183 subtests; base tree `j-2bfffa15-b948-4743-885c` 199 passed, the same 4 failed, 177 subtests. The
+  eight new tests pass; the four failures are the base tree's
+  (`TestOptimisticPrefillCacheOwnership` x2, `test_single_stream_overlap_has_no_schedule_stream_to_wait_on`,
+  `test_seed_is_ordered_on_forward_stream_without_schedule_wait`). (My first pair, `j-b3ed83a1-097b-420d-9cc6` and
+  `j-7a425461-2c51-4858-9be1`, stopped at the first of them because I passed `-x`.)
+- gsc took jobs again at about 20:50: the probe `j-fe549772-550d-4339-bd35` (56 lanes, cap 16, first come first
+  served) was created on a later retry.
+- `hi_intv_gsc.sh` takes `SPOL=<schedule policy>` (set on the prefill and on the decode).
+
+Submitted 20:54 UTC, 1P:1D cap 16, tree `muse-main-lpf` (`48d4fb3ec7`): `lpf` at 56 lanes
+`j-dcb6a5b3-abfc-47db-a188`, 64 lanes `j-471dcd5b-5601-4bb1-a13b`, 80 lanes `j-282f97df-8e1d-4242-9f07`; first come
+first served at 80 lanes on the same tree `j-9acab41b-f094-45f6-8d06` (`cmp-recipe` against the 80-lane `lpf` run:
+only the policy members and the run name differ). First-come controls at 48 and 64 lanes are in flight since
+20:15 (`j-aa48c6a4-75da-47a9-9759`, `j-68937106-6fad-4c3d-a85e`, tree `muse-main-decode-keep-host`).
+
+Predictions.
+- First come first served, 56 / 64 / 80 lanes: 33K to 35.5K tok/s per chip (flat against 34,004 at 48), p90 118 to
+  128, TTFT mean 8 to 35 s; 300K+ requests fall from 0.208 per s (48 lanes) to about 0.17 at 64 and 0.14 at 80.
+- `lpf` at the same lanes: 300K+ requests at 0.24 per s or more with a TTFT below the run's mean; tok/s per chip
+  +7% to +12% against first come first served at equal lanes (64 lanes 36.5K to 38.5K, 80 lanes 37.5K to 41K);
+  p90 within 5% of the control.
+- Falsifiers: `lpf` at 64 lanes within 3% of the 64-lane control; or 300K+ TTFT not below the small classes' (the
+  order is not applied where the wait is).
+- Starvation check: TTFT p90 of the under-30K class under 120 s at 80 lanes and no more errors than the control.
+  If not, the policy needs aging before any further use.
