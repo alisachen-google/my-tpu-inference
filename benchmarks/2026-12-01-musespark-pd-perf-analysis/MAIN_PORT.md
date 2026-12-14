@@ -5069,3 +5069,10 @@ against control means (controls' loss measured now: `j-0a4f3f1a-8dd7-4933-9a6d` 
 +0.5%, device time per new token +2% (the first run's +6% did not repeat). No regression; the first run's -3.8% was
 token mix and noise. Prediction (-30% loss) failed narrowly. PR description updated with these numbers; stays draft
 in the fork until the owner decides.
+
+### 09:24 UTC: interval-128 aggregated sheet published on the shared Muse Spark dashboard
+
+User's request; the dashboard `d-4aaa44ce-fde5-4e63-a01b` ("[Muse Spark] Agentx 4-Chips Dev (HillClimbing)") belongs to
+junyanxu, who agreed (relayed by the user), so `--force` was used. Sheet `alisachen-muse-tpu7x-agg-i128-agentx` (68th):
+`j-d184d1dd-3d62-46f2-bb47` (12,4,128) 39,511 at 167.0, `j-d3e78c31-428d-4b0c-afc8` (4,4,128) 22,955 at 321.7,
+`j-bad85612-325b-483d-b519` (3,8,128) 18,361 at 353.0, `j-b093d563-2a3e-47ce-ae9e` (20,4,128) failed, no metrics.
