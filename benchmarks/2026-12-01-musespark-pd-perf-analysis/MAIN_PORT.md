@@ -5104,3 +5104,25 @@ with the first node of the path on the device and not on host (gap at depth 0, n
 mechanism 1, now per request: the decode holds the pushed prefix on its device but its host copy is gone, so it cannot
 offer it. Lines saved to `data/kv-hit-highconc/offerdiag.dec<k>.j-a6300003-0b79-42b0-a17a.txt.gz`. The 57 client errors
 (control 7) are not explained yet.
+
+### 11:20 UTC: decode keeps host copies at 88 lanes: +18% tok/s, lost-prefix tokens -65%
+
+1P:3D, 88 lanes, cap 5, decode `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`, `j-9d66455c-c9e6-4b17-bdd0` (preempted at
+09:18 and rerun from scratch by job_manager; numbers from the second attempt only, client 09:47 to 11:15 UTC) against
+control `j-e8f486f1-4d2d-4323-b291`:
+
+| | Control | Keep copies | Gain |
+|---|---|---|---|
+| tok/s per chip | 14,219 | 16,785 | +18.0% |
+| req/s | 1.799 | 2.162 | +20.2% |
+| p90 / p50 interactivity | 266.4 / 322.8 | 263.9 / 320.6 | -0.9% / -0.7% |
+| TTFT mean / p90 | 47.7 / 111.8 s | 37.9 / 81.1 s | -9.8 / -30.7 s |
+| Hit rate (whole run, prefill rank 0) | 0.922 | 0.935 | +1.3 pt |
+| Lost-prefix requests / tokens (timed hour) | 64 / 11.3M | 34 / 3.9M | -47% / -65% |
+| Recalls from decode: pulls / tokens | | 628 / 125.3M | |
+| Input tokens per request | 125,428 | 123,166 | -1.8% |
+| Client errors | 4 | 1 | |
+
+Single run a side at 88 lanes. Prediction held (lost-prefix tokens at least 25% lower, req/s up). The gain grows
+with lanes (76: +6.8% tok/s over three, 88: +18%), as expected if the lost-prefix feedback loop is the cause.
+Files: `data/kv-hit-highconc/lost.j-9d66455c-c9e6-4b17-bdd0.txt`, `rc.j-9d66455c-c9e6-4b17-bdd0.txt.gz`.
