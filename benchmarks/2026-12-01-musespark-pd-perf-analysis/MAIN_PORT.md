@@ -4644,3 +4644,32 @@ Falsifier: requests per s not 5% above the twin in at least four of the five.
 Submitted 00:00 to 00:02 UTC (write_through twins): `j-2c421f56-3dcd-4f63-af9e` (1P:3D, 76 lanes, cap 4),
 `j-3c260518-5412-4ca1-99fb` (1P:3D, 88, cap 5), `j-555ae870-22b1-47db-91cb` (1P:2D, 84, cap 16),
 `j-34c3e2c6-9a4c-410d-af9a` (3P:5D, 228, cap 16), `j-94d92dfc-f679-4a16-9b44` (3P:7D, 230, cap 8).
+
+### 01:32 UTC: which cache-wait fixes the runs carry; idle split gap by gap; a claim of mine withdrawn again
+
+User asked whether the fixes for the idle time around the load copy were applied in these runs.
+- In the serving tree `cdc6c546b8` and on in every run (stored recipe of `j-b1b6af5e-4c06-4724-b38d` checked):
+  copy ahead, unfenced backup (`SGLANG_TPU_HICACHE_BACKUP_PAST_WRITE_HORIZON=1`), free ahead
+  (`SGLANG_TPU_HICACHE_FREE_AHEAD=262144`), the window-slice fixes. Not in it: deferred host loads (PR 2851), early
+  load, allocation reserve (branch `muse-main-defer-load`, closed 2026-12-12 22:24 as no throughput gain).
+- New script `repro/pfgaps.py` (idle gaps between prefill forwards, split by whether the batch formed after the gap
+  left requests waiting and whether it loads from host) and `repro/kvflow.py` on both runs:
+
+| Prefill, timed hour | 1P:2D 48 lanes `j-c17e7531-25a3-4826-8770` | 1P:3D 60 lanes `j-b1b6af5e-4c06-4724-b38d` |
+|---|---|---|
+| Busy in forwards / mean forward | 56.7% / 290 ms | 69.0% / 378 ms |
+| Idle with requests still waiting (lower bound) | 7.7% (4.9% before a host-load batch) | 19.8% (13.4%) |
+| Idle with the queue empty | 35.1% | 10.7% |
+| Backed up ahead / at eviction (tokens, whole run) | 110.9M / 187.8M (63% at eviction) | 73.9M / 455.7M (86%) |
+| Cached tokens from host (whole run) | 35% | 54% |
+| Copy traffic per new token | 6.18 | 8.68 |
+| `ack_wait` / `init_load_back` / `sync_wait` mean | 82 / 114 / 223 ms | 98 / 153 / 227 ms |
+
+- The idle with requests waiting is now read gap by gap (00:0x entry matched it by size only): 19.8% at 60 lanes.
+  Copy ahead covers 14% of evicted tokens at 60 lanes (37% at 48): the victims lie past its window.
+- **Withdrawn again:** in the 00:0x entry and to the user I cited write_through's "+12.8% at 1P:2D" and "+6.5% at
+  2P:3D". Both were withdrawn on 2026-12-12 22:24 (single pairs inside a 10% spread; the reserve removed the same
+  wait with no throughput gain in three runs a side at 60 to 72 lanes per prefill). The five write_through twins
+  are therefore a test at a load not measured before (76 to 88 lanes per prefill), not a confirmation; my +8% to
+  +15% prediction stands as logged and is more likely to fail than I said.
+- Page updated (version 10): cycle picture redrawn from the 60-lane run, applied-fix table, 48 against 60 lanes.

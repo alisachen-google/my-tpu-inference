@@ -55,7 +55,7 @@ code{font-family:var(--mono);font-size:.9em}
 
 <div class="wrap">
   <header style="display:flex;flex-direction:column;gap:12px">
-    <div class="eyebrow">Muse Spark P/D on TPU7x · prefill engine · 2026-12-12</div>
+    <div class="eyebrow">Muse Spark P/D on TPU7x · prefill engine · 2026-12-12, cycle picture updated 2026-12-14</div>
     <h1>Why one prefill stops at 1.9 requests per second</h1>
     <p class="lede">The prefill's chips could compute about three requests per second. They deliver under two, because conversations no longer fit in device memory and the engine spends its time moving their cached KV in and out, and recomputing what it lost.</p>
   </header>
@@ -229,49 +229,78 @@ code{font-family:var(--mono);font-size:.9em}
   <section>
     <h2>One scheduler cycle, step by step</h2>
     <p>The prefill runs an overlap loop: while forward N computes on the chips, the scheduler thread prepares batch N+1. The chips go idle when that preparation is still blocked after forward N has finished.</p>
+    <p><strong>Updated 2026-12-14: write-back as the serving tree runs it now.</strong> The picture is redrawn from the timed hour of <code>j-b1b6af5e-4c06-4724-b38d</code> (one prefill, three decodes, 60 lanes). Three of the fixes from this page are in that tree and were on; two are not (table below the picture).</p>
     <figure>
       <div class="scroll">
-      <svg viewBox="0 0 900 380" role="img" aria-label="Timeline of one cycle. Forward N runs 426 ms. The scheduler waits for two backup copies of 190 ms each, then issues a 240 ms load copy. The chips are idle from 426 ms to 690 ms. In the proposed variant the scheduler launches forward N plus 1 at 426 ms with turns that need no load, and the loading turn joins the following batch.">
-        <!-- x(t) = 150 + 0.85 t (ms) -->
+      <svg viewBox="0 0 900 400" role="img" aria-label="Timeline of one cycle at 60 lanes. Forward N runs 378 ms. The victim was not copied ahead, so the scheduler first waits for forward N to finish writing, then waits for three backup copies of about 98 ms each, then for a 153 ms load copy. The chips are idle for 480 ms with requests waiting. In the lower case the victim was copied ahead, its pages are freed at once, the load copy overlaps forward N and the chips do not idle.">
+        <!-- x(t) = 150 + 0.76 t (ms) -->
         <g class="ts">
-          <line x1="150" y1="30" x2="150" y2="330" stroke="var(--line)"/><line x1="320" y1="30" x2="320" y2="330" stroke="var(--line)"/><line x1="490" y1="30" x2="490" y2="330" stroke="var(--line)"/><line x1="660" y1="30" x2="660" y2="330" stroke="var(--line)"/><line x1="830" y1="30" x2="830" y2="330" stroke="var(--line)"/>
-          <text x="150" y="348" text-anchor="middle">0</text><text x="320" y="348" text-anchor="middle">200 ms</text><text x="490" y="348" text-anchor="middle">400 ms</text><text x="660" y="348" text-anchor="middle">600 ms</text><text x="830" y="348" text-anchor="middle">800 ms</text>
+          <line x1="150" y1="30" x2="150" y2="350" stroke="var(--line)"/><line x1="302" y1="30" x2="302" y2="350" stroke="var(--line)"/><line x1="454" y1="30" x2="454" y2="350" stroke="var(--line)"/><line x1="606" y1="30" x2="606" y2="350" stroke="var(--line)"/><line x1="758" y1="30" x2="758" y2="350" stroke="var(--line)"/>
+          <text x="150" y="368" text-anchor="middle">0</text><text x="302" y="368" text-anchor="middle">200 ms</text><text x="454" y="368" text-anchor="middle">400 ms</text><text x="606" y="368" text-anchor="middle">600 ms</text><text x="758" y="368" text-anchor="middle">800 ms</text>
         </g>
-        <text x="16" y="22" class="th">Today</text>
-        <!-- scheduler lane -->
+        <text x="16" y="22" class="th">Victim not copied ahead (86% of evicted tokens at 60 lanes)</text>
         <text x="16" y="62" class="t">Scheduler thread</text>
-        <rect x="150" y="44" width="34" height="28" class="f-free"/>
-        <rect x="201" y="44" width="161" height="28" class="f-wait"/><text x="281" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">A · wait backup ack</text>
-        <rect x="363" y="44" width="161" height="28" class="f-wait"/><text x="443" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">B · wait backup ack</text>
-        <rect x="525" y="44" width="8" height="28" class="f-free"/>
-        <rect x="534" y="44" width="202" height="28" class="f-wait"/><text x="635" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">C · wait for load copy</text>
-        <!-- copies lane -->
+        <rect x="150" y="44" width="30" height="28" class="f-free"/>
+        <rect x="264" y="44" width="173" height="28" class="box"/><text x="350" y="63" text-anchor="middle" class="tm">wait: forward N writes</text>
+        <rect x="439" y="44" width="73" height="28" class="f-wait"/><text x="475" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">ack A</text>
+        <rect x="514" y="44" width="73" height="28" class="f-wait"/><text x="550" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">ack B</text>
+        <rect x="589" y="44" width="73" height="28" class="f-wait"/><text x="625" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">ack C</text>
+        <rect x="667" y="44" width="116" height="28" class="f-wait"/><text x="725" y="63" text-anchor="middle" class="tm" style="fill:var(--panel)">wait load copy</text>
         <text x="16" y="104" class="t">Copies (DMA)</text>
-        <rect x="201" y="86" width="161" height="28" class="box"/><text x="281" y="105" text-anchor="middle" class="tm">device → host</text>
-        <rect x="363" y="86" width="161" height="28" class="box"/><text x="443" y="105" text-anchor="middle" class="tm">device → host</text>
-        <rect x="534" y="86" width="202" height="28" class="box"/><text x="635" y="105" text-anchor="middle" class="tm">host → device</text>
-        <!-- device lane -->
+        <rect x="439" y="86" width="73" height="28" class="box"/><rect x="514" y="86" width="73" height="28" class="box"/><rect x="589" y="86" width="73" height="28" class="box"/>
+        <text x="550" y="105" text-anchor="middle" class="tm">device → host, 98 ms each</text>
+        <rect x="667" y="86" width="116" height="28" class="box"/><text x="725" y="105" text-anchor="middle" class="tm">host → device</text>
         <text x="16" y="146" class="t">Chips</text>
-        <rect x="150" y="128" width="362" height="28" class="f-compute"/><text x="331" y="147" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N</text>
-        <rect x="512" y="128" width="224" height="28" class="f-panel" stroke="var(--wait)" stroke-width="2" stroke-dasharray="5 4"/><text x="624" y="147" text-anchor="middle" class="tm">IDLE 264 ms</text>
-        <rect x="737" y="128" width="143" height="28" class="f-compute"/><text x="808" y="147" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N+1</text>
-        <line x1="512" y1="36" x2="512" y2="162" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3"/>
-        <text x="516" y="40" class="ts">forward N done</text>
+        <rect x="150" y="128" width="287" height="28" class="f-compute"/><text x="293" y="147" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N (378 ms)</text>
+        <rect x="437" y="128" width="365" height="28" class="f-panel" stroke="var(--wait)" stroke-width="2" stroke-dasharray="5 4"/><text x="619" y="147" text-anchor="middle" class="tm">IDLE 480 ms, 7.6 requests waiting</text>
+        <rect x="803" y="128" width="77" height="28" class="f-compute"/><text x="841" y="147" text-anchor="middle" class="tm" style="fill:var(--panel)">N+1</text>
+        <line x1="437" y1="36" x2="437" y2="162" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3"/>
+        <text x="441" y="40" class="ts">forward N done</text>
 
-        <text x="16" y="212" class="th">Proposed: do not hold the batch for one turn's load</text>
-        <text x="16" y="250" class="t">Scheduler thread</text>
-        <rect x="150" y="232" width="34" height="28" class="f-free"/>
-        <rect x="201" y="232" width="24" height="28" class="f-free"/><text x="232" y="251" class="ts">issue A, B, then keep forming with turns that are ready</text>
-        <text x="16" y="292" class="t">Copies (DMA)</text>
-        <rect x="201" y="274" width="161" height="28" class="box"/><rect x="363" y="274" width="161" height="28" class="box"/><rect x="534" y="274" width="202" height="28" class="box"/>
-        <text x="16" y="324" class="t">Chips</text>
-        <rect x="150" y="306" width="362" height="24" class="f-compute"/><text x="331" y="323" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N</text>
-        <rect x="513" y="306" width="270" height="24" class="f-compute"/><text x="648" y="323" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N+1 (ready turns)</text>
-        <rect x="784" y="306" width="96" height="24" class="f-compute"/><text x="832" y="323" text-anchor="middle" class="tm" style="fill:var(--panel)">N+2 (+loaded)</text>
+        <text x="16" y="216" class="th">Victim already copied ahead (14% at 60 lanes, 37% at 48)</text>
+        <text x="16" y="254" class="t">Scheduler thread</text>
+        <rect x="150" y="236" width="30" height="28" class="f-free"/><rect x="182" y="236" width="14" height="28" class="f-free"/>
+        <text x="204" y="255" class="ts">pages freed at once, load issued, batch N+1 ready before forward N ends</text>
+        <text x="16" y="296" class="t">Copies (DMA)</text>
+        <rect x="198" y="278" width="116" height="28" class="box"/><text x="256" y="297" text-anchor="middle" class="tm">host → device</text>
+        <text x="16" y="338" class="t">Chips</text>
+        <rect x="150" y="320" width="287" height="28" class="f-compute"/><text x="293" y="339" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N</text>
+        <rect x="438" y="320" width="287" height="28" class="f-compute"/><text x="581" y="339" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N+1</text>
       </svg>
       </div>
-      <figcaption>An illustrative bad cycle built from measured means at 64 to 72 lanes: forward 426 ms, backup acknowledgement 190 ms, load copy 200 to 280 ms. The average cycle loses less: 114 ms of queued idle per batch. The lower half is the proposal as first drawn; what PR 2851 measured is in the section below.</figcaption>
+      <figcaption>Built from measured means of that hour: forward 378 ms, backup acknowledgement 98 ms, load copy 153 ms, idle gap before a batch that loads from host 480 ms. How the waits line up inside the gap is illustrative; the gap itself is measured. One cycle in six looked like the upper case.</figcaption>
     </figure>
+
+    <div class="scroll">
+    <table>
+      <thead><tr><th>Fix</th><th>In the serving tree, on in the runs?</th><th>What it does to the cycle</th></tr></thead>
+      <tbody>
+        <tr><td>Copy ahead (back up likely victims before room is needed)</td><td><strong>Yes</strong></td><td>Turns the upper case into the lower one, but only for victims inside its window: 37% of evicted tokens at 48 lanes, 14% at 60.</td></tr>
+        <tr><td>Backup issued without a device sync when no running forward writes the pages</td><td><strong>Yes</strong></td><td>Removes the first wait where safe. It still occurred 0.5 times per batch (227 ms each), mostly hidden under forward N.</td></tr>
+        <tr><td>Free ahead (release pages of acknowledged copy-ahead victims early)</td><td><strong>Yes</strong> (262,144 tokens)</td><td>Keeps free room ready so most batches need no eviction at all.</td></tr>
+        <tr><td>Deferred host loads (PR 2851) and early load</td><td>No (local branch)</td><td>Measured slower: the wait moved into the copy channel.</td></tr>
+        <tr><td>Allocation reserve</td><td>No (local branch)</td><td>Removed the wait at 60 to 72 lanes on 1P:2D, but throughput did not move in three runs a side.</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <div class="scroll">
+    <table>
+      <thead><tr><th>Prefill, timed hour, write-back</th><th>48 lanes per prefill</th><th>60 lanes per prefill</th><th>Change</th></tr></thead>
+      <tbody>
+        <tr><td>Chips busy in forwards</td><td>56.7%</td><td>69.0%</td><td>+12.3 points</td></tr>
+        <tr><td><strong>Idle with requests still waiting</strong></td><td>7.7%</td><td><strong>19.8%</strong></td><td>+12.1 points</td></tr>
+        <tr><td>&nbsp;&nbsp;of which before a batch that loads from host</td><td>4.9%</td><td>13.4%</td><td>+8.5 points</td></tr>
+        <tr><td>Idle with the queue empty</td><td>35.1%</td><td>10.7%</td><td>-24.4 points</td></tr>
+        <tr><td>Evicted tokens backed up at eviction time (not ahead)</td><td>63%</td><td>86%</td><td>+23 points</td></tr>
+        <tr><td>Cached tokens served from host</td><td>35%</td><td>54%</td><td>+19 points</td></tr>
+        <tr><td>Tokens copied per new token computed</td><td>6.2</td><td>8.7</td><td>+40%</td></tr>
+        <tr><td>Requests per second</td><td>1.96</td><td>2.29</td><td>+17%</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="note">Runs <code>j-c17e7531-25a3-4826-8770</code> (1P:2D, 48 lanes) and <code>j-b1b6af5e-4c06-4724-b38d</code> (1P:3D, 60 lanes), decode cap 4. "Requests still waiting" is a lower bound: a gap counts only if the batch formed after it left requests in the queue. Token shares are over the whole run including warm-up. Whether removing this idle raises throughput at 76 to 88 lanes per prefill is being measured (write-through twins, 2026-12-14); at 60 to 72 lanes on 2026-12-12 it did not.</p>
+    <p>The older step table below still describes each step; its timings are from 64 to 72 lanes on 2026-12-11.</p>
 
     <div class="scroll">
     <table>
