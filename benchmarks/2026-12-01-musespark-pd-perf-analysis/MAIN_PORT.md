@@ -4981,3 +4981,16 @@ all 8,192-row forwards with the longest p90. Two defects, so the table is not gi
 - the pod and window do not reproduce the PR's means (the PR's selection is not recorded in this log).
 Needs a per-chunk context (prefix at admission plus chunks already computed per request), from the scheduler's
 chunked-request state or a log line per chunk.
+
+### 05:37 UTC: expert placement table off, three layouts (user's request)
+
+The only end-to-end comparison on file is 2026-12-09 at 1P:1D 56 lanes, where the run without the table was
+OOM-killed at minute 59 and the prefill was not the limit. Every run since has the table on. Now, serving tree,
+`NOTABLE=1` (prefill env without `SGLANG_TPU_MUSE_EP_PLACE_FILE`: contiguous expert blocks), one hour each, against
+tonight's runs with the table:
+- 1P:2D 48 lanes cap 4 (controls `j-c17e7531-25a3-4826-8770`, `j-0a4f3f1a-8dd7-4933-9a6d`, `j-5bf906d5-9ca9-483b-ad90`, mean 24,766 at 301);
+- 1P:3D 60 lanes cap 4 (control `j-b1b6af5e-4c06-4724-b38d`, 19,649 at 300.3);
+- 1P:3D 76 lanes cap 4 (control `j-cc14fe9e-debb-4f4c-bcc3`, 17,079 at 279.3).
+Prediction: 8,192-row prefill forward 15% to 25% longer without the table in all three; tok/s per chip within
++-3% at 48 lanes (prefill 57% busy there), 3% to 8% lower at 60 and 76 lanes (prefill-bound). Falsifier: no
+throughput loss at 60 and 76 (then the forward is not on the critical path even there: the copy chain is).

@@ -16,6 +16,8 @@ OFF='SGLANG_ENABLE_PREFILL_KV_OFFLOAD_TO_DECODE_DRAM'
 PXA='"SGLANG_SCHED_STAGE_LOG":"1","SGLANG_RECOMPUTE_DIAG_MIN_TOKENS":"4096","SGLANG_CACHE_WAIT_DIAG":"1","SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED":"1","SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES":"1","SGLANG_TIMEOUT_KEEP_ALIVE":"900","SGLANG_TPU_HICACHE_BACKUP_PAST_WRITE_HORIZON":"1","SGLANG_TPU_HICACHE_FREE_AHEAD":"262144","'$OFF'":"1"'
 PEA='\"SGLANG_TPU_MUSE_MK_SPEP_PR\":\"1\",\"SGLANG_TPU_MUSE_SP_SIDE_EFFECTS\":\"0\",\"SGLANG_TPU_MUSE_EP_PLACE_FILE\":\"ep_place_agentx_tp8.json\",\"'$OFF'\":\"1\"'
 DEA='\"MUSE_DIAG_LOG\":\"1\",\"SGLANG_SCHED_STAGE_LOG\":\"1\",\"SGLANG_DECODE_MAX_TRANSFER_REQS\":\"12\",\"SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS\":\"24,48\",\"SGLANG_TIMEOUT_KEEP_ALIVE\":\"900\",\"SGLANG_TPU_SPEC_H2D_NONBLOCKING\":\"1\",\"'$OFF'\":\"1\"'
+# NOTABLE=1 runs the SP+EP prefill without the expert placement table (contiguous expert blocks) and adds "nt" to the run name.
+if [ "${NOTABLE:-0}" = 1 ]; then PEA=${PEA/'\"SGLANG_TPU_MUSE_EP_PLACE_FILE\":\"ep_place_agentx_tp8.json\",'/}; fi
 # DEXTRA: more decode environment, in the same escaped form as DEA, e.g. DEXTRA='\\"KEY\\":\\"1\\"'.
 [ -n "${DEXTRA:-}" ] && DEA="$DEA,$DEXTRA"
 T=${TREE:-/mnt/disks/scratch/alisachen/tmp/wt-main-best-offload}
@@ -29,5 +31,6 @@ for x in $1; do IFS=: read -r l c nd vq pol <<< "$x"; nd=${nd:-1}; vq=${vq:-4}; 
     rx="$rx ${idle}ROUTER_KIND=gateway ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=$pol ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn CLIENT_ENV={\"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID\":\"1\"}"
   fi
   [ "$WPOL" = write_through ] && sfx="${sfx}wt"
+  [ "${NOTABLE:-0}" = 1 ] && sfx="${sfx}nt"
   env NP=1 ND=$nd VQ=$vq ${WPOL:+WP=$WPOL} ${rx:+RX="$rx"} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":16' DEX="$DEA" PX="$PXA" PEX="$PEA" bash repro/submkep.sh $l $c 3600 $sfx 2>&1 | tail -1 | cut -c1-90 | sed "s/\$/ | lanes $l cap $c decodes $nd verify $vq policy $pol/"
 done
