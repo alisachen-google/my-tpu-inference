@@ -4932,3 +4932,30 @@ timed hour (`repro/aggsplit.py`, `repro/kvflow.py`, the deferral tree's own load
 - Implication: at 76 lanes the prefill's throughput is bounded by device-to-host and host-to-device copies (and the
   recompute from lost prefixes), not by compute; levers are fewer copies (keep prefixes resident or on a decode)
   and copies that overlap compute, not reordering.
+
+### 04:13 UTC: missing window copies (cause D): fork-point slices; fix, draft PR in the fork, validation submitted
+
+Background agent, own worktree `/mnt/disks/scratch/alisachen/tmp/wt-swa-keep`, branch `muse-main-swa-slice-keep`
+(`a8d27bc250` fix, `7fe6865b63` log-only diag), on the serving branch `cdc6c546b8`.
+- Measured: cause D is smaller than my table said. 124 of 196 (48 lanes) and 205 of 267 (88 lanes) of the rows with
+  `swa_branch` set end with prefix equal to the full-KV hit and lose nothing (the flag uses device prefix + host
+  hit as the boundary). Real loss about 2.1M tokens an hour: 72 requests / 2.56M tokens (48 lanes, 75 min) and
+  62 / 3.13M (88 lanes, 87 min).
+- Mechanism (code + log pattern, share inferred): the window slice of a fork point (a node where an earlier prompt
+  left the path and a deeper turn continued) counts as superseded; the host walk frees superseded slices first and
+  the device walk drops a superseded device-only slice of a backed-up node without a copy. Example at 48 lanes,
+  fork point 76,288: used 14:15:08, lost 14:28:13, used 14:45:02, lost 14:52:31 and 15:04:29. Fork points used
+  earlier and lost later: 49% of the unused tokens at 48 lanes, 32% at 88 (inferred).
+- Fix: mark fork points; host walk frees fork-point slices after other superseded ones; device walk and copy-ahead
+  copy a fork-point slice only into free host room or the room of superseded slices. 15 new unit tests (file 63
+  passed on CPU; host-ordering and walk-backup tests fail on base). Host ordering needs
+  `SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED=1` (set in our runs).
+- The two commits conflict with upstream main (they build on the window-slice commits of the serving branch), so
+  the draft PR is in the fork against `muse-main-best-offload`: https://github.com/alisachen-google/sglang-torchtpu/pull/3
+- Validation submitted (04:12 UTC): KV answer check 128K, control `j-e6198b03-4ab9-4ae7-8bee` and fix
+  `j-0a63572a-6ae9-4ce0-927a`; AgentX 1P:2D 48 lanes cap 4 on the fix tree `j-0cc29f79-7cc8-4eb8-894e` (controls
+  `j-c17e7531-25a3-4826-8770`, `j-0a4f3f1a-8dd7-4933-9a6d`, `j-5bf906d5-9ca9-483b-ad90`).
+  Prediction: unused cached full KV with a window missing (rows with full_kv_hit > prefix) down by at least 30%
+  (from about 2.0M tokens an hour); tok/s per chip within +-3% of the three-run mean 24,766 or above; hit rate
+  +0.1 to +0.3 points; KV answers identical to control. Falsifiers: loss within 10% of control; scheduler wait per
+  batch up by more than 30 ms; any changed KV answer.
