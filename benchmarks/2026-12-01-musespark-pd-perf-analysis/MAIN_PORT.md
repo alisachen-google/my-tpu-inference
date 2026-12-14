@@ -5001,3 +5001,17 @@ throughput loss at 60 and 76 (then the forward is not on the critical path even 
 (invalid_rapt)": the user's application default credentials need a reauthentication. Nothing was created (the
 submit script printed empty ids; `wNt.ids` is empty). Running jobs are unaffected; results can still be read from
 GCS with the VM's own account. Waiting for the user's credentials handoff (gs://alisachen/tmp/adc.json).
+
+### 05:52 UTC: decode keeping host copies: lost-prefix tokens -74%, requests per s +12% at 76 lanes
+
+`j-65c04449-f79e-4c62-9ca3` (1P:3D 76 lanes cap 4, decode `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`) against
+`j-cc14fe9e-debb-4f4c-bcc3`: 18,578 against 17,079 tok/s per chip (+8.8%), 2.284 against 2.040 req/s (+12.0%), p90
+275.1 against 279.3 (-1.5%), TTFT mean 25.3 against 30.7 s, hit rate 0.944 against 0.938, lost-prefix requests /
+tokens in the timed hour 19 / 1.8M against 44 / 6.9M (-74%), recall pulls 551 against 407 (105.2M against 83.8M
+tokens), input tokens per request 129,129 against 132,944 (-2.9%), 12 errors against 7.
+Prediction: lost-prefix tokens at least halved (held, -74%), hit rate 0.945 or more (missed by 0.001), req/s +3% or
+more (held, +12%). Falsifier did not fire. Mechanism 1 of the handoff (the decode reclaiming host copies of
+device-resident nodes makes pushed prefixes unofferable) is supported. Single run; repeats needed (3 a side), and
+the switch is an env flag: if it holds, the decode's default for pushed paths should change instead.
+Extracts for the cloudtop agent (items 1 to 6) in `data/kv-hit-highconc/` with a README; item 7 (offer diag) being
+written on branch `muse-main-offload-offer-diag`.

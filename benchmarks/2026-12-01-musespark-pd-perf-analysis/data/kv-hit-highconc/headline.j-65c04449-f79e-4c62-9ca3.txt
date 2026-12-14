@@ -1,0 +1,1 @@
+RESULT j-65c04449-f79e-4c62-9ca3 chips=16 lanes=76 ok=8289 dur=3630 tok/s/chip=18578 rps=2.284 intvty p90/p50=275.1/331.2 ttft mean/p90=25.3/55.6 in=129129 out_tok/s=2348 errors=12
