@@ -10,7 +10,8 @@ n=${KVN:-$n}; pool=${KVPOOL:-$pool}
 # Stress mode (KVCONC > 1): KVROUNDS rounds, KVCONC requests at a time, KVFRESH short never-seen prompts mixed
 # into every round, so a long prompt that has to load its prefix from host queues next to requests that need no load.
 extra=""; [ -n "${KVCONC:-}" ] && extra=",\"KVVAL_CONC\":\"$KVCONC\",\"KVVAL_ROUNDS\":\"${KVROUNDS:-3}\",\"KVVAL_FRESH\":\"${KVFRESH:-0}\",\"KVVAL_FRESH_PAIRS\":\"${KVFRESHPAIRS:-1500}\",\"KVVAL_GROW_PAIRS\":\"${KVGROW:-0}\",\"KVVAL_TAIL_SLEEP\":\"75\""
-export RX="KV_VALIDATE=true KV_VALIDATE_ONLY=true CLIENT_ENV={\"KVVAL_PAIRS\":\"$pairs\",\"KVVAL_PROMPTS\":\"$n\",\"KVVAL_MAX_TOKENS\":\"500\"$extra}"
+# RXPRE=<recipe K=V words> is put in front of the recipe arguments (e.g. MODEL_STORAGE_SIZE=704Gi).
+export RX="${RXPRE:+$RXPRE }KV_VALIDATE=true KV_VALIDATE_ONLY=true CLIENT_ENV={\"KVVAL_PAIRS\":\"$pairs\",\"KVVAL_PROMPTS\":\"$n\",\"KVVAL_MAX_TOKENS\":\"500\"$extra}"
 export PAX="${PAX:+$PAX,}"'\"max_total_tokens\":'"$pool"
 export DEX="${DEX:+$DEX,}"'\"SGLANG_SIMULATE_ACC_LEN\":\"-1\"'
 MKTREE=$tree ${KVRUN:-bash} "$here/submkep.sh" ${KVCONC:-8} 16 900 "kv$size-$sfx"

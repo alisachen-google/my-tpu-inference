@@ -4698,3 +4698,19 @@ not remove the wait here), or tok/s per chip more than 5% above the control (the
 Submitted 01:5x UTC on the deferral tree (recorded command of each maps `wt-main-defer`; the controls map
 `wt-main-best-offload`): `j-70dbb66f-1f3b-4892-acc5` (1P:3D, 60 lanes, cap 4), `j-87cbbcad-360a-47fc-85da` (1P:2D,
 48, cap 4), `j-3d6762b8-49eb-4a9b-80e4` (1P:3D, 76, cap 4).
+
+### 02:13 UTC: the stress test never had the decode DRAM offload on; three stress runs with it submitted
+
+User asked whether the stress test that showed "host KV 2.73M tokens against a demand of 3.25M to 3.48M" ran
+with the KV offload to decode DRAM. It did not: the stored arguments of `ub-kv2-ctl`, `ub-kv6-*`, `ub-kv7-*` carry
+no `SGLANG_ENABLE_PREFILL_KV_OFFLOAD_TO_DECODE_DRAM`, a 16 GB prefill host tier and a 24 GB decode pool. So the
+"memory-bound, at least 13 of 72 turns must recompute" conclusion holds for that configuration only; with the
+offload a prefix evicted from the prefill host can be recalled from the decode.
+New launcher `repro/kvstress_gsc.sh <tree> <suffix> [host GB] [offload 1|0]` (same client as the 2026-12-12
+stress runs: 24 conversations of 128K, +700 pairs a round, 8 at a time, 4 rounds, 48 fresh prompts; decode pool
+96 GB). gsc, 16 GB prefill host: `j-891acd7b-c0c5-4096-bc3e` base tree offload off (reference on this cluster),
+`j-8c3cb780-ca01-4d84-91d9` base tree offload on, `j-35220ad1-918d-46cf-b9e5` deferral tree offload on.
+Prediction: offload on against off: hit rate 0.57 -> 0.70 or more, rounds 2 to 4 at least 20% shorter (the
+decode's 96 GB holds what the 16 GB host tier drops; one decode, so every pushed prefix is on it). Deferral tree
+against base, both with offload: rounds within 5%, idle with requests waiting lower. Falsifier for the first:
+hit rate under 0.62 (then pushes or recalls are not keeping up; read the offload counters).
