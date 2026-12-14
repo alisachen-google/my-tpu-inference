@@ -130,9 +130,11 @@ high-concurrency loss: its decode pool never fills.
 | `muse-main-defer-load` | `4323e74e50` | `/mnt/disks/scratch/alisachen/tmp/wt-main-defer` | + deferral of host loads, pin, 4-batch bound, allocation reserve (18 commits on top) |
 | `muse-main-decode-hostgap` | `0e87d9e16f` | `/mnt/disks/scratch/alisachen/tmp/wt-main-loadahead` | + decode wait fixes (+1% to +1.5%) |
 
-  These branches exist **only on this VM** (not on any remote). Remotes: `origin` =
-  `github.com/alisachen-google/sglang-torchtpu` (the owner's public fork), `upstream` =
-  `github.com/sgl-project/sglang-torchtpu`.
+  The serving branch is published on the owner's public fork:
+  https://github.com/alisachen-google/sglang-torchtpu/tree/muse-main-best-offload (head `cdc6c546b8`, 46
+  commits on upstream `main` at `41b92ade17`). Get it with
+  `git clone https://github.com/alisachen-google/sglang-torchtpu -b muse-main-best-offload`. The other two branches
+  exist only on the VM. Remotes there: `origin` = the fork, `upstream` = `github.com/sgl-project/sglang-torchtpu`.
 - **Router**: with more than one decode the image's gateway routes: prefill policy `manual`, decode policy
   `manual`, `--assignment-mode=min_load`, routing key = the conversation's correlation id
   (`AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID=1` on the client).
