@@ -5449,3 +5449,22 @@ Predictions.
   order is not applied where the wait is).
 - Starvation check: TTFT p90 of the under-30K class under 120 s at 80 lanes and no more errors than the control.
   If not, the policy needs aging before any further use.
+
+### 21:21 UTC: the five runs of 20:54 failed on gsc infrastructure; resubmitted
+
+None reached an engine start, the two first-come-first-served runs included, so this says nothing about `lpf`.
+- `j-dcb6a5b3-abfc-47db-a188`, `j-471dcd5b-5601-4bb1-a13b`, `j-282f97df-8e1d-4242-9f07`, `j-9acab41b-f094-45f6-8d06`:
+  admitted after 8 to 14 minutes of "Slices are in states: 1 ACTIVATING" (and "GKE Warden" rejections of the server
+  job), then at 21:16 the server job hit its backoff limit while its pods were still initializing (one model volume:
+  "CreateVolume failed ... Unavailable"). `j-fe549772-550d-4339-bd35`: slice activation stuck for 15 minutes, torn down
+  by job_manager, and its re-creation was refused.
+- Cause on the cluster side (read-only look): both `slice-controller-controller-manager` pods in
+  `slice-controller-system` are crash-looping (27 restarts each, readiness 500); while neither is ready the JobSet
+  webhook `mjobset.kb.io` has no endpoints and JobSet creation fails. Earlier (20:35 to 20:45) the same cluster
+  returned "etcdserver: mvcc: database space exceeded". Not mine to repair.
+- Resubmitted 21:18 to 21:20 with `LATE_OK=1` and `repro/midnight_guard.sh 2255`: first come first served at 56
+  lanes `j-751860b8-de44-4621-95da` and 80 lanes `j-50790ce3-be82-4fd2-95f4`; `lpf` at 56 lanes
+  `j-7ab945b8-18bf-49cb-9b75`, 64 lanes `j-527cb131-334f-48d7-a8b6` (a first try `j-1ab53f34-7dc0-4528-b740` was
+  refused by the webhook), 80 lanes `j-363b125e-49df-4561-96bc`. Same predictions as at 20:5x.
+- The first-come controls at 48 and 64 lanes (`j-aa48c6a4-75da-47a9-9759`, `j-68937106-6fad-4c3d-a85e`) were already
+  running and still are.
