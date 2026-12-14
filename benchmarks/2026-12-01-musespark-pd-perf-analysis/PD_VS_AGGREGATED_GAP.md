@@ -84,6 +84,15 @@ What the lines say:
   chip-seconds per request). And 32 lanes carry 12% more tokens per request than 48 (section 16).
 - The P/D measurements themselves are solid (the 1P:2D point has three runs within 1.3%, the 4P:6D point two
   within 1.4%); what was incomplete was the reference.
+
+**Update 16:45 UTC, 2026-12-14: lost prefixes at high lane counts (MAIN_PORT.md, 14:17 and 16:29 entries).**
+Under host pressure the decode used to drop the host copy of prefixes the prefill had pushed to it, and the prefill
+then recomputed them. Branch `muse-main-decode-keep-host` (fork, `613c70cca2`) keeps those copies. On 1P:3D it is
++27.9% at 88 lanes (18,183 mean of two against 14,219) and +5.2% at 76, and 88 lanes now beats 76. That is a fix
+of a lossy regime **below this best line**, not a new best point: 1P:3D at 88 makes the same req/s as 1P:2D at 48
+with one decode more. Past 88 lanes on 1P:3D the prefill is the limit (13K new tok/s, flat), and 100 lanes loses
+13% to 21% to cache churn. In flight: the fix on the best-line layout, 1P:2D cap 5 at 48, 56, 64 lanes, and 2P:5D at
+160 lanes, to test whether more lanes or more prefill per chip moves the P/D line toward the aggregated one.
 <!-- BEST-LINE-END -->
 
 ## 1. The two curves
