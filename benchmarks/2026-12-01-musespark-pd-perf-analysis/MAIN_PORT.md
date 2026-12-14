@@ -4714,3 +4714,53 @@ Prediction: offload on against off: hit rate 0.57 -> 0.70 or more, rounds 2 to 4
 decode's 96 GB holds what the 16 GB host tier drops; one decode, so every pushed prefix is on it). Deferral tree
 against base, both with offload: rounds within 5%, idle with requests waiting lower. Falsifier for the first:
 hit rate under 0.62 (then pushes or recalls are not keeping up; read the offload counters).
+
+### 02:56 UTC: write_through removes the prefill idle and loses throughput: at high lanes the prefill is bound by recompute; host gaps on the decode; aggregated (16,4,64)
+
+**Write_through twins (falsifier fired: requests per s lower in all three finished pairs).**
+
+| Layout, lanes, cap | Policy | tok/s per chip | req/s | p90 / p50 | TTFT mean | Errors |
+|---|---|---|---|---|---|---|
+| 1P:3D, 76, 4 | write_back `j-cc14fe9e-debb-4f4c-bcc3` | 17,079 | 2.040 | 279.3 / 337.3 | 30.7 s | 7 |
+| | write_through `j-2c421f56-3dcd-4f63-af9e` | 15,671 | 1.945 | 273.6 / 316.6 | 32.1 s | 6 |
+| | gain | -8.2% | -4.7% | -2.0% / -6.1% | +1.4 s | |
+| 1P:3D, 88, 5 | write_back `j-e8f486f1-4d2d-4323-b291` | 14,219 | 1.799 | 266.4 / 322.8 | 47.7 s | 4 |
+| | write_through `j-3c260518-5412-4ca1-99fb` | 13,184 | 1.700 | 256.3 / 298.3 | 51.2 s | 43 |
+| | gain | -7.3% | -5.5% | -3.8% / -7.6% | +3.5 s | |
+| 1P:2D, 84, 16 | write_back `j-92806a43-77c6-4440-8abb` | 18,208 | 1.757 | 215.8 / 289.1 | 47.7 s | 6 |
+| | write_through `j-555ae870-22b1-47db-91cb` | 17,413 | 1.675 | 166.0 / 257.8 | 46.9 s | 21 |
+| | gain | -4.4% | -4.7% | -23.1% / -10.8% | -0.8 s | |
+
+Other wave A: 3P:5D 228 lanes cap 16 `j-5a7d640d-93ac-4d08-9e4e` 18,643 at 192.1 (4.530 req/s, TTFT 41.5 s, 42
+errors); 3P:6D 240 cap 12 `j-33e16445-3233-435c-9b60` 15,582 at 220.1 (4.304, 49.3 s, 73). All far below the line.
+
+**The prefill by lanes per prefill** (`repro/kvflow.py` whole run, `repro/pfgaps.py` timed hour):
+
+| Run | Lanes | Hit rate | From host (of cached) | New tokens | Busy | Idle, requests waiting | Idle, queue empty | req/s |
+|---|---|---|---|---|---|---|---|---|
+| `j-c17e7531-25a3-4826-8770` | 48 | 0.959 | 35% | 48.4M | 56.7% | 7.7% | 35.1% | 1.96 |
+| `j-b1b6af5e-4c06-4724-b38d` | 60 | 0.952 | 54% | 61.0M | 69.0% | 19.8% | 10.7% | 2.23 |
+| `j-cc14fe9e-debb-4f4c-bcc3` | 76 | 0.938 | 69% | 70.2M | 80.2% | 15.7% | 3.6% | 2.04 |
+| `j-e8f486f1-4d2d-4323-b291` | 88 | 0.922 | 75% | 76.7M | 73.8% | 23.6% | 1.7% | 1.80 |
+| `j-92806a43-77c6-4440-8abb` (1P:2D) | 84 | 0.922 | 74% | 74.5M | 80.7% | 16.6% | 2.0% | 1.76 |
+| `j-2c421f56-3dcd-4f63-af9e` write_through | 76 | 0.914 | 71% | 90.3M | 94.4% | 0.3% | 4.2% | 1.95 |
+
+- write_through did what it was asked: prefill busy 80% -> 94%, idle with requests waiting 15.7% -> 0.3%. And it
+  delivered fewer requests: 29% more tokens computed new (hit rate 0.938 -> 0.914). Same verdict as 2026-12-12,
+  now at 76 to 88 lanes per prefill: removing the wait does not raise the request rate.
+- The binding thing at high lanes is the cache's reach, not the wait: hit rate falls 0.959 -> 0.922 from 48 to 88
+  lanes and new tokens per run rise 58%; a prefill that is 94% busy delivers under 2 requests per s. The prefill
+  host tier cannot grow (144 GB per rank does not fit, 2026-12-10). So one prefill serves about 48 to 60 sessions
+  well, and "more lanes per prefill" is closed under both policies. My 23:26 balance rule is withdrawn.
+
+**Host gaps ("bubbles"), asked by the user's colleague.** The cdk Perfetto link of these runs covers start-up only
+(the timed hour's device log goes to the diag file). New `repro/diag2perfetto.py` builds a Perfetto trace of
+chip 0 from the diag file; 60 s traces in `traces/`. Measured over 20 minutes (`repro/dec_gaps.py`): P/D decode at
+cap 4 (`j-c17e7531-25a3-4826-8770`): idle in gaps under 20 ms 50 s of 1,124 s (4.4%; 0.86 ms between the sampling
+program and the next verify forward on 27K steps, 2.46 ms at 6.7K request joins), in gaps of 20 ms or more 3.7%
+(47 gaps of 0.8 s: no request to decode). Aggregated cap 6 (`j-76688717-9e5d-493d-b655`): under 20 ms 0.7%, 20 ms
+or more 4.7% (54 ms before a prefill batch, 476 times).
+
+**Aggregated (16,4,64) at 32 lanes** `j-f3c00dd2-fd79-4752-9caa`: 43,247 tok/s per chip at p90 120.4 / 154.4, TTFT
+p90 5.9 s, 0 failed: above (12,4,64) 42,140 at 129.9 on both axes and above `devjain-tp-best` 41,528 at 113.1 in
+throughput (+4.1%, p90 +6.5%).
