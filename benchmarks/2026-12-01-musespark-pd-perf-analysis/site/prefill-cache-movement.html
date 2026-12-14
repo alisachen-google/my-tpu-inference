@@ -569,6 +569,51 @@ code{font-family:var(--mono);font-size:.9em}
     <p>Both fixes were added the same day. With them the stress test's rounds took 35.9, 46.3 and 53.1 s against 35.6, 43.8 and 53.7 s without the deferral: no deferred turn lost its prefix and none waited more than 3 batches. That is no longer slower, and not faster either.</p>
     <p class="note">Runs <code>ub-kv2-ctl</code> and <code>ub-kv2-on</code> on the nap queue, 2026-12-12.</p>
   </section>
+  <section>
+    <h2>The deferral at real load: why the idle did not go down</h2>
+    <p>Measured 2026-12-14 on AgentX, one prefill and three decodes, 76 lanes, decode cap 4, with the fixes from the section above (the waiting turn's prefix pinned, the wait bounded at 4 batches) plus the allocation reserve, and the KV offload to decode DRAM on. Against the same layout on the serving tree, requests per second were level (2.037 against 2.040) and the chips' idle with requests waiting rose from 15.7% to 22.1%.</p>
+    <figure>
+      <div class="scroll">
+      <svg viewBox="0 0 900 360" role="img" aria-label="One cycle of the deferral tree at 76 lanes. Forward N runs 349 ms. The scheduler passes over turn X, whose room needs evictions, issues backups A and B for X's room, and forms batch N plus 1 from ready turns, one of which, Y, loads its prefix from host. The backups take about 270 ms on the copy channel; Y's load copy can only start after them and finishes 126 ms after forward N ends, so the chips are idle 126 ms. Four batches later X is admitted anyway and its room still costs the backups.">
+        <g><line x1="150" y1="30" x2="150" y2="330" stroke="var(--line)"/><text x="150" y="348" text-anchor="middle" class="ts">0 ms</text><line x1="310" y1="30" x2="310" y2="330" stroke="var(--line)"/><text x="310" y="348" text-anchor="middle" class="ts">200 ms</text><line x1="470" y1="30" x2="470" y2="330" stroke="var(--line)"/><text x="470" y="348" text-anchor="middle" class="ts">400 ms</text><line x1="630" y1="30" x2="630" y2="330" stroke="var(--line)"/><text x="630" y="348" text-anchor="middle" class="ts">600 ms</text><line x1="790" y1="30" x2="790" y2="330" stroke="var(--line)"/><text x="790" y="348" text-anchor="middle" class="ts">800 ms</text></g>
+        <text x="16" y="22" class="th">Deferral tree, 76 lanes: one cycle with a host load (measured means)</text>
+        <text x="16" y="62" class="t">Scheduler</text>
+        <rect x="150" y="44" width="16" height="28" class="f-free" /><text x="169" y="63" class="ts">pass over X (needs room) · issue backups for X's room · form N+1 from ready turns, incl. Y (prefix on host)</text>
+        <text x="16" y="104" class="t">Copy channel</text>
+        <rect x="166" y="86" width="108" height="28" class="box" /><text x="220" y="105" text-anchor="middle" class="tm" >backup A</text>
+        <rect x="274" y="86" width="107" height="28" class="box" /><text x="328" y="105" text-anchor="middle" class="tm" >backup B</text>
+        <rect x="381" y="86" width="149" height="28" class="f-wait" /><text x="456" y="105" text-anchor="middle" class="tm" style="fill:var(--panel)">Y's load copy</text>
+        <text x="166" y="130" class="ts">for X's room: about 270 ms</text>
+        <text x="16" y="168" class="t">Chips</text>
+        <rect x="150" y="150" width="279" height="28" class="f-compute" /><text x="290" y="169" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N (349 ms)</text>
+        <rect x="429" y="150" width="101" height="28" class="f-panel" stroke="var(--wait)" stroke-width="2" stroke-dasharray="5 4"/><text x="480" y="169" text-anchor="middle" class="tm" >IDLE 126</text>
+        <rect x="530" y="150" width="279" height="28" class="f-compute" /><text x="670" y="169" text-anchor="middle" class="tm" style="fill:var(--panel)">forward N+1 (ready turns + Y)</text>
+        <line x1="429" y1="38" x2="429" y2="184" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3"/>
+        <text x="432" y="42" class="ts">forward N done</text>
+        <text x="16" y="232" class="th">Then, 4 batches later</text>
+        <text x="16" y="266" class="t">Turn X</text>
+        <rect x="150" y="248" width="448" height="28" class="f-wait" /><text x="374" y="267" text-anchor="middle" class="tm" style="fill:var(--panel)">deferred: 4 batches, then admitted at the bound</text>
+        <rect x="598" y="248" width="219" height="28" class="box" /><text x="708" y="267" text-anchor="middle" class="tm" >its room: 274 ms of copies again</text>
+        <text x="16" y="312" class="ts">The room X needed was never made cheaper; it was paid later, and the copies made for it delayed Y's load in the meantime.</text>
+      </svg>
+      </div>
+      <figcaption>Widths are measured means of the timed hour: forward 349 ms; making room for a load 274 ms, almost all waiting for backup acknowledgements; the forward blocked on its load copy 126 ms each time it was blocked. The order of A, B and Y on the copy channel is drawn from how the channel is shared (read from the code), not traced event by event.</figcaption>
+    </figure>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>Why it does not shorten the idle</th><th>Measured (timed hour)</th></tr></thead>
+      <tbody>
+        <tr><td><strong>1. The room is only moved, not removed.</strong> A deferred turn still needs the same evictions and backups when it is admitted.</td><td>2,279 turns deferred 5,759 times; <strong>1,699 admissions came at the 4-batch bound</strong>, paying the full room wait then. Loads that had to make room: 274 ms each, 17% of the hour.</td></tr>
+        <tr><td><strong>2. The ready turns load too, on the same copy channel.</strong> At 76 lanes the batch formed instead mostly holds turns whose prefix is on host; their load copies queue behind the backups made for the deferred turn's room.</td><td>Forward waited on its own load copy <strong>2,735 times, 126 ms each: 9.9% of the hour</strong> (issue to acknowledgement 256 ms).</td></tr>
+        <tr><td><strong>3. There is always a queue,</strong> so the gap is never "nothing to run"; it is the copy chain of the next batch.</td><td>14.9 requests waiting when a batch forms; idle with the queue empty only 2.8%.</td></tr>
+        <tr><td><strong>4. Some deferrals cannot happen at all.</strong> The host tier is full, so the room cannot be prepared ahead.</td><td>1,180 deferrals refused because the host tier could not take the room; 2,200 of 6,671 batches still evicted for room, 1,773 of them waited for a copy.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p><strong>What did change:</strong> the chips needed 5.7% less time per new token (smaller forwards, fewer synchronous backups during batch formation: 528M against 646M tokens), so the same work filled less of the hour. Busy fell from 80.2% to 73.9% because the work got cheaper, not because there was less of it. The scheduler's waiting moved from forming batches (41.6% to 33.8% of its time) to waiting for a forward's result (29.3% to 42.2%), which is where a forward blocked on its load copy shows.</p>
+    <p><strong>What would shorten it:</strong> fewer copies, not a different order. Keep returning conversations resident on the prefill or recall them from a decode, so fewer batches need room at all; giving load copies priority over backups would also help, but both go straight to the copy engine, whose dispatch order we cannot set today (2026-12-12).</p>
+    <p class="note">Runs <code>j-3d6762b8-49eb-4a9b-80e4</code> (deferral tree) and <code>j-cc14fe9e-debb-4f4c-bcc3</code> (serving tree). The serving tree has no load-back timer, so the copy-chain parts are shown for the deferral run only; the one comparable timer, time per load, is 124 ms against 144 ms. Single runs a side. Throughput per chip is 4.0% lower with the deferral; requests per second are level and its requests were 3.9% shorter.</p>
+  </section>
 
   <section>
     <h2>Ways to keep the chips busy</h2>
