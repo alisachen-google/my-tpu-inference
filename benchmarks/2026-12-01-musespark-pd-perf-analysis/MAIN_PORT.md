@@ -5059,3 +5059,13 @@ Submitted 06:32 to 06:34 (stored recipes checked):
 the prefill container exited 1 at 07:25:54, the router then had no prefill (190 "No available prefill workers") and
 the client recorded 0 successful requests. The setting under test is on the decodes only; the failure is on the
 prefill before any timed load. Treated as infrastructure; resubmitted once as j-9d66455c-c9e6-4b17-bdd0 (stored recipe checked).
+
+### 08:41 UTC: window-slice fix, three runs a side: loss -23%, throughput level
+
+Repeats `j-3e9a6640-68f5-4c4c-a95a` 25,255 tok/s per chip at p90 299.3 (1.948 req/s, loss 47 req / 1.64M tok,
+63.7 us per new token) and `j-72af3714-6e76-4612-a55c` 25,604 at 301.9 (1.960, 62 / 2.11M, 61.3 us). Fix means
+against control means (controls' loss measured now: `j-0a4f3f1a-8dd7-4933-9a6d` 96 / 2.95M,
+`j-5bf906d5-9ca9-483b-ad90` 52 / 2.04M): window-missing loss 1.85M against 2.39M (-23%), req/s +1.3%, tok/s per chip
++0.5%, device time per new token +2% (the first run's +6% did not repeat). No regression; the first run's -3.8% was
+token mix and noise. Prediction (-30% loss) failed narrowly. PR description updated with these numbers; stays draft
+in the fork until the owner decides.
