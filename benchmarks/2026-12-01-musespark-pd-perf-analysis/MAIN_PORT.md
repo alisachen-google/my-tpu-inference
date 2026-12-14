@@ -5270,3 +5270,30 @@ prefill. First time this hang appears in this repo; 2P layouts with offload ran 
 Rerun to see whether it repeats: 2P:5D 160 lanes cap 5 `j-dc61e8cb-720c-4d1c-90df` (same prediction as above).
 If it repeats, the next step is a stack of the stuck rank (enable py-spy or faulthandler dump on the guard) before
 any more AgentX runs of the branch on 2P layouts.
+
+### 18:29 UTC: decode-keep-host on the best-line layout 1P:2D cap 5: +2.2% at 48 lanes, more lanes do not add
+
+| Lanes | Run | tok/s per chip | vs control | req/s | p90 / p50 | TTFT mean / p90 | errors |
+|---|---|---|---|---|---|---|---|
+| 48 | control `j-dc3205a9-a12a-4643-861b` (base tree) | 25,438 | | 1.982 | 270.6 / 325.3 | 4.6 / 11.0 s | 0 |
+| 48 | `j-73683b9c-c141-4deb-ac80` | 25,997 | +2.2% | 1.991 (+0.5%) | 270.1 / 320.7 | 4.3 / 10.2 s | 0 |
+| 56 | `j-c3de1a30-cffa-4ebf-b3ec` | 25,660 | +0.9% | 2.149 (+8.4%) | 263.2 / 293.6 | 9.3 / 20.8 s | 6 |
+| 64 | `j-d3dc5f0c-9e8b-49fd-8a09` | 24,746 | -2.7% | 2.135 (+7.7%) | 257.7 / 286.2 | 15.8 / 32.1 s | 1 |
+
+Prefill rank 0, timed hour:
+
+| Run | new tok/s | hit | zero-prefix >= 60K | wait p50 / p90 | queue / bootstrap / inflight |
+|---|---|---|---|---|---|
+| 48 control | 9,574 | 0.830 | 64 / 8.4M | 0.0 / 9.8 s | 1.9 / 1.0 / 1.9 |
+| 48 | 9,392 | 0.837 | 58 / 7.3M | 0.0 / 5.7 s | 1.3 / 1.1 / 1.9 |
+| 56 | 9,525 | 0.850 | 52 / 6.9M | 0.5 / 14.8 s | 3.1 / 5.1 / 2.4 |
+| 64 | 10,631 | 0.831 | 67 / 9.0M | 1.1 / 21.1 s | 5.2 / 15.0 / 2.4 |
+
+- Prediction for 48 (within noise) held; for 56 and 64 (+3% to +8%) falsified. Requests per second rise 8% with
+  more lanes, but tokens per request fall (155K -> 142K -> 138K input), so tok/s per chip stays flat, and TTFT grows.
+- On 1P:2D the cache was not the limit (hit 0.83 to 0.85, little lost) and neither is prefill (9.4K to 10.6K new
+  tok/s, under the 13K it reaches on 1P:3D, queue near 1). At 64 lanes 15 requests wait for decode admission: **1P:2D
+  at cap 5 is bound by decode slots, 1P:3D by prefill.** The balanced ratio lies between 2 and 3 decodes per prefill,
+  which is what 2P:5D (2.5) tests (`j-dc61e8cb-720c-4d1c-90df`, queued).
+- The change is neutral to slightly positive on the best line (+2.2%, one run; the control's own spread is 1.3%),
+  and fixes a 28% loss in the high-lane regime. It holds up as a robustness fix, pending the 2P hang above.
