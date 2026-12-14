@@ -4866,3 +4866,6 @@ Recipe-only test (decode keeps host copies of device-resident nodes): 1P:3D, 76 
 hit rate 0.938). Prediction: tokens of lost prefixes (`repro/noprefix_join.py`) at least halved, hit rate 0.945
 or more, req/s +3% or more. Falsifier: lost-prefix tokens not 25% lower (then the decode's reclaim is not the
 path, and the coverage refresh is next, which needs code).
+
+Submitted: `j-65c04449-f79e-4c62-9ca3` (1P:3D, 76 lanes, cap 4, decode `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`;
+stored recipe checked: the setting is in the decode's environment and not in the prefill's).
