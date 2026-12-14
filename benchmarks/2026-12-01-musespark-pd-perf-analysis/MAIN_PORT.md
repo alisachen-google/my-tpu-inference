@@ -4694,3 +4694,7 @@ Prediction: prefill idle with requests still waiting 19.8% -> 8% or less at 60 l
 48; hit rate within 0.3 points; requests per s and tok/s per chip within +-4% of the control (the 2026-12-12
 verdict at 60 to 72 lanes on 1P:2D). Falsifiers: idle with requests waiting above 12% at 60 lanes (the fix does
 not remove the wait here), or tok/s per chip more than 5% above the control (then the verdict was wrong at this load).
+
+Submitted 01:5x UTC on the deferral tree (recorded command of each maps `wt-main-defer`; the controls map
+`wt-main-best-offload`): `j-70dbb66f-1f3b-4892-acc5` (1P:3D, 60 lanes, cap 4), `j-87cbbcad-360a-47fc-85da` (1P:2D,
+48, cap 4), `j-3d6762b8-49eb-4a9b-80e4` (1P:3D, 76, cap 4).
