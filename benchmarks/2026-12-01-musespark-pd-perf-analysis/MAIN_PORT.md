@@ -5468,3 +5468,18 @@ None reached an engine start, the two first-come-first-served runs included, so 
   refused by the webhook), 80 lanes `j-363b125e-49df-4561-96bc`. Same predictions as at 20:5x.
 - The first-come controls at 48 and 64 lanes (`j-aa48c6a4-75da-47a9-9759`, `j-68937106-6fad-4c3d-a85e`) were already
   running and still are.
+
+### 21:26 UTC: combined branch `muse-main-pd-best` (keep-host + lpf + decode wait fixes): unit tests level with the base tree
+
+`muse-main-pd-best` (`1cfe8e1b81`, pushed to the fork) = `muse-main-lpf` (`48d4fb3ec7`) plus the four commits of
+`muse-main-decode-hostgap` cherry-picked (no conflicts; `decode.py` merged automatically, the two changes touch
+different functions). Unit jobs on the default cluster, 15 test files:
+
+| Tree | Job | Passed | Failed | Subtests passed |
+|---|---|---|---|---|
+| `muse-main-pd-best` | `j-cddb9e74-3bf9-4be6-abdd` | 354 | 8 | 308 |
+| `muse-main-decode-hostgap` | `j-f7ed4d4b-4059-4131-8801` | 346 | the same 8 | 302 |
+| base `cdc6c546b8` | `j-b25ccc7d-ff9d-44e6-b923` | 329 (two of the files do not exist there) | the same 8 | 294 |
+
+The eight failures (four tests, four subtests of two more) are the base tree's on this image; the combined branch
+adds none and its eight extra passes are the `lpf` tests. Not yet run on TPU: waiting for gsc.
