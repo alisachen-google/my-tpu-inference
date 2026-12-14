@@ -5222,6 +5222,7 @@ No-prefix requests split by `repro/noprefix_join.py` (timed hour):
   Cap 6 is worse than cap 5: lower hit rate and higher TTFT, no throughput.
 - At 88 lanes the cache is close to clean: truly lost prefixes are 2.8M tokens an hour, about 6% of the prefill's
   computed tokens. Fixing them all buys at most about 6%. The lost cases cluster near 300 s after the earlier turn
-  ended (p50 322 s at 88, 300 s at 100): to check whether a 300 s timer drops them.
+  ended (p50 322 s at 88, 300 s at 100). That is the client's `AIPERF_TRACE_IDLE_GAP_CAP_SECONDS=300` (bench log):
+  turns after a long idle arrive exactly 300 s later and find their prefix aged out by LRU. No server timer is involved.
 - Best 16-chip point on this branch: 88 lanes cap 5, 18,183 mean at p90 263. More throughput at this p90 needs more
   prefill compute per chip (faster prefill forward, or a layout with more prefill), not more lanes.
