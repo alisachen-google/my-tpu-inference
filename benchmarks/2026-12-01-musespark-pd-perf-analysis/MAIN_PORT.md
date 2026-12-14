@@ -4869,3 +4869,32 @@ path, and the coverage refresh is next, which needs code).
 
 Submitted: `j-65c04449-f79e-4c62-9ca3` (1P:3D, 76 lanes, cap 4, decode `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`;
 stored recipe checked: the setting is in the decode's environment and not in the prefill's).
+
+### 03:49 UTC: deferral tree at real load: the idle with requests waiting does not go down; throughput level
+
+Deferral tree `4323e74e50` (deferral, pin, 4-batch bound, allocation reserve) against the serving tree, same
+layout, decode cap 4, offload on, one hour.
+
+| Lanes | Run | tok/s per chip | req/s | p90 | TTFT mean | Hit rate | Prefill busy | Idle, requests waiting | Idle, queue empty |
+|---|---|---|---|---|---|---|---|---|---|
+| 48 | base `j-c17e7531-25a3-4826-8770` | 25,061 | 1.957 | 298.0 | | 0.959 | 56.7% | 7.7% | 35.1% |
+| | deferral `j-87cbbcad-360a-47fc-85da` | 24,936 | 1.916 | 299.3 | 5.8 s | 0.960 | 57.8% | 6.4% | 35.1% |
+| | gain | -0.5% | -2.1% | +0.4% | | +0.1 pt | +1.1 pt | -1.3 pt | 0 |
+| 60 | base `j-b1b6af5e-4c06-4724-b38d` | 19,649 | 2.225 | 300.3 | 12.0 s | 0.952 | 69.0% | 19.8% | 10.7% |
+| | deferral `j-70dbb66f-1f3b-4892-acc5` | 19,342 | 2.185 | 302.4 | 12.5 s | 0.952 | 69.3% | 19.9% | 10.3% |
+| | gain | -1.6% | -1.8% | +0.7% | +0.5 s | 0 | +0.3 pt | +0.1 pt | -0.4 pt |
+| 76 | base `j-cc14fe9e-debb-4f4c-bcc3` | 17,079 | 2.040 | 279.3 | 30.7 s | 0.938 | 80.2% | 15.7% | 3.6% |
+| | deferral `j-3d6762b8-49eb-4a9b-80e4` | 16,400 | 2.037 | 275.5 | 31.9 s | 0.936 | 73.9% | 22.1% | 2.8% |
+| | gain | -4.0% | -0.1% | -1.4% | +1.2 s | -0.2 pt | -6.3 pt | +6.4 pt | -0.8 pt |
+
+(48-lane base row is `j-c17e7531-25a3-4826-8770` alone; the three-run mean of that point is 24,766.)
+
+- Prediction failed on idle (19.8% -> 8% or less at 60 lanes): idle with requests waiting is unchanged at 48 and
+  60 lanes and higher at 76. Throughput within -4% to -0.5% (prediction held: no gain). Falsifier "idle above 12%
+  at 60 lanes" fired.
+- Synchronous backups at eviction fell (60 lanes 455.7M -> 353.1M tokens, 76 lanes 646.3M -> 527.7M) and backups
+  ahead rose, but the chips still wait: the idle at these loads is not the eviction wait the reserve was built for.
+  The gaps before batches that load from host are as long as before (480 -> 514 ms at 60 lanes), consistent with the
+  load-back copy itself, or with queued requests that cannot be admitted for room, being what the prefill waits
+  on. Not traced further here; the lost-prefix work (handoff document) has the larger share.
+- Deferral branch stays closed as a throughput lever.
