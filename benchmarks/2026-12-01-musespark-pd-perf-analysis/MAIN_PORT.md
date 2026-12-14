@@ -5051,3 +5051,11 @@ Submitted 06:32 to 06:34 (stored recipes checked):
   their window reuse longer prefixes, so each new token's attention reads more context. At 48 lanes the prefill is
   57% to 60% busy, so this does not set the request rate.
 - Two repeats of the fix submitted to make it three a side: j-3e9a6640-68f5-4c4c-a95a j-72af3714-6e76-4612-a55c.
+
+### 08:07 UTC: 88-lane keep-copies run failed in warm-up (prefill rank lost its peer); resubmitted
+
+`j-69914e3b-771b-4b3d-8c21`: at 07:25:32, in the warm-up, three prefill scheduler ranks raised `RuntimeError: gloo
+... Read error [10.229.164.184]: Connection reset by peer` (a peer process on the prefill's other host went away);
+the prefill container exited 1 at 07:25:54, the router then had no prefill (190 "No available prefill workers") and
+the client recorded 0 successful requests. The setting under test is on the decodes only; the failure is on the
+prefill before any timed load. Treated as infrastructure; resubmitted once as j-9d66455c-c9e6-4b17-bdd0 (stored recipe checked).
