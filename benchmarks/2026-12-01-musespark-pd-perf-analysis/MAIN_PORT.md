@@ -5321,3 +5321,36 @@ Prefill rank 0 of each prefill, timed hour: 0-0 13,357 new tok/s, hit 0.800, zer
 - Published and tagged onto dash sheet `alisachen-muse-tpu7x-pd-keephost-agentx`; so were the seven earlier
   keep-host runs (sheet added to `d-98daa381-510e-4d1f-8641`; the 1P:2D 48 and 56 lane runs also on
   `alisachen-muse-tpu7x-pd-best-frontier`).
+
+### 20:36 UTC: 2P:5D 128 lanes: same requests per chip as 1P:2D, 13% fewer tokens; user asks for the high-throughput end
+
+**2P:5D, 128 lanes, cap 5** `j-89495926-e88f-4b9a-960d` (keep-host branch): 22,566 tok/s per chip at p90 272.2 /
+323.1, 4.713 req/s, TTFT mean 9.5 s (p90 23.2 s), 133,005 input tokens per request, 0 errors, no hang.
+Against 1P:2D 48 lanes cap 5 `j-73683b9c-c141-4deb-ac80` (25,997 at 270.1): -13.2% tok/s per chip. Falsifier hit
+(below 25,997). Requests per chip-second are the same (0.168 against 0.166); the whole difference is tokens per
+request (133K against 156K, -14.6%). So 2.5 decodes per prefill does not beat 1P:2D: at 64 lanes per prefill the
+layout carries the 128-lane token mix. Hang count for 2P:5D on this branch: one in three runs.
+
+**User (20:3x UTC): target the high-throughput end of P/D; think what can improve it and go.** Where the best point
+stands: 1P:1D, 48 lanes, cap 16 `j-f3907970-07eb-436c-8add`, 34,004 at p90 131.0 (272K tok/s through one decode;
+the prefill 57% busy). Reasoning, from numbers already in this file:
+
+- One prefill delivers 285K to 310K input tok/s whatever the lane count (48 lanes: 1.99 req/s x 156K; 56: 2.15 x
+  142K; 88: 2.33 x 124K, 80% busy). New tokens per input token rise with lanes (3.0% at 48, 4.4% at 88), so its
+  ceiling in tok/s falls as lanes are added. That is about one cap-16 decode's worth (272K). So no layout with
+  fewer prefill chips per decode can beat 1P:1D at this end today (3P:4D would need 363K per prefill, 2P:3D 408K;
+  even a prefill 100% busy at the 88-lane mix gives 370K to 397K).
+- The decode at cap 16 serves 1,970 output tok/s where the step table gives 2,470 (80%). At 48 lanes it is not
+  always full (TTFT 4 s). With more lanes it would be; the earlier "cap above 16 is closed" verdicts were taken at
+  48 and 56 lanes on a tree whose prefill fell off above 48 lanes (cap 24 at 56 lanes: 28,912 at p90 62.8).
+- So two cheap tests of the same idea, both sides busy on 8 chips: fill the cap-16 decode (56 and 64 lanes), and a
+  24-row decode in front of a prefill that now holds up at 64 to 72 lanes.
+
+Submitted 20:35 UTC on `muse-main-decode-keep-host`, 1P:1D: 56 lanes cap 16 `j-71be3fcd-0376-46e1-a413`; cap 24
+at 64 lanes `j-bd9be158-bb9c-4b3f-952a` and 72 lanes `j-7bf098d4-c5a2-4011-86fd` (stored recipe: decode profile
+`24:4:64`, exact rows 24, prefill 16 running). In flight since 20:15: cap 16 at 48 `j-aa48c6a4-75da-47a9-9759`
+and 64 lanes `j-68937106-6fad-4c3d-a85e`.
+Predictions: cap 16 at 56 and 64 lanes 34.5K to 36K at p90 120 to 131 (decode full, +2% to +6%; tokens per request
+fall 6% to 11% but the steps get shorter with them). Cap 24 at 64 and 72 lanes: prefill-bound near 2.2 req/s,
+35.5K to 37.5K at p90 75 to 95, TTFT 15 to 30 s. Falsifiers: cap 16 at 64 lanes at or below 34,004 (then more lanes
+do not fill the decode usefully); cap 24 at or below 34,004 (then a larger batch does not pay even with supply).
