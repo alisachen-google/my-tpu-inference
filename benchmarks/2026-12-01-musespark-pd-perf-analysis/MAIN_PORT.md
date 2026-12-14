@@ -5301,3 +5301,23 @@ Prefill rank 0, timed hour:
 Submitted 18:29 UTC: 2P:5D 128 lanes cap 5 `j-89495926-e88f-4b9a-960d` (64 lanes per prefill). Prediction: 2P:5D beats 1P:2D per chip at p90 near 265 (26.5K to 28K) if 2.5 decodes per prefill balances both sides; falsifier: below 25,997.
 
 Submitted 20:16 UTC, high-throughput end on `muse-main-decode-keep-host`: 1P:1D cap 16 at 48 lanes `j-aa48c6a4-75da-47a9-9759` (control `j-f3907970-07eb-436c-8add`, 34,004 at p90 131.0) and 64 lanes `j-68937106-6fad-4c3d-a85e`. Prediction: 48 within 2% of the control; 64 higher only if lost prefixes were what stopped lanes there. Falsifier: 64 at or below 34,004.
+
+### 20:21 UTC: 2P:5D 160 lanes rerun `j-dc61e8cb-720c-4d1c-90df`: no hang; 20,352 at p90 258.7
+
+| Layout, lanes, cap | Run | tok/s per chip | req/s per chip | p90 / p50 | TTFT mean / p90 | errors |
+|---|---|---|---|---|---|---|
+| 2P:5D, 160, 5 | `j-dc61e8cb-720c-4d1c-90df` | 20,352 | 0.149 | 258.7 / 314.0 | 26.0 / 68.9 s | 36 |
+| 1P:3D, 88, 5 (mean of 2) | | 18,183 (2P:5D +11.9%) | 0.146 | 263 | 33.7 s | |
+| 1P:2D, 64, 5 | `j-d3dc5f0c-9e8b-49fd-8a09` | 24,746 (2P:5D -17.8%) | 0.178 | 257.7 | 15.8 s | 1 |
+
+Prefill rank 0 of each prefill, timed hour: 0-0 13,357 new tok/s, hit 0.800, zero-prefix >= 60K 115 / 16.6M, queue
+15.1, bootstrap 40.6; 0-1 11,430 new tok/s, hit 0.819, 85 / 12.9M, queue 9.8, bootstrap 28.4.
+
+- The hang of `j-0ec0f90e-4b10-4602-bc16` did not repeat (one in two runs of this configuration). Still open.
+- Above the 1P:3D mean (the falsifier is not hit) but 18% under 1P:2D at the same p90. At 80 lanes per prefill both
+  sides queue (prefill 11.4K to 13.4K new tok/s, 28 to 41 requests waiting for decode admission) and 13M to 17M
+  tokens an hour are recomputed after a lost prefix: this is the over-driven regime, not the balanced one. The
+  128-lane run `j-89495926-e88f-4b9a-960d` (64 per prefill) is the test of the ratio.
+- Published and tagged onto dash sheet `alisachen-muse-tpu7x-pd-keephost-agentx`; so were the seven earlier
+  keep-host runs (sheet added to `d-98daa381-510e-4d1f-8641`; the 1P:2D 48 and 56 lane runs also on
+  `alisachen-muse-tpu7x-pd-best-frontier`).
