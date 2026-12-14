@@ -4585,3 +4585,58 @@ Wave A submitted 23:38 to 23:40 UTC. P/D: `j-5a7d640d-93ac-4d08-9e4e` (3P:5D, 22
 `j-92806a43-77c6-4440-8abb` (1P:2D, 84, cap 16). Aggregated, 32 lanes: `j-f3c00dd2-fd79-4752-9caa` (16, 4, 64),
 `j-fe801e78-3f84-4bc1-98e2` (16, 4, 32), `j-10d4c28c-1f23-4b27-89b1` (20, 4, 32).
 The user restated the goal at 23:3x: prefill and decode busy time both up; runs are judged on that first.
+
+## 2026-12-14
+
+### 00:01 UTC: the prefill at 60 lanes is blocked on cache movement with requests queued; write_through twins of wave A
+
+**1P:3D, 60 lanes, cap 4** (`j-b1b6af5e-4c06-4724-b38d`, timed hour 22:56 to 23:56 UTC): 19,649 tok/s per chip at p90
+300.3 / 366.7, 2.225 requests per s, TTFT mean 12.0 s (p90 33.7 s), 140,216 tokens per request, 3 errors. Predicted
+21.5K to 23.5K at 300 to 320 with 2.4 to 2.6 requests per s: throughput 9% under. Against 1P:2D at 48 lanes with
+the same cap (24,766 at 301.0) the third decode costs 21% per chip.
+
+Why, from its engines (`repro/aggsplit.py` on the prefill's device log; engine counters for the first 50 minutes):
+
+| Prefill engine | 1P:2D, 48 lanes `j-c17e7531-25a3-4826-8770` | 1P:3D, 60 lanes `j-b1b6af5e-4c06-4724-b38d` |
+|---|---|---|
+| Requests per s | 1.96 | 2.29 |
+| Device busy (forwards) | 57.6% | 69.7% |
+| Device idle | 42.4% | 30.3% |
+| Requests waiting when a batch forms (mean / p90) | 1.2 / 5 | 7.6 / 19 |
+| Wait before prefill per request (mean) | 0.65 s | 3.27 s |
+| Scheduler time in eviction (count, mean) | 15.7% (3,399 x 0.163 s) | 27.8% (4,497 x 0.184 s) |
+| Scheduler time forming the next batch (`get_next_batch_to_run`) | 27.3% | 40.3% |
+| Cache hit rate; share of hits from host | 0.9700; 31% | 0.9655; 50% |
+| New tokens per request | 4,649 | 4,944 |
+| Tokens evicted / loaded back / backed up per s | 58K / 83K / 86K | 150K / 156K / 146K |
+| Decodes behind it: running (of cap 4), requests per s each | 3.1 to 3.2; 0.98 | 2.5 to 2.8; 0.73 to 0.82 |
+
+- **At 60 lanes the prefill device is idle 30% of the hour while 7.6 requests wait for it.** It is not waiting for
+  work; it is waiting for room: 60 sessions do not fit its device cache, so half of every cached prefix is loaded
+  back from host and as much is evicted and written back first. The decodes behind it are starved (2.5 to 2.8 of
+  4 running).
+- So the prefill's practical ceiling with this cache policy is about 2.3 requests per s, not the 3.47 its compute
+  allows, and the balance rule of 23:26 (80 lanes per prefill) over-sizes wave A. Wave A will show how far.
+- **Cache hit rate (user asked to be told): it barely moves, 0.970 to 0.9655; what moves is where the hits come
+  from**, 31% from host at 48 lanes per prefill and 50% at 60.
+- **This was found and named on 2026-12-12** (entries 08:13 and 10:28 of that day, which my working summary had
+  lost): `hicache_write_policy=write_through` on the prefill takes "idle with requests queued" from 20% to 1.3%
+  and gave +12.8% tok/s at 1P:2D with 72 lanes and +6.5% at 2P:3D with 112, for about 20% more recomputed tokens
+  (hit rate 0.961 to 0.955). The write_back work that followed halved the wait but, at these lane counts, the wait
+  is back to 28%.
+
+**Write_through twins of five wave A layouts** (gsc, one hour, base tree; `WPOL=write_through`; the stored recipe of
+the first carries exactly one write policy, `write_through`):
+
+| Layout, lanes, cap | Twin in wave A (write_back) |
+|---|---|
+| 1P:3D, 76, 4 | `j-cc14fe9e-debb-4f4c-bcc3` |
+| 1P:3D, 88, 5 | `j-e8f486f1-4d2d-4323-b291` |
+| 1P:2D, 84, 16 | `j-92806a43-77c6-4440-8abb` |
+| 3P:5D, 228, 16 | `j-5a7d640d-93ac-4d08-9e4e` |
+| 3P:7D, 230, 8 | `j-5654171f-4073-4cdf-8de8` |
+
+Predictions, write_through against its twin: prefill idle with requests queued 3% or less (twin 20% or more);
+requests per s per prefill 2.6 to 3.0 (twin 2.3 to 2.5); hit rate 0.5 to 1.5 points lower and new tokens per
+request 15% to 25% higher; tok/s per chip +8% to +15%; decodes closer to their cap, so p90 5% to 20% lower.
+Falsifier: requests per s not 5% above the twin in at least four of the five.

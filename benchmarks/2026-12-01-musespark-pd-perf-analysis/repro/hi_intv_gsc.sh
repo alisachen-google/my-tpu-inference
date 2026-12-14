@@ -9,6 +9,8 @@ set -u
 H=$(date -u +%H); if [ "$H" -ge 21 ] && [ "${LATE_OK:-0}" != 1 ]; then echo "too close to 00:00 UTC ($H h): not submitting"; exit 1; fi
 export PATH="$HOME/bin:$PATH"; cd ~/my-tpu-inference/benchmarks/2026-12-01-musespark-pd-perf-analysis
 unset NP ND SANITY VQ DAX DTREE RX WP DRY PAX DEX PX PEX CDK_CLUSTER KUBECONFIG KVCONC KVRUN
+# WPOL=write_through sets the prefill cache write policy (default write_back) and adds "wt" to the run name.
+WPOL=${WPOL:-}
 export MB=3072 DIAG=1 HC=72 SC=32 DHP=96 IMG=us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:main-1f9d9f683c
 OFF='SGLANG_ENABLE_PREFILL_KV_OFFLOAD_TO_DECODE_DRAM'
 PXA='"SGLANG_SCHED_STAGE_LOG":"1","SGLANG_RECOMPUTE_DIAG_MIN_TOKENS":"4096","SGLANG_CACHE_WAIT_DIAG":"1","SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED":"1","SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES":"1","SGLANG_TIMEOUT_KEEP_ALIVE":"900","SGLANG_TPU_HICACHE_BACKUP_PAST_WRITE_HORIZON":"1","SGLANG_TPU_HICACHE_FREE_AHEAD":"262144","'$OFF'":"1"'
@@ -26,5 +28,6 @@ for x in $1; do IFS=: read -r l c nd vq pol <<< "$x"; nd=${nd:-1}; vq=${vq:-4}; 
     idle=""; [ $(( (1 + nd) % 2 )) = 1 ] && idle="IDLE_PODS=1 "
     rx="$rx ${idle}ROUTER_KIND=gateway ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=$pol ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn CLIENT_ENV={\"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID\":\"1\"}"
   fi
-  env NP=1 ND=$nd VQ=$vq ${rx:+RX="$rx"} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":16' DEX="$DEA" PX="$PXA" PEX="$PEA" bash repro/submkep.sh $l $c 3600 $sfx 2>&1 | tail -1 | cut -c1-90 | sed "s/\$/ | lanes $l cap $c decodes $nd verify $vq policy $pol/"
+  [ "$WPOL" = write_through ] && sfx="${sfx}wt"
+  env NP=1 ND=$nd VQ=$vq ${WPOL:+WP=$WPOL} ${rx:+RX="$rx"} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":16' DEX="$DEA" PX="$PXA" PEX="$PEA" bash repro/submkep.sh $l $c 3600 $sfx 2>&1 | tail -1 | cut -c1-90 | sed "s/\$/ | lanes $l cap $c decodes $nd verify $vq policy $pol/"
 done
