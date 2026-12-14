@@ -5184,3 +5184,44 @@ Submitted 14:18 UTC on `muse-main-decode-keep-host`: 88 lanes cap 5 repeat `j-6c
 cap 5 `j-99793e37-dd49-4e3c-b835`, cap 6 `j-330c2ec3-6a83-42cf-b764`. Prediction: 88 repeat 17,500 or more; 100 lanes at least
 as high as 88 (18,000+), p90 near 255 at cap 6. Falsifier: 100-lane runs below the 88-lane run (then the next ceiling is
 reached; read the cause from prefill busy and lost-prefix numbers).
+
+### 16:29 UTC: 88-lane repeat holds (+26%); 100 lanes is past the ceiling (prefill compute, then cache churn)
+
+Branch `muse-main-decode-keep-host` (`613c70cca2`), serving recipe.
+
+| Lanes, cap | Run | tok/s per chip | req/s | p90 / p50 | TTFT mean / p90 | errors |
+|---|---|---|---|---|---|---|
+| 88, 5 | `j-c9868956-f4c0-4ba9-86d6` | 18,392 | 2.357 | 263.8 / 321.3 | 33.0 / 77.8 s | 50 |
+| 88, 5 | `j-6c4f6dfc-494d-4429-982e` | 17,974 | 2.302 | 262.4 / 328.5 | 34.4 / 75.0 s | 7 |
+| | mean (2) vs control `j-e8f486f1-4d2d-4323-b291` 14,219 / 1.799 | 18,183 (+27.9%) | 2.330 (+29.5%) | | | |
+| 100, 5 | `j-99793e37-dd49-4e3c-b835` | 15,667 (-13.8% vs 88 mean) | 2.060 (-11.6%) | 259.7 / 311.2 | 49.5 / 99.0 s | 77 |
+| 100, 6 | `j-330c2ec3-6a83-42cf-b764` | 14,344 (-21.1%) | 1.894 (-18.7%) | 254.1 / 322.8 | 55.7 / 122.1 s | 30 |
+
+Prefill rank 0, timed hour (`Prefill batch` and first `Recompute diag` line per request; hit = 1 - uncached / prompt
+over requests):
+
+| Run | new tok/s computed | cached tok/s | hit | zero-prefix >= 60K (req / tok) | wait p50 / p90 | queue / bootstrap / inflight |
+|---|---|---|---|---|---|---|
+| 88 `j-c9868956-f4c0-4ba9-86d6` | 13,000 | 280,339 | 0.817 | 85 / 11.9M | 22.9 / 50.9 s | 19.8 / 50.1 / 2.7 |
+| 88 `j-6c4f6dfc-494d-4429-982e` | 12,864 | 275,443 | 0.814 | 81 / 11.8M | 20.7 / 55.6 s | 18.9 / 48.4 / 2.7 |
+| 100, 5 `j-99793e37-dd49-4e3c-b835` | 13,468 | 235,758 | 0.780 | 108 / 17.4M | 28.5 / 63.8 s | 21.6 / 73.2 / 2.2 |
+| 100, 6 `j-330c2ec3-6a83-42cf-b764` | 13,600 | 213,389 | 0.764 | 105 / 18.2M | 34.8 / 87.0 s | 25.0 / 75.9 / 2.0 |
+
+No-prefix requests split by `repro/noprefix_join.py` (timed hour):
+
+| | 88 `j-6c4f6dfc-494d-4429-982e` | 100, 5 `j-99793e37-dd49-4e3c-b835` |
+|---|---|---|
+| first request of its conversation (nothing to cache) | 314 req / 9.2M tok | 306 / 9.6M |
+| later turn, prefix was lost | 23 / 2.8M | 61 / 9.1M |
+| later turn, no earlier turn had half the prompt | 49 / 2.8M | 48 / 2.6M |
+
+- Falsifier hit: both 100-lane runs are below 88 lanes. Prediction for the 88 repeat (17,500 or more) held.
+- The prefill computes the same new tokens per second in all four runs (12.9K to 13.6K): it is the ceiling. Past 88
+  lanes the extra lanes only lengthen the wait for decode admission (bootstrap 50 -> 73 to 76 requests), more cached
+  prefixes age out (lost-prefix tokens 2.8M -> 9.1M an hour), and the fixed prefill compute goes to recompute.
+  Cap 6 is worse than cap 5: lower hit rate and higher TTFT, no throughput.
+- At 88 lanes the cache is close to clean: truly lost prefixes are 2.8M tokens an hour, about 6% of the prefill's
+  computed tokens. Fixing them all buys at most about 6%. The lost cases cluster near 300 s after the earlier turn
+  ended (p50 322 s at 88, 300 s at 100): to check whether a 300 s timer drops them.
+- Best 16-chip point on this branch: 88 lanes cap 5, 18,183 mean at p90 263. More throughput at this p90 needs more
+  prefill compute per chip (faster prefill forward, or a layout with more prefill), not more lanes.
