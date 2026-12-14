@@ -4640,3 +4640,7 @@ Predictions, write_through against its twin: prefill idle with requests queued 3
 requests per s per prefill 2.6 to 3.0 (twin 2.3 to 2.5); hit rate 0.5 to 1.5 points lower and new tokens per
 request 15% to 25% higher; tok/s per chip +8% to +15%; decodes closer to their cap, so p90 5% to 20% lower.
 Falsifier: requests per s not 5% above the twin in at least four of the five.
+
+Submitted 00:00 to 00:02 UTC (write_through twins): `j-2c421f56-3dcd-4f63-af9e` (1P:3D, 76 lanes, cap 4),
+`j-3c260518-5412-4ca1-99fb` (1P:3D, 88, cap 5), `j-555ae870-22b1-47db-91cb` (1P:2D, 84, cap 16),
+`j-34c3e2c6-9a4c-410d-af9a` (3P:5D, 228, cap 16), `j-94d92dfc-f679-4a16-9b44` (3P:7D, 230, cap 8).
