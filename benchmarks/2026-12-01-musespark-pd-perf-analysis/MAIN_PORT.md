@@ -5245,3 +5245,28 @@ against `j-dc3205a9-a12a-4643-861b` differs only in the tree): 48 lanes `j-73683
 clean there, hit 0.97); 56 and 64 above it (+3% to +8%) if lost prefixes were what stopped more lanes on 1P:2D before
 (1P:2D at 60 and 76 lanes was 3% to 8% lower than at 48). Falsifier: 56 and 64 at or below 25,438, which would mean
 prefill compute, not the cache, stops 1P:2D above 48 lanes.
+
+### 17:57 UTC: 2P:5D 160 lanes `j-0ec0f90e-4b10-4602-bc16` failed: one prefill rank hung (open, criterion 3)
+
+The run stopped at 1,293 s of the timed hour (14,412 tok/s per chip and 3.608 req/s over that part, p90 259.3, 555
+client errors, no result). Sequence from the logs:
+
+1. 17:42:57: all eight ranks of prefill 0-0 log the same nine `Raiden host transfer victim:...` failures
+   (`DEADLINE_EXCEEDED, await_pull`: the decode never pulled the pushed pages). Symmetric across ranks.
+2. 17:43:35: prefill 0-0 stops (last `Prefill batch`). Seven ranks wait in the transfer-status MIN all_reduce
+   (`process_disagg_prefill_transfer_queue` -> `_check_poll_count_agreement` -> `_all_reduce_min_bounded`);
+   **TP3 never reaches it** and raises nothing: blocked elsewhere (native transfer poll or a lock, per the
+   function's docstring). py-spy was denied, so there is no stack.
+3. 17:48:35: the 300 s guard (`SGLANG_DISAGGREGATION_POLL_ALLREDUCE_TIMEOUT`) raises on ranks 0, 1, 2, 4 to 7 and
+   the process exits. The other prefill (0-1) and the decodes run on; the decodes are not hung (they drain to one
+   running request each).
+4. 17:48:41 to 17:48:53: the router marks prefill 0-0 failed, opens the circuit breakers of all decodes
+   ("No available decode workers"), the client gets disconnects and stops.
+
+Whether the change is involved: the prefill runs the same code as the base tree (`keeps_full_host_duplicates` is
+set only on the decode's host stack), but the decode keeping more prefixes means more offers and recalls into the
+prefill. First time this hang appears in this repo; 2P layouts with offload ran on the base tree before (4P:6D
+`j-d17e0575-3657-4acd-b8fc`, `j-b7051876-6aa9-49fa-9359`) without it. The five 1P:3D runs on the branch had none.
+Rerun to see whether it repeats: 2P:5D 160 lanes cap 5 `j-dc61e8cb-720c-4d1c-90df` (same prediction as above).
+If it repeats, the next step is a stack of the stuck rank (enable py-spy or faulthandler dump on the guard) before
+any more AgentX runs of the branch on 2P layouts.
