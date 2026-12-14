@@ -5141,3 +5141,20 @@ mean 30.2 s, p90 278.0, 1 error), `j-6871babb-cbd3-4473-bae2` 16,357 / 1.991 (33
 Every keep-copies run is above every control (lowest keep 17,776 > highest control 17,186). With the 88-lane pair (+18.0%),
 the lever holds. Next: the code change (branch `muse-main-decode-keep-host`, no flag: the offload decode's host stack sets
 `keeps_full_host_duplicates`), unit tests, fast synthetic check, then an AgentX run against these controls.
+
+### 12:18 UTC: code change "decode keeps host copies" (no flag): unit tests, fast check, AgentX submitted
+
+Branch `muse-main-decode-keep-host` (fork, `0f10abfc92` + test `613c70cca2`, on `cdc6c546b8`): a tree core has
+`keeps_full_host_duplicates`; the decode's full + SWA host stack (built only with the KV offload to decode DRAM on) sets
+it, so host pressure takes host-only nodes in LRU order instead of first reclaiming host copies of device-resident nodes.
+Python and Rust tree cores both read it.
+
+- Unit tests: TPU decode cache and the three offload test files all pass (`j-c269e9b4-6c98-4b8b-ab55`). The upstream
+  load-back file fails 77 tests on the base too (`j-778596f4-d16f-4b6a-8b78` 77 failed / 5 passed, fix
+  `j-e80f6329-6e78-473b-a027` 77 failed / 8 passed: the 3 new tests pass; failures are image ones: int32/int64 index_put,
+  missing transfer kernel, SWA host-index assertion). The Rust-core test needs cargo, which the image lacks: not run.
+- Fast check 128K (`j-cdba5738-6324-45ef-930f` control, `j-ec485e5c-d143-4ec1-adb1` fix): identical answers 8 of 8 in
+  both rounds; round 2 cached 130,304 of 130,375 tokens.
+- AgentX (serving recipe, no reclaim env): 76 lanes cap 4 `j-f915d562-7e57-4a6d-833b`, `j-5b63a0e0-a430-418f-b1d2`;
+  88 lanes cap 5 `j-c9868956-f4c0-4ba9-86d6`. Prediction: within noise of the env-switch runs (76: 18,236 mean, 88:
+  16,785), i.e. at least +5% over the 76 controls (16,874) and +12% at 88 (14,219). Falsifier: 76-lane runs below 17,200.
