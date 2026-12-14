@@ -4781,3 +4781,33 @@ gsc, 16 GB prefill host tier, 96 GB decode pool, same client as 2026-12-12.
 - Deferral tree against base tree, both with offload: same rounds (within 5%), same hit rate; synchronous
   backups at eviction 9.9M -> 3.8M tokens. Neutral on time, as predicted.
 - Errors 7 / 9 / 9 in the bench log (pattern count, not yet read line by line; the 2026-12-12 runs had 0).
+
+### 03:12 UTC: why the hit rate falls with lanes: prefixes of giant conversations are lost; two investigations started
+
+Large recomputes (4,096 tokens or more computed new) in the timed hour, from the prefill's recompute log:
+
+| Cause | 48 lanes `j-c17e7531-25a3-4826-8770` | 88 lanes `j-e8f486f1-4d2d-4323-b291` | Change |
+|---|---|---|---|
+| A. no prefix found, prompt under 60K | 220 req / 4.8M tok | 246 / 5.1M | +0.3M |
+| B. no prefix found, prompt 60K or more | 43 / 4.6M | 95 / 16.1M | +11.5M |
+| C. prefix found, new tail computed | 783 / 7.5M | 853 / 9.4M | +1.9M |
+| D. full KV found, window copy missing | 178 / 6.2M | 232 / 8.4M | +2.2M |
+
+The no-prefix requests (A + B) joined to the client's per-request log (`repro/noprefix_join.py`: same prompt
+length, start time within the request; "lost" = an earlier completed turn of the conversation had at least half
+of this prompt):
+
+| | 48 lanes | 88 lanes |
+|---|---|---|
+| first request of its conversation | 216 req / 6.5M tok | 234 / 7.4M |
+| later turn, no earlier turn had half the prompt | 45 / 2.7M | 43 / 2.4M |
+| **later turn, prefix was lost** | **2 / 0.2M** | **64 / 11.3M** |
+
+- The whole increase of B is lost prefixes, and they are the giant conversations: prompts of 410K to 767K tokens,
+  recomputed in full 114 s to 650 s after the previous turn ended (one 767K recompute waited 117 s). The decode
+  DRAM offload is on and recalled 86.6M tokens in that run (448 pulls), but not these.
+- Offload counters at 88 lanes: pushes 2,060 started / 1,957 stored / 99 declined; recall offers 602, pulls 448,
+  filtered offers 2,950.
+- Started (background, read-only): a trace of why a giant prefix is gone from device, host and decode DRAM
+  within minutes (size limits of a push or pull, filtered offers, host eviction order, routing to another
+  decode). Started (background, own worktree): root cause and fix with unit tests for D.
