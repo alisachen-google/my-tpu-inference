@@ -4898,3 +4898,37 @@ layout, decode cap 4, offload on, one hour.
   load-back copy itself, or with queued requests that cannot be admitted for room, being what the prefill waits
   on. Not traced further here; the lost-prefix work (handoff document) has the larger share.
 - Deferral branch stays closed as a throughput lever.
+
+### 03:53 UTC: why the deferral tree's prefill is less busy at 76 lanes: same work in less device time; the rate is set by the copy chain
+
+`j-cc14fe9e-debb-4f4c-bcc3` (serving tree) against `j-3d6762b8-49eb-4a9b-80e4` (deferral tree), 1P:3D 76 lanes cap 4,
+timed hour (`repro/aggsplit.py`, `repro/kvflow.py`, the deferral tree's own load-back and defer diags).
+
+| Prefill, timed hour | Serving tree | Deferral tree | Change |
+|---|---|---|---|
+| Requests per s | 2.040 | 2.037 | -0.1% |
+| New tokens computed | 45.5M | 44.5M | -2.3% |
+| Forwards / mean tokens per batch | 6,536 / 7,571 | 7,405 / 6,725 | +13% / -11% |
+| Mean forward | 429 ms | 349 ms | -19% |
+| **Device time per new token** | **61.7 us** | **58.2 us** | **-5.7%** |
+| Device busy | 80.2% | 73.9% | -6.3 pt |
+| Requests waiting when a batch forms | 13.9 | 14.9 | |
+| Synchronous backups at eviction (whole run) | 646M tok | 528M tok | -18% |
+| Scheduler time: waiting for the forward's result / forming the batch | 29.3% / 41.6% | 42.2% / 33.8% | |
+| Input tokens per request (client) | 132,944 | 127,783 | -3.9% |
+
+- **Less busy is not less work.** Both prefills ran the same requests and nearly the same new tokens; the deferral
+  tree spent 5.7% less device time per new token (smaller forwards, fewer synchronous evictions inside batch
+  formation), so the same work fills less of the hour.
+- **Why the freed time did not become more requests:** the rate is set by the copy chain of batches that load from
+  host. Deferral tree, last 58 minutes: loads 4,141, of which 2,161 had to make room first (592 s, 274 ms each, almost
+  all waiting for backup acknowledgements, 542 s); the forward then waited on its load copy 2,735 times (343 s, 9.9%
+  of the hour, 126 ms each; issue to acknowledgement 256 ms). The deferral reorders requests around this chain; it
+  does not shorten it. The waiting moved from batch formation (41.6% -> 33.8% of scheduler time) to waiting for the
+  forward's result (29.3% -> 42.2%), which is where a forward blocked on its load copy shows.
+- **The -4.0% tok/s per chip is the token mix:** requests per s are level and input tokens per request are 3.9% lower.
+- Not comparable: the serving tree has no load-back diag, so its load-room and blocked-copy times cannot be shown
+  directly; its whole-load timer is 124 ms per load against 144 ms.
+- Implication: at 76 lanes the prefill's throughput is bounded by device-to-host and host-to-device copies (and the
+  recompute from lost prefixes), not by compute; levers are fewer copies (keep prefixes resident or on a decode)
+  and copies that overlap compute, not reordering.
