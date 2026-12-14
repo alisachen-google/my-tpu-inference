@@ -4673,3 +4673,24 @@ User asked whether the fixes for the idle time around the load copy were applied
   are therefore a test at a load not measured before (76 to 88 lanes per prefill), not a confirmation; my +8% to
   +15% prediction stands as logged and is more likely to fail than I said.
 - Page updated (version 10): cycle picture redrawn from the 60-lane run, applied-fix table, 48 against 60 lanes.
+
+### 01:51 UTC: wave A first five (current policy): past 60 lanes per prefill the prefill delivers less; deferral tree submitted at real load
+
+Wave A, write_back, one hour: 1P:3D 76 lanes cap 4 `j-cc14fe9e-debb-4f4c-bcc3` 17,079 tok/s per chip at p90 279.3
+(2.040 req/s, TTFT mean 30.7 s, 7 errors); 1P:3D 88 cap 5 `j-e8f486f1-4d2d-4323-b291` 14,219 at 266.4 (1.799, 47.7 s,
+4); 2P:5D 160 cap 8 `j-45aec84c-f4fb-40e0-a119` 15,430 at 239.4 (3.369, 36.7 s, 31); 3P:7D 230 cap 8
+`j-5654171f-4073-4cdf-8de8` 14,763 at 240.0 (4.485, 41.1 s, 29); 3P:9D 224 cap 4 `j-35a81acd-5d4d-4de7-b2f3` 12,772
+at 275.3 (4.557, 39.7 s, 31). Requests per s per prefill: 1.96 at 48 lanes, 2.23 at 60, 2.04 at 76, 1.80 at 88,
+1.50 to 1.68 in the multi-prefill layouts at 75 to 80. All predictions of 23:26 for these five failed (falsifier
+fired): the balance rule of 80 lanes per prefill is wrong under write_back. Per-engine reads pending.
+
+User asked to run the deferral with its fixes (host prefix pinned, wait bounded) at real load and read the device
+idle. Tree `muse-main-defer-load` @ `4323e74e50` (18 commits on the serving tree `cdc6c546b8`: deferral of host
+loads and of extends, pin + 4-batch bound, batched window backups, allocation reserve, all default). The pin
+cannot be run without the deferral it belongs to; the reserve comes with the head. Controls: tonight's
+`j-c17e7531-25a3-4826-8770` (1P:2D 48, cap 4), `j-b1b6af5e-4c06-4724-b38d` (1P:3D 60), `j-cc14fe9e-debb-4f4c-bcc3`
+(1P:3D 76). Read with `repro/pfgaps.py` and `repro/kvflow.py`.
+Prediction: prefill idle with requests still waiting 19.8% -> 8% or less at 60 lanes and 7.7% -> 4% or less at
+48; hit rate within 0.3 points; requests per s and tok/s per chip within +-4% of the control (the 2026-12-12
+verdict at 60 to 72 lanes on 1P:2D). Falsifiers: idle with requests waiting above 12% at 60 lanes (the fix does
+not remove the wait here), or tok/s per chip more than 5% above the control (then the verdict was wrong at this load).
