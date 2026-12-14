@@ -70,3 +70,26 @@ The scheduler output of the run is in the diag files, whose filter drops these w
 | Input tokens per request | 132,944 | 129,129 | -2.9% |
 
 Single run a side.
+
+## Item 7: per-request offload diagnostics
+
+Branch `muse-main-offload-offer-diag` on the fork (https://github.com/alisachen-google/sglang-torchtpu/tree/muse-main-offload-offer-diag),
+commit `8252bb52db`, one commit on the serving branch `cdc6c546b8`. Switch `SGLANG_DRAM_OFFLOAD_DIAG=1` (default off,
+`sglang_tpu/envs.py`; needed on prefill and decode). Lines, logged on the first rank of the attention-TP group:
+
+```
+[dram-offload] diag offer room=7 rid=r1 prompt=20 matched=8 full_host=0 offered=0 reason=full_not_on_host gap_at=0 gap_on_device=1 gap_pending=0
+[dram-offload] diag push seq=1 decode=<host:port> tokens=8 skipped_pages=0 outcome=stored|declined|prefix_missing|no_reply
+[dram-offload] diag recall room=7 decode=<host:port> offered=16 covered=8 outcome=taken why=- first_page=8 pages=8
+```
+
+- offer (decode, `DecodeDramPrefixOfferer.offer_host_prefix`): no extra `match_prefix` and no extra collective;
+  `matched` / `full_host` / gap from one walk from the matched node to the root (`radix_host_ops.first_host_gap`).
+  Reasons `no_match`, `full_not_on_host` (gap depth, whether on device, whether a backup is pending),
+  `window_missing`, `ranks_disagree`; they are the logging rank's view (the agreement returns yes or no only).
+- recall (prefill puller): `why` for a filtered offer is one of `covered`, `bad_length`, `window_short`,
+  `local_covered`, `local_host`, `other_rank`, `ranks_disagree`, `over_budget`, `ask_failed`.
+- Not covered: offers the channel's listener thread drops on arrival (`dram_offload_channel.py:506`); that thread
+  does not know its rank. The `filtered_offers` counter still counts them.
+- Tests: 13 new (`test/registered/unit/hardware_backend/tpu/test_decode_dram_offload_diag.py`); with the module's
+  existing tests 168 passed with the switch off and 168 with it on (CPU, in a container). Not yet run on TPU.
