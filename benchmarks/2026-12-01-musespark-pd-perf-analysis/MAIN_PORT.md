@@ -5076,3 +5076,31 @@ User's request; the dashboard `d-4aaa44ce-fde5-4e63-a01b` ("[Muse Spark] Agentx 
 junyanxu, who agreed (relayed by the user), so `--force` was used. Sheet `alisachen-muse-tpu7x-agg-i128-agentx` (68th):
 `j-d184d1dd-3d62-46f2-bb47` (12,4,128) 39,511 at 167.0, `j-d3e78c31-428d-4b0c-afc8` (4,4,128) 22,955 at 321.7,
 `j-bad85612-325b-483d-b519` (3,8,128) 18,361 at 353.0, `j-b093d563-2a3e-47ce-ae9e` (20,4,128) failed, no metrics.
+
+### 09:37 UTC: placement table off: no clear loss; keep-copies three runs +10% req/s; offer diag confirms mechanism 1 per request
+
+**Placement table off** (serving tree, one hour; controls with the table):
+
+| Layout | Table on | Table off | tok/s per chip | req/s | Input per request | Prefill time per new token (on / off) |
+|---|---|---|---|---|---|---|
+| 1P:2D 48 cap 4 | mean of 3: 24,766, 1.908 | `j-322be297-4166-4f0d-a5c0` 24,918, 1.924 | +0.6% | +0.8% | 154.4K vs 154.7K | 61.5-63.5 / 65.0 us |
+| 1P:3D 60 cap 4 | `j-b1b6af5e-4c06-4724-b38d` 19,649, 2.225 | `j-fa25fdb0-85b2-41eb-9a46` 19,104, 2.162 | -2.8% | -2.8% | 140.3K vs 140.2K | 60.1 / 62.1 us |
+| 1P:3D 76 cap 4 | `j-cc14fe9e-debb-4f4c-bcc3` 17,079, 2.040 | `j-d0455aee-5e19-48c1-b5f0` 16,166, 2.029 | -5.3% | -0.5% | 126.5K vs 132.9K | 61.7 / 57.6 us |
+
+- Prediction (8K forward 15-25% longer without the table) failed: prefill device time per new token moves -7% to +5%
+  between the pairs, inside run-to-run spread, unlike the 17% of the 2026-12-09 comparison. At 76 lanes the -5.3%
+  is token mix (requests per s level). At 60 lanes -2.8% on both, single runs. No end-to-end effect of the table is
+  established at these points; not yet explained why the forward-time gain of 2026-12-09 does not show.
+
+**Keep host copies on the decodes, three runs at 76 lanes:** `j-65c04449-f79e-4c62-9ca3` 18,578 / 2.284,
+`j-05880542-c607-4032-8f9a` 17,776 / 2.165, `j-38ba1a2f-c37d-4f6c-91e6` 18,355 / 2.282: mean 18,236 tok/s per chip,
+2.244 req/s against the single control 17,079 / 2.040 (+6.8%, +10.0%). Two control repeats submitted to make it three
+a side: `j-0135904a-5f15-4ab9-b25f`, `j-6871babb-cbd3-4473-bae2`. 88 lanes resubmit `j-9d66455c-c9e6-4b17-bdd0` running.
+
+**Offer diagnostics on the decodes** (`j-a6300003-0b79-42b0-a17a`, 76 lanes, no keep-copies; 16,225 tok/s per chip,
+1.962 req/s, 57 errors): 4,683 offer lines over three decodes. Offered 3,379 (615M tokens); no_match 1,010; window_missing
+17 (4.5M matched tokens); **full_not_on_host 277, 258 of them prompts of 60K or more, 65.5M matched tokens, every one
+with the first node of the path on the device and not on host (gap at depth 0, no backup pending)**. That is
+mechanism 1, now per request: the decode holds the pushed prefix on its device but its host copy is gone, so it cannot
+offer it. Lines saved to `data/kv-hit-highconc/offerdiag.dec<k>.j-a6300003-0b79-42b0-a17a.txt.gz`. The 57 client errors
+(control 7) are not explained yet.
