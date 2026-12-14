@@ -5226,3 +5226,11 @@ No-prefix requests split by `repro/noprefix_join.py` (timed hour):
   turns after a long idle arrive exactly 300 s later and find their prefix aged out by LRU. No server timer is involved.
 - Best 16-chip point on this branch: 88 lanes cap 5, 18,183 mean at p90 263. More throughput at this p90 needs more
   prefill compute per chip (faster prefill forward, or a layout with more prefill), not more lanes.
+
+Submitted 16:34 UTC on `muse-main-decode-keep-host`, 2P:5D (32 chips held, 28 serving; `hi_intv_gsc.sh`
+now takes `NPF=<prefills>`): 176 lanes cap 5 `j-267cf659-2355-4d70-b4a8`, 160 lanes cap 5 `j-0ec0f90e-4b10-4602-bc16`.
+Why: 1P:3D at 88 is prefill-bound (13K new tok/s, flat from 88 to 100 lanes); 2P:5D gives prefill 2/7 of the chips
+instead of 1/4. Prediction: prefill-bound at 2 x 2.33 = 4.66 req/s = 0.166 req/s per chip (+14% over 0.146 at 1P:3D),
+tok/s per chip 19.5K to 20.7K at p90 near 263; if the 25 decode slots bind first (1P:3D used 15 slots for 2.33 req/s:
+25 slots -> 3.9 req/s) it is 0.139 per chip, -5%. Falsifier: tok/s per chip below 18,183 (the 1P:3D mean) with both
+prefills under 13K new tok/s each, which would say decode, not prefill, is what binds.
