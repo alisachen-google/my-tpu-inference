@@ -5031,3 +5031,23 @@ Submitted 06:32 to 06:34 (stored recipes checked):
 - no placement table: `j-322be297-4166-4f0d-a5c0` (1P:2D 48), `j-fa25fdb0-85b2-41eb-9a46` (1P:3D 60), `j-d0455aee-5e19-48c1-b5f0` (1P:3D 76);
 - decode keeps host copies: repeats `j-05880542-c607-4032-8f9a`, `j-38ba1a2f-c37d-4f6c-91e6` (76 lanes), `j-69914e3b-771b-4b3d-8c21` (88 lanes cap 5, control `j-e8f486f1-4d2d-4323-b291`);
 - offer diagnostics on the decodes (branch `muse-main-offload-offer-diag`, no keep-copies): `j-a6300003-0b79-42b0-a17a` (76 lanes).
+
+### 06:54 UTC: why the window-slice fix run is 3.8% lower: token mix plus noise; one unexplained difference
+
+| 1P:2D 48 lanes cap 4 | Controls (3) | Fix `j-0cc29f79-7cc8-4eb8-894e` | Fix vs mean |
+|---|---|---|---|
+| tok/s per chip | 25,061 / 24,432 / 24,805 (mean 24,766) | 23,824 | -3.8% |
+| Requests per s | 1.952 / 1.865 / 1.907 (mean 1.908) | 1.890 | -0.9% (inside the controls' range) |
+| Input tokens per request | 152,989 / 156,113 / 155,066 (mean 154,723) | 150,174 | -2.9% |
+| Prefill device time per new token | 61.5 / 61.8 / 63.5 us | 66.1 us | +6.1% (outside the range) |
+| Prefill busy / idle with requests waiting | 56.7% / 7.7% (first control) | 59.4% / 6.6% | |
+| Eviction waits per batch (evict_for_alloc, ack, sync) | 133 / 82 / 223 ms | 117 / 77 / 168 ms | lower |
+
+- tok/s per chip = requests per s x tokens per request: -0.9% x -2.9% = -3.8%. The run got shorter requests and a
+  request rate inside the controls' spread. No regression is established.
+- The cache waits went down, not up (the falsifier "scheduler wait per batch up by more than 30 ms" did not fire).
+- The one difference outside the controls' range: 6% more device time per new token. The fix changes host-side
+  bookkeeping only, so a direct cost on the device is not expected. Hypothesis, not checked: requests that now keep
+  their window reuse longer prefixes, so each new token's attention reads more context. At 48 lanes the prefill is
+  57% to 60% busy, so this does not set the request rate.
+- Two repeats of the fix submitted to make it three a side: j-3e9a6640-68f5-4c4c-a95a j-72af3714-6e76-4612-a55c.
