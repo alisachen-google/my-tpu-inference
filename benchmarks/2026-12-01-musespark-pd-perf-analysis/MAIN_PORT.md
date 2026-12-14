@@ -4994,3 +4994,10 @@ tonight's runs with the table:
 Prediction: 8,192-row prefill forward 15% to 25% longer without the table in all three; tok/s per chip within
 +-3% at 48 lanes (prefill 57% busy there), 3% to 8% lower at 60 and 76 lanes (prefill-bound). Falsifier: no
 throughput loss at 60 and 76 (then the forward is not on the critical path even there: the copy chain is).
+
+### 05:37 UTC: credentials expired; the three no-table runs were not submitted
+
+`cdk agent-letter` fails: "failed to load mongodb_conn from Secret Manager ... invalid_grant reauth related error
+(invalid_rapt)": the user's application default credentials need a reauthentication. Nothing was created (the
+submit script printed empty ids; `wNt.ids` is empty). Running jobs are unaffected; results can still be read from
+GCS with the VM's own account. Waiting for the user's credentials handoff (gs://alisachen/tmp/adc.json).
