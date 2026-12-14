@@ -5299,3 +5299,5 @@ Prefill rank 0, timed hour:
   and fixes a 28% loss in the high-lane regime. It holds up as a robustness fix, pending the 2P hang above.
 
 Submitted 18:29 UTC: 2P:5D 128 lanes cap 5 `j-89495926-e88f-4b9a-960d` (64 lanes per prefill). Prediction: 2P:5D beats 1P:2D per chip at p90 near 265 (26.5K to 28K) if 2.5 decodes per prefill balances both sides; falsifier: below 25,997.
+
+Submitted 20:16 UTC, high-throughput end on `muse-main-decode-keep-host`: 1P:1D cap 16 at 48 lanes `j-aa48c6a4-75da-47a9-9759` (control `j-f3907970-07eb-436c-8add`, 34,004 at p90 131.0) and 64 lanes `j-68937106-6fad-4c3d-a85e`. Prediction: 48 within 2% of the control; 64 higher only if lost prefixes were what stopped lanes there. Falsifier: 64 at or below 34,004.
