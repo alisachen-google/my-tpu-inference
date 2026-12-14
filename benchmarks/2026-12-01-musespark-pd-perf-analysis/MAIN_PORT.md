@@ -4821,3 +4821,20 @@ multi-engine runs have differed by 10%, so the sign for multi-prefill layouts is
 below the line either way. Aggregated (16,4,32) `j-fe801e78-3f84-4bc1-98e2`: 43,754 at p90 95.0 / 122.5, TTFT p90
 5.3 s (more throughput than (16,4,64) 43,247 at 120.4, lower interactivity). Aggregated (20,4,32)
 `j-10d4c28c-1f23-4b27-89b1`: server exits at start in three attempts; not a profile this image runs.
+
+### 03:19 UTC: the decode's host gaps at cap 4, base tree against the decode wait-fix branch
+
+`repro/dec_gaps.py`, 1,000 s of the timed hour, first decode of 1P:2D 48 lanes cap 4.
+
+| Decode chip 0 | base `j-c17e7531-25a3-4826-8770` | `muse-main-decode-hostgap` `j-62bb2bda-7546-42d4-b0e2` | Gain |
+|---|---|---|---|
+| Busy | 91.7% | 94.2% | +2.5 points |
+| Idle in gaps under 20 ms | 4.7% | 3.4% | -1.3 points |
+| sampling program -> next verify forward | 22.1 s (26.0K gaps of 0.85 ms) | 16.1 s (19.2K of 0.84 ms) | -27% |
+| request join (index_copy -> index) | 15.2 s (6.4K of 2.38 ms) | 11.8 s (4.7K of 2.53 ms) | -22% |
+| draft -> verify forward | 6.4 s (23.5K of 0.27 ms) | 4.5 s (18.0K of 0.25 ms) | -30% |
+| Idle in gaps of 20 ms or more | 3.7% | 2.4% | -1.3 points |
+| tok/s per chip, p90 | 24,766 at 301.0 (mean of three) | 25,146 at 297.1 | +1.5%, -1.3% |
+
+Only about one verify forward in eight is preceded by a gap (26K of 212K); the others are issued back to back.
+The fix branch lowers how often a gap occurs, not its length.
