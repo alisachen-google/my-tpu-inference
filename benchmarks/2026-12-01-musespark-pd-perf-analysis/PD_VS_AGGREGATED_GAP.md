@@ -706,3 +706,55 @@ requests wait a minute or more. That is a decision about how to run the benchmar
 comparison with the aggregated engine or a GPU curve is only fair if they get the same ordering (the aggregated
 engine has the same first-come queue; `lpm`, which the GLM AgentX P/D config already uses on its prefill, is the
 stock policy closest to it).
+
+## 18. Longest-prompt-first, the cap and ratio sweeps, and what bounds 1P:1D now (2026-12-15, 20:40 UTC)
+
+All runs one hour on gsc, branch `muse-main-pd-best` 1cfe8e1b81, prefill SP+EP, `schedule_policy lpf` on both
+engines. Run-by-run entries are in `MAIN_PORT.md`.
+
+### 18.1 The 1P:1D line with longest-prompt-first
+
+| Cap, lanes | Job | tok/s per chip | p90 | Against the best aggregated point (43,247 @ 120.4) |
+|---|---|---|---|---|
+| 16, 56 | `j-14520485-7d21-41c6-bd7f` | 37,668 | 138.0 | -12.9% |
+| 14, 52 | `j-d38307c9-7ed2-4aff-9765` | 36,394 | 148.0 | |
+| 12, 50 | `j-b817d02b-0509-4958-8d40` | 34,689 | 162.8 | |
+| 10, 46 | `j-0db77e16-4610-468c-a71d` | 33,408 | 175.8 | |
+| 8, 42 | `j-0e57013f-82c8-4989-b67e` | 30,109 | 204.8 | |
+| 6, 36 | `j-77e8f743-0f88-4e83-a069` | 27,864 | 236.6 | |
+
+### 18.2 What does not raise it (each with a written prediction that failed)
+
+| Idea | Best result | Verdict |
+|---|---|---|
+| A larger decode cap (20, 24, 32) | 36,164 @ 100.0 (`j-ad3b5047-6d4f-4ea6-9926`, cap 24) | Lower throughput and lower p90 than cap 16. Closed. |
+| A second prefill, 2P:1D | 26,382 @ 94.8 (`j-5aaf0c71-c916-45c4-81a6`) | One decode carries at most about 33K per chip on 12 chips. Closed. |
+| More decode per prefill (2P:3D, 3P:4D, 3P:5D, 4P:5D) | 31,192 @ 154.3 (`j-f0d3263d-54bc-4606-b270`) | 17% to 26% below 1P:1D, hundreds of errors. Closed. |
+
+### 18.3 Why: the prefill delivers about 290K to 300K prompt tok/s per 4 chips, whatever is behind it
+
+| Run | Decode at cap | Decode waiting on the prefill | Prefill busy while the decode waits | Prompt tok/s then |
+|---|---|---|---|---|
+| Cap 16 (`j-15c2af18-8ab0-443a-b071`) | 70.5% | 10.7% | n/a | n/a |
+| Cap 24 (`j-ad3b5047-6d4f-4ea6-9926`) | 43.0% | 43.8% | 79.7% | 302K |
+| Cap 32 (`j-9ff5c3bb-cd95-4ebb-899c`) | 21.7% | 66.9% | 82.0% | 285K |
+| 2P:3D cap 16 (`j-f0d3263d-54bc-4606-b270`) | 12% to 18% | 26% to 58% | 69% | about 290K |
+
+- At cap 16 the two engines are close to balanced: the decode is the limit 70% of the hour and the prefill idles
+  43% of it. First measured split of that idle (20 minutes of `j-b908b598-b4f1-41e2-8121`, `repro/spanov.py`):
+  89.8% with no request in the prefill's queue, 10.2% with a request waiting (6.3% batch formation, 3.4%
+  eviction). A full-hour confirmation is running.
+- Above cap 16 the prefill is the limit. 285K at 82% busy extrapolates to about 348K per 4 chips at 100%, which is
+  43.5K per chip on 8 chips: the 1P:1D ceiling equals the best aggregated point, and only with zero prefill idle.
+
+### 18.4 What is left that could close the gap to aggregated (43,247 @ 120.4)
+
+| Lever | Size | State |
+|---|---|---|
+| Remove prefill idle while a request waits (above cap 16) | up to about +10% at cap 24, if the decode then holds its cap | Being measured (`spn24lpf`): which scheduler step holds the device |
+| A faster prefill forward (405 to 414 ms for about 120K to 125K prompt tokens of batch) | each 10% is about +10% at the prefill-bound end | Not started; the aggregated engine's prefill uses the same kernels, so this is shared work |
+| A faster decode step at cap 16 to 24 (output 2,300 to 2,500 tok/s at cap) | moves the balance point to a higher cap with the same p90 | Not started |
+| Requests that fail ("No responses with actual content") | 85 to 120 per hour at 1P:1D; hundreds in larger layouts | Not traced yet |
+
+The honest reading today: 1P:1D P/D is 12.9% under the best aggregated point at a higher p90 (138 against 120),
+and no layout or cap change closes that. The remaining gain is inside the prefill engine.
