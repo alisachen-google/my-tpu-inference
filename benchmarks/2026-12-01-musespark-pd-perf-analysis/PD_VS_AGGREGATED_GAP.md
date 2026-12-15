@@ -752,7 +752,7 @@ engines. Run-by-run entries are in `MAIN_PORT.md`.
 | Lever | Size | State |
 |---|---|---|
 | Remove prefill idle while a request waits (above cap 16) | up to about +10% at cap 24, if the decode then holds its cap | Being measured (`spn24lpf`): which scheduler step holds the device |
-| A faster prefill forward (405 to 414 ms for about 120K to 125K prompt tokens of batch) | each 10% is about +10% at the prefill-bound end | Not started; the aggregated engine's prefill uses the same kernels, so this is shared work |
+| A faster prefill forward (405 to 414 ms each) | each 10% is about +10% at the prefill-bound end | Not started; the aggregated engine's prefill uses the same kernels, so this is shared work |
 | A faster decode step at cap 16 to 24 (output 2,300 to 2,500 tok/s at cap) | moves the balance point to a higher cap with the same p90 | Not started |
 | Requests that fail ("No responses with actual content") | 85 to 120 per hour at 1P:1D; hundreds in larger layouts | Not traced yet |
 
