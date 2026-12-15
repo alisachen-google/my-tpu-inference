@@ -5580,3 +5580,23 @@ Candidates, in the order I would try them once jobs can be submitted:
    the backup at eviction by construction; it lost 4% to 8% at 76 to 88 lanes before keep-host, when the decode
    still dropped the pushed copies. Not measured at this point since.
 3. `lpf` with aging, so that the under-30K class stays under the wait limit.
+
+## 2026-12-15 02:57 UTC: longest prompt first at 64 and 80 lanes lost to node eviction; combined-branch wave submitted
+
+- `j-527cb131-334f-48d7-a8b6` (lpf, 64 lanes) and `j-363b125e-49df-4561-96bc` (lpf, 80 lanes) were both taken off
+  their nodes at about 01:30 UTC (job events: Running to InQueue; earlier the same jobs show
+  "Non-Kueue node preemption detected (EvictionByEvictionAPI)" three times). Not an engine fault.
+  The 64-lane run had 829 s of its timed hour (34,017 tok/s per chip at p90 130.7, 303 errors from the kill): not a
+  valid point, not published. It is back in the queue under the same id. The 80-lane run ended Failed with no result.
+- Published to dash `d-98daa381-510e-4d1f-8641`: new sheet `alisachen-muse-tpu7x-pd-lpf-agentx` with
+  `j-7ab945b8-18bf-49cb-9b75` (36,640 at 132.7); `j-aa48c6a4-75da-47a9-9759` (34,576 at 136.4) and
+  `j-7ab945b8-18bf-49cb-9b75` added to `alisachen-muse-tpu7x-pd-best-frontier`; FCFS controls
+  `j-751860b8-de44-4621-95da`, `j-68937106-6fad-4c3d-a85e`, `j-50790ce3-be82-4fd2-95f4` on the keep-host sheet.
+- Wave on branch `muse-main-pd-best` (1cfe8e1b81: keep-host + lpf + decode host-gap commits), 1P:1D cap 16:
+
+| job | setting | prediction | falsifier |
+|---|---|---|---|
+| `j-01e5e15d-747b-48ff-987e` | FCFS, 48 lanes | 34.6K to 35.5K (host-gap commits worth 0 to +3%) | below 33.9K: the combination regresses |
+| `j-14520485-7d21-41c6-bd7f` | lpf, 56 lanes | 36.6K or more at p90 near 132 | below 35.5K |
+| `j-210f365e-c17f-4436-81eb` | lpf, 80 lanes | above the FCFS 22,728, fewer than 65 errors | at or below 22.7K, or more errors |
+| `j-69f489c8-719a-4273-b18e` | FCFS, 56 lanes, prefill write_through | above FCFS-56 32,607 if the eviction-time backup is what stalls the prefill | at or below 32.6K: backup cost just moves to the write path |
