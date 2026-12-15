@@ -5825,3 +5825,20 @@ lanes on whichever layouts reach the 1P:1D line (37,668 at 138.0; first-come cap
 | `j-9ebf5e44-55f2-4ea8-be08` | 3P:5D (32) | 12 | 250 (83) | 33K to 37K at about 158; most at risk from sessions per prefill | below 33K |
 
 Read with each result: prefill busy share, decode share at cap, hit rate, errors (a 2-prefill run hung once).
+
+### 05:33 UTC: longest prompt first at 64 and 80 lanes: no gain over 56 lanes, small prompts starve
+
+| Run | Lanes | tok/s per chip | p90 / p50 | TTFT mean / p90 | Input per request | Under-30K TTFT mean / p90 | Errors in the timed hour |
+|---|---|---|---|---|---|---|---|
+| `j-14520485-7d21-41c6-bd7f` | 56 | 37,668 | 138.0 / 151.1 | 10.0 / 19.0 s | 153.7K | 34.9 / 92.9 s | 0 |
+| `j-527cb131-334f-48d7-a8b6` (lpf branch, restarted after eviction) | 64 | 36,596 | 130.8 / 144.1 | 16.5 / 39.0 s | 161.5K | 67.3 / 188.3 s | 179 (128 of them connection errors) |
+| `j-210f365e-c17f-4436-81eb` | 80 | 36,692 | 132.9 / 147.6 | 23.5 / 61.6 s | 165.2K | 93.7 / 243.3 s | 125 (117 "no content received") |
+
+- Prediction for 80 lanes (above the first-come 22,728, fewer than 65 errors): throughput held (+61%), errors did
+  not (125 in the timed hour). More lanes raise the prompt per request (154K -> 165K) and lower the request rate
+  (1.946 -> 1.765 per s): no net gain, p90 4% to 5% lower.
+- **56 lanes is the knee for 1P:1D cap 16 under this policy.** Above it the under-30K class waits 188 to 243 s at
+  p90 and requests fail. "More lanes" (item 1 of the plan) is closed without aging; with aging it can at best
+  return to the 56-lane number.
+- The 64-lane run's connection errors may include records from before its eviction; its number is not used.
+- Both on sheet `alisachen-muse-tpu7x-pd-lpf-agentx` only (not the best-frontier sheet).
