@@ -6075,3 +6075,13 @@ throughput; lpf sheet only.
   bootstrap are not counted). Full-hour reruns: `j-15d9df2d-a6cd-475b-835f` (cap 16, 56 lanes) and
   `j-93ffea54-11bb-4dca-bcb0` (cap 24, 64 lanes, where the prefill is the limit). Prediction: cap 16 work-waiting
   share 8% to 15% of idle; cap 24 over 40% of idle (falsifier: under 25%).
+
+### 20:32 UTC (2026-12-15): gsc queue stopped at 12:05 UTC; trace reruns moved to the nap ubench queue
+
+- gsc: `cdk-cluster-queue` has been `Active=False, reason Stopped` (stopPolicy HoldAndDrain) since 12:05:09 UTC,
+  0 admitted, no TPU nodes listed. That is what evicted `j-b908b598-b4f1-41e2-8121` at 12:05. An admin action, not
+  ours to change. The reruns `j-15d9df2d-a6cd-475b-835f` and `j-93ffea54-11bb-4dca-bcb0` sat InQueue for 7 hours
+  and were deleted (a late admission would have crossed 00:00 UTC). The default cdk cluster has 0 free chips.
+- Reruns on nap ubench, 2,700 s timed phase, `muse-main-copy-timing` 1005d6a44d, `repro/nap_1p1d_lpf.sh`:
+  `spn16lpf` (cap 16, 56 lanes) and `spn24lpf` (cap 24, 64 lanes). Same predictions as at 13:36. A watcher removes
+  either one that is not sending load by 22:25 UTC.
