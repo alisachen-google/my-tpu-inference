@@ -9,7 +9,7 @@ ORDER=['ack_wait','sync_wait','backup_sync','backup_async','evict_host','evict_p
  'run_batch','process_batch_result','ingest_requests','process_disagg_prefill_transfer_queue']
 def tod(h,m,s): return int(h)*3600+int(m)*60+float(s)
 rx=re.compile(r'I\d{4} (\d\d):(\d\d):(\d\d\.\d+)\s+\d+ tpu_pjrt_client.cc:\d+\] \(0x0x0_TC0\)Executables(Start|Complete)')
-dev=[]; spans=collections.defaultdict(list); B=[]
+dev=[]; spans=collections.defaultdict(list); B=[]; ST=[]
 for l in gzip.open(f,'rt',errors='ignore'):
     if l[:1]=='I':
         m=rx.match(l)
@@ -19,6 +19,8 @@ for l in gzip.open(f,'rt',errors='ignore'):
     m=re.search(r'Sched span (\w+) ([\d.]+) ([\d.]+)',l)
     if m:
         s=float(m.group(2))%86400; spans[m.group(1)].append((s,s+float(m.group(3))/1000)); continue
+    m=re.search(r'Sched state ([\d.]+) work=(\d) empty=(\d)',l)
+    if m: ST.append((float(m.group(1))%86400,int(m.group(2)),int(m.group(3)))); continue
     m=re.match(r'\[\d{4}-\d\d-\d\d (\d\d):(\d\d):(\d\d) .*Prefill batch.*#queue-req: (\d+)',l)
     if m: B.append((tod(*m.groups()[:3]),int(m.group(4))))
 allsp=[s for v in spans.values() for s in v]
@@ -52,16 +54,31 @@ def label(a,b,acc):
                 i=bisect.bisect_right(starts.get(k,[]),t)
                 if k in starts and i<len(starts[k]): nxt=min(nxt,starts[k][i])
             acc['none']+=max(nxt,t+1e-4)-t; t=max(nxt,t+1e-4)
-tot=collections.defaultdict(lambda:collections.defaultdict(float)); cnt=collections.Counter(); secs=collections.Counter()
+ST.sort(); stt=[x[0] for x in ST]
+def state_at(t):
+    i=bisect.bisect_right(stt,t)-1
+    return (ST[i][1],ST[i][2]) if i>=0 else (0,0)
+GN=('work waiting','no request ready')
+tot={g:collections.defaultdict(float) for g in GN}; secs=collections.Counter()
 for a,b in idle:
-    j=bisect.bisect_left(bt,b-1); q=B[j][1] if j<len(B) else 0
-    g='queue 3 or more' if q>=3 else ('queue 1-2' if q>=1 else 'queue 0')
-    label(a,b,tot[g]); cnt[g]+=1; secs[g]+=b-a
-span=T1-T0
-print(f'window {span:.0f} s; device idle gaps of {MIN*1000:.0f} ms or more: {len(idle)}, {sum(b-a for a,b in idle):.0f} s ({100*sum(b-a for a,b in idle)/span:.1f}% of the window)')
-for g in ('queue 3 or more','queue 1-2','queue 0'):
-    if not cnt[g]: continue
-    print(f'{g}: {cnt[g]} gaps, {secs[g]:.0f} s')
+    cuts=[a]+[t for t in stt[bisect.bisect_right(stt,a):bisect.bisect_left(stt,b)]]+[b]
+    for x,y in zip(cuts,cuts[1:]):
+        if y<=x: continue
+        w,e=state_at(x); g=GN[0] if w else GN[1]; secs[g]+=y-x
+        acc=collections.defaultdict(float); label(x,y,acc)
+        for k,v in acc.items():
+            if k=='none' and w: k='no step of 30 ms or more; last batch formation returned nothing' if e else 'no step of 30 ms or more'
+            tot[g][k]+=v
+span=T1-T0; ti=sum(b-a for a,b in idle)
+allidle=0.0; n=0; t_idle=None
+for t,d in dev:
+    n+=d
+    if n<=0: n=0; t_idle=t
+    elif t_idle is not None:
+        allidle+=max(0,min(t,T1)-max(t_idle,T0)); t_idle=None
+print(f'window {span:.0f} s; device idle in total {allidle:.0f} s ({100*allidle/span:.1f}%); in gaps of {MIN*1000:.0f} ms or more: {len(idle)} gaps, {ti:.0f} s ({100*ti/span:.1f}%)')
+for g in GN:
+    print(f'{g}: {secs[g]:.0f} s = {100*secs[g]/ti:.1f}% of that idle, {100*secs[g]/span:.1f}% of the window')
     for k,v in sorted(tot[g].items(),key=lambda x:-x[1]):
-        if v/secs[g]>=0.01: print(f'    {k:42s} {v:7.1f} s  {100*v/secs[g]:5.1f}%')
+        if v/max(ti,1e-9)>=0.005: print(f'    {k:70s} {v:7.1f} s  {100*v/ti:5.1f}% of idle')
 print('span totals, s:',{k:round(sum(e-s for s,e in v if T0<=s<=T1)) for k,v in spans.items()})

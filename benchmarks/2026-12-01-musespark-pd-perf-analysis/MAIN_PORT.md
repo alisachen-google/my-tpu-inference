@@ -5939,3 +5939,19 @@ inside eviction spans → the eviction wait is the device's blocker after all.
 
 Both on the lpf and best-frontier sheets. Line so far (1P:1D lpf pd-best): 37,668 @ 138.0 (cap 16), 36,394 @ 148.0
 (14), 33,408 @ 175.8 (10), 30,109 @ 204.8 (8), 27,864 @ 236.6 (6); cap 12 `j-b817d02b-0509-4958-8d40` still running.
+
+### 07:37 UTC (2026-12-15): exact prefill-idle attribution run; caps above 16 on the lpf recipe
+
+- The user asked for the share of prefill idle that is really scheduler wait, measured, not estimated.
+  `j-0403ccca-4e2a-40f2-8549` (spans only) was deleted while pending and replaced by
+  `j-fecf2f33-2d46-46a3-a928` on 1605b46c3d, which adds `Sched state <t> work= empty= queue=` lines at every
+  change of "a request is in the waiting queue or mid-chunk" and of "the last batch formation returned no batch".
+  `repro/spanov.py` now splits every idle moment of the chip into: no request ready / work waiting and the
+  scheduler inside a named step / work waiting, formation returned nothing / work waiting, only short steps.
+- Caps above 16 (user question). The "closed" verdicts were taken on older trees (cap 20 at 48 lanes -3.7%; cap 24
+  at 64 lanes on the base tree 32,384 @ 82.2). On the lpf pd-best recipe it was never run, and the balance
+  differs now: decode at cap 70% of the hour, prefill 60% busy. Output at cap rises 1,842 (10) -> 2,156 (14) ->
+  2,298 (16). Runs: cap 24 at 64 lanes `j-ad3b5047-6d4f-4ea6-9926`, cap 24 at 72 lanes
+  `j-8add88e1-2e4e-4fef-87f4`, cap 20 at 64 lanes `j-3d40e29b-6c1c-46a6-95d0`.
+  Prediction: cap 20 to 24 gives 38.5K to 40K (+2% to +6%) at p90 100 to 118. Falsifier: at or below 37,668, or
+  timed-hour errors / small-prompt starvation as at 64 and 80 lanes with cap 16 (then it stays closed).
