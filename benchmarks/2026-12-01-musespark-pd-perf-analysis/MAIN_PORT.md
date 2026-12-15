@@ -6045,3 +6045,9 @@ All on the lpf and best-frontier sheets of `d-98daa381-510e-4d1f-8641`.
   prediction of 30% or more was wrong, within the 15% falsifier).
 - The span lines did not reach the diag file: the recipe's log filter keeps only known prefixes. Fixed in
   `muse-main-copy-timing` 1005d6a44d (lines now start with "Cache wait diag:"); rerun `j-b908b598-b4f1-41e2-8121`.
+
+### 11:40 UTC (2026-12-15): cap 20 (after preemption): also below cap 16
+
+`j-3d40e29b-6c1c-46a6-95d0` (1P:1D, cap 20, 64 lanes): 35,006 @ p90 111.8 / median 125.5, TTFT 18.8 / 50.1 s, 115
+errors. Prediction 38.5K to 40K; falsifier (at or below 37,668) fired. Caps 20, 24 and 32 are all below cap 16 on
+throughput; lpf sheet only.
