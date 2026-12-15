@@ -5640,3 +5640,23 @@ What follows for the high-throughput end:
    the room (the window covers too few of them: 4.2M tokens a minute are still copied synchronously), and do the
    load-back without holding the scheduler. `j-69f489c8-719a-4273-b18e` (write_through, running) is the flag-only
    version of the first half.
+
+### 04:25 UTC: correction to the entry above: the eviction and load-back waits were already attacked three ways
+
+User asked how to resolve the prefill scheduler's time items one by one. Re-reading this log before answering:
+- Item 3 of the entry above ("copy victims earlier, load back without holding the scheduler") repeats levers that
+  were measured on 2026-12-09 to 12-12 and lost: copy-ahead window 262,144 (`j-b6b7883c-c844-471d-bb46`: eviction
+  wait 31% -> 11%, forward blocked on the load copy 4% -> 12.5%, -4%), deferred host loads (PR 2851: -3% at 64
+  lanes, -13% at 1P:2D 72 lanes), write_through (wait gone, 29% more tokens recomputed, no gain). Each moved the
+  wait to another place. The reading then: the copies share one channel and the bound is copy traffic.
+  I should have grepped before proposing it.
+- The load-back timer is inclusive of the eviction it triggers (about 80% of it was waiting for a backup ack in
+  the 12-09 measurement): it is not a separate 5.3 s.
+- Not yet examined: the queue stage (8.4 s per minute: `move_bootstrapped`, `resolve_waiting_queue_bootstrap`,
+  `process_disagg_prefill_transfer_queue`, each a status poll reduced across the 8 ranks) and "other" (9.7 s,
+  whatever runs outside a named stage). Together 18 s per minute, more than the eviction wait.
+- Missing measurement: which stage the scheduler is in while the device is idle (22 s per minute). The per-minute
+  sums cannot say, because batch forming overlaps the forward in flight. Next diagnostic: tag each device idle
+  gap with the scheduler stage.
+- The "2 prefills feed 3 decodes, 44K" estimate stands only if copy traffic itself falls; it is not reachable by
+  moving waits.
