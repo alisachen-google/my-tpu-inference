@@ -5810,3 +5810,18 @@ per s the cap serves).
 |---|---|---|---|---|
 | `j-f0d3263d-54bc-4606-b270` | 2P:3D, 20 chips | 144 (72) | 38K to 41K at p90 about 135, hit rate 0.955 or more | below 37.7K: no gain over 1P:1D |
 | `j-c50ffb34-9254-4bf0-aefd` | 2P:3D, 20 chips | 168 (84) | 37K to 42K; hit rate tells whether 84 sessions fit | hit rate under 0.94 and below 37.7K |
+
+### 05:27 UTC: ratio wave with the best recipe (user: run 2:3, 3:4, 3:5, 4:5 and tune cap and lanes)
+
+Same tree (`muse-main-pd-best`) and image, longest prompt first. First pass: one run per layout, 50 to 56 lanes
+per decode; cap 16 where the layout is close to 1:1, cap 12 where it is decode-heavy. The second pass tunes cap and
+lanes on whichever layouts reach the 1P:1D line (37,668 at 138.0; first-come cap 12 at 32,990 at 156.3).
+
+| Run | Layout (chips) | Cap | Lanes (per prefill) | Prediction | Falsifier |
+|---|---|---|---|---|---|
+| `j-33f54287-64aa-4332-98e5` | 3P:4D (28) | 16 | 224 (75) | 38K to 40K at p90 about 135 | below 37.7K |
+| `j-4cc49d7b-bdfd-43d3-9d3f` | 4P:5D (36) | 16 | 280 (70) | 38K to 39.5K at about 135 | below 37.7K |
+| `j-4164974f-8b44-4897-a146` | 2P:3D (20) | 12 | 150 (75) | 35K to 38K at about 158 | below 33K (the old cap 12 point) |
+| `j-9ebf5e44-55f2-4ea8-be08` | 3P:5D (32) | 12 | 250 (83) | 33K to 37K at about 158; most at risk from sessions per prefill | below 33K |
+
+Read with each result: prefill busy share, decode share at cap, hit rate, errors (a 2-prefill run hung once).
