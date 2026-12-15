@@ -6011,3 +6011,37 @@ All on the lpf and best-frontier sheets of `d-98daa381-510e-4d1f-8641`.
   capacity as the scheduler runs today.
 - This makes the prefill's own idle-with-work the one lever at the high-throughput end; the span run
   `j-fecf2f33-2d46-46a3-a928` measures what it is made of.
+
+### 10:55 UTC (2026-12-15): caps above 16 and 2P:1D: lower on both axes; both falsifiers fired
+
+| Run | Layout, cap, lanes | Chips | tok/s per chip | p90 / median | TTFT mean / p90 | Errors |
+|---|---|---|---|---|---|---|
+| `j-ad3b5047-6d4f-4ea6-9926` | 1P:1D, 24, 64 | 8 | 36,164 | 100.0 / 112.5 | 17.8 / 41.7 s | 120 |
+| `j-8add88e1-2e4e-4fef-87f4` | 1P:1D, 24, 72 | 8 | 33,550 | 100.8 / 116.0 | 24.3 / 66.4 s | 235 |
+| `j-9ff5c3bb-cd95-4ebb-899c` | 1P:1D, 32, 72 | 8 | 33,285 | 86.3 / 98.1 | 21.3 / 61.0 s | 179 |
+| `j-45407c92-c192-4e6d-b7a8` | 1P:1D, 32, 88 | 8 | 33,645 | 87.8 / 102.3 | 23.5 / 63.7 s | 419 |
+| `j-5aaf0c71-c916-45c4-81a6` | 2P:1D, 24, 128 | 12 | 26,382 | 94.8 / 102.1 | 34.8 / 73.2 s | 570 |
+| `j-c09d7690-b5d6-4bdf-b7a9` | 2P:1D, 32, 128 | 12 | 24,412 | 82.4 / 90.4 | 30.9 / 74.0 s | 646 |
+| `j-fecf2f33-2d46-46a3-a928` | 1P:1D, 16, 56 (DMA timers) | 8 | 36,312 | 138.3 / 151.9 | 11.6 / 22.5 s | 85 |
+
+- Predictions were 38.5K to 40K (cap 20/24), 38K to 40K (cap 32), 38K to 42K (2P:1D). Measured: all below the
+  cap-16 point (37,668 @ 138.0); the falsifiers (at or below 37,668; 2P:1D below 35K) fired. Cap 16 stays the
+  highest-throughput 1P:1D point. Published to the lpf sheet only. The cap-20 run `j-3d40e29b-6c1c-46a6-95d0`
+  was preempted and is still running.
+- Why (`pfidle.py`): the decode is "starved, prefill behind" 43.8% of the hour at cap 24 and 66.9% at cap 32
+  (10.7% at cap 16), and at cap only 43.0% and 21.7% (70.5% at cap 16). In those starved periods the prefill is
+  80% to 82% busy and delivers 285K to 302K prompt tok/s per 4 chips, with 6 to 7 requests queued and 36 to 42 in
+  bootstrap. The prefill is the limit above cap 16; a larger cap only lengthens the queue in front of it (TTFT
+  mean 18 to 24 s) and slows each decode step.
+- Prefill ceiling from the same runs: 285K at 82% busy is about 348K prompt tok/s per 4 chips at 100% busy, which
+  is 43.5K per chip on 8 chips, the level of the best aggregated run (43,247). Removing all idle-with-work
+  (about 280 s per hour of gaps with a request ready, 8% of the hour) would give about +10%; beyond that only a
+  faster prefill forward helps.
+- 2P:1D: one decode at cap 32 emits about 2,800 output tok/s, about 2.6 requests/s, 33K per chip on 12 chips at
+  best; measured 24K to 26K with 570 to 646 errors. Closed.
+- DMA timers (`j-fecf2f33-2d46-46a3-a928`, rank 0, whole run): device-to-host copies issued with no forward
+  running 26,262 x 102 ms (141 tok/ms); issued under a running forward 3,550 x 481 ms (16 tok/ms): they finish
+  about one forward (405 ms) later. Host-to-device: alone 751 tok/ms, shared 666 tok/ms (11% slower; the
+  prediction of 30% or more was wrong, within the 15% falsifier).
+- The span lines did not reach the diag file: the recipe's log filter keeps only known prefixes. Fixed in
+  `muse-main-copy-timing` 1005d6a44d (lines now start with "Cache wait diag:"); rerun `j-b908b598-b4f1-41e2-8121`.
