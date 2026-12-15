@@ -6051,3 +6051,27 @@ All on the lpf and best-frontier sheets of `d-98daa381-510e-4d1f-8641`.
 `j-3d40e29b-6c1c-46a6-95d0` (1P:1D, cap 20, 64 lanes): 35,006 @ p90 111.8 / median 125.5, TTFT 18.8 / 50.1 s, 115
 errors. Prediction 38.5K to 40K; falsifier (at or below 37,668) fired. Caps 20, 24 and 32 are all below cap 16 on
 throughput; lpf sheet only.
+
+### 13:36 UTC (2026-12-15): prefill idle by scheduler step, first measured result (20 minutes of load)
+
+`j-b908b598-b4f1-41e2-8121` (1P:1D lpf, cap 16, 56 lanes, span lines on) was preempted at 12:05 UTC after about
+30 minutes of load and then deleted; no benchmark result. Its prefill log up to 12:02 is complete, so
+`repro/spanov.py pd0.<job>.txt.gz 30 1200` (last 20 minutes, chip 0x0x0_TC0 against rank 0 spans and state lines):
+
+| | seconds | share of device idle | share of window |
+|---|---|---|---|
+| Device idle | 438 | 100% | 36.5% |
+| No request in the waiting queue | 388 | 89.8% | 32.3% |
+| Work waiting, in batch formation (`get_next_disagg_prefill_batch_to_run`, outside eviction) | 27.1 | 6.3% | 2.3% |
+| Work waiting, in the eviction ack wait | 12.6 | 2.9% | 1.1% |
+| Work waiting, rest of eviction | 2.4 | 0.5% | 0.2% |
+| Work waiting, other | 2 | 0.5% | 0.2% |
+
+- Scheduler wait with a request ready is 10.2% of the prefill device's idle time (11.9% in the last 10 minutes);
+  eviction is 3.4% of idle. Prediction (under 30% inside eviction spans) held; the falsifier (over 50%) did not
+  fire. At cap 16 the prefill idles because no request has reached its queue: the decode is at cap and the lanes
+  are waiting on output.
+- Limits: 20 minutes including ramp-up, one rank, and "work" counts only the waiting queue (requests still in
+  bootstrap are not counted). Full-hour reruns: `j-15d9df2d-a6cd-475b-835f` (cap 16, 56 lanes) and
+  `j-93ffea54-11bb-4dca-bcb0` (cap 24, 64 lanes, where the prefill is the limit). Prediction: cap 16 work-waiting
+  share 8% to 15% of idle; cap 24 over 40% of idle (falsifier: under 25%).
