@@ -5842,3 +5842,43 @@ Read with each result: prefill busy share, decode share at cap, hit rate, errors
   return to the 56-lane number.
 - The 64-lane run's connection errors may include records from before its eviction; its number is not used.
 - Both on sheet `alisachen-muse-tpu7x-pd-lpf-agentx` only (not the best-frontier sheet).
+
+### 06:37 UTC (2026-12-15): copy-timing runs: the timers hooked the wrong controller; what the existing counters say; DMA timers submitted
+
+Two runs on `muse-main-copy-timing` (6d7a4d29c8) finished. Both are also repeats of known points:
+
+| Run | Layout | tok/s per chip | p90 | Repeat of |
+|---|---|---|---|---|
+| `j-15c2af18-8ab0-443a-b071` | 1P:1D lpf 56 lanes cap 16 | 37,102 | 137.7 | `j-14520485-7d21-41c6-bd7f` 37,668 @ 138.0 (-1.5%: run-to-run spread) |
+| `j-2ad03bac-65ee-4b86-8220` | 1P:2D fcfs 56 lanes cap 5, 12 chips | 25,576 | 264.5 | `j-c3de1a30-cffa-4ebf-b3ec` 25,660 @ 263.2 |
+
+- **Correction (measured): none of the new copy counters appeared.** The timers wrapped `TpuHiCacheController`
+  and `TpuKvCopyWorker`. Muse Spark (hybrid SWA) uses `UnifiedRadixCache` with `TpuDMAHybridCacheController`
+  (`sglang_tpu/tpu_dma_hybrid_cache_controller.py`, raiden DMA): it has no copy worker threads, no
+  `_backup_inflight` and no inline gather. `start_writing` / `start_loading` issue engine DMAs that return
+  future events, and the scheduler only polls or waits on them. So what I told the user on 12-14 about "separate
+  worker threads per direction, backups one at a time, inline gather" described a controller this model does not
+  run. Candidate 1 ("more than one backup in flight") does not exist as a lever here: backups are already
+  unlimited in flight.
+- What the existing counters of these two runs say (rank 0, timed hour, per minute):
+
+  | | 1P:1D lpf cap 16 | 1P:2D fcfs cap 5 |
+  |---|---|---|
+  | `evict_for_alloc` | 9.4 s (89 calls, 106 ms each) | 14.1 s (113 calls, 125 ms each) |
+  | of which `ack_wait` (blocked on device-to-host copies) | 8.8 s | 13.0 s |
+  | `init_load_back` | 4.6 s (51 calls, 91 ms) | 7.7 s (62 calls, 124 ms) |
+  | tokens copied by the window (async) | 2.07M | 1.67M |
+  | tokens copied at eviction (sync, scheduler waits) | 4.19M (67%) | 5.41M (76%) |
+  | sync reason: past the window | 2.99M (1,160 nodes of 2.6K) | 4.70M (1,922 nodes of 2.4K) |
+  | sync reason: node larger than the window | 1.20M (7 nodes of 169K) | 0.71M (5 nodes of 142K) |
+
+  Two thirds to three quarters of the copied tokens are still copied at eviction time. Each eviction call needs
+  about 70K tokens of room, twice the 32,768 window. The larger window is closed (262,144 locks the cold pages:
+  LESSONS, 2026-12-08), so the open question stays whether the two copy directions slow each other.
+- **DMA timers** (8d513f0aaf, log-only): `_issue_pool_dmas` is wrapped; per merged copy: issue time on the
+  scheduler (`<dir>_dma_issue`), time in flight and tokens, split by whether the other direction was copying
+  (`<dir>_dma_alone`, `<dir>_dma_shared`, with `_lo` lower bounds since the events are only polled).
+  Run: `j-95f88b9e-6279-46e5-84d9` (1P:1D lpf 56 lanes cap 16).
+  Prediction: tokens per second of host-to-device copies is at least 30% lower when shared than alone (one link).
+  Falsifier: within 15% → the directions do not contend, "less copy volume" is not a lever, and the eviction wait
+  is purely a question of when copies start.
