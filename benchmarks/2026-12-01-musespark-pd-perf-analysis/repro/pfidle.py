@@ -1,65 +1,88 @@
-"""pfidle.py T0 T1 < prefill diag: device time on 0x0x0_TC0, idle gaps, and what the scheduler's batch lines say around them."""
-import re, sys, collections, bisect
-t0, t1 = float(sys.argv[1]), float(sys.argv[2]); WIN = t1 - t0
-S = re.compile(r'^I\d+ (\d\d):(\d\d):(\d\d\.\d+) .*\(0x0x0_TC0\)ExecutablesStart')
-D = re.compile(r'^I\d+ (\d\d):(\d\d):(\d\d\.\d+) .*\(0x0x0_TC0\)ExecutablesComplete\(([^)]*)\)')
-B = re.compile(r' (\d\d):(\d\d):(\d\d) TP0.*Prefill batch, #new-seq: (\d+), #new-token: (\d+), #cached-token: (\d+), #hbm-hit-token: (\d+), #host-hit-token: (\d+), full token usage: ([\d.]+), window_\d+ token usage: ([\d.]+), #running-req: (\d+), #queue-req: (\d+), #pending-token: (\d+), #bootstrap-req: (\d+), #inflight-req: (\d+)')
-F = re.compile(r' (\d\d):(\d\d):(\d\d) TP0.*KV free fence over (\d+)s: pages held (\d+).*device syncs (\d+) \(([0-9.]+) per allocation, ([0-9.]+) ms\)')
-starts = collections.deque(); prev = None; pe = None
-fam = collections.Counter(); cnt = collections.Counter(); gaps = []; fwd = []; pb = []; fence = []; other = collections.Counter()
-for l in sys.stdin:
-    if l[0] == 'I':
-        m = S.match(l)
-        if m: starts.append(int(m[1])*3600+int(m[2])*60+float(m[3])); continue
-        m = D.match(l)
-        if m and starts:
-            t = int(m[1])*3600+int(m[2])*60+float(m[3]); s = starts.popleft()
-            a = s if prev is None else max(s, prev); prev = t
-            if t < t0 or a > t1: continue
-            a2, b2 = max(a, t0), min(t, t1); n = m[4]
-            k = 'prefill forward' if n.startswith('unquant') and n.endswith('_fwd') else ('draft' if n.startswith('dflash') else 'small programs')
-            fam[k] += b2-a2; cnt[k] += 1
-            if k == 'prefill forward': fwd.append(b2-a2)
-            if k == 'small programs': other[re.sub(r'\d+', 'N', n)[:40]] += 1
-            if pe is not None and a2 > pe: gaps.append((pe, a2))
-            pe = b2
+"""pfidle.py <dir> <job>: for one P/D run's timed hour, where the prefill device's idle time goes. Needs in <dir>
+pd0.<job>.txt.gz (prefill diag lines of chip 0x0x0_TC0 and of rank TP0 EP0) and db.<job>.txt.gz (decode rank 0
+'Decode batch' lines). Prints the decode's states, the prefill device's busy share and idle seconds in each, the
+gaps between batches split by whether a request was ready, and the prefill scheduler's per-minute waits by state."""
+import sys,re,gzip,collections,math
+S,J=sys.argv[1],sys.argv[2]; cap=int(sys.argv[3]) if len(sys.argv)>3 else 16
+def tod(h,m,s): return int(h)*3600+int(m)*60+float(s)
+D=[]
+for l in gzip.open(f'{S}/db.{J}.txt.gz','rt',errors='ignore'):
+    m=re.match(r'\[\d{4}-\d\d-\d\d (\d\d):(\d\d):(\d\d)',l)
+    if not m: continue
+    g=lambda k:float(re.search(re.escape(k)+r': ([\d.]+)',l).group(1))
+    D.append((int(tod(*m.groups())),int(g('#running-req')),int(g('#prealloc-req')),int(g('#transfer-req')),int(g('#queue-req')),g('gen throughput (token/s)')))
+T1=D[-1][0]-30; T0=T1-3540
+NAMES=('decode at cap','decode starved, prefill behind','decode below cap, requests in transfer','decode below cap, nothing coming')
+st={}; gen=collections.defaultdict(lambda:[0,0.0,0.0])
+for i in range(len(D)-1):
+    d=D[i]
+    if not(T0<=d[0]<=T1): continue
+    c=NAMES[0] if d[1]>=cap else (NAMES[1] if d[2]>0 else (NAMES[2] if d[3]>0 or d[4]>0 else NAMES[3]))
+    n=min(D[i+1][0],d[0]+5)-d[0]
+    for s in range(d[0],d[0]+n): st[s]=c
+    gen[c][0]+=n; gen[c][1]+=d[5]*n; gen[c][2]+=d[1]*n
+rx=re.compile(r'I\d{4} (\d\d):(\d\d):(\d\d\.\d+)\s+\d+ tpu_pjrt_client.cc:\d+\] \(0x0x0_TC0\)Executables(Start|Complete)(?:\(([^)]*)\))?')
+q=collections.deque(); prev=None; runs=[]; B=[]; cur=[]; W=[]
+for l in gzip.open(f'{S}/pd0.{J}.txt.gz','rt',errors='ignore'):
+    if l[:1]=='I':
+        m=rx.match(l)
+        if not m: continue
+        t=tod(m.group(1),m.group(2),m.group(3))
+        if m.group(4)=='Start': q.append(t)
+        elif q:
+            s=q.popleft(); a=s if prev is None else max(s,prev); prev=t
+            if T0<=a<=T1: runs.append((a,t,re.sub(r'\d+','#',m.group(5)).replace('tt_jit_','')))
         continue
-    m = B.search(l)
-    if m:
-        t = int(m[1])*3600+int(m[2])*60+int(m[3])
-        if t0 <= t <= t1: pb.append((t,)+tuple(float(x) if '.' in x else int(x) for x in m.groups()[3:]))
-        continue
-    m = F.search(l)
-    if m:
-        t = int(m[1])*3600+int(m[2])*60+int(m[3])
-        if t0 <= t <= t1: fence.append((int(m[6]), float(m[8]), int(m[5])))
-busy = sum(fam.values())
-print(f"PREFILL DEVICE (0x0x0_TC0), {WIN:.0f} s: busy {100*busy/WIN:.1f}%, idle {100*(WIN-busy)/WIN:.1f}% ({WIN-busy:.0f} s)")
-for k, v in fam.most_common(): print(f"  {k:18s} {v:7.0f} s = {100*v/WIN:5.1f}%  n={cnt[k]:7d}  {1e3*v/max(cnt[k],1):8.2f} ms each")
-fwd.sort()
-if fwd: print(f"  forward p10/p50/p90 {1e3*fwd[len(fwd)//10]:.0f}/{1e3*fwd[len(fwd)//2]:.0f}/{1e3*fwd[int(.9*len(fwd))]:.0f} ms")
-print("  small programs by name:", other.most_common(6))
-gl = [b-a for a, b in gaps]
-print(f"IDLE GAPS: {len(gl)} gaps, {sum(gl):.0f} s")
-for lo, hi in ((0, .005), (.005, .02), (.02, .1), (.1, .5), (.5, 2), (2, 10), (10, 1e9)):
-    s = [x for x in gl if lo <= x < hi]; print(f"    {lo*1e3:7.0f} - {hi*1e3 if hi<1e8 else float('inf'):7.0f} ms: n={len(s):6d} total {sum(s):6.0f} s = {100*sum(s)/WIN:5.1f}% of window")
-# batch lines
-n = len(pb)
-if n:
-    new = sum(p[2] for p in pb); cached = sum(p[3] for p in pb); hbm = sum(p[4] for p in pb); host = sum(p[5] for p in pb)
-    print(f"BATCH LINES: {n} batches, {sum(p[1] for p in pb)} new-seq; new tokens {new/1e6:.1f}M ({new/n:.0f} per batch, {new/WIN:.0f} per s), cached {cached/1e6:.1f}M, hit rate {cached/max(new+cached,1):.3f} (device {hbm/1e6:.1f}M, host {host/1e6:.1f}M = {100*host/max(cached,1):.0f}% of hits)")
-    print(f"  device pool usage mean {sum(p[6] for p in pb)/n:.2f}, window pool usage mean {sum(p[7] for p in pb)/n:.2f}; queue mean {sum(p[9] for p in pb)/n:.1f}, queue=0 on {100*sum(1 for p in pb if p[9]==0)/n:.0f}% of batches; pending tokens mean {sum(p[10] for p in pb)/n/1e6:.2f}M; bootstrap mean {sum(p[11] for p in pb)/n:.1f}; inflight mean {sum(p[12] for p in pb)/n:.1f}")
-    full = sum(1 for p in pb if p[2] >= 8192); print(f"  batches at the 8,192-token cap: {100*full/n:.0f}%; batches with host hits: {100*sum(1 for p in pb if p[5]>0)/n:.0f}%; batches with zero cached tokens: {100*sum(1 for p in pb if p[3]==0)/n:.0f}%")
-    # big gaps: what does the next batch line say
-    ts = [p[0] for p in pb]; cl = collections.Counter(); cs = collections.Counter()
-    for a, b in gaps:
-        g = b-a
-        if g < 0.1: continue
-        i = bisect.bisect_left(ts, int(b)-1)
-        if i >= n: continue
-        p = pb[i]
-        k = ('queue>0' if p[9] > 0 else 'queue=0') + (', next batch loads from host' if p[5] > 0 else '')
-        cl[k] += 1; cs[k] += g
-    print("  gaps >= 100 ms by the state of the next batch line:")
-    for k, v in cs.most_common(): print(f"    {k:40s} n={cl[k]:5d} {v:6.0f} s = {100*v/WIN:5.1f}%")
-if fence: print(f"KV FREE FENCE: device syncs {sum(f[0] for f in fence)}, {sum(f[0]*f[1] for f in fence)/1e3:.0f} s; pages held {sum(f[2] for f in fence)}")
+    m=re.match(r'\[\d{4}-\d\d-\d\d (\d\d):(\d\d):(\d\d) TP0 EP0',l)
+    if not m: continue
+    t=int(tod(*m.groups()))
+    if 'Recompute diag' in l:
+        cur.append(float(re.search(r'waited=([\d.]+)s',l).group(1)))
+    elif 'Prefill batch' in l:
+        g=lambda k:int(re.search(re.escape(k)+r': (\d+)',l).group(1))
+        B.append((t,g('#queue-req'),g('#bootstrap-req'),cur,g('#new-token'),g('#cached-token'),g('#host-hit-token'))); cur=[]
+    elif 'Cache wait diag over' in l and T0+60<=t<=T1:
+        w={k:int(ms)/1000 for k,c,ms in re.findall(r'(\w+) (\d+) / (\d+) ms',l)}
+        w.update({'st_'+k:int(v)/1000 for k,v in re.findall(r'(\w+) (\d+)',re.search(r'stages ms: (.*?);',l).group(1))}); W.append((t,w))
+busy=collections.Counter(); fw=[b-a for a,b,n in runs if n.startswith('unquant')]
+for a,b,n in runs:
+    s=int(a)
+    while s<b: busy[s]+=min(b,s+1)-max(a,s); s+=1
+tb=sum(b-a for a,b,n in runs)
+print(f'{J}: window {T0//3600:02d}:{T0%3600//60:02d} to {T1//3600:02d}:{T1%3600//60:02d}; prefill device busy {100*tb/3540:.1f}%, forwards {len(fw)} x {1000*sum(fw)/len(fw):.0f} ms')
+tg=sum(v[1] for v in gen.values()); ts=sum(v[0] for v in gen.values())
+print(f'decode output mean {tg/ts:.0f} tok/s, at cap {gen[NAMES[0]][1]/gen[NAMES[0]][0]:.0f}; always at cap would be {100*(gen[NAMES[0]][1]/gen[NAMES[0]][0])/(tg/ts)-100:+.1f}%')
+cyc=[]; gap=0.0
+for i,(a,b,n) in enumerate(runs):
+    if i and a-runs[i-1][1]>0.02 and not runs[i-1][2].startswith('unquant'): gap+=a-runs[i-1][1]
+    if n.startswith('unquant'): cyc.append((a,gap)); gap=0.0
+j=0; gs=collections.defaultdict(lambda:collections.defaultdict(float)); tok=collections.defaultdict(float)
+for a,gp in cyc:
+    s=int(a)
+    while j<len(B) and B[j][0]<s-1: j+=1
+    if not(j<len(B) and B[j][0]<=s+1): continue
+    b=B[j]; j+=1; c=st.get(s)
+    if c is None: continue
+    tok[c]+=b[4]+b[5]
+    if gp<=0: continue
+    x=gs[c]
+    if b[3]: w=max(b[3]); x['ready']+=min(gp,w); x['notready']+=gp-min(gp,w)
+    elif b[1]>0: x['ready']+=gp
+    else: x['unknown']+=gp
+    x['n']+=1; x['q']+=b[1]; x['boot']+=b[2]; x['host']+= (b[6]>0)
+print('state: share of hour | decode running, out tok/s | prefill busy, idle s, prompt tok/s | gap s: request ready / not ready / unknown | at gap end: queued, in bootstrap, share of next batches loading from host')
+for c in NAMES:
+    n=gen[c][0]
+    if not n: continue
+    bs=sum(min(busy[s],1.0) for s in range(T0,T1) if st.get(s)==c); x=gs[c]; k=max(x['n'],1)
+    print(f'  {c:40s} {100*n/ts:5.1f}% | {gen[c][2]/n:4.1f} {gen[c][1]/n:5.0f} | {100*bs/n:5.1f}% {n-bs:5.0f} s {tok[c]/n/1000:4.0f}K | {x["ready"]:5.0f} / {x["notready"]:5.0f} / {x["unknown"]:5.0f} | {x["q"]/k:4.1f} {x["boot"]/k:4.1f} {100*x["host"]/k:3.0f}%')
+# per-minute waits by how starved the minute was
+rows=[]
+for t,w in W:
+    sv=sum(1 for s in range(t-60,t) if st.get(s)==NAMES[1]); rows.append((sv,w,sum(1-min(busy[s],1.0) for s in range(t-60,t))))
+def show(name,R):
+    if not R: return
+    m=lambda k:sum(r[1].get(k,0) for r in R)/len(R)
+    print(f'  {name:26s} {len(R):2d} min | device idle {sum(r[2] for r in R)/len(R):4.1f} | next_batch {m("st_get_next_batch_to_run"):4.1f} result {m("st_process_batch_result"):4.1f} queue {m("st_process_queue"):4.1f} other {m("st_other"):4.1f} | evict {m("evict_for_alloc"):4.1f} ack {m("ack_wait"):4.1f} load_back {m("load_back"):4.1f}')
+print('prefill scheduler, s per minute:')
+show('all minutes',rows); show('starved 20 s or more',[r for r in rows if r[0]>=20]); show('no starvation',[r for r in rows if r[0]==0])

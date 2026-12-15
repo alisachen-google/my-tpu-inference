@@ -5742,3 +5742,37 @@ helps. From this run's counters before any change:
   `j-69f489c8-719a-4273-b18e` on keep-host. Dash `d-98daa381-510e-4d1f-8641`.
 - Still running: `j-527cb131-334f-48d7-a8b6` (lpf 64 lanes, restarted), `j-210f365e-c17f-4436-81eb` (lpf 80
   lanes), and the two copy-timing runs `j-15c2af18-8ab0-443a-b071`, `j-2ad03bac-65ee-4b86-8220`.
+
+### 05:05 UTC: `j-14520485-7d21-41c6-bd7f` (37,668 at 138.0): why its prefill device is idle 40% of the hour
+
+User: analyze this run, find the reason for the device idle time, plan for the high-throughput end.
+`repro/pfidle.py <dir> <job>` (one script for what pfgap_*.py and lpfdeep*.py did; same numbers on
+`j-7ab945b8-18bf-49cb-9b75`). Prefill device busy 60.1% (6,551 forwards of 305 ms); decode output 2,116 tok/s
+mean, 2,304 at the cap: always at the cap would be +8.9%.
+
+| Decode state | Share of hour | Decode running | Prefill busy | Prefill idle | Gap time with a request ready | Queued at the prefill |
+|---|---|---|---|---|---|---|
+| At its cap | 68.5% | 16.0 | 57.6% | 1,027 s | 92 s (737 s unknown, 148 s none ready) | 0.5 |
+| Starved, prefill behind | 11.6% | 8.0 | 79.9% | 82 s | 77 s | 7.5 |
+| Below cap, requests in transfer | 15.3% | 10.9 | 66.8% | 180 s | 32 s | 0.5 |
+| Below cap, nothing coming | 4.7% | 7.2 | 26.2% | 123 s | 0 s | 0.0 |
+
+- **73% of the prefill's idle time (1,027 of 1,412 s) is while the decode is full**, with 0.5 requests queued
+  at the prefill. The prefill waits for the decode to take more; it is not blocked.
+- Idle that costs throughput: 82 s in starved phases (77 s with a request ready; eviction wait 21.9 s per
+  minute in those minutes against 6.2 s in minutes without starvation).
+- Prefill sustained rate when it is the limit: 316K prompt tok/s at 80% busy, the same as in the earlier run.
+- Where the +8.9% is: starved 11.6% of the hour at 1,445 instead of 2,304 tok/s = 4.7 points (prefill side);
+  in transfer or nothing coming 20% of the hour = 4.2 points (demand side).
+
+Plan for the high-throughput end, by size:
+1. Demand side (4.2 points, plus a larger prompt per request): more lanes under longest prompt first.
+   `j-527cb131-334f-48d7-a8b6` (64) and `j-210f365e-c17f-4436-81eb` (80) are running. Needs aging for small
+   prompts before it can be a default.
+2. Prefill side (4.7 points at most): the eviction wait in starved phases. The copy-timing runs decide which
+   change. Capped by the prefill's 80% busy there.
+3. The decode's own ceiling is the bound 68.5% of the hour: 2,304 tok/s at 16 running, device 93% busy. Everything
+   above about 41K per chip at this layout needs a faster decode step or more prompt tokens per output token.
+4. Structural: half of the chips (the prefill's) are idle 40% of the time = 20% of all chips. The aggregated
+   engine has no such idle half (43,247 at 120.4 against 37,668 at 138.0 here, 13% apart). Layouts with fewer
+   prefills per decode would need about 450K sustained per prefill for 2P:3D to pay; it delivers 316K.
