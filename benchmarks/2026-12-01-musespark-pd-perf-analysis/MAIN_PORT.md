@@ -5882,3 +5882,37 @@ Two runs on `muse-main-copy-timing` (6d7a4d29c8) finished. Both are also repeats
   Prediction: tokens per second of host-to-device copies is at least 30% lower when shared than alone (one link).
   Falsifier: within 15% → the directions do not contend, "less copy volume" is not a lever, and the eviction wait
   is purely a question of when copies start.
+
+### 07:11 UTC (2026-12-15): P/D balance of the best recipe, first two cap-sweep points, and whether the eviction wait blocks the device
+
+Cap sweep, 1P:1D lpf pd-best (8 chips, one hour):
+
+| Run | Cap, lanes | tok/s per chip | p90 | Old point at that cap | Prefill busy | Decode at cap |
+|---|---|---|---|---|---|---|
+| `j-15c2af18-8ab0-443a-b071` | 16, 56 | 37,102 | 137.7 | (repeat of 37,668 @ 138.0) | 60.3% | 70.5% of the hour |
+| `j-0db77e16-4610-468c-a71d` | 10, 46 | 33,408 | 175.8 | 30,894 @ 168.6 (+8.1%) | 51.3% | 71.6% |
+| `j-77e8f743-0f88-4e83-a069` | 6, 36 | 27,864 | 236.6 | 26,558 @ 236.4 (+4.9%) | 40.6% | 81.4% |
+
+Predictions (>=33.5K @ ~175, >=28.5K @ ~240): cap 10 met within 0.3%, cap 6 missed by 2%. Both published to the
+lpf and best-frontier sheets.
+
+Balance at cap 16 (`pfidle.py`, `j-15c2af18-8ab0-443a-b071`): decode at cap 70.5% of the hour (prefill 57% busy
+there, 1,058 of its 1,406 idle seconds), decode starved with the prefill behind 10.7% (prefill 83% busy), requests
+in transfer 14.0%, nothing coming 4.8%. Decode output 2,104 tok/s against 2,298 at cap: +9.2% at most from the
+prefill side. The smaller the cap, the idler the prefill (51%, 41%): those points want more decode per prefill.
+
+Eviction wait and the device (`repro/evblk.py`, same run; the user asked whether the wait really blocks the device):
+- The counter is real: `evict_for_alloc` 9.7 s per minute on the scheduler thread, 9.0 s of it in `ack_wait`.
+- The prefill runs the overlap loop (`event_loop_overlap_disagg_prefill`, up to two forwards in flight): the
+  next batch, eviction included, is prepared while the previous forward runs. 448 backup copies per minute are
+  issued under a running forward, 5 are deferred behind it. So an eviction wait does not stop the device by
+  itself; the device idles only when the whole preparation outlasts the running forward (307 ms).
+- Per minute, eviction wait and device idle move opposite ways (correlation -0.63): the wait is high when the
+  queue is deep, the idle is high when there is no work.
+- In the 14 minutes with a mean queue of 3 or more: device idle 12.5 s per minute, eviction wait 15.7 s. 32% of
+  forwards are issued after the device went idle (the Start line is the host's issue time); the wait before a
+  late forward is 151 ms at p50 and 928 ms at p90, and 64% of that idle comes from waits longer than 500 ms.
+  An eviction call averages 117 ms (longest fence sync 468 ms), so the typical eviction cannot be most of it.
+  **What the scheduler does in the stalls over 500 ms is not known from these logs** (per-minute sums only).
+- Next: a log-only stall trace: for every scheduler pass that leaves the device idle over 300 ms with a request
+  queued, the per-stage times of that pass.
