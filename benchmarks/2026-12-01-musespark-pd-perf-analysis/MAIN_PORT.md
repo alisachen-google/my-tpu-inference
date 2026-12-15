@@ -5532,3 +5532,51 @@ that time. So: the lanes do not ask for 16 slots most of the time (a lane spends
 trace's tool gap), and each request that does come takes about 1.75 s at the prefill and on the wire (3.1 in transit
 at 1.77 per s) before it can decode. With a prefill path of zero length the decode would be at its cap about 54% of
 the hour (36.3% + 28% of 63.7%); the other 46% is missing demand at 48 lanes.
+
+### 01:10 UTC (2026-12-15): 56 lanes read from the trace: the decode starves 30% of the hour behind a prefill that is evicting, not computing
+
+User: read the 56-lane runs and say from the trace what would raise the high-throughput end. (Credentials on the VM
+expired at about 00:40 UTC: nothing can be submitted, tagged or published until they are renewed; reads of job
+outputs still work.) `repro/enghour.py`, `repro/decocc.py`, `repro/slowfit.py`, per-minute `Cache wait diag` lines.
+
+| 1P:1D, cap 16, timed hour | 48 first come `j-aa48c6a4-75da-47a9-9759` | 56 first come `j-751860b8-de44-4621-95da` | 56 `lpf` `j-7ab945b8-18bf-49cb-9b75` |
+|---|---|---|---|
+| tok/s per chip, p90 | 34,576, 136.4 | 32,607, 135.5 | 36,640, 132.7 |
+| Decode device busy | | 95.1% | 93.2% |
+| Decode at its cap (share of the hour) | | 53.8% | 66.3% |
+| Decode below cap with requests on their way | | 40.6% | 26.6% |
+| Decode below cap, nothing on its way | | 3.9% | 4.1% |
+| Decode running (mean) | | 13.0 | 13.7 |
+| Prefill device busy | | 56.0% | 63.4% |
+| Prefill: hits from host | | 55.9% | 43.5% |
+| Prefill scheduler, s per minute in `evict_for_alloc` | 9.4 | 19.5 | 11.3 |
+| Minutes of 60 with 25 s or more in `evict_for_alloc` | 2 | 18 | 2 |
+| Synchronous backups at eviction, tokens per minute | 2.4M | 5.7M | 4.4M |
+
+56 lanes, first come first served, second by second:
+- Demand is no longer missing (3.9% of the hour with nothing on its way, 15% at 48 lanes). Yet the decode is at
+  its cap only 54% of the hour.
+- **30% of the hour (1,045 s, 104 episodes, longest 190 s) the decode runs 8.8 requests with 25 more waiting for
+  preallocation.** In 1,459 of 1,510 such samples exactly 12 requests are in transfer: the limit
+  `SGLANG_DECODE_MAX_TRANSFER_REQS=12` of the run script. Those 12 are at the prefill (queue 6.8, in flight 2.6).
+- **In those phases the prefill is not short of compute:** 1.22 batches per s against 1.61 when the decode is at
+  its cap, device about 59% busy by tokens, with 6.8 requests queued. Its scheduler spends 36 s of each such
+  minute forming the next batch, 32 s of them in `evict_for_alloc` (making room on the device, with the victims'
+  KV copied to host first: 7.9M tokens a minute against 3.8M in good minutes). In minutes without starvation:
+  17 s and 12 s.
+- So the chain is: 56 sessions do not fit the prefill's device cache -> eviction with a synchronous backup blocks
+  the prefill's scheduler -> the transfer window fills with requests stuck there -> the decode runs half empty
+  with a queue behind it. The transfer limit is where it shows, not the cause: at the cap only 5 are in transfer.
+- **`lpf` has an engine effect besides the mix:** large sessions come back while their KV is still on the device.
+  Eviction wait 19.5 -> 11.3 s per minute, bad minutes 18 -> 2, hits from host 56% -> 44%, decode at its cap 54% -> 66%.
+- Bound for this lever at 56 lanes first come first served: the starved 30% at the cap's output rate instead of
+  8.8 running (1,930 -> 2,281 tok/s) is +5%, the other 17% below the cap +1% to +2%.
+
+Candidates, in the order I would try them once jobs can be submitted:
+1. Back up ahead of eviction while the prefill is idle (it is idle 44% of the hour and its queue is empty in half
+   of its batches): eviction then frees pages without a copy. Copy-ahead exists but its window covers a minority
+   of the victims; synchronous backups are 5.7M tokens a minute here.
+2. `write_through` on the prefill at 56 lanes with the keep-host decode (flag only, `WPOL=write_through`): it removes
+   the backup at eviction by construction; it lost 4% to 8% at 76 to 88 lanes before keep-host, when the decode
+   still dropped the pushed copies. Not measured at this point since.
+3. `lpf` with aging, so that the under-30K class stays under the wait limit.
