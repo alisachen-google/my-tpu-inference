@@ -5955,3 +5955,18 @@ Both on the lpf and best-frontier sheets. Line so far (1P:1D lpf pd-best): 37,66
   `j-8add88e1-2e4e-4fef-87f4`, cap 20 at 64 lanes `j-3d40e29b-6c1c-46a6-95d0`.
   Prediction: cap 20 to 24 gives 38.5K to 40K (+2% to +6%) at p90 100 to 118. Falsifier: at or below 37,668, or
   timed-hour errors / small-prompt starvation as at 64 and 80 lanes with cap 16 (then it stays closed).
+
+### 08:23 UTC (2026-12-15): low-interactivity, high-throughput points (user request)
+
+Sizing from today's balance tables: the prefill delivers about 316K prompt tok/s per 4 chips when 80% busy; one
+request carries about 154K prompt and 1,080 output tokens, so a decode needs 3.3 req/s to carry 513K prompt tok/s.
+1P:1D is therefore prefill-bound near 39.5K per chip whatever the cap; 2P:1D is decode-bound (if the decode reaches
+about 3,500 output tok/s at cap 32, not measured on this tree) near 42K per chip.
+
+Runs (lpf, pd-best + log-only timers): 1P:1D cap 32 at 72 lanes `j-9ff5c3bb-cd95-4ebb-899c` and 88 lanes
+`j-45407c92-c192-4e6d-b7a8`; 2P:1D (12 chips) 128 lanes cap 32 `j-c09d7690-b5d6-4bdf-b7a9` and cap 24
+`j-5aaf0c71-c916-45c4-81a6`.
+Predictions: 1P:1D cap 32: 38K to 40K at p90 75 to 95. 2P:1D cap 32: 38K to 42K at p90 75 to 95.
+Falsifiers: 1P:1D cap 32 at or below 37,668; 2P:1D below 35K (as the fcfs prefill-heavy layouts were: 20K to 28K).
+`j-95f88b9e-6279-46e5-84d9` (DMA timers only) was preempted back to the queue and deleted: the span run
+`j-fecf2f33-2d46-46a3-a928` carries the same timers.
