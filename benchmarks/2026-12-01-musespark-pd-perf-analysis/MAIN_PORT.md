@@ -5660,3 +5660,16 @@ User asked how to resolve the prefill scheduler's time items one by one. Re-read
   gap with the scheduler stage.
 - The "2 prefills feed 3 decodes, 44K" estimate stands only if copy traffic itself falls; it is not reachable by
   moving waits.
+
+### 04:28 UTC: "one copy channel" checked in the code: the two directions already have separate workers
+
+User: why not give backups and loads separate channels. Read `TpuHiCacheController`
+(`python/sglang/srt/managers/cache_controller.py`) and `sglang_tpu/kv_copy_worker.py`:
+- There is already one worker thread per direction (`kv-offload-h2d`, `kv-offload-d2h`), with the comment that a
+  slow backup must not block a load. So the 12-10 "shared channel" reading is wrong at the thread level.
+- What is serialized: (a) backups among themselves: `start_writing` waits for the previous backup before the next
+  ("depth-1", to bound the gathered copies held on the device); (b) the gather of a backup and the commit of a
+  load both run on the scheduler thread as device work, behind the forward in flight; (c) whatever the two
+  directions share below the threads (host memory bandwidth, the device link), unmeasured.
+- Next diagnostic, before any change: per copy task in the worker, time queued, time running, tokens, and whether
+  the other direction was running. That separates (a), (b) and (c).
