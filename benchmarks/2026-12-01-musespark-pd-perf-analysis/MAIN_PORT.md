@@ -5673,3 +5673,48 @@ User: why not give backups and loads separate channels. Read `TpuHiCacheControll
   directions share below the threads (host memory bandwidth, the device link), unmeasured.
 - Next diagnostic, before any change: per copy task in the worker, time queued, time running, tokens, and whether
   the other direction was running. That separates (a), (b) and (c).
+
+### 04:33 UTC: where the prefill's idle time goes in `j-7ab945b8-18bf-49cb-9b75`: mostly behind a full decode, not behind copies
+
+User: measure where the device's idle time actually goes. Done from the existing diag file (no new run): chip 0's
+program log gives every device program with its start and end (`repro/pfgap_runs.py`), joined per second with the
+decode's state and with the batch and request-wait lines (`repro/pfgap_next.py`, `repro/pfgap_state.py`).
+
+- Device busy 2,267 s of 3,540 (forwards 2,138 s, 347 ms each). **1,259 of the 1,272 idle s sit in one place:**
+  between the last program of one batch and the first of the next (2,842 gaps, 425 ms mean). Inside a batch the
+  device has no gaps. About half of the forwards follow the previous one with no gap.
+
+| Decode state at that second | Seconds | Prefill device busy | Prefill idle |
+|---|---|---|---|
+| At its cap | 2,307 | 61.9% | 880 s |
+| Starved, prefill behind (requests waiting for preallocation) | 532 | 77.0% | 122 s |
+| Below cap, requests in transfer | 496 | 68.2% | 158 s |
+| Below cap, nothing coming | 144 | 23.3% | 110 s |
+
+- **69% of the prefill's idle time (880 s) is while the decode is full.** There the prefill is not the limit.
+- The idle time that costs throughput is the 122 s in starved phases, 115 s of it with a request ready. If all of
+  it were removed, the starved phases would shrink by about a quarter: roughly +1% to +2% at this point.
+- Per minute, device idle correlates negatively with the eviction wait (r = -0.60) and positively with the
+  scheduler's "other" and "idle" time (+0.62, +0.57): the minutes with most eviction are the busiest ones.
+- The prefill's best sustained state is 77% busy at 314K prompt tok/s, so about 408K at 100%. Two prefills
+  could then feed 2.8 decodes, not 3: at best about 40.7K per chip at 2P:3D, against 40K for 1P:1D with the decode
+  always full. **My "+20% from 2P:3D" of the entry above is withdrawn**; it used the hour's 63% instead of 77%.
+- Small requests have no wait record, so 64% of the gap time cannot be split into "request ready" or not; in
+  starved phases the split is nearly complete (115 of 126 s with a request ready).
+
+User: try the three copy candidates (more backups in flight, split large backups, less volume) and see which
+helps. From this run's counters before any change:
+- Split large backups: the synchronously copied victims are small already (89,711 nodes, 2,570 tokens each;
+  only 248 were larger than the window). One eviction copies about 43K tokens in 111 ms. Little to split.
+- More backups in flight: an eviction waits for its own copy to land before the pages are freed, so depth alone
+  does not shorten it. It helps only if pages can be freed once the copy is gathered on the device, which is a
+  cache-correctness change. Whether that is worth it depends on how the 111 ms splits into gather, waiting for
+  the previous copy, and the copy itself.
+- New log-only timers for exactly that (branch `muse-main-copy-timing`, 6d7a4d29c8, on top of
+  `muse-main-pd-best`): per direction, time queued, running, and running while the other direction runs; on the
+  scheduler, wait for the previous backup and the inline gather. Runs: `j-15c2af18-8ab0-443a-b071` (1P:1D, lpf,
+  56 lanes, cap 16) and `j-2ad03bac-65ee-4b86-8220` (1P:2D, 56 lanes, cap 5, where the prefill is the limit;
+  control `keep-host` 25,660).
+- Prediction: the copy itself (worker run time) is most of the 111 ms, gather and chain wait under 20% each;
+  overlap with loads does not slow a backup by more than 20%. Falsifier: the chain wait or the gather dominates
+  (then depth or a cheaper gather is the fix), or overlapped copies run at half speed (then the link is shared).
