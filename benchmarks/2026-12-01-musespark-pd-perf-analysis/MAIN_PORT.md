@@ -5776,3 +5776,21 @@ Plan for the high-throughput end, by size:
 4. Structural: half of the chips (the prefill's) are idle 40% of the time = 20% of all chips. The aggregated
    engine has no such idle half (43,247 at 120.4 against 37,668 at 138.0 here, 13% apart). Layouts with fewer
    prefills per decode would need about 450K sustained per prefill for 2P:3D to pay; it delivers 316K.
+
+### 05:08 UTC: cap sweep with the 37,668 recipe to fill the curve down to p90 260
+
+User: tune the recipe of `j-14520485-7d21-41c6-bd7f` (37,668 at 138.0) to make points between it and
+`j-c3de1a30-cffa-4ebf-b3ec` (1P:2D, cap 5, 56 lanes: 25,660 at 263.2), same image. Same tree
+(`muse-main-pd-best` 1cfe8e1b81), same image (`sglang-torchtpu:main-1f9d9f683c`), 1P:1D, longest prompt first;
+only the decode cap and the lanes change. Lanes keep the 56-lane run's pressure (about 29.5 lanes per request
+per s the cap serves).
+
+| Run | Cap | Lanes | Old point at this cap (first come, base tree) | Prediction | Falsifier |
+|---|---|---|---|---|---|
+| `j-d38307c9-7ed2-4aff-9765` | 14 | 52 | none | about 36.5K at p90 about 148 | below 35K |
+| `j-b817d02b-0509-4958-8d40` | 12 | 50 | `j-223fa1ca-8c2f-45f1-b636` 32,991 at 156.3 | 35.5K or more at about 160 | at or below 33.0K |
+| `j-0db77e16-4610-468c-a71d` | 10 | 46 | `j-f346b473-ba4d-462e-a651` 30,894 at 168.6 | 33.5K or more at about 175 | at or below 30.9K |
+| `j-0e57013f-82c8-4989-b67e` | 8 | 42 | `j-4e44f715-57d0-4e08-b7cd` 28,952 at 200.0 | 31K or more at about 205 | at or below 29.0K |
+| `j-77e8f743-0f88-4e83-a069` | 6 | 36 | `j-2c61977c-6d03-445c-b35d` 26,558 at 236.4 (32 lanes) | 28.5K or more at about 240 | at or below 26.6K |
+
+(Old points are 8-chip numbers: tok/s per chip from each run's own result file.)
