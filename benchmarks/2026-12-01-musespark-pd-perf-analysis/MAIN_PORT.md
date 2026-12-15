@@ -5929,3 +5929,13 @@ Run: `j-0403ccca-4e2a-40f2-8549` (1P:1D lpf 56 lanes cap 16; also carries the DM
 Prediction: with a queue of 3 or more, under 30% of the device's idle time lies inside eviction spans
 (evict_for_alloc / ack_wait); the larger part lies in load-back, result processing or launch. Falsifier: over 50%
 inside eviction spans → the eviction wait is the device's blocker after all.
+
+### 07:34 UTC (2026-12-15): cap 14 and cap 8 points of the 1P:1D lpf sweep
+
+| Run | Cap, lanes | tok/s per chip | p90 | Predicted | Old point | Prefill busy | Decode at cap |
+|---|---|---|---|---|---|---|---|
+| `j-d38307c9-7ed2-4aff-9765` | 14, 52 | 36,394 | 148.0 | ~36.5K @ 148: met | none at this cap | 55.5% | 68.3% |
+| `j-0e57013f-82c8-4989-b67e` | 8, 42 | 30,109 | 204.8 | >=31K @ ~205: 3% short | 28,951 @ 200.0 (+4.0%) | 47.8% | 74.3% |
+
+Both on the lpf and best-frontier sheets. Line so far (1P:1D lpf pd-best): 37,668 @ 138.0 (cap 16), 36,394 @ 148.0
+(14), 33,408 @ 175.8 (10), 30,109 @ 204.8 (8), 27,864 @ 236.6 (6); cap 12 `j-b817d02b-0509-4958-8d40` still running.
