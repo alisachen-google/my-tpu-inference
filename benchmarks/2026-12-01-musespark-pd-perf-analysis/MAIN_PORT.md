@@ -5600,3 +5600,43 @@ Candidates, in the order I would try them once jobs can be submitted:
 | `j-14520485-7d21-41c6-bd7f` | lpf, 56 lanes | 36.6K or more at p90 near 132 | below 35.5K |
 | `j-210f365e-c17f-4436-81eb` | lpf, 80 lanes | above the FCFS 22,728, fewer than 65 errors | at or below 22.7K, or more errors |
 | `j-69f489c8-719a-4273-b18e` | FCFS, 56 lanes, prefill write_through | above FCFS-56 32,607 if the eviction-time backup is what stalls the prefill | at or below 32.6K: backup cost just moves to the write path |
+
+## 2026-12-15 03:59 UTC: `j-7ab945b8-18bf-49cb-9b75` (lpf, 56 lanes, 36,640 at 132.7) read for what is left at the high-throughput end
+
+User: analyze this run and say how to push the high-throughput end further. `repro/lpfdeep.py`, `lpfdeep2.py`,
+`lpfdeep3.py` on rank 0's `Decode batch`, `Prefill batch` and per-minute `Cache wait diag` lines, timed hour.
+
+| Decode state | Share of hour | Running | Output tok/s | Prefill queue |
+|---|---|---|---|---|
+| At the cap | 66.3% | 16.0 | 2,215 | 1.2 |
+| Below cap, requests waiting for preallocation (transfer window of 12 full) | 14.4% | 8.8 | 1,550 | 7.0 |
+| Below cap, requests in transfer only | 12.1% | 9.0 | 1,708 | 1.2 |
+| Below cap, nothing on its way | 4.1% | 6.5 | 1,614 | 0 |
+| Below cap, transferred and waiting to join | 3.0% | 15.0 | 2,170 | 1.5 |
+
+- Mean output 2,031 tok/s against 2,215 at the cap: **keeping the decode at 16 all hour is worth at most +9%**
+  (about 40K per chip). Half of it (14.4% of the hour) is the prefill falling behind, half (16.2%) is missing demand.
+- The decode's output per request falls from 374 tok/s at 2 running to 138 at 16: total output is nearly flat
+  above 12 running (1,967 at 12, 2,215 at 16). A cap above 16 buys little output and costs p90.
+- **The prefill saturates at about 300K prompt tok/s with its device 63% busy.** While the decode is starved the
+  prefill has 7 queued and delivers 314K tok/s; at the cap 303K. It is scheduler-bound: its scheduler thread is
+  idle 1.1 s per minute. Per minute: 20.0 s waiting for forward results, 16.3 s forming the next batch (10.7 s
+  blocked on device-to-host copies at eviction, 5.3 s host load-back), 8.4 s in the queue stage, 9.7 s other.
+- In the 10 most starved minutes (32 s starved per minute): eviction waits 20.7 s, load-back 9.7 s, backup at
+  write-back 5.2 s per minute, at 290K tok/s. In the 20 minutes without starvation: 5.5 s, 2.3 s, 1.6 s.
+  65% of the hits come from host in starved phases against 42% at the cap: starvation is cold large sessions
+  coming back together, each needing an eviction with a synchronous copy plus a load-back.
+- Errors: 88 in warm-up and 4 in the timed hour, all "No responses with actual content were received".
+  Not yet traced to the server side.
+
+What follows for the high-throughput end:
+1. At 1P:1D cap 16 the decode is the ceiling and this run is within 9% of it. More lanes fill the 16% demand gap
+   but add sessions, so more eviction at the prefill; the 64 and 80 lane lpf runs now running measure that.
+2. The larger prize is the idle 37% of the prefill's chips. If the prefill delivered 440K instead of 300K
+   (eviction waits removed in saturated phases: 60 / (60 - 20.7) x 290K), 2 prefills could feed 3 decodes:
+   3 x 293K / 20 chips = 44K per chip (+20%) at the same p90, where 1P:1D cannot pass about 40K.
+   Today's 300K per prefill is why every layout other than 1:1 lost.
+3. So the engine change to make is the prefill's eviction path: copy victims to host before the allocation needs
+   the room (the window covers too few of them: 4.2M tokens a minute are still copied synchronously), and do the
+   load-back without holding the scheduler. `j-69f489c8-719a-4273-b18e` (write_through, running) is the flag-only
+   version of the first half.
