@@ -5916,3 +5916,16 @@ Eviction wait and the device (`repro/evblk.py`, same run; the user asked whether
   **What the scheduler does in the stalls over 500 ms is not known from these logs** (per-minute sums only).
 - Next: a log-only stall trace: for every scheduler pass that leaves the device idle over 300 ms with a request
   queued, the per-stage times of that pass.
+
+### 07:33 UTC (2026-12-15): scheduler span trace submitted, to overlay on the device log
+
+The existing logs hold no per-event scheduler trace (per-minute sums only), and the device log shows nothing issued
+inside the long idle gaps, so it cannot say what the host was doing. `muse-main-copy-timing` 8000f693df adds
+log-only span lines (`Sched span <name> <epoch start> <ms>`): every `run_batch` and `process_batch_result`, and
+any of get_next_batch / ingest / transfer queue / hicache events / result-ready poll / the cache timers (evict,
+ack_wait, load_back ...) that takes 30 ms or more. `repro/spanov.py` lays them over the chip's program log and
+gives, per idle gap of 100 ms or more, the innermost span covering each idle moment, split by queue depth.
+Run: `j-0403ccca-4e2a-40f2-8549` (1P:1D lpf 56 lanes cap 16; also carries the DMA timers).
+Prediction: with a queue of 3 or more, under 30% of the device's idle time lies inside eviction spans
+(evict_for_alloc / ack_wait); the larger part lies in load-back, result processing or launch. Falsifier: over 50%
+inside eviction spans → the eviction wait is the device's blocker after all.
