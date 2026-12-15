@@ -5488,3 +5488,47 @@ adds none and its eight extra passes are the `lpf` tests. Not yet run on TPU: wa
 ready for three minutes, then submits the plan file's runs on `muse-main-pd-best` and waits for them: first come
 first served at 48, 56, 64, 80 lanes and `lpf` at 56, 64, 80 lanes (1P:1D, cap 16). The plan is read when it fires;
 it will be cut down to what tonight's runs leave open. `repro/hi_intv_gsc.sh` updated (`NPF`, `SPOL`).
+
+### 00:10 UTC (2026-12-15): first `lpf` pair (56 lanes): +12.4% tok/s at equal lanes; controls; where the decode's empty slots come from
+
+1P:1D, cap 16, one hour (the session restarted at about 23:55; watchers and the midnight wave were lost with it, the
+wave was not re-armed):
+
+| Lanes, order | Run | tok/s per chip | req/s | p90 / p50 | TTFT mean / p90 | Input per request | Errors (timed hour) |
+|---|---|---|---|---|---|---|---|
+| 48, first come (base tree, 12-11) | `j-f3907970-07eb-436c-8add` | 34,004 | 1.768 | 131.0 / 158.9 | 4.0 s | 153K | 0 |
+| 48, first come (keep-host) | `j-aa48c6a4-75da-47a9-9759` | 34,576 (+1.7%) | 1.790 | 136.4 / 162.4 (+4.1%) | 4.0 / 9.8 s | 153K | 0 |
+| 56, first come | `j-751860b8-de44-4621-95da` | 32,607 | 1.900 | 135.5 / 150.3 | 11.3 / 25.5 s | 136K | 0 |
+| 56, `lpf` | `j-7ab945b8-18bf-49cb-9b75` | 36,640 (+12.4% vs 56 first come; +7.8% vs 34,004) | 1.905 (+0.3%) | 132.7 / 145.3 (-2.1%) | 11.9 / 23.4 s | 153K (+12.2%) | 4 |
+| 64, first come | `j-68937106-6fad-4c3d-a85e` | 30,995 | 1.880 | 133.3 / 149.6 | 19.3 / 33.6 s | 131K | 5 total |
+
+By prompt size at 56 lanes (req/s, TTFT mean / p90): 300K+ first come 0.184, 14.1 / 28.2 s -> `lpf` 0.241, 5.6 / 9.8 s;
+100K to 300K 0.646, 11.2 s -> 0.667, 4.9 s; 30K to 100K 0.755, 9.9 s -> 0.727, 8.6 / 21.0 s; under 30K 0.314,
+12.9 / 28.7 s -> 0.270, 43.9 / 132.1 s.
+
+- Predictions: `lpf` +7% to +12% at equal lanes: held (+12.4%, top of the range); 300K+ at 0.24 per s or more with a
+  TTFT below the mean: held; p90 within 5%: held. First come first served flat with lanes: it fell (32.6K at 56,
+  31.0K at 64), below my 33K to 35.5K.
+- **Starvation check failed:** the under-30K class waits 132 s at p90 (limit I set: 120 s), and 4 errors in the
+  timed hour against 0. The policy needs aging before any further use. No more `lpf` runs are planned until then;
+  `j-527cb131-334f-48d7-a8b6` (64 lanes) and `j-363b125e-49df-4561-96bc` (80 lanes) were still pending at midnight and
+  will start their warm-up after it; `j-50790ce3-be82-4fd2-95f4` (80, first come) ended its hour at 23:59:44.
+- The same requests per s on both sides: the whole gain is the size of the requests served.
+
+**Why the decode is below its cap 64% of the hour** (`repro/decocc.py` on rank 0's `Decode batch` lines of
+`j-f3907970-07eb-436c-8add`, one line every 0.7 s; the server's count is 36% at the cap against 31% from the client's
+first-token times):
+
+| Decode state | Share of the hour |
+|---|---|
+| At the cap (16 running) | 36.3% |
+| Below the cap, requests on their way (handshaken, at the prefill or in transfer) | 47.0% |
+| Below the cap, nothing on its way | 15.1% |
+| Below the cap, transferred requests waiting to join | 1.6% |
+
+While below the cap: 9.4 running, 3.3 on their way, 0.3 waiting for preallocation, 0.2 transferred; the prefill at
+the same second has 1.0 queued, 0.5 in bootstrap, 1.6 in flight. Running plus on-their-way reaches 16 in only 28% of
+that time. So: the lanes do not ask for 16 slots most of the time (a lane spends about 15 s of its 27 s cycle in the
+trace's tool gap), and each request that does come takes about 1.75 s at the prefill and on the wire (3.1 in transit
+at 1.77 per s) before it can decode. With a prefill path of zero length the decode would be at its cap about 54% of
+the hour (36.3% + 28% of 63.7%); the other 46% is missing demand at 48 lanes.
