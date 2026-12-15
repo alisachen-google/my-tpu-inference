@@ -5718,3 +5718,27 @@ helps. From this run's counters before any change:
 - Prediction: the copy itself (worker run time) is most of the 111 ms, gather and chain wait under 20% each;
   overlap with loads does not slow a backup by more than 20%. Falsifier: the chain wait or the gather dominates
   (then depth or a cheaper gather is the fix), or overlapped copies run at half speed (then the link is shared).
+
+## 2026-12-15 05:01 UTC: combined branch results: 37,668 at p90 138.0 (new best P/D point); write_through loses 16%
+
+1P:1D, cap 16, one timed hour each, branch `muse-main-pd-best` (keep-host + lpf + decode host-gap commits):
+
+| Run | Setting | tok/s per chip | p90 / p50 | TTFT mean / p90 | Errors in timed hour | Against |
+|---|---|---|---|---|---|---|
+| `j-01e5e15d-747b-48ff-987e` | first come, 48 lanes | 34,959 | 143.0 / 173.0 | 4.0 / 10.0 s | 0 | `j-aa48c6a4-75da-47a9-9759` 34,576 at 136.4: +1.1%, p90 +4.8% |
+| `j-14520485-7d21-41c6-bd7f` | lpf, 56 lanes | 37,668 | 138.0 / 151.1 | 10.0 / 19.0 s | 0 (85 in warm-up) | `j-7ab945b8-18bf-49cb-9b75` 36,640 at 132.7: +2.8%, p90 +4.0% |
+| `j-69f489c8-719a-4273-b18e` | first come, 56 lanes, prefill write_through | 27,269 | 124.2 / 146.8 | 17.2 / 43.2 s | 1 | `j-751860b8-de44-4621-95da` 32,607 at 135.5: -16.4% |
+
+- Predictions: first come 48 lanes 34.6K to 35.5K: held. lpf 56 lanes 36.6K or more: held (37,668, +10.8% over
+  the 34,004 base point with p90 +5%). write_through above 32.6K: **falsifier fired** (-16%); with keep-host on the
+  decode it is worse than before, not better. write_through is closed for this layout.
+- lpf, 56 lanes, wait by prompt size (TTFT mean / p90): under 30K 34.9 / 92.9 s (132 s in the earlier run),
+  30K to 100K 7.7 / 17.6 s, 100K to 300K 4.3 / 7.2 s, 300K+ 4.9 / 7.4 s. No timed-hour errors this time. Under
+  my 120 s limit, on one run; aging is still owed.
+- The decode host-gap commits are worth about +1% to +3% throughput and +4% to +5% p90 at this end (one pair
+  each; inside what two runs of one setting can differ by, so not claimed as a gain yet).
+- Published: `j-14520485-7d21-41c6-bd7f` on sheets `alisachen-muse-tpu7x-pd-lpf-agentx` and
+  `alisachen-muse-tpu7x-pd-best-frontier`; `j-01e5e15d-747b-48ff-987e` on keep-host and best-frontier;
+  `j-69f489c8-719a-4273-b18e` on keep-host. Dash `d-98daa381-510e-4d1f-8641`.
+- Still running: `j-527cb131-334f-48d7-a8b6` (lpf 64 lanes, restarted), `j-210f365e-c17f-4436-81eb` (lpf 80
+  lanes), and the two copy-timing runs `j-15c2af18-8ab0-443a-b071`, `j-2ad03bac-65ee-4b86-8220`.
