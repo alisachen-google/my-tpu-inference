@@ -5970,3 +5970,20 @@ Predictions: 1P:1D cap 32: 38K to 40K at p90 75 to 95. 2P:1D cap 32: 38K to 42K 
 Falsifiers: 1P:1D cap 32 at or below 37,668; 2P:1D below 35K (as the fcfs prefill-heavy layouts were: 20K to 28K).
 `j-95f88b9e-6279-46e5-84d9` (DMA timers only) was preempted back to the queue and deleted: the span run
 `j-fecf2f33-2d46-46a3-a928` carries the same timers.
+
+### 08:29 UTC (2026-12-15): cap 12 point; the 1P:1D lpf line is complete
+
+`j-b817d02b-0509-4958-8d40` (cap 12, 50 lanes; preempted at 06:31 and rerun under the same id): 34,689 tok/s per
+chip at p90 162.8 (old cap 12 point `j-223fa1ca-8c2f-45f1-b636`: 32,990 @ 156.3, +5.2% and +4% p90). Predicted
+>=35.5K @ ~160: 2% short. Its diag files hold both attempts, so no balance table for this run.
+
+| Cap, lanes | Run | tok/s per chip | p90 |
+|---|---|---|---|
+| 16, 56 | `j-14520485-7d21-41c6-bd7f` | 37,668 | 138.0 |
+| 14, 52 | `j-d38307c9-7ed2-4aff-9765` | 36,394 | 148.0 |
+| 12, 50 | `j-b817d02b-0509-4958-8d40` | 34,689 | 162.8 |
+| 10, 46 | `j-0db77e16-4610-468c-a71d` | 33,408 | 175.8 |
+| 8, 42 | `j-0e57013f-82c8-4989-b67e` | 30,109 | 204.8 |
+| 6, 36 | `j-77e8f743-0f88-4e83-a069` | 27,864 | 236.6 |
+
+All on the lpf and best-frontier sheets of `d-98daa381-510e-4d1f-8641`.
