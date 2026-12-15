@@ -5987,3 +5987,27 @@ chip at p90 162.8 (old cap 12 point `j-223fa1ca-8c2f-45f1-b636`: 32,990 @ 156.3,
 | 6, 36 | `j-77e8f743-0f88-4e83-a069` | 27,864 | 236.6 |
 
 All on the lpf and best-frontier sheets of `d-98daa381-510e-4d1f-8641`.
+
+### 09:36 UTC (2026-12-15): ratio layouts with lpf: all below the 1P:1D line; the falsifier fired
+
+| Run | Layout, cap, lanes | Chips | tok/s per chip | p90 / median | TTFT mean / p90 | Errors |
+|---|---|---|---|---|---|---|
+| `j-f0d3263d-54bc-4606-b270` | 2P:3D, 16, 144 | 20 | 31,192 | 154.3 / 204.8 | 16.9 / 37.6 s | 341 |
+| `j-c50ffb34-9254-4bf0-aefd` | 2P:3D, 16, 168 | 20 | 28,003 | 157.9 / 224.1 | 26.1 / 65.7 s | 787 |
+| `j-4164974f-8b44-4897-a146` | 2P:3D, 12, 150 | 20 | 30,816 | 172.1 / 200.4 | 19.6 / 45.3 s | 575 |
+| `j-33f54287-64aa-4332-98e5` | 3P:4D, 16, 224 | 28 | 28,512 | 155.9 / 225.2 | 21.8 / 52.4 s | 858 |
+| `j-9ebf5e44-55f2-4ea8-be08` | 3P:5D, 12, 250 | 32 | 26,031 | 180.6 / 253.5 | 21.7 / 50.8 s | 968 |
+| `j-e4e58a91-5e75-4bfa-81fa` | 4P:5D, 16, 280 (retry) | 36 | 28,984 | 153.3 / 222.4 | 18.8 / 41.9 s | 1,168 |
+
+- Falsifier (cap-16 layouts below 37.7K) fired for every layout: 17% to 26% under 1P:1D at cap 16 (37,668 @ 138.0),
+  with worse TTFT and hundreds of errors. Published to the lpf sheet only. The 4P:5D retry ran clean, so the first
+  attempt's exit 137 was infrastructure.
+- Why (`pfidle.py`, `j-f0d3263d-54bc-4606-b270`, prefill 0 against three of its decode logs): the decodes are at
+  cap only 12% to 18% of the hour (1P:1D: 70%) and "starved, prefill behind" 26% to 58%; mean output 1,565 to
+  1,706 tok/s against 2,350 to 2,456 at cap. Yet the prefill is only 69% busy, with 4 to 7 requests queued and 14
+  to 32 in bootstrap at the end of its idle gaps (1P:1D: 0.5 and 1.0). So more decode per prefill does not help:
+  the prefill does not deliver more than about 290K prompt tok/s per 4 chips even with work waiting, and the extra
+  decode chips idle. The idea "prefill is 40% idle, so give it more decode" was wrong: that idle is not usable
+  capacity as the scheduler runs today.
+- This makes the prefill's own idle-with-work the one lever at the high-throughput end; the span run
+  `j-fecf2f33-2d46-46a3-a928` measures what it is made of.
