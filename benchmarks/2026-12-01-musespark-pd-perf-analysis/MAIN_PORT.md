@@ -5794,3 +5794,19 @@ per s the cap serves).
 | `j-77e8f743-0f88-4e83-a069` | 6 | 36 | `j-2c61977c-6d03-445c-b35d` 26,558 at 236.4 (32 lanes) | 28.5K or more at about 240 | at or below 26.6K |
 
 (Old points are 8-chip numbers: tok/s per chip from each run's own result file.)
+
+### 05:25 UTC: hit rate of the best point; 2P:3D with the best recipe, to use the prefill's idle time
+
+- Prefill KV cache hit rate, timed hour, rank 0 batch lines: `j-14520485-7d21-41c6-bd7f` 96.77% (1,040M cached,
+  34.7M new tokens; 58.0% of hits from device, 42.0% from host); `j-7ab945b8-18bf-49cb-9b75` 96.62% (56.9% /
+  43.1%). The 48-lane first-come runs were at 96.6% to 97.0%: no decrease with 56 lanes under longest prompt first.
+- User: should the P/D ratio be tuned further so the prefill is not idle. The prefill delivers 307K prompt tok/s
+  at 58% busy while the decode is full (warm cache), so by compute one prefill could feed about 1.5 decodes. What
+  stopped every earlier ratio layout at this end was sessions per prefill (hit rate 0.959 -> 0.922 from 48 to 88
+  lanes per prefill, first come first served, before keep-host). Longest prompt first cut the eviction wait by
+  40% at 56 lanes, so the question is open again. Same tree and image, cap 16, lpf:
+
+| Run | Layout | Lanes (per prefill) | Prediction | Falsifier |
+|---|---|---|---|---|
+| `j-f0d3263d-54bc-4606-b270` | 2P:3D, 20 chips | 144 (72) | 38K to 41K at p90 about 135, hit rate 0.955 or more | below 37.7K: no gain over 1P:1D |
+| `j-c50ffb34-9254-4bf0-aefd` | 2P:3D, 20 chips | 168 (84) | 37K to 42K; hit rate tells whether 84 sessions fit | hit rate under 0.94 and below 37.7K |
