@@ -6190,3 +6190,32 @@ our P/D profile (`agentic.py`):
 - Mistake: a dry run of the nap script created a real JobSet `drytest` at 21:52 UTC (DRY does not pass through
   `ub_run.sh`). Deleted within a minute, with its ConfigMap; nothing ran.
 - `mt24c24` and `mt20c16` are in their timed phase (21:50 and 21:46 UTC), ending about 22:35.
+
+### 22:10 UTC (2026-12-16): draft kernels merged into the P/D branch (local), tests planned for 00:03 UTC
+
+User: merge the draft-kernel code into our branch and test it.
+
+- Merge commit `1010e1ef61` on local branch `muse-main-pd-dflash2` (parents `muse-main-pd-best` 1cfe8e1b81 and
+  upstream `c8f31aee62`, PR 2944 head). Not pushed. Done by a subagent; its report, in short:
+  - Upstream #2749 is the upstream port of our spec fast-path commits and #2748 of our q4 megakernel work. The
+    speculative step files are upstream's with our step diagnostics re-applied; the Muse decode megakernel keeps
+    our kernels with upstream's planning guards. One deliberate deviation: our fp8 KV ring stays on above 64 rows.
+  - No longer read (always on upstream): `SGLANG_TPU_SPEC_H2D_NONBLOCKING`, `SGLANG_TPU_SPEC_DEFER_RELAY_STORES`.
+    So the decode with the three new switches off is not byte-for-byte today's decode.
+  - A real fix found on the way: upstream resolves `raiden` to `tpu-sync`, and our decode-DRAM offload startup
+    check compared against the literal `raiden`; left alone it would refuse every windowed draft.
+  - `MUSE_PD_SAL_DRAFT` is not read by this branch at all; the megakernel P/D decode already uses the token-major
+    draft pool the draft kernels accept. No profile change needed.
+  - The draft kernels serve at most 16 requests at verify width 4; larger batches fall back to the unfused path.
+  - CPU unit tests (Python 3.12): spec hooks 54, dflash step kernels 101 (6 skipped, need TorchTPU), draft
+    megakernel 57, KV writer 3, head top-k 5, megakernel config 20, overlap utils 12, eagle3 36, q4 defaults 3,
+    offload validation 43: all passed. Nothing ran on a TPU. `MKConfig` for q 1/4/8 and 1 to 64 requests is
+    identical before and after the merge.
+- Not verified, to be shown by the runs: the image `main-1f9d9f683c` runs the merged tree; the draft checkpoint
+  passes the kernels' startup checks; behaviour with the switches off matches today's decode.
+- Runs (nap, timer at 00:03 UTC, `repro/midnight_dflash.sh`), decode switches only:
+  - `kvdfon`: fast 128K two-round accuracy check, kernels on.
+  - `df8off`, `df8on`: cap 8, 42 lanes; `df16on`: cap 16, 56 lanes. Pre-merge references: `g8ctl` (same wave)
+    and `spn16lpf` (34,054 @ 141.7).
+  - Prediction (on against off): cap 8 p90 +5% to +8%; cap 16 p90 +3% to +5%, throughput +1% to +4%. Merged-off
+    against pre-merge: within 2%. Falsifier: under +2% p90 at cap 8, an accuracy miss in `kvdfon`, or more errors.
