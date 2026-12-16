@@ -6219,3 +6219,22 @@ User: merge the draft-kernel code into our branch and test it.
     and `spn16lpf` (34,054 @ 141.7).
   - Prediction (on against off): cap 8 p90 +5% to +8%; cap 16 p90 +3% to +5%, throughput +1% to +4%. Merged-off
     against pre-merge: within 2%. Falsifier: under +2% p90 at cap 8, an accuracy miss in `kvdfon`, or more errors.
+
+### 22:40 UTC (2026-12-16): transfer limit: no gain at cap 24 (falsifier fired); +7% at cap 16 needs a repeat
+
+| Run (carrier job) | Cap, lanes, limit | tok/s per chip | p90 / median | TTFT mean / p90 | Errors | Against control |
+|---|---|---|---|---|---|---|
+| `spn24lpf` (`j-d3e6dd46-a364-420b-990f`) | 24, 64, 12 | 34,925 | 101.3 / 113.7 | 12.8 / 31.0 s | 133 | control |
+| `mt24c24` (`j-756b5460-e053-4668-8810`) | 24, 64, 24 | 35,255 | 102.8 / 115.7 | 12.6 / 28.5 s | 91 | +0.9%, p90 +1.5% |
+| `spn16lpf` (`j-b87010d4-2936-41fe-bdb5`) | 16, 56, 12 | 34,054 | 141.7 / 156.1 | 9.9 / 19.9 s | 90 | control (run a day earlier) |
+| `mt20c16` (`j-d23a438a-756a-46cb-b0c1`) | 16, 56, 20 | 36,427 | 139.7 / 154.4 | 7.9 / 15.7 s | 73 | +7.0%, p90 -1.4% |
+
+- Cap 24: prediction 36.5K or more; measured 35,255, under the 35.3K falsifier. The idea was wrong there.
+  `pfidle.py`: with the limit at 24 the waiting moved from the decode's gate to the prefill's queue (17.6 queued
+  against 7.1 while the decode is starved) and the prefill delivers the same 306K prompt tok/s at 84% busy.
+  Decode starved 28.9% against 36.6%, in transfer 24.0% against 15.3%, at cap 40.9% against 42.5%. The prefill is
+  the bound, not the gate. Closed for caps above 16.
+- Cap 16: prediction within 2%; measured +7.0% with lower TTFT. Not believed yet: the control ran a day earlier
+  and nap runs differ by a few percent between days. Same-wave pair at 00:05 UTC: `mt12c16b` (limit 12) and
+  `mt20c16b` (limit 20). Prediction: under +3%. If it holds at +5% or more, limit 20 becomes the default.
+- Both on the lpf sheet only.
