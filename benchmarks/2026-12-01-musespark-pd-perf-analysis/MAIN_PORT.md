@@ -6085,3 +6085,29 @@ throughput; lpf sheet only.
 - Reruns on nap ubench, 2,700 s timed phase, `muse-main-copy-timing` 1005d6a44d, `repro/nap_1p1d_lpf.sh`:
   `spn16lpf` (cap 16, 56 lanes) and `spn24lpf` (cap 24, 64 lanes). Same predictions as at 13:36. A watcher removes
   either one that is not sending load by 22:25 UTC.
+
+### 20:50 UTC (2026-12-16): prefill idle by scheduler step, full 45-minute runs on nap (span lines on)
+
+| Run (carrier job) | Cap, lanes | tok/s per chip | p90 / median | TTFT mean / p90 | Errors |
+|---|---|---|---|---|---|
+| `spn16lpf` (`j-b87010d4-2936-41fe-bdb5`) | 16, 56 | 34,054 | 141.7 / 156.1 | 9.9 / 19.9 s | 90 |
+| `spn24lpf` (`j-d3e6dd46-a364-420b-990f`) | 24, 64 | 34,925 | 101.3 / 113.7 | 12.8 / 31.0 s | 133 |
+
+`repro/spanov.py pd0.<run>.txt.gz 30 2700`, chip 0x0x0_TC0 against rank 0:
+
+| | cap 16 | cap 24 |
+|---|---|---|
+| Prefill device idle, share of window | 32.8% (885 s) | 34.1% (920 s) |
+| No request in the waiting queue, share of idle | 78.3% | 73.9% |
+| Request waiting, share of idle | 21.7% (190 s, 7.0% of window) | 26.1% (230 s, 8.5% of window) |
+| of which batch formation outside eviction | 13.3% | 15.5% |
+| of which eviction ack wait | 5.3% | 7.8% |
+| of which rest of eviction | 2.1% | 1.8% |
+
+- Cap 16: prediction 8% to 15% of idle with a request waiting; measured 21.7% (the 20-minute partial run gave
+  10.2%). Cap 24: prediction over 40%; measured 26.1% (falsifier under 25% not fired, but the prediction missed).
+- Eviction holds the device 7% to 10% of its idle time (2.4% to 3.3% of the window). Batch formation outside
+  eviction holds it 13% to 16% (4.3% to 5.1% of the window). Removing both completely is worth at most 7.0% to
+  8.5% more prefill device time. Most idle is still "no request in the queue".
+- nap 45-minute runs read lower than the gsc one-hour runs (34.1K against 37.7K at cap 16); both on the lpf sheet
+  only. ADC refreshed 20:40 UTC, bucket copy deleted.
