@@ -6124,3 +6124,45 @@ throughput; lpf sheet only.
     under 35.3K (+1%), or errors more than double (133).
   - `mt20c16`: cap 16, 56 lanes, limit 20. Prediction: within 2% of 34,054 (at the cap only about 5 are in
     transfer). It is the check that a larger limit does not hurt the running batch.
+
+### 21:40 UTC (2026-12-16): what is new in the aggregated run `j-6b763906-cc40-40b4-aa48`, and what of it applies to P/D
+
+User: analyze the code or config behind that run (dash `d-4aaa44ce-fde5-4e63-a01b`) and try it on our P/D curve.
+
+- The run (another user's, 4 chips, exos cluster, image `muse-dflash-int-aa4b57268c`): 39,173 tok/s per chip at
+  p90 155.9 / median 218.2 (that dash plots the median), 32 lanes, running 12, interval 128, adaptive interval
+  off. That is our capped-batch aggregated profile (12, 4, 128: `j-d184d1dd-3d62-46f2-bb47`, 39,511 @ 167.0 /
+  219.7) plus three new switches: `SGLANG_TPU_DFLASH_DRAFT_MEGAKERNEL`, `SGLANG_TPU_DFLASH_FUSED_HEAD_TOPK`,
+  `SGLANG_TPU_DFLASH_FUSED_KV_WRITER`. The other knobs (`SGLANG_OPT_UNIFIED_CACHE_FREE_OUT_OF_WINDOW_SLOTS`,
+  `SGLANG_TPU_MUSE_MK_MAX_ROWS`) are already in our runs.
+- What the three switches are: the DFlash2 draft step as one fused Pallas program, a fused fp8 LM head with exact
+  top-k, and a fused draft KV writer (upstream PRs 2939 to 2942; PR 2944 enables them on P/D decode workers).
+- Their own A/B on the same image (switches on against off, one-hour runs, same lanes):
+
+| Lanes | tok/s per chip, off -> on | p90, off -> on | Median, off -> on |
+|---|---|---|---|
+| 4 | 9,076 -> 9,140 (+0.7%) | 512.3 -> 554.9 (+8.3%) | 576.4 -> 665.7 (+15.5%) |
+| 8 | 14,905 -> 15,213 (+2.1%) | 419.0 -> 451.9 (+7.9%) | 482.3 -> 542.4 (+12.5%) |
+| 16 | 25,166 -> 26,791 (+6.5%) | 247.7 -> 260.9 (+5.3%) | 344.8 -> 374.7 (+8.7%) |
+| 22 | 35,442 -> 36,010 (+1.6%) | 134.1 -> 136.6 (+1.9%) | 195.1 -> 203.9 (+4.5%) |
+| 32 (running 20) | 41,988 -> 42,507 (+1.2%) | 104.2 -> 106.6 (+2.3%) | 134.7 -> 138.4 (+2.7%) |
+
+  Jobs: off `j-a09180dc-7a59-477f-b633`, `j-9f7f1fdd-2012-4767-bb36`, `j-4541d8ef-17a0-4301-8f20`,
+  `j-32d3e0a2-820d-4c59-930b`, `j-cd7f8566-eab1-4956-bc61`; on `j-0eaae7c2-789f-4045-95c0`,
+  `j-c6252b0d-9f82-4e97-8d0b`, `j-61f293c0-bccb-4dcd-b3eb`, `j-f929055c-d250-4885-a6ce`,
+  `j-b74eb8f5-2721-4bda-a7ac`.
+- Reading: a faster decode step, worth most where the batch is small (+8% p90 at 4 to 8 lanes, +5% at 16, about
+  +2% at 22 and above). For P/D this is the decode engine, and the small-cap half of our curve (caps 4 to 12) is
+  where it should pay; at cap 16 expect about +5% p90 and a few percent of throughput.
+- Applying it: not a config change. Merging upstream `c8f31aee62` (PR 2944 head) into `muse-main-pd-best`
+  conflicts in 20 files (about 78 hunks): it sits on upstream's spec-step rewrite (#2749), which overlaps our own
+  spec fast-path and decode megakernel ports. The upstream tree alone cannot serve our decode (our profile
+  handling in `agentic.py` is not there), and the draft megakernel rejects the seq-along-lane draft pool our
+  decode profile uses (`MUSE_PD_SAL_DRAFT=1`). Merge in progress on branch `muse-main-pd-dflash2` (worktree
+  `wt-pd-dflash2`), local only.
+- Prediction for the merged tree (decode switches on against off, 1P:1D lpf): cap 8 p90 +5% to +8% at equal
+  throughput; cap 16 p90 +3% to +5%, throughput +1% to +4%. Falsifier: under +2% p90 at cap 8, or any accuracy
+  or early-stop regression.
+- nap tooling can now stage a second tree for the decode pods (`ubench_submit.sh` UB_DTREE, `ubench_port.py`).
+- Freed scratch space (disk was full): removed my clean worktrees `wt-bisect`, `wt-main-clean`, `wt-main-rebased`
+  (branches kept).
