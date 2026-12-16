@@ -6166,3 +6166,27 @@ User: analyze the code or config behind that run (dash `d-4aaa44ce-fde5-4e63-a01
 - nap tooling can now stage a second tree for the decode pods (`ubench_submit.sh` UB_DTREE, `ubench_port.py`).
 - Freed scratch space (disk was full): removed my clean worktrees `wt-bisect`, `wt-main-clean`, `wt-main-rebased`
   (branches kept).
+
+### 21:55 UTC (2026-12-16): everything on that curve that could apply to P/D, and the plan
+
+User: try all new changes from the curve of `j-6b763906-cc40-40b4-aa48` (sheet
+`kaimaeda-muse-dflash2-pallas-pareto-aa4b57268c`) that can apply to P/D. Read from the upstream profile behind
+it (`benchmark/tpu/recipe/configs/muse_spark/agentx.py` at `c8f31aee62`), switch by switch against our tree and
+our P/D profile (`agentic.py`):
+
+| Change on that curve | In our code | In our P/D profile | Applies to P/D | State |
+|---|---|---|---|---|
+| Fused DFlash2 draft step, head top-k, draft KV writer (three switches) | no | no | decode | merge of `c8f31aee62` in progress (`muse-main-pd-dflash2`) |
+| `SGLANG_TPU_ENABLE_NN_MODULE_GUARD_FILTER=1`, `SGLANG_TPU_DECODE_SKIP_GUARD_EVAL=1` (host launch path of the frozen draft and verify forwards) | yes | no | decode | config only: A/B after 00:00 UTC |
+| `SGLANG_HICACHE_QUIET_SYNC_EVERY=50` (back off the per-step HiCache ack reduce) | no (upstream main) | no | prefill and decode | comes with the merge |
+| 8-token draft block at 1 to 2 running requests (`bs8` point) | 8-token verify yes; block-8 draft kernel no | used at caps 1 to 3 | decode, lowest caps | comes with the merge |
+| `prefill_decode_interval_min_bs` (end the interval early when few requests decode) | n/a | n/a | no: aggregated scheduler only | |
+| Running 12 / interval 128 / adaptive interval off, `MK_MAX_ROWS`, free out-of-window slots | yes | yes | already ours | |
+
+- Guard-switch wave (nap, 2,700 s, tree `muse-main-copy-timing` 1005d6a44d, submitted by a timer at 00:02 UTC):
+  `g8ctl` (cap 8, 42 lanes), `g8grd` (same plus the two switches on the decode), `g16grd` (cap 16, 56 lanes, plus
+  the switches; control `spn16lpf` 34,054 @ 141.7). Prediction: p90 +1% to +3% at cap 8, 0% to +2% at cap 16,
+  throughput unchanged. Falsifier: under +1% p90 at cap 8, or any serving-time compile or error increase.
+- Mistake: a dry run of the nap script created a real JobSet `drytest` at 21:52 UTC (DRY does not pass through
+  `ub_run.sh`). Deleted within a minute, with its ConfigMap; nothing ran.
+- `mt24c24` and `mt20c16` are in their timed phase (21:50 and 21:46 UTC), ending about 22:35.
