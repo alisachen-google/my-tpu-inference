@@ -6111,3 +6111,16 @@ throughput; lpf sheet only.
   8.5% more prefill device time. Most idle is still "no request in the queue".
 - nap 45-minute runs read lower than the gsc one-hour runs (34.1K against 37.7K at cap 16); both on the lpf sheet
   only. ADC refreshed 20:40 UTC, bucket copy deleted.
+
+### 20:45 UTC (2026-12-16): next idea: the decode's transfer limit of 12 at caps above 16
+
+- Evidence: at cap 24 and 32 the decode is "starved, prefill behind" 44% to 67% of the hour with 36 to 42 requests
+  in bootstrap, while 74% to 78% of the prefill's idle time has no request in its queue. The decode admits at most
+  `SGLANG_DECODE_MAX_TRANSFER_REQS=12` requests to the prefill at once (set in the run script since the cap-16
+  work), so above cap 16 the prefill can be short of work while requests wait for preallocation.
+- gsc is still stopped (`cdk-cluster-queue` Stopped since 2026-12-15 12:05 UTC). Runs on nap ubench, 2,700 s,
+  tree `muse-main-copy-timing` 1005d6a44d, controls `spn24lpf` (34,925 @ 101.3) and `spn16lpf` (34,054 @ 141.7):
+  - `mt24c24`: cap 24, 64 lanes, limit 24. Prediction: 36.5K or more (+4.5%), p90 within 5 of 101. Falsifier:
+    under 35.3K (+1%), or errors more than double (133).
+  - `mt20c16`: cap 16, 56 lanes, limit 20. Prediction: within 2% of 34,054 (at the cap only about 5 are in
+    transfer). It is the check that a larger limit does not hurt the running batch.
