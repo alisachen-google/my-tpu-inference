@@ -6125,7 +6125,7 @@ throughput; lpf sheet only.
   - `mt20c16`: cap 16, 56 lanes, limit 20. Prediction: within 2% of 34,054 (at the cap only about 5 are in
     transfer). It is the check that a larger limit does not hurt the running batch.
 
-### 21:40 UTC (2026-12-16): what is new in the aggregated run `j-6b763906-cc40-40b4-aa48`, and what of it applies to P/D
+### 21:10 UTC (2026-12-16): what is new in the aggregated run `j-6b763906-cc40-40b4-aa48`, and what of it applies to P/D
 
 User: analyze the code or config behind that run (dash `d-4aaa44ce-fde5-4e63-a01b`) and try it on our P/D curve.
 
