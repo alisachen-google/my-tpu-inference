@@ -6770,3 +6770,36 @@ disagg-dynamo-dflash2-variants.yaml` (SemiAnalysisAI/InferenceX, read 2026-12-17
   needs EP experts in this tree). Resubmitted as `tpn16c` with the flag dropped (an older, slower TP prefill
   program: tests KV room, not a like-for-like program swap). Decode weights are 7.36 GB per rank smaller than the
   prefill's (35.49 against 28.13 GB free after loading), so the premise stands.
+
+### 10:47 UTC (2026-12-17): session affinity with prefix-aware placement in our router (the GB300 recipe's scheme); smoke test; 2P:2D pair
+
+User: use the GB300 scheme (the prefill keeps the prefix cache and the router sends a session back to the prefill
+that holds its prefix, 4-hour affinity); change the code where needed, smoke-test, then measure end to end.
+
+- What we already had: the prefill keeps the prefix cache (radix tree plus host tier), and
+  `ROUTER_KIND=stickyproxy` pins a session (`X-Correlation-ID`) to one prefill for the life of the proxy. With one
+  prefill (1P:1D) there is nothing to route. The gap was in multi-prefill layouts: a NEW session (a sub-agent, a
+  fork) was placed by session count only, so it missed the prefill holding its parent's prefix (LESSONS: hit rate
+  0.94 to 0.95 at 2P:2D, 16% to 24% lost per chip). Dynamo's `kv` router mode places by cached-prefix overlap.
+- Change (recipe `musespark-pd-agentx.jsonnet`, the proxy's Python):
+  - a session keeps its prefill until it has been silent for `STICKY_AFFINITY_TTL_S` (default 14,400 s);
+  - a new session's prompt text is cut into blocks of `STICKY_PREFIX_BLOCK_CHARS` (4,096) and fingerprinted
+    cumulatively (up to 64 blocks); it goes to the prefill that has served the longest leading run of it, if that
+    prefill leads by `STICKY_PREFIX_MIN_LEAD_BLOCKS` (1) and carries at most `STICKY_PREFIX_BALANCE_SLACK` (4) more
+    active sessions than the lightest; otherwise to the lightest, as before;
+  - a prefill that has never been given a session takes the next new one, so the preamble every conversation
+    shares ends up on all prefills and stops attracting;
+  - fingerprints and pins are forgotten after the affinity time; the summary line counts placements by prefix and
+    by load.
+- Smoke test (local, real HTTP through the proxy to two fake sub-routers, `repro/sticky_proxy_smoke.py`): a session
+  stays on its prefill; an unrelated session goes to the other one; sub-agents follow their parent's prefix;
+  after the slack the lighter prefill takes them; bodies arrive byte-identical; keyless requests alternate; after
+  the affinity time forgotten prefixes do not attract. The first version failed this test (the shared preamble
+  pulled every new session to the first prefill); fixed with the cold-prefill rule. Now passes.
+- End to end (nap, 2,700 s, merged tree with kernels default, lpf, 2P:2D, 112 lanes, cap 16, 16 chips):
+  `rp22` (new placement) against `rl22` (same proxy, `STICKY_PREFIX_MIN_LEAD_BLOCKS=1000000`: load only).
+  Prediction: `rp22` at least 5% above `rl22` and within 10% of 1P:1D (36.2K), with placements by prefix a
+  visible share of new sessions. Falsifier: under 2% apart, or almost no placement by prefix (then the trace's
+  sub-agents do not share a prefix long enough to matter).
+- Also: `mf985c16` (static fraction 0.985) failed at start-up as calculated (a 1.58 GB program load against
+  0.95 GB free); `mf97c16` started with a 5.44M-token pool (+8.1%), 2.01 GB free per rank.

@@ -16,5 +16,12 @@ U=/mnt/disks/scratch/alisachen/ubench-muse/ub_run.sh; T=${TREE:-/mnt/disks/scrat
 [ -z "$(git -C $T status --short)" ] || { echo "tree $T is not clean: not submitting"; exit 1; }
 for spec in "$@"; do read -r n l r d mt dx <<< "$spec"; dea=${DEA/MAX_TRANSFER_REQS\\\":\\\"12/MAX_TRANSFER_REQS\\\":\\\"${mt:-12}}
   for kv in $(echo "${dx:-}" | tr ',' ' '); do dea="$dea,"'\"'"${kv%%=*}"'\":\"'"${kv#*=}"'\"'; done
-  env NP=1 ND=1 ${DTREE:+DTREE=$DTREE} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":'"${PFRUN:-16}"',\"schedule_policy\":\"lpf\"'"${PAXX:+,$PAXX}" DAX='\"schedule_policy\":\"lpf\"' DEX="$dea" PX="$PXA" PEX="$PEA" bash $U $n repro/submkep.sh $l $r ${d:-2700} $n 2>&1 | tail -6 | cut -c1-220
+  # NPF / NDC: prefill and decode engines (default 1 each). More than two engines go behind the session-pinning
+  # proxy (ROUTER_KIND=stickyproxy: session affinity plus placement of new sessions by prompt prefix).
+  np=${NPF:-1}; nd=${NDC:-1}; rx=""
+  if [ $((np + nd)) -gt 2 ]; then
+    idle=""; [ $(( (np + nd) % 2 )) = 1 ] && idle="IDLE_PODS=1 "
+    rx="${idle}ROUTER_KIND=stickyproxy ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=manual ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn CLIENT_ENV={\"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID\":\"1\"}"
+  fi
+  env NP=$np ND=$nd ${rx:+RX="$rx"} ${DTREE:+DTREE=$DTREE} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":'"${PFRUN:-16}"',\"schedule_policy\":\"lpf\"'"${PAXX:+,$PAXX}" DAX='\"schedule_policy\":\"lpf\"' DEX="$dea" PX="$PXA" PEX="$PEA" bash $U $n repro/submkep.sh $l $r ${d:-2700} $n 2>&1 | tail -6 | cut -c1-220
 done

@@ -191,7 +191,7 @@ local fetchContainer = {
 // Content-Length are passed through as they arrive, answers are relayed chunk by chunk. No at-signs in here: fill().
 local stickyProxyPy =
   |||
-    import asyncio, os, sys, time
+    import asyncio, hashlib, json, os, sys, time
     import aiohttp
     from aiohttp import web
 
@@ -204,8 +204,22 @@ local stickyProxyPy =
     KEEPALIVE_S = float(os.environ["STICKY_KEEPALIVE_S"])
     HEALTH_PATH = os.environ.get("STICKY_HEALTH_PATH") or "/health"
     HEALTH_TIMEOUT_S = float(os.environ.get("STICKY_HEALTH_TIMEOUT_S") or 30)
-    # session key -> sub-router index (kept for the life of the proxy), and the start time of its last request
+    # A session stays on its sub-router until it has been silent this long (its prefill holds its prefix).
+    AFFINITY_TTL_S = float(os.environ.get("STICKY_AFFINITY_TTL_S") or 14400)
+    # Placement of a new session by prompt prefix: the prompt text is cut into blocks of this many characters and
+    # each leading run of whole blocks gets a fingerprint. A new session goes to the sub-router that has served the
+    # longest run of its prompt (a sub-agent or a fork lands where its parent's prefix is cached), unless that
+    # sub-router does not lead by MIN_LEAD blocks or already carries BALANCE_SLACK more active sessions than the
+    # lightest one; then the lightest one takes it.
+    PREFIX_BLOCK_CHARS = int(os.environ.get("STICKY_PREFIX_BLOCK_CHARS") or 4096)
+    PREFIX_MAX_BLOCKS = int(os.environ.get("STICKY_PREFIX_MAX_BLOCKS") or 64)
+    PREFIX_MIN_LEAD = int(os.environ.get("STICKY_PREFIX_MIN_LEAD_BLOCKS") or 1)
+    PREFIX_BALANCE_SLACK = int(os.environ.get("STICKY_PREFIX_BALANCE_SLACK") or 4)
+    # session key -> sub-router index, and the start time of its last request
     assign, last = {}, {}
+    # prefix fingerprint -> {sub-router index: time it was last served there}
+    seen = {}
+    by_prefix, by_load, expired = [0], [0], [0]
     rr = [0]
     sessions, requests, inflight, errors, gone = [0] * N, [0] * N, [0] * N, [0] * N, [0] * N
     nokey = [0]
@@ -226,19 +240,90 @@ local stickyProxyPy =
         return counts
 
 
-    def pick(key):
+    def prompt_text(body):
+        # The text whose prefix the prefill caches: the messages in order (or the prompt), else the raw body.
+        try:
+            doc = json.loads(body)
+        except ValueError:
+            return body.decode("utf-8", "replace")
+        if not isinstance(doc, dict):
+            return body.decode("utf-8", "replace")
+        messages = doc.get("messages")
+        if isinstance(messages, list):
+            parts = []
+            for m in messages:
+                if isinstance(m, dict):
+                    content = m.get("content")
+                    parts.append(str(m.get("role")))
+                    parts.append(content if isinstance(content, str) else json.dumps(content, sort_keys=True))
+                else:
+                    parts.append(json.dumps(m, sort_keys=True))
+            return "\n".join(parts)
+        prompt = doc.get("prompt")
+        return prompt if isinstance(prompt, str) else json.dumps(prompt, sort_keys=True)
+
+
+    def prefix_chain(body):
+        # One fingerprint per leading run of whole blocks: chain[i] covers blocks 0..i.
+        text = prompt_text(body)
+        h = hashlib.blake2b(digest_size=8)
+        chain = []
+        for i in range(min(len(text) // PREFIX_BLOCK_CHARS, PREFIX_MAX_BLOCKS)):
+            h.update(text[i * PREFIX_BLOCK_CHARS : (i + 1) * PREFIX_BLOCK_CHARS].encode("utf-8", "replace"))
+            chain.append(h.digest())
+        return chain
+
+
+    def prefix_depths(chain, now):
+        # For each sub-router, how many leading blocks of this prompt it has served within the affinity time.
+        depths = [0] * N
+        for b in range(N):
+            for fp in chain:
+                t = seen.get(fp, {}).get(b)
+                if t is None or now - t >= AFFINITY_TTL_S:
+                    break
+                depths[b] += 1
+        return depths
+
+
+    def pick(key, chain):
         now = time.time()
         b = assign.get(key)
+        if b is not None and now - last[key] >= AFFINITY_TTL_S:
+            expired[0] += 1
+            b = None
         if b is None:
-            # A new session goes to the sub-router with the fewest sessions active in the window (lowest index on
-            # a tie). No await between the count and the pin, so a burst of new sessions alternates.
+            # No await between the counts and the pin, so a burst of new sessions is placed one by one.
             counts = active_counts(now)
-            b = counts.index(min(counts))
+            depths = prefix_depths(chain, now)
+            lightest = counts.index(min(counts))
+            deepest = depths.index(max(depths))
+            lead = depths[deepest] - max([d for i, d in enumerate(depths) if i != deepest] or [0])
+            # A sub-router that has never been given a session holds nothing to compare with: it takes the next
+            # new session, so the text every conversation starts with ends up on all of them and stops counting.
+            cold = min(sessions) == 0
+            if not cold and lead >= PREFIX_MIN_LEAD and counts[deepest] - counts[lightest] <= PREFIX_BALANCE_SLACK:
+                b, why = deepest, "prefix"
+                by_prefix[0] += 1
+            else:
+                # The sub-router with the fewest sessions active in the window (lowest index on a tie).
+                b, why = lightest, "load"
+                by_load[0] += 1
             assign[key] = b
             sessions[b] += 1
-            log("assign key=%s prefill=%d active=%s" % (key, b, counts))
+            log("assign key=%s prefill=%d by=%s depths=%s active=%s" % (key, b, why, depths, counts))
         last[key] = now
+        for fp in chain:
+            seen.setdefault(fp, {})[b] = now
         return b
+
+
+    def forget(now):
+        # Drop sessions and fingerprints that have been silent for the affinity time.
+        for k in [k for k, t in last.items() if now - t >= AFFINITY_TTL_S]:
+            del last[k], assign[k]
+        for fp in [fp for fp, m in seen.items() if all(now - t >= AFFINITY_TTL_S for t in m.values())]:
+            del seen[fp]
 
 
     async def probe(session, backend):
@@ -262,16 +347,22 @@ local stickyProxyPy =
 
     async def handle(req):
         key = req.headers.get(HEADER)
+        body = None
         if key is None:
             rr[0] += 1
             nokey[0] += 1
             b = rr[0] % N
         else:
-            b = pick(key)
+            # A session's request is read whole: its prompt prefix decides where a new session goes and is
+            # remembered for the sessions that come after it.
+            body = (await req.read()) if req.body_exists else b""
+            b = pick(key, prefix_chain(body) if body else [])
         requests[b] += 1
         inflight[b] += 1
         headers = dict((k, v) for k, v in req.headers.items() if k.lower() not in HOP)
-        if not req.body_exists:
+        if body is not None:
+            data = body or None
+        elif not req.body_exists:
             data = None
         elif "Content-Length" in req.headers and "Content-Encoding" not in req.headers:
             # The body is passed through as it arrives, under the client's own Content-Length.
@@ -310,14 +401,17 @@ local stickyProxyPy =
 
     def summary():
         log(
-            "summary window_s=%g active=%s sessions=%s requests=%s inflight=%s errors=%s client_gone=%s nokey=%d"
-            % (WINDOW_S, active_counts(time.time()), sessions, requests, inflight, errors, gone, nokey[0])
+            "summary window_s=%g active=%s sessions=%s requests=%s inflight=%s errors=%s client_gone=%s nokey=%d "
+            "placed_by_prefix=%d placed_by_load=%d affinity_expired=%d fingerprints=%d"
+            % (WINDOW_S, active_counts(time.time()), sessions, requests, inflight, errors, gone, nokey[0],
+               by_prefix[0], by_load[0], expired[0], len(seen))
         )
 
 
     async def summarize(app):
         while True:
             await asyncio.sleep(SUMMARY_S)
+            forget(time.time())
             summary()
 
 
@@ -328,8 +422,8 @@ local stickyProxyPy =
         )
         app["summary"] = asyncio.ensure_future(summarize(app))
         log(
-            "listening port=%d header=%s window_s=%g health=%s backends=%s"
-            % (PORT, HEADER, WINDOW_S, HEALTH_PATH, " ".join(BACKENDS))
+            "listening port=%d header=%s window_s=%g affinity_ttl_s=%g prefix_block_chars=%d health=%s backends=%s"
+            % (PORT, HEADER, WINDOW_S, AFFINITY_TTL_S, PREFIX_BLOCK_CHARS, HEALTH_PATH, " ".join(BACKENDS))
         )
 
 
