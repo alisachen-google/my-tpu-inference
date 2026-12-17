@@ -6996,3 +6996,39 @@ Prefill, `fw16c` against `df16on` (same cap and lanes, 2,700 s):
   under 36.1K. Also 24/48, 20/56, 16/48. Not submitted: kubectl on nap and gsc returns invalid_rapt since about
   18:40 UTC (ADC expired); nothing was created.
 - Report: PD_VS_AGGREGATED_GAP.md section 20.
+
+### 2026-12-17 22:15 UTC: fewer lanes at caps 20 and 24 (pool 6.18M): prediction failed; the transfer looks like the ceiling
+
+nap, 2,700 s, `muse-main-pd-dflash2` 06d43e0513, lpf, limit 12.
+
+| Run (carrier) | Cap, lanes | tok/s per chip | req/s | p90 / median | TTFT mean / p90 | Errors |
+|---|---|---|---|---|---|---|
+| `fw24c56` (`j-547fff1c-1cd4-4f18-b118`) | 24, 56 | 35,751 | 2.021 | 102.8 / 117.1 | 4.1 / 7.2 s | 87 |
+| `fw24c48` (`j-9d337f0e-1aff-493c-9f70`) | 24, 48 | 34,342 | 1.806 | 113.8 / 156.5 | 2.0 / 3.5 s | 66 |
+| `fw20c56` (`j-e8b2df1d-e486-43d0-ac04`) | 20, 56 | 35,838 | 1.950 | 115.2 / 127.1 | 6.1 / 11.9 s | 88 |
+| `fw16c48` | 16, 48 | no result | | | | |
+
+- Prediction (cap 24 at 56 lanes 36.5K to 38K) failed; falsifier (at or under 36.1K) fired: 35,751. Against 64
+  lanes (`fw24c` 36,141 @ 99.8, TTFT 12.0 s) throughput is the same and TTFT falls to a third.
+- `fw16c48`: its pods were recreated at about 21:24 UTC and it was still waiting for the engines at 22:11; deleted
+  by me before the 22:25 rule (it could not have finished cleanly).
+- Also published earlier today: `fw20c` `j-83d28e7e-93c3-45a0-b07d`, `fw24c` `j-d2909a7a-dbea-4eb3-be86`,
+  `fw32c` `j-c643b9e3-6a41-471b-8259`.
+- `pfidle.py` fw24c56: decode at cap 28.8%, starved by the prefill 12.7%, **below cap with requests in transfer
+  44.4%**, nothing coming 14.1%; prefill busy 71.4%. fw20c56: 48.7 / 11.7 / 30.4 / 9.2%.
+- Transfer arithmetic (engine metrics, prefill rank 0, timed 2,700 s): mean transfer latency x requests per
+  second:
+
+| Run | req/s (transfers) | Mean size, 8 ranks | Mean latency | latency x rate |
+|---|---|---|---|---|
+| `fw16c` 16, 56 | 1.957 | 4.88 GB | 498 ms | 0.98 |
+| `fw24c` 24, 64 | 2.014 | 4.62 GB | 508 ms | 1.02 |
+| `fw24c56` 24, 56 | 2.006 | 4.63 GB | 458 ms | 0.92 |
+| `fw24c48` 24, 48 | 1.790 | 4.98 GB | 462 ms | 0.83 |
+
+- Reading (hypothesis, not yet proven): if transfers go one at a time, the channel is 83% to 102% occupied in
+  every run at about 10 GB/s, and the request rate cannot pass about 1 / 0.46 s = 2.2 req/s, which is 39K to 40K
+  tok/s per chip at 146K tokens per request. Every 1P:1D run from cap 12 to 32, both pools, any lanes, sits at
+  1.8 to 2.03 req/s. That would explain why the pool, the caps and the lanes all leave throughput where it is.
+- To settle: whether transfers are serialized and what the latency covers (code read in progress). Test that
+  follows: halve the bytes (suffix-only transfer) or double the streams and see whether req/s passes 2.2.
