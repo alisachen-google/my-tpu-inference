@@ -6354,3 +6354,18 @@ platform owners or from `ethtool` inside a pod.
   compares clusters and run lengths, not rails.
 - Recipe: the diag filter now also keeps `data plane NIC`, `InitTransportServer`, `RaidenKVManager` and
   `Raiden KV transfer ready` lines, so every run records which interfaces the transport used.
+
+### 03:50 UTC (2026-12-17): nap write access back at 03:46 UTC; seven runs created; dual NIC confirmed on the live JobSet
+
+- Access: the group grant (made about 00:50 UTC) reached the cluster at 03:46 UTC, about 3 hours later.
+- Created on nap (2,700 s each): `df8on`, `df8off`, `df16on` (merged tree 1010e1ef61; kernels on / off / on),
+  `g8ctl`, `g8grd` (`muse-main-copy-timing` 1005d6a44d; cap 8 control and the two guard switches),
+  `mt12c16b`, `mt20c16b` (cap 16, transfer limit 12 and 20). Settings checked in each rendered recipe.
+- All seven carry the new metric filter (`kv_transfer_total_mb`, `kv_transfer_speed_gb_s`) and keep the
+  transport's start-up lines, so they give the first measured transfer size, speed and interface list.
+- NIC policy confirmed on the live object: JobSet `df8on`, replicated job `sglang-server`, after admission has
+  `nodeSelector tpu-nic: dual` and `networking.gke.io/interfaces` = eth0 `default`, eth1 `v7-network-1`, eth2
+  `v7-network-2`. We submitted neither; the policy added them. Whether the transport then uses eth1 and eth2 is
+  what the start-up lines of these runs will show.
+- Default cluster: `j-3d4874e2-2286-4ec8-ae38` (merged, kernels off) loading; `j-e64b217b-3b97-40a0-bf63`
+  (pre-merge control) waiting for chips.
