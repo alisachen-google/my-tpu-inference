@@ -824,7 +824,7 @@ TPU7x P/D is 11% cheaper per request; VR200 (184,472 per GPU at p90 124.8, $3.61
 | Lever | Expected | State |
 |---|---|---|
 | One 8-chip prefill for two 4-chip decodes (KV fits the device) | 42K to 45K per chip at cap 16 if the reloads go | being sized: needs a two-host engine launch, the prefill kernel at 16 ranks, a 16-to-8 KV re-shard |
-| Copy evicted KV to host ahead of eviction (so making room does not wait) | part of the 19 s a minute | earlier copy-ahead window covers 9% of evicted tokens |
+| Copy evicted KV to host ahead of eviction (so making room does not wait) | part of the 19 s a minute | closed by earlier runs: `write_through` removes the wait but recomputes 29% more tokens and lost 16% (`j-69f489c8-719a-4273-b18e`); a 262,144-token copy-ahead window lost too. The volume has to fall, which is the first row |
 | Draft kernels above 16 requests and at 8-token verify | decode step at caps 1 to 3 and above 16 | kernel limit of 64 draft rows; not started |
 | Suffix-only P to D transfer | decode memory and copy time (4.96 GB per request today) | not re-measured on the current path |
 | Aggregated engine at the low-interactivity end | 43,247 @ 120.4 today | already ahead there; P/D's place is p90 above about 150 |
