@@ -6279,3 +6279,43 @@ image `main-1f9d9f683c`, three draft-kernel switches on the decode): Succeeded, 
 - Meanwhile on the default cluster (12 chips free at 01:23, spot), 2,700 s timed phase, merged tree, cap 8,
   42 lanes: `j-56d966af-ba2c-4e4c-9887` (kernels on) and `j-a160038a-5bcf-4e88-a3c6` (off). Predictions as
   written at 22:10 UTC.
+
+### 02:20 UTC (2026-12-17): KV transfer bandwidth and the NIC set-up: single rail; the data NICs on nap are not attached
+
+User: is the KV transfer fast enough against the hardware roofline, and is the NIC set-up right (are both NICs
+used)?
+
+NIC set-up (facts read from logs and node objects, no change made):
+- The transport says so itself. Full server log of `j-c2b460c7-ee15-4719-b2eb` (default cdk cluster), both pods:
+  `tpu_utils.cc:700] No data plane NIC was discovered; KV traffic will fall back to a single rail. Set
+  TPU_RAIDEN_DATA_NICS to an explicit comma-separated interface allowlist (for example "ens6,enp192s4"), or raise
+  the MTU of the data interfaces above 1500.` All 32 transport servers of a pod bind the pod IP
+  (`InitTransportServer: Local IP: 10.36.31.8 numa=0`), including the ranks whose `target_numa` is 1.
+- Default cdk cluster: the 47 `tpu7x-standard-4t` nodes carry no extra-network annotations. One NIC per pod.
+- nap: 119 of the 151 `tpu7x-standard-4t` nodes are labelled `tpu-nic: dual` and have three interfaces:
+  eth0 (default), eth1 on `v7-network-2`, eth2 on `v7-network-1` (GKE `Network` objects exist for both). 32 nodes
+  have eth0 only. Our JobSets request neither network (no `networking.gke.io/interfaces` annotation, no
+  `TPU_RAIDEN_DATA_NICS`), so our pods there see eth0 only. Every nap run so far used one rail.
+- gsc: not readable now (queue stopped, TPU nodes gone); archived logs keep only the tail, so the start-up
+  warning is not in them. Unknown.
+
+Bandwidth (what is and is not measured):
+- Bytes per token from the transport's own page sizes: full-attention KV 16 tensors, 1.00 MiB per 256-token page
+  per rank = 32.8 KB per token over 8 ranks; a 153K-token context is about 5.0 GB, plus the sliding window
+  (46 tensors, 2.88 MiB per page per rank) and the draft window.
+- There is no measured GB/s for the current runs. The engine exports `kv_transfer_total_mb` and
+  `kv_transfer_speed_gb_s`, but the recipe's metric filter kept only `kv_transfer_latency_ms`, and that timer
+  covers the last chunk only (the transfer is chunked and overlaps the prefill). Prefill-side mean of that
+  timer: 461 ms per request in `j-14520485-7d21-41c6-bd7f`; about 1.2 s for a 130K-token context sent alone in
+  the accuracy job. Neither is a bandwidth.
+- Decode side: requests wait 1.6 s on average for pre-allocation (`kv_transfer_alloc_ms`), 4.0 requests in
+  transfer on average, oldest in-flight transfer 8.3 s mean and 154 s worst.
+- The earlier measurement (old pair, JOURNAL 66) was 2.2 s for about 5 GB, about 2.3 GB/s, whole context every
+  turn. Not re-measured since.
+- Fixed for the next runs: the recipe's filter now keeps `kv_transfer_total_mb` and `kv_transfer_speed_gb_s`
+  (sum and count), so every run records bytes and speed per transfer.
+
+Next: (1) read size and speed from the first run with the new filter; (2) on nap, once write access is back, a
+pair with the two data networks attached and `TPU_RAIDEN_DATA_NICS` set against the same run without, to measure
+what the second rail gives. The host NIC line rates are not known to me; the roofline needs them from the
+platform owners or from `ethtool` inside a pod.

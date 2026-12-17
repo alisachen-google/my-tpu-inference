@@ -90,6 +90,37 @@ local serverJobReplicas = if numServerPods > 2 then numServerPods / 2 else 1;
 assert numServerPods <= 2 || numServerPods % 2 == 0 : 'more than two server pods need an even count (and OWNER_LAUNCHER=true)';
 local routerPolicy = cdk.var('ROUTER_POLICY', 'random');
 local routerSessionHeader = cdk.var('ROUTER_SESSION_HEADER', '');
+// ROUTER_KIND=gateway launches the image's own router (no mini-lb) with ROUTER_PREFILL_POLICY / ROUTER_DECODE_POLICY
+// (random, round_robin, cache_aware, power_of_two, manual) and ROUTER_EXTRA (extra launch_router flags).
+local routerKind = cdk.var('ROUTER_KIND', 'minilb');
+local routerPrefillPolicy = cdk.var('ROUTER_PREFILL_POLICY', 'manual');
+local routerDecodePolicy = cdk.var('ROUTER_DECODE_POLICY', 'power_of_two');
+local routerExtra = cdk.var('ROUTER_EXTRA', '');
+// ROUTER_KIND=stickyproxy: the routing of lkchen's 2P:3D GLM-5.3-Flash run j-e5b107d6-f378-4660-b5a3 (STICKY_ROUTER=true).
+// One sub-router per prefill on 127.0.0.1:<18001+i>, each fronting that one prefill and ALL decodes, and on the router
+// port a small aiohttp reverse proxy that pins every session (STICKY_HEADER, one value per conversation) to the
+// sub-router, hence the prefill, with the fewest sessions whose last request started within STICKY_WINDOW_S (lowest
+// index on a tie; a pin is kept for the life of the proxy; a request without the header goes round robin).
+//   STICKY_SUBROUTER=gateway (theirs): the image's router with ROUTER_PREFILL_POLICY / ROUTER_DECODE_POLICY /
+//     ROUTER_EXTRA; the decode is then that sub-router's decode policy (theirs: cache_aware; manual with the client's
+//     X-SMG-Routing-Key keeps a session on one decode, assigned per sub-router).
+//   STICKY_SUBROUTER=minilb: the mapped tree's mini-lb with ROUTER_POLICY / ROUTER_SESSION_HEADER; the decode is the
+//     mini-lb's choice (random unless the tree hashes sessions: SGLANG_MINI_LB_SESSION_HASH_HEADER is exported as
+//     STICKY_HEADER for the sub-routers, or pass ROUTER_POLICY=session_hash ROUTER_SESSION_HEADER=<header> on a tree
+//     with that flag; both are a rendezvous hash over the decode URLs, the same in every sub-router).
+// The proxy starts only once every engine answers /health and every sub-router is ready, and its own /health is 200
+// only while every sub-router's is. It logs "[sticky-proxy] <utc> assign key=<session> prefill=<i> active=[...]" per
+// new session and a "summary" line every STICKY_SUMMARY_S to router.log; sub-router output goes to router_sub<i>.log.
+local stickyHeader = cdk.var('STICKY_HEADER', 'X-Correlation-ID');
+local stickyWindowS = cdk.numVar('STICKY_WINDOW_S', 900);
+local stickySummaryS = cdk.numVar('STICKY_SUMMARY_S', 60);
+// The proxy's keep-alive towards the client, as SGLANG_TIMEOUT_KEEP_ALIVE on the engines.
+local stickyKeepaliveS = cdk.numVar('STICKY_KEEPALIVE_S', 900);
+local stickySubrouter = cdk.var('STICKY_SUBROUTER', 'gateway');
+assert routerKind != 'stickyproxy' || std.member(['gateway', 'minilb'], stickySubrouter) : 'STICKY_SUBROUTER is gateway or minilb';
+local stickySubPort = 18001;
+local stickyPromPort = 29001;
+local stickyReadyTimeoutS = 300;
 local enginePort = 30000;
 local bootstrapPort = 8998;
 
@@ -155,6 +186,240 @@ local fetchContainer = {
   resources: { requests: { cpu: '16', memory: '32Gi' } },
   volumeMounts: [agentx.mount('model-storage', modelRoot)],
 };
+
+// The proxy of ROUTER_KIND=stickyproxy (aiohttp, which the server image has for the mini-lb). Bodies with a
+// Content-Length are passed through as they arrive, answers are relayed chunk by chunk. No at-signs in here: fill().
+local stickyProxyPy =
+  |||
+    import asyncio, os, sys, time
+    import aiohttp
+    from aiohttp import web
+
+    PORT = int(sys.argv[1])
+    BACKENDS = sys.argv[2:]
+    N = len(BACKENDS)
+    HEADER = os.environ["STICKY_HEADER"]
+    WINDOW_S = float(os.environ["STICKY_WINDOW_S"])
+    SUMMARY_S = float(os.environ["STICKY_SUMMARY_S"])
+    KEEPALIVE_S = float(os.environ["STICKY_KEEPALIVE_S"])
+    HEALTH_PATH = os.environ.get("STICKY_HEALTH_PATH") or "/health"
+    HEALTH_TIMEOUT_S = float(os.environ.get("STICKY_HEALTH_TIMEOUT_S") or 30)
+    # session key -> sub-router index (kept for the life of the proxy), and the start time of its last request
+    assign, last = {}, {}
+    rr = [0]
+    sessions, requests, inflight, errors, gone = [0] * N, [0] * N, [0] * N, [0] * N, [0] * N
+    nokey = [0]
+    HOP = ("host", "content-length", "transfer-encoding", "connection", "content-encoding")
+
+
+    def log(msg):
+        now = time.time()
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + ".%03dZ" % int(now % 1 * 1000)
+        print("[sticky-proxy] " + stamp + " " + msg, flush=True)
+
+
+    def active_counts(now):
+        counts = [0] * N
+        for k, v in assign.items():
+            if now - last[k] < WINDOW_S:
+                counts[v] += 1
+        return counts
+
+
+    def pick(key):
+        now = time.time()
+        b = assign.get(key)
+        if b is None:
+            # A new session goes to the sub-router with the fewest sessions active in the window (lowest index on
+            # a tie). No await between the count and the pin, so a burst of new sessions alternates.
+            counts = active_counts(now)
+            b = counts.index(min(counts))
+            assign[key] = b
+            sessions[b] += 1
+            log("assign key=%s prefill=%d active=%s" % (key, b, counts))
+        last[key] = now
+        return b
+
+
+    async def probe(session, backend):
+        try:
+            timeout = aiohttp.ClientTimeout(total=HEALTH_TIMEOUT_S)
+            async with session.get(backend + HEALTH_PATH, timeout=timeout) as r:
+                await r.read()
+                return r.status
+        except Exception as e:
+            return repr(e)
+
+
+    async def health(req):
+        # 200 only while every sub-router answers 200 on its own health path.
+        results = await asyncio.gather(*(probe(req.app["session"], b) for b in BACKENDS))
+        bad = [dict(backend=b, status=s) for b, s in zip(BACKENDS, results) if s != 200]
+        if bad:
+            return web.json_response(dict(unhealthy=bad), status=503)
+        return web.json_response(dict(status="ok", backends=N))
+
+
+    async def handle(req):
+        key = req.headers.get(HEADER)
+        if key is None:
+            rr[0] += 1
+            nokey[0] += 1
+            b = rr[0] % N
+        else:
+            b = pick(key)
+        requests[b] += 1
+        inflight[b] += 1
+        headers = dict((k, v) for k, v in req.headers.items() if k.lower() not in HOP)
+        if not req.body_exists:
+            data = None
+        elif "Content-Length" in req.headers and "Content-Encoding" not in req.headers:
+            # The body is passed through as it arrives, under the client's own Content-Length.
+            data = req.content
+            headers["Content-Length"] = req.headers["Content-Length"]
+        else:
+            data = await req.read() or None
+        resp = None
+        try:
+            async with req.app["session"].request(
+                req.method, BACKENDS[b] + req.path_qs, data=data, headers=headers, allow_redirects=False
+            ) as r:
+                resp = web.StreamResponse(
+                    status=r.status,
+                    headers=dict((k, v) for k, v in r.headers.items() if k.lower() not in HOP),
+                )
+                try:
+                    await resp.prepare(req)
+                    async for chunk in r.content.iter_any():
+                        await resp.write(chunk)
+                    await resp.write_eof()
+                except ConnectionError:
+                    # The client went away; leaving the block closes the upstream request too.
+                    gone[b] += 1
+                return resp
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            errors[b] += 1
+            log("error key=%s prefill=%d path=%s %r" % (key, b, req.path, e))
+            if resp is None or not resp.prepared:
+                return web.Response(status=502, text="sticky proxy: sub-router %d: %r" % (b, e))
+            # Mid-stream: drop the connection so the client sees a broken stream, not a clean end.
+            raise
+        finally:
+            inflight[b] -= 1
+
+
+    def summary():
+        log(
+            "summary window_s=%g active=%s sessions=%s requests=%s inflight=%s errors=%s client_gone=%s nokey=%d"
+            % (WINDOW_S, active_counts(time.time()), sessions, requests, inflight, errors, gone, nokey[0])
+        )
+
+
+    async def summarize(app):
+        while True:
+            await asyncio.sleep(SUMMARY_S)
+            summary()
+
+
+    async def on_startup(app):
+        app["session"] = aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=None),
+            connector=aiohttp.TCPConnector(limit=0),
+        )
+        app["summary"] = asyncio.ensure_future(summarize(app))
+        log(
+            "listening port=%d header=%s window_s=%g health=%s backends=%s"
+            % (PORT, HEADER, WINDOW_S, HEALTH_PATH, " ".join(BACKENDS))
+        )
+
+
+    async def on_cleanup(app):
+        app["summary"].cancel()
+        summary()
+        await app["session"].close()
+
+
+    def make_app():
+        app = web.Application(client_max_size=1 << 31)
+        app.on_startup.append(on_startup)
+        app.on_cleanup.append(on_cleanup)
+        app.router.add_get("/health", health)
+        app.router.add_route("*", "/{tail:.*}", handle)
+        return app
+
+
+    web.run_app(make_app(), host="0.0.0.0", port=PORT, access_log=None, keepalive_timeout=KEEPALIVE_S, print=None)
+  |||;
+// The launcher of ROUTER_KIND=stickyproxy, placed in both server scripts (text at column 0: it carries a heredoc).
+// It reads the script's ROUTER_ARGS and runs in the background like the other routers.
+local stickyRouterFn = if routerKind != 'stickyproxy' then '# (the sticky proxy launcher is rendered with ROUTER_KIND=stickyproxy)' else agentx.fill(
+  |||
+    # ROUTER_KIND=stickyproxy: one sub-router per prefill (all decodes each) behind a session-pinning proxy.
+    sticky_router_start() {
+    cat > /tmp/sticky_proxy.py <<'STICKYPY'
+    @PY@STICKYPY
+    (
+      set +x
+      out="${CDK_OUTPUT_DIR:-/tmp}"; mkdir -p "$out" || true
+      kind="${STICKY_SUBROUTER:?}"
+      PFU=(); PFB=(); DEC=(); DURL=(); REST=()
+      set -- "${ROUTER_ARGS[@]}"
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --prefill) PFU+=("$2"); PFB+=("$3"); shift 3;;
+          --decode) DEC+=(--decode "$2"); DURL+=("$2"); shift 2;;
+          *) REST+=("$1"); shift;;
+        esac
+      done
+      # No sub-router before every engine answers: the gateway gives up registering workers after a few minutes.
+      for u in "${PFU[@]}" "${DURL[@]}"; do
+        until curl -sf -m 5 "$u/health" > /dev/null; do sleep 10; done
+      done
+      BACKENDS=()
+      for i in "${!PFU[@]}"; do
+        port=$((@SPORT@ + i))
+        if [ "$kind" = "gateway" ]; then
+          # The image's installed router, as in ROUTER_KIND=gateway (the mapped tree's sources carry no compiled gateway).
+          # shellcheck disable=SC2086
+          PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr ':' '\n' | grep -v 'sgl-model-gateway' | paste -sd: -)" \
+          python3 -m sglang_router.launch_router --pd-disaggregation \
+            --prefill-policy "${ROUTER_PREFILL_POLICY:?}" --decode-policy "${ROUTER_DECODE_POLICY:?}" \
+            $(printf '%s' "${ROUTER_EXTRA:-}" | tr ',' ' ') \
+            --prefill "${PFU[$i]}" "${PFB[$i]}" "${DEC[@]}" \
+            --host 127.0.0.1 --port "$port" --prometheus-port "$((@PPORT@ + i))"
+        else
+          SGLANG_MINI_LB_SESSION_HASH_HEADER="${SGLANG_MINI_LB_SESSION_HASH_HEADER:-${STICKY_HEADER:?}}" \
+          python3 -m sglang_router.launch_router --pd-disaggregation --mini-lb \
+            --mini-lb-policy "${ROUTER_POLICY:?}" \
+            --prefill "${PFU[$i]}" "${PFB[$i]}" "${DEC[@]}" "${REST[@]}" \
+            --host 127.0.0.1 --port "$port"
+        fi 2>&1 | sed -u "s/^/[sub-router $i] /" | tee -a "$out/router_sub$i.log" \
+          | grep --line-buffered -v "finished processing request" >&3 &
+        BACKENDS+=("http://127.0.0.1:$port")
+      done
+      # The gateway's /health is 200 with no worker registered; its /readiness needs healthy workers.
+      hp=/health; if [ "$kind" = "gateway" ]; then hp=/readiness; fi
+      for b in "${BACKENDS[@]}"; do
+        t0=$SECONDS
+        until [ "$(curl -s -o /dev/null -m 30 -w '%{http_code}' "$b$hp")" = "200" ]; do
+          if (( SECONDS - t0 > @READY@ )); then
+            if [ "$hp" != /health ] && [ "$(curl -s -o /dev/null -m 30 -w '%{http_code}' "$b/health")" = "200" ]; then
+              echo "[sticky-proxy] WARN: $b$hp not 200 after @READY@s but /health is; gating on /health"
+              hp=/health; break
+            fi
+            echo "[sticky-proxy] ERROR: sub-router $b not ready after @READY@s; the proxy is not started"
+            exit 1
+          fi
+          sleep 2
+        done
+      done
+      echo "[sticky-proxy] starting on :@RPORT@ over ${BACKENDS[*]} (sub-router=$kind health=$hp)"
+      STICKY_HEALTH_PATH="$hp" exec python3 -u /tmp/sticky_proxy.py @RPORT@ "${BACKENDS[@]}"
+    ) 3>&1 > >(tee -a "${CDK_OUTPUT_DIR:-/tmp}/router.log") 2>&1 &
+    }
+  |||,
+  { PY: stickyProxyPy, RPORT: routerPort, SPORT: stickySubPort, PPORT: stickyPromPort, READY: stickyReadyTimeoutS }
+);
 
 local serverScript = agentx.fill(
   |||
@@ -226,9 +491,53 @@ local serverScript = agentx.fill(
         ROUTER_ARGS+=(--decode "http://${JS_NAME}-@JOB@-0-${i}.${JS_NAME}:@EPORT@")
       done
       if [ -n "${ROUTER_SESSION_HEADER:-}" ]; then ROUTER_ARGS+=(--mini-lb-session-header "$ROUTER_SESSION_HEADER"); fi
+      @STICKY_FN@
+      if [ "${ROUTER_KIND:-minilb}" = "gateway" ]; then
+        # The router as the image ships it (SGLang Model Gateway, no mini-lb): sticky routing on the client's
+        # X-SMG-Routing-Key with --prefill-policy manual, or prefix matching with cache_aware.
+        # shellcheck disable=SC2086
+        # The mapped tree's router sources shadow the installed package and carry no compiled gateway: run the
+        # installed one (drop the tree's bindings from PYTHONPATH for this process only).
+        # The gateway answers /health with no workers registered and gives up registering after a few minutes,
+        # so it is started only once every engine answers (the bench waits for the router's port).
+        (
+          for u in "${ROUTER_ARGS[@]}"; do
+            case "$u" in http*) until curl -sf -m 5 "$u/health" > /dev/null; do sleep 10; done;; esac
+          done
+          PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr ':' '\n' | grep -v 'sgl-model-gateway' | paste -sd: -)" \
+          exec python3 -m sglang_router.launch_router --pd-disaggregation \
+            --prefill-policy "${ROUTER_PREFILL_POLICY:?}" --decode-policy "${ROUTER_DECODE_POLICY:?}" \
+            $(printf '%s' "${ROUTER_EXTRA:-}" | tr ',' ' ') "${ROUTER_ARGS[@]}" \
+            --host 0.0.0.0 --port @RPORT@
+        ) > >(tee -a "${CDK_OUTPUT_DIR:-/tmp}/router.log") 2>&1 &
+      elif [ "${ROUTER_KIND:-minilb}" = "stickyproxy" ]; then
+        sticky_router_start
+      else
       python3 -m sglang_router.launch_router --pd-disaggregation --mini-lb \
         --mini-lb-policy "${ROUTER_POLICY:?}" "${ROUTER_ARGS[@]}" \
         --host 0.0.0.0 --port @RPORT@ > >(tee -a "${CDK_OUTPUT_DIR:-/tmp}/router.log") 2>&1 &
+      fi
+      # Engine metrics once a minute into the job outputs: read-only GETs of each engine's /metrics, kept to the
+      # scheduler stage clock, the queue and pool gauges and the token counters. ENGINE_METRICS_S=0 turns it off.
+      if [ -n "${CDK_OUTPUT_DIR:-}" ] && [ "${ENGINE_METRICS_S:-60}" != "0" ]; then
+        (
+          set +x
+          mkdir -p "$CDK_OUTPUT_DIR"
+          KEEP='^sglang:(scheduler_(stage|idle|process_cpu)_seconds_total|scheduler_iterations_total|forward_execution_seconds_total|num_(running|queue)_reqs|num_decode_(prealloc|transfer)_queue_reqs|num_prefill_(inflight|bootstrap)_queue_reqs|(kv|window)_(used|available|evictable)_tokens|hicache_host_used_tokens|(prompt|cached|generation|evicted|load_back|backuped|hicache_backup|prefill_effective|realtime)_tokens_total|num_requests_total|spec_verify_calls_total|num_retracted_requests_total|kv_transfer_oldest_inflight_age_seconds|(eviction_duration_seconds|load_back_duration_seconds|hicache_backup_duration_seconds|queue_time_seconds|kv_transfer_latency_ms|kv_transfer_alloc_ms|kv_transfer_total_mb|kv_transfer_speed_gb_s)_(sum|count))[ {]'
+          while :; do
+            ts=$(date +%s); r=prefill; n=0
+            for u in "${ROUTER_ARGS[@]}"; do
+              case "$u" in
+                --prefill) r=prefill ;;
+                --decode) r=decode ;;
+                http*) { curl -sf -m 8 "$u/metrics" 2>/dev/null | grep -E "$KEEP" | sed "s|^|$ts $r$n |" >> /tmp/engine_metrics.txt; } || true; n=$((n + 1)) ;;
+              esac
+            done
+            { gzip -c /tmp/engine_metrics.txt > /tmp/engine_metrics.txt.gz && cp /tmp/engine_metrics.txt.gz "$CDK_OUTPUT_DIR/engine_metrics.txt.gz"; } 2>/dev/null || true
+            sleep "${ENGINE_METRICS_S:-60}"
+          done
+        ) &
+      fi
     fi
     echo "trace-start-event: name=sglang-$ROLE ts=$(date +'%s.%N') pid=sglang tid=sglang"
     if grep -qE 'MUSE_DIAG_LOG[\\]*":[ ]*[\\]*"1' /tmp/muse_config.json && [ -n "${CDK_OUTPUT_DIR:-}" ]; then
@@ -250,7 +559,7 @@ local serverScript = agentx.fill(
     echo "trace-end-event: name=sglang-$ROLE ts=$(date +'%s.%N') pid=sglang tid=sglang"
     exit ${SERVER_EXIT_CODE}
   |||,
-  { CODE: codeMountPath, JOB: serverJobName, EPORT: enginePort, BPORT: bootstrapPort, RPORT: routerPort }
+  { CODE: codeMountPath, JOB: serverJobName, EPORT: enginePort, BPORT: bootstrapPort, RPORT: routerPort, STICKY_FN: stickyRouterFn }
 );
 
 // OWNER_LAUNCHER=true serves the way the dashboard point j-ec9464b2-4aaf-46fe-af8a did: the owner's tree from
@@ -320,9 +629,53 @@ local ownerServerScript = agentx.fill(
         ROUTER_ARGS+=(--decode "http://${JS_NAME}-@JOB@-$((i / @SLICE@))-$((i % @SLICE@)).${JS_NAME}:@EPORT@")
       done
       if [ -n "${ROUTER_SESSION_HEADER:-}" ]; then ROUTER_ARGS+=(--mini-lb-session-header "$ROUTER_SESSION_HEADER"); fi
+      @STICKY_FN@
+      if [ "${ROUTER_KIND:-minilb}" = "gateway" ]; then
+        # The router as the image ships it (SGLang Model Gateway, no mini-lb): sticky routing on the client's
+        # X-SMG-Routing-Key with --prefill-policy manual, or prefix matching with cache_aware.
+        # shellcheck disable=SC2086
+        # The mapped tree's router sources shadow the installed package and carry no compiled gateway: run the
+        # installed one (drop the tree's bindings from PYTHONPATH for this process only).
+        # The gateway answers /health with no workers registered and gives up registering after a few minutes,
+        # so it is started only once every engine answers (the bench waits for the router's port).
+        (
+          for u in "${ROUTER_ARGS[@]}"; do
+            case "$u" in http*) until curl -sf -m 5 "$u/health" > /dev/null; do sleep 10; done;; esac
+          done
+          PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | tr ':' '\n' | grep -v 'sgl-model-gateway' | paste -sd: -)" \
+          exec python3 -m sglang_router.launch_router --pd-disaggregation \
+            --prefill-policy "${ROUTER_PREFILL_POLICY:?}" --decode-policy "${ROUTER_DECODE_POLICY:?}" \
+            $(printf '%s' "${ROUTER_EXTRA:-}" | tr ',' ' ') "${ROUTER_ARGS[@]}" \
+            --host 0.0.0.0 --port @RPORT@
+        ) > >(tee -a "${CDK_OUTPUT_DIR:-/tmp}/router.log") 2>&1 &
+      elif [ "${ROUTER_KIND:-minilb}" = "stickyproxy" ]; then
+        sticky_router_start
+      else
       python3 -m sglang_router.launch_router --pd-disaggregation --mini-lb \
         --mini-lb-policy "${ROUTER_POLICY:?}" "${ROUTER_ARGS[@]}" \
         --host 0.0.0.0 --port @RPORT@ > >(tee -a "${CDK_OUTPUT_DIR:-/tmp}/router.log") 2>&1 &
+      fi
+      # Engine metrics once a minute into the job outputs: read-only GETs of each engine's /metrics, kept to the
+      # scheduler stage clock, the queue and pool gauges and the token counters. ENGINE_METRICS_S=0 turns it off.
+      if [ -n "${CDK_OUTPUT_DIR:-}" ] && [ "${ENGINE_METRICS_S:-60}" != "0" ]; then
+        (
+          set +x
+          mkdir -p "$CDK_OUTPUT_DIR"
+          KEEP='^sglang:(scheduler_(stage|idle|process_cpu)_seconds_total|scheduler_iterations_total|forward_execution_seconds_total|num_(running|queue)_reqs|num_decode_(prealloc|transfer)_queue_reqs|num_prefill_(inflight|bootstrap)_queue_reqs|(kv|window)_(used|available|evictable)_tokens|hicache_host_used_tokens|(prompt|cached|generation|evicted|load_back|backuped|hicache_backup|prefill_effective|realtime)_tokens_total|num_requests_total|spec_verify_calls_total|num_retracted_requests_total|kv_transfer_oldest_inflight_age_seconds|(eviction_duration_seconds|load_back_duration_seconds|hicache_backup_duration_seconds|queue_time_seconds|kv_transfer_latency_ms|kv_transfer_alloc_ms|kv_transfer_total_mb|kv_transfer_speed_gb_s)_(sum|count))[ {]'
+          while :; do
+            ts=$(date +%s); r=prefill; n=0
+            for u in "${ROUTER_ARGS[@]}"; do
+              case "$u" in
+                --prefill) r=prefill ;;
+                --decode) r=decode ;;
+                http*) { curl -sf -m 8 "$u/metrics" 2>/dev/null | grep -E "$KEEP" | sed "s|^|$ts $r$n |" >> /tmp/engine_metrics.txt; } || true; n=$((n + 1)) ;;
+              esac
+            done
+            { gzip -c /tmp/engine_metrics.txt > /tmp/engine_metrics.txt.gz && cp /tmp/engine_metrics.txt.gz "$CDK_OUTPUT_DIR/engine_metrics.txt.gz"; } 2>/dev/null || true
+            sleep "${ENGINE_METRICS_S:-60}"
+          done
+        ) &
+      fi
     fi
     ROLE=decode; if [ "${GIDX:?}" -lt "${NUM_PREFILL:?}" ]; then ROLE=prefill; fi
     if printf '%s' "$ROLE_ENV_JSON" | grep -qE 'MUSE_DIAG_LOG[\\]*":[ ]*[\\]*"1' && [ -n "${CDK_OUTPUT_DIR:-}" ]; then
@@ -342,7 +695,7 @@ local ownerServerScript = agentx.fill(
     fi
     exec bash "$LAUNCHER" "$ROLE" @CONC@
   |||,
-  { CODE: codeMountPath, JOB: serverJobName, EPORT: enginePort, BPORT: bootstrapPort, RPORT: routerPort, CONC: serverConcurrency, SLICE: podsPerServerJob }
+  { CODE: codeMountPath, JOB: serverJobName, EPORT: enginePort, BPORT: bootstrapPort, RPORT: routerPort, CONC: serverConcurrency, SLICE: podsPerServerJob, STICKY_FN: stickyRouterFn }
 );
 
 local serverEnv =
@@ -370,7 +723,18 @@ local serverEnv =
     NUM_DECODE: numDecode,
     ROUTER_POLICY: routerPolicy,
     ROUTER_SESSION_HEADER: routerSessionHeader,
+    ROUTER_KIND: routerKind,
+    ROUTER_PREFILL_POLICY: routerPrefillPolicy,
+    ROUTER_DECODE_POLICY: routerDecodePolicy,
+    ROUTER_EXTRA: routerExtra,
   }
+  + (if routerKind != 'stickyproxy' then {} else {
+       STICKY_HEADER: stickyHeader,
+       STICKY_WINDOW_S: stickyWindowS,
+       STICKY_SUMMARY_S: stickySummaryS,
+       STICKY_KEEPALIVE_S: stickyKeepaliveS,
+       STICKY_SUBROUTER: stickySubrouter,
+     })
   + agentx.megascaleOff
   + cdk.jobSetNameEnv
   + singleHostTpuEnv
