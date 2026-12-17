@@ -6853,3 +6853,25 @@ Prefill pool: 4,939,008 tokens, 3.65 GB free per rank.
   end as SP+EP at this point, which fits a prefill bound by cache traffic rather than compute.
 - With the static fraction closed as well, no configuration gives a 4-chip prefill more KV. More KV needs fewer
   weight bytes per rank: the larger prefill engine, or finding and removing that 7.4 GB.
+
+### 12:17 UTC (2026-12-17): what the prefill's extra 7.4 GB is, and 5.3 GB per rank that is dead weight
+
+Read-only code study by a subagent (file and line evidence in its report; nothing was run), on why a prefill rank
+logs 64.56 GiB of model weights against a decode rank's 57.20 GiB.
+
+- The 7.36 GiB is real work, not waste: the prefill program reads whole (replicated) fp8 copies of three dense
+  weights per layer, built by the megakernel at load: o_proj [62, 8192, 8192] (3.88 GiB) and the pooler and
+  unpooler at full width (+1.70 GiB each over the decode's shards). Predicted 7.27 GiB, observed 7.36. The
+  TP-experts prefill builds the same family (predicted 7.78 GiB), which is why `tpn16c` got no more KV.
+- What IS waste: both engines keep the original bf16 dense weights next to the megakernel's fp8 copies (qkv, gate,
+  o_proj, pre and post expert projections, the fp32 router: 76 MiB a layer, 4.6 GiB per rank) and the native rope
+  tables (0.25 GiB). With EP experts the native forward cannot run at all (it raises), so on our SP+EP prefill
+  these are never read. The decode-layout o_proj block (0.48 GiB) is not read on a prefill-only engine either.
+  Together about 5.3 GiB per rank.
+- At the measured ratio (5.03M tokens in about 24 GB of KV), 5.3 GiB is roughly +1.1M to +1.3M tokens on the
+  prefill: +22% to +26%, taking the device share of the 8.4M working set from 60% to about 74%.
+- In progress (subagent, local commit only): free those tensors when the megakernel is built in EP mode, as a
+  consequence of the mode (no switch), with a proof per tensor that nothing reads it and unit tests. Then the
+  128K accuracy check and a cap-16 run. Prediction: prefill pool 6.1M tokens or more; host share of cached tokens
+  from 40% to about 28%; cap 16 throughput above the 35.4K to 37.9K spread (38.5K or more). Falsifier: pool
+  under 5.8M, or throughput inside the spread.
