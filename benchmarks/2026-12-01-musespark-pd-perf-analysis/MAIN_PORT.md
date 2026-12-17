@@ -6376,3 +6376,35 @@ platform owners or from `ethtool` inside a pod.
 `PendingTimeoutExceeded` after one hour: one server pod of each never got its volume bound
 (`VolumeBinding ... context deadline exceeded`), the third such failure tonight on the default cluster. No
 benchmark ran. Not resubmitted there: the same pairs are loading on nap (`df8on`/`df8off`, `g8ctl`).
+
+### 04:55 UTC (2026-12-17): GB300 curve re-pulled from the InferenceX API and added to the dash
+
+User: re-pull the InferenceX GB300 submission curve and show it on `d-98daa381-510e-4d1f-8641`.
+
+- Source: `https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open`, pulled 2026-12-17: 117
+  rows, 38 of them GB300 agentic (AgentX) points, latest run dates 2026-12-07 (dynamo-trt) and 2026-12-08
+  (dynamo-sglang). Per-GPU throughput is `metrics.tput_per_gpu` (checked equal to total tok/s over prefill plus
+  decode GPUs on every row); interactivity is `p90_intvty`.
+- New sheet `musespark-gb300-dec17-curve`: the Pareto frontier of those 38 points (10 points), one carrier job
+  per point, tags `gpu-target-carrier`:
+
+| p90 | tok/s per GPU | Config (framework, layout, GPUs, lanes, run date) | Carrier |
+|---|---|---|---|
+| 735.3 | 4,022 | dynamo-trt, aggregated, 8, 1, 12-07 | `j-1a21f8b7-8c0a-41e5-ac77` |
+| 729.9 | 9,314 | dynamo-trt, disaggregated, 36, 44, 12-07 | `j-9340f48f-5800-4db3-ab5f` |
+| 561.8 | 15,349 | dynamo-trt, disaggregated, 28, 54, 12-07 | `j-9bf2948a-cda1-4cc0-8767` |
+| 465.1 | 23,698 | dynamo-trt, disaggregated, 20, 58, 12-07 | `j-72a4b01a-667e-4f61-8edd` |
+| 347.2 | 33,984 | dynamo-trt, disaggregated, 20, 100, 12-07 | `j-5af58422-0d3e-4114-a2ff` |
+| 246.9 | 51,259 | dynamo-trt, disaggregated, 32, 244, 12-07 | `j-d614dc7e-3d81-4a51-8459` |
+| 178.9 | 63,026 | dynamo-trt, disaggregated, 24, 240, 12-07 | `j-786ae7aa-1afd-490c-9b4e` |
+| 125.9 | 72,584 | dynamo-trt, disaggregated, 20, 244, 12-07 | `j-8ffac7f4-15ec-4c79-8d67` |
+| 89.1 | 74,120 | dynamo-sglang, aggregated with offload, 4, 56, 12-08 | `j-35af2903-d073-4182-8c78` |
+| 78.4 | 83,543 | dynamo-trt, aggregated with offload, 4, 64, 12-07 | `j-3a2a359f-d809-4979-a68d` |
+
+- Caveat on the dash's per-dollar chart: the dash prices every sheet without its own transform at the TPU7x rate
+  ($1.03 per chip-hour). The GB300 sheet has no transform, so its per-dollar values are too high by 2.31 / 1.03 =
+  2.24x until one is added with `cdk dash edit` (needs a terminal):
+  `sheet: musespark-gb300-dec17-curve, key: million_token_per_dollar, expr: metrics.token_throughput_per_chip / (2.31 * 1000000 / 3600)`.
+  The per-chip chart is right as it is.
+- Slip: I ran `gpu_targets.py --help`, which is not a help flag; it started a default run and stopped at its first
+  `cdk job create` (no ack code). Nothing was created (job list checked).
