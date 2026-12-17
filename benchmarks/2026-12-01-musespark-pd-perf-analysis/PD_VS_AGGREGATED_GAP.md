@@ -758,3 +758,73 @@ engines. Run-by-run entries are in `MAIN_PORT.md`.
 
 The honest reading today: 1P:1D P/D is 12.9% under the best aggregated point at a higher p90 (138 against 120),
 and no layout or cap change closes that. The remaining gain is inside the prefill engine.
+
+## 19. Draft kernels landed; what bounds P/D now; GB300 by role (2026-12-17, 08:55 UTC)
+
+Run-by-run entries are in `MAIN_PORT.md` (2026-12-16 21:10 UTC onward). nap ubench runs are 45 minutes; gsc
+runs one hour; nap reads 0% to 7% under gsc at the same setting, and nap run-to-run spread at cap 16 is about
++-3.5%.
+
+### 19.1 What landed: the fused DFlash2 draft kernels on the P/D decode
+
+Merged from upstream PR 2944 into our P/D branch (local branch `muse-main-pd-dflash2`, merge 1010e1ef61) and made
+the default of the P/D decode profile at 4-token verify (6ad969169a). Accuracy: 128K and 256K two-round checks at
+or above the control level; replay error counts unchanged.
+
+| Same-wave nap pair | Throughput | p90 | Median |
+|---|---|---|---|
+| Merge alone, cap 8 (`df8off` against `g8ctl`) | -0.2% | +0.6% | -0.4% |
+| Kernels, cap 8 (`df8on` against `df8off`) | +3.3% | +5.2% | +6.3% |
+| Kernels, cap 16 (`df16on` against `mt12c16b`) | not established (-1% to +8% over two pairs) | +3.7% | +5.2% |
+
+Best 1P:1D line now (kernels on, lpf; each point against the earlier gsc lpf point at its cap):
+
+| Cap, lanes | Run | tok/s per chip | p90 | Earlier point | p90 gain |
+|---|---|---|---|---|---|
+| 6, 36 | `df6on` | 27,338 | 257.0 | 27,864 @ 236.6 | +8.6% |
+| 8, 42 | `df8on` | 30,358 | 220.3 | 30,109 @ 204.8 | +7.6% |
+| 10, 46 | `df10on` | 33,671 | 186.0 | 33,408 @ 175.8 | +5.8% |
+| 12, 50 | `df12on` | 35,571 | 171.6 | 34,689 @ 162.8 | +5.4% |
+| 14, 56 | `t56c14` | 36,337 | 154.6 | 36,394 @ 148.0 | +4.5% |
+| 16, 56 | `df16on` (top of seven runs spanning 35.4K to 37.9K) | 37,890 | 146.5 | 37,668 @ 138.0 | +6.2% |
+
+### 19.2 Closed since section 18 (each with a failed prediction or a fired falsifier)
+
+| Idea | Result |
+|---|---|
+| Decode transfer limit 12 to 24 at cap 24 | +0.9%: the queue moves from the decode's gate to the prefill |
+| Transfer limit 20 at cap 16 | +3.3% once, -5% with the kernels: inside the spread |
+| Host-side guard switches on the decode | +0.3% / +0.2% |
+| More lanes at cap 16 (60, 64) | no throughput; TTFT doubles |
+| Larger prefill batch (24 running) | -0.3% |
+
+### 19.3 What bounds P/D at the throughput end: the prefill's KV does not fit its device
+
+`df16on`, prefill, 45 minutes: device KV pool 5.03M tokens against a working set of about 8.4M (56 lanes at about
+150K tokens); 59.5% of cached prompt tokens served from the device and 40.5% from host; 222M tokens evicted
+(the pool turns over every minute); 31 of 61 scheduler seconds in eviction and load-back. Eviction is slow
+because 91% of evicted tokens are copied to host inside the eviction, and each copy waits for the device.
+The eviction order is not the lever: the device share equals the capacity ratio. The decode-DRAM tier carries
+little (recalls are 18% of host-served tokens; pushes already skip the prefix the decode holds).
+
+Device memory per prefill rank: 94.7 GB, of which weights 64.6 GB (68%), draft 1.8 GB, KV about 24 GB, slack
+3.7 GB. The weights are the whole model spread over the engine, so an 8-chip prefill would have about 5.6x the KV
+capacity of a 4-chip one.
+
+### 19.4 GB300 disaggregated against our P/D, by role (InferenceX API, 2026-12-17)
+
+At p90 about 126 to 146: GB300 72,584 per GPU on 8 prefill + 12 decode GPUs against 37,890 per chip on 4 + 4.
+Accelerator-seconds per request 2.00 against 4.01: prefill 0.80 against 2.00 (2.5x), decode 1.20 against 2.00
+(1.67x). Their prefill is about as busy as ours (about three quarters); the gap is work per busy second. GPU
+cache hit 96% against our 59.5% device share; TTFT 1.5 s against 7.0 s. Per dollar ($2.31 and $1.03 per hour)
+TPU7x P/D is 11% cheaper per request; VR200 (184,472 per GPU at p90 124.8, $3.61) is ahead of both.
+
+### 19.5 What is left, in order
+
+| Lever | Expected | State |
+|---|---|---|
+| One 8-chip prefill for two 4-chip decodes (KV fits the device) | 42K to 45K per chip at cap 16 if the reloads go | being sized: needs a two-host engine launch, the prefill kernel at 16 ranks, a 16-to-8 KV re-shard |
+| Copy evicted KV to host ahead of eviction (so making room does not wait) | part of the 19 s a minute | earlier copy-ahead window covers 9% of evicted tokens |
+| Draft kernels above 16 requests and at 8-token verify | decode step at caps 1 to 3 and above 16 | kernel limit of 64 draft rows; not started |
+| Suffix-only P to D transfer | decode memory and copy time (4.96 GB per request today) | not re-measured on the current path |
+| Aggregated engine at the low-interactivity end | 43,247 @ 120.4 today | already ahead there; P/D's place is p90 above about 150 |
