@@ -6336,3 +6336,21 @@ platform owners or from `ethtool` inside a pod.
   off), together with the pre-merge control `j-e64b217b-3b97-40a0-bf63` (`muse-main-copy-timing` 1005d6a44d,
   cap 8, 42 lanes). Both on the default cluster with the new metric filter (transfer size and speed recorded).
 - nap write access still refused at 03:07 UTC.
+
+### 03:40 UTC (2026-12-17): correction to the 02:20 entry: nap attaches both data NICs by default
+
+- Wrong at 02:20: "every nap run so far used one rail". That was inferred from the JobSet we submit. nap has a
+  kyverno ClusterPolicy `default-tpu7x-dual-nic` (created 2026-11-30) that mutates JobSets at CREATE: for a pod
+  template with `gke-tpu-accelerator: tpu7x`, 4 or more TPUs, no hostNetwork, no `tpu-nic-opt-out` annotation and
+  no `networking.gke.io/interfaces` of its own, it adds `nodeSelector tpu-nic: dual`, the matching toleration and
+  `networking.gke.io/interfaces` = eth0 default, eth1 `v7-network-1`, eth2 `v7-network-2`. Our `sglang-server`
+  pods meet every condition, so nap runs most likely had both data NICs. Not confirmed by a log line: the pods
+  and JobSets are gone and the diag filter dropped the transport's start-up lines.
+- gsc: the same two `Device` networks exist (`v7-network-1/2`, NetDevice mode) and no default policy: opt-in.
+  We never opted in, so gsc runs (the headline points) most likely ran on eth0 alone. The main VPC on both
+  clusters is named `...-shared-mtu9k` (jumbo MTU; exact value not read).
+- Default cdk cluster: no data networks; the single-rail warning is from there and stands.
+- No sign in results that gsc was NIC-limited (cap 16, 56 lanes: 37,668 on gsc against 34,054 on nap), but that
+  compares clusters and run lengths, not rails.
+- Recipe: the diag filter now also keeps `data plane NIC`, `InitTransportServer`, `RaidenKVManager` and
+  `Raiden KV transfer ready` lines, so every run records which interfaces the transport used.
