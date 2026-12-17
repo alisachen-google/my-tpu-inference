@@ -6803,3 +6803,19 @@ that holds its prefix, 4-hour affinity); change the code where needed, smoke-tes
   sub-agents do not share a prefix long enough to matter).
 - Also: `mf985c16` (static fraction 0.985) failed at start-up as calculated (a 1.58 GB program load against
   0.95 GB free); `mf97c16` started with a 5.44M-token pool (+8.1%), 2.01 GB free per rank.
+
+### 10:56 UTC (2026-12-17): static fraction 0.97 runs out of device memory at the first live request; kernels default confirmed on device
+
+- `mf97c16` (prefill `mem_fraction_static` 0.97, pool 5.44M tokens, 2.01 GB free per rank after start-up): started
+  and warmed up, then failed 15 s into the replay's warm-up: `RuntimeError: failed to enqueue execution ... e0101:
+  RuntimeProgramAllocationFailure`, followed by a UserFatal on the device. A program loaded at the first live
+  traffic needs more device memory than was left. `mf985c16` (0.985) had failed at start-up the same way (1.58 GB
+  needed, 0.95 GB free).
+- So the 3.74 GB left at 0.95 is not slack: programs loaded at run time use part of it. My calculation gave the
+  right free amounts (2.01 GB measured against about 1.85 GB estimated) but I had no figure for the run-time need
+  and said so; the run shows 2.0 GB is not enough. Closed: the static fraction stays at 0.95. A larger prefill
+  pool has to come from smaller weights per rank, not from the margin.
+- `dfdef12` (merged tree 6ad969169a, no explicit switches, cap 12, 50 lanes): 34,911 @ p90 170.9 / median 192.6,
+  TTFT 6.2 / 13.5 s, 69 errors. The decode's device log has the fused draft program (`dflash_draft_worker_L213_*`)
+  and the verify program in equal numbers (90,983 and 90,982 launches), so the kernels are on by default. Against
+  `df12on` (explicit switches, 35,571 @ 171.6): -1.9% throughput, -0.4% p90, inside the spread.
