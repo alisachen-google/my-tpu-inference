@@ -6369,3 +6369,10 @@ platform owners or from `ethtool` inside a pod.
   what the start-up lines of these runs will show.
 - Default cluster: `j-3d4874e2-2286-4ec8-ae38` (merged, kernels off) loading; `j-e64b217b-3b97-40a0-bf63`
   (pre-merge control) waiting for chips.
+
+### 04:20 UTC (2026-12-17): both default-cluster runs failed at start-up (cluster side); nap carries the A/B
+
+`j-3d4874e2-2286-4ec8-ae38` (merged, kernels off) and `j-e64b217b-3b97-40a0-bf63` (pre-merge control) ended
+`PendingTimeoutExceeded` after one hour: one server pod of each never got its volume bound
+(`VolumeBinding ... context deadline exceeded`), the third such failure tonight on the default cluster. No
+benchmark ran. Not resubmitted there: the same pairs are loading on nap (`df8on`/`df8off`, `g8ctl`).
