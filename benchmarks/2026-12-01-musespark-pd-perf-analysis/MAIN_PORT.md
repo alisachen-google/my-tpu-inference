@@ -7032,3 +7032,36 @@ nap, 2,700 s, `muse-main-pd-dflash2` 06d43e0513, lpf, limit 12.
   1.8 to 2.03 req/s. That would explain why the pool, the caps and the lanes all leave throughput where it is.
 - To settle: whether transfers are serialized and what the latency covers (code read in progress). Test that
   follows: halve the bytes (suffix-only transfer) or double the streams and see whether req/s passes 2.2.
+
+### 2026-12-17 22:23 UTC: correction: the transfer is not the ceiling; what a prefill forward costs; next wave
+
+- **Withdrawn:** the "transfer occupancy near 1" reading of the previous entry. Code read of the transfer path
+  (tree 06d43e0513) and the decode's own counters:
+  - `kv_transfer_latency_ms` runs from the first pages handed to the sender to the final read's completion, so
+    for a multi-chunk prompt it includes the prefill's compute of the later chunks. latency x rate near 1 is the
+    prefill's occupancy, not the wire's.
+  - `kv_transfer_total_mb` counts every page from token 0 times one rank's bytes; pages the decode already holds
+    are counted although they do not move. The "4.96 GB per request, whole context every turn" of the 2026-12-17
+    entries is therefore also wrong.
+  - The decode keeps a radix cache (`disaggregation_decode_enable_radix_cache`, set in the launch config) and
+    pulls only the pages after its cached prefix. `fw24c56`, decode, timed phase: cached tokens from its device
+    529M, from its host tier 212M. Suffix-only transfer already exists.
+  - Start-up lines: full-attention staging 6 slots per rank (12 GB), parallelism 4.
+- "Decode below cap with requests in transfer" (44% at cap 24, 56 lanes) is requests the prefill is still
+  computing: the prefill's service time, not a link.
+- What a prefill batch costs (`fw24c56`, batch lines, last three quarters of the run): 5,556 batches, mean 1.52
+  sequences, 5,404 new tokens, 487 ms of wall each. Median wall by sequences in the batch (device-only hits): 1:
+  310 ms, 2: 321 ms, 3: 334 ms, 4: 403 ms. A batch is one forward of at most 8,192 new tokens and costs about the
+  same whatever it holds. 61% of batches carry 4,096 to 8,192 new tokens and take 58% of the wall; batches of
+  2,048 or fewer are 24% of batches and 25% of the wall (smaller graphs were closed earlier, README 5.4:
+  `j-28b224e7-856e-47d7-bdce`).
+- 30M new tokens in 2,700 s is 11K new tokens per s against about 26K per s if every forward were full.
+- Idea not tried before: a 16,384-token prefill chunk. A 4,096-token chunk measured 145 ms fixed plus the
+  per-token part; an 8,192 one about 310 ms. One 16,384 forward should take about 475 ms against 620 ms for two,
+  and the batch budget doubles, so more sequences share a forward when several wait.
+- Scheduled for 00:03 UTC (watcher): `ch16c16` (cap 16, 56 lanes), `ch16c24` (24, 56), `ch16c24l` (24, 64) with
+  `chunked_prefill_size` and `max_prefill_tokens` 16,384 and graphs 4,096 / 8,192 / 16,384; same-wave controls
+  `ct8c16`, `ct8c24`; accuracy check `kvch16` (128K two-round).
+- Prediction: `ch16c24` 37K or more at p90 about 100 (control about 35.8K); cap 16 inside the spread. Falsifier:
+  `ch16c24` within 2% of `ct8c24`. Possible outcome: the 16,384 graph does not fit the 3.74 GB left per rank and
+  the prefill fails to load.
