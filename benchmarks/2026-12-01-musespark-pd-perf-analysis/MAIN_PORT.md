@@ -6255,3 +6255,27 @@ User: merge the draft-kernel code into our branch and test it.
   (`muse-main-pd-dflash2` 1010e1ef61) with the three draft-kernel switches on the decode. It answers first:
   does our image start the merged tree, does the draft checkpoint pass the kernels' startup checks, are the
   answers right. Then, in order: cap 8 kernels on, cap 8 off, cap 16 on, the guard switches, the transfer limit.
+
+### 01:30 UTC (2026-12-17): merged tree with the draft kernels on: starts, serves, accuracy inside the control range
+
+`j-c2b460c7-ee15-4719-b2eb` (default cdk cluster, 128K two-round check, tree `muse-main-pd-dflash2` 1010e1ef61,
+image `main-1f9d9f683c`, three draft-kernel switches on the decode): Succeeded, 0 errors.
+
+| | Round 1 (fresh): right / wrong / missing of 48 | Round 2 (from cache): right / wrong / missing |
+|---|---|---|
+| This run | 39 / 7 / 2 | 35 / 9 / 4 |
+| 13 earlier 128K runs in `data/kvfast` | 35 to 40 / 6 to 8 / 2 to 5 | 34 to 40 / 5 to 8 / 2 to 7 |
+
+- The three open points are answered: our image starts the merged tree; the draft checkpoint passes the kernels'
+  startup checks; the offload startup check accepts the windowed draft (the `tpu-sync` fix works on device).
+- The kernels are in use: the decode's device log has two programs per step, `dflash_draft_worker_L213_*`
+  (the fused draft step) and `block_spec_worker_L1179_*` (verify and commit), 695 and 694 launches.
+- Accuracy: right answers inside the control range in both rounds; round-2 wrong count is 9 against a control
+  maximum of 8 (one answer). Not a regression signal on its own; the 256K check and the replay's error counts are
+  the next evidence. Round 2 was served from cache (130,304 of 130,375 prompt tokens cached, 1.4 s against 6.7 s).
+- nap write access: the user added the account to the regression-tests group at about 00:50 UTC; at 00:55 still
+  refused. A watcher polls every 5 minutes and submits `df8on`, `df8off`, `df16on`, `g8ctl`, `g8grd`,
+  `mt12c16b`, `mt20c16b` there when it works.
+- Meanwhile on the default cluster (12 chips free at 01:23, spot), 2,700 s timed phase, merged tree, cap 8,
+  42 lanes: `j-56d966af-ba2c-4e4c-9887` (kernels on) and `j-a160038a-5bcf-4e88-a3c6` (off). Predictions as
+  written at 22:10 UTC.
