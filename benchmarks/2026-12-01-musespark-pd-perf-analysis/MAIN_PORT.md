@@ -6661,3 +6661,28 @@ cap and lanes (pre-merge tree), so this compares clusters as well; nap controls 
   round 2 (from cache, 261,376 of 261,554 tokens cached) 28 / 6 / 2, against three earlier 256K controls at
   25 / 7 / 4 and 25 / 6 / 5. At or above the control level. With the 128K check and unchanged replay error
   counts, the accuracy gate for the kernels is met.
+
+### 08:46 UTC (2026-12-17): more lanes, limits and a larger prefill batch at cap 16: no throughput (falsifier fired)
+
+nap, 2,700 s, merged tree, kernels on, lpf.
+
+| Run | Cap, lanes, limit, prefill running | tok/s per chip | p90 / median | TTFT mean / p90 | Errors |
+|---|---|---|---|---|---|
+| `df16on` (reference) | 16, 56, 12, 16 | 37,890 | 146.5 / 162.1 | 7.0 / 14.0 s | 91 |
+| `df16on20` | 16, 56, 20, 16 | 35,953 | 148.3 / 163.3 | 8.6 / 16.1 s | 72 |
+| `t60l12` | 16, 60, 12, 16 | 36,256 | 143.4 / 158.3 | 13.0 / 33.2 s | 107 |
+| `t60l20` | 16, 60, 20, 16 | 35,842 | 146.1 / 162.4 | 14.0 / 32.9 s | 91 |
+| `t60p24` | 16, 60, 20, 24 | 35,743 | 143.2 / 158.8 | 13.7 / 34.3 s | 91 |
+| `t64l16` | 16, 64, 16, 16 | 35,425 | 144.0 / 160.2 | 17.3 / 46.9 s | 111 |
+| `t64l20` | 16, 64, 20, 16 | 36,398 | 143.5 / 159.6 | 16.7 / 42.6 s | 98 |
+| `t56c14` | 14, 56, 20, 16 | 36,337 | 154.6 / 169.9 | 9.1 / 18.2 s | 73 |
+
+- Prediction (best cap-16 run 38.5K to 40K) failed and the falsifier (none above 37,890) fired. Seven kernel-on
+  runs at cap 16 with 56 to 64 lanes span 35.4K to 37.9K (mean 36.2K, spread about +-3.5%): more lanes, the
+  transfer limit and the prefill batch size all sit inside that spread. Extra lanes only add queueing (TTFT mean
+  7 to 9 s at 56 lanes, 13 to 17 s at 60 to 64). `t60p24` against `t60l20`: -0.3%, as predicted.
+- So the honest cap-16 kernel-on number is about 36.2K at p90 about 145, with `df16on` (37,890) the top draw.
+- `t56c14` (cap 14 fed with 56 lanes: 36,337 @ 154.6) is a frontier point between cap 12 and cap 16; on the
+  best-frontier sheet. The other five on the lpf sheet.
+- This closes tuning by lanes, cap, limit and prefill batch at 1P:1D: throughput at this end is the prefill's
+  cache traffic. Next is the 8-chip prefill (previous entry).
