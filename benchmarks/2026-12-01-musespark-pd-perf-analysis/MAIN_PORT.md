@@ -6319,3 +6319,20 @@ Next: (1) read size and speed from the first run with the new filter; (2) on nap
 pair with the two data networks attached and `TPU_RAIDEN_DATA_NICS` set against the same run without, to measure
 what the second rail gives. The host NIC line rates are not known to me; the roofline needs them from the
 platform owners or from `ethtool` inside a pod.
+
+### 03:10 UTC (2026-12-17): cap 8 with the draft kernels on: first replay result; the off run failed on infrastructure
+
+| Run | Tree, decode switches | Cluster, timed | tok/s per chip | p90 / median | TTFT mean / p90 | Errors |
+|---|---|---|---|---|---|---|
+| `j-56d966af-ba2c-4e4c-9887` | merged 1010e1ef61, draft kernels on | default, 2,700 s | 30,255 | 220.4 / 241.4 | 5.8 / 11.9 s | 42 |
+| `j-0e57013f-82c8-4989-b67e` (reference, not a control) | `muse-main-pd-best`, none | gsc, 3,600 s | 30,109 | 204.8 | | |
+
+- The replay ran clean on the merged tree with the kernels on (42 errors in 4,277 requests, the usual level).
+- Against the gsc reference at the same cap and lanes: p90 +7.6%, throughput +0.5%. This is inside the prediction
+  (p90 +5% to +8%) but it is NOT the A/B: different cluster, different length, and the merged tree differs from
+  pd-best in more than the kernels. No claim yet.
+- The kernels-off run `j-a160038a-5bcf-4e88-a3c6` failed before starting (`VolumeBinding ... context deadline
+  exceeded`, pods never created). Infrastructure. Resubmitted as `j-3d4874e2-2286-4ec8-ae38` (merged tree, kernels
+  off), together with the pre-merge control `j-e64b217b-3b97-40a0-bf63` (`muse-main-copy-timing` 1005d6a44d,
+  cap 8, 42 lanes). Both on the default cluster with the new metric filter (transfer size and speed recorded).
+- nap write access still refused at 03:07 UTC.
