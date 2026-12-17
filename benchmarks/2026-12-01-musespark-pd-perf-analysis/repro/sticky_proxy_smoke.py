@@ -35,7 +35,8 @@ async def run(ttl, slack):
     for i, port in ((0, B0), (1, B1)):
         r = web.AppRunner(backend(i)); await r.setup(); await web.TCPSite(r, "127.0.0.1", port).start(); runners.append(r)
     env = dict(os.environ, STICKY_HEADER=HDR, STICKY_WINDOW_S="60", STICKY_SUMMARY_S="1", STICKY_KEEPALIVE_S="5",
-               STICKY_AFFINITY_TTL_S=str(ttl), STICKY_PREFIX_BALANCE_SLACK=str(slack))
+               STICKY_AFFINITY_TTL_S=str(ttl), STICKY_PREFIX_BALANCE_SLACK=str(slack),
+               STICKY_PREFIX_BLOCK_CHARS="4096", STICKY_PREFIX_MIN_LEAD_BLOCKS="1")
     p = subprocess.Popen([sys.executable, PROXY, str(PP), "http://127.0.0.1:%d" % B0, "http://127.0.0.1:%d" % B1],
                          env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     out = {}
@@ -56,7 +57,7 @@ async def run(ttl, slack):
             out["C_sub_of_A"] = await post(s, "sub-c", A[:28000] + "c" * 9000)   # shares 6 blocks with A
             out["D_sub_of_B"] = await post(s, "sub-d", Bt[:28000] + "d" * 9000)
             out["E_short"] = await post(s, "sess-e", "tiny prompt")      # no whole block: by load
-            subs = [await post(s, "sub-a%d" % i, A[:28000] + ("x%d" % i) * 5000) for i in range(6)]
+            subs = [await post(s, "sub-a%d" % i, A[:28000] + ("x%d" % i) * 5000) for i in range(12)]
             out["subs_of_A"] = subs
             out["nokey"] = [await post(s, None, "k" * 100) for _ in range(4)]
             if ttl < 10:
@@ -83,5 +84,17 @@ def main():
     out2, log2 = asyncio.run(run(ttl=2, slack=4))
     print(json.dumps(out2)); print("\n".join(l for l in log2.splitlines() if "sub-z" in l or "expired" in l)[-600:])
     assert "by=load" in [l for l in log2.splitlines() if "key=sub-z" in l][0], "forgotten prefixes must not attract"
+    # The balance knob: at every slack the gap between the two sub-routers' active sessions stays within
+    # slack + 1 however many sub-agents one parent starts, and a tighter slack places fewer of them by prefix.
+    import re
+    placed = {}
+    for slack in (0, 2, 8):
+        o, lg = asyncio.run(run(ttl=14400, slack=slack))
+        last = [l for l in lg.splitlines() if "summary" in l][-1]
+        gap = int(re.search(r"widest_gap=(\d+)", last).group(1))
+        placed[slack] = (int(re.search(r"placed_by_prefix=(\d+)", last).group(1)), int(re.search(r"placed_by_balance=(\d+)", last).group(1)), gap)
+        assert gap <= slack + 1, "slack %d: gap %d" % (slack, gap)
+    print("slack -> (by prefix, refused for balance, widest gap):", placed)
+    assert placed[0][0] < placed[2][0] < placed[8][0]
     print("SMOKE OK")
 main()

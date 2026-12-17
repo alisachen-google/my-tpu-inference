@@ -116,6 +116,17 @@ local stickyWindowS = cdk.numVar('STICKY_WINDOW_S', 900);
 local stickySummaryS = cdk.numVar('STICKY_SUMMARY_S', 60);
 // The proxy's keep-alive towards the client, as SGLANG_TIMEOUT_KEEP_ALIVE on the engines.
 local stickyKeepaliveS = cdk.numVar('STICKY_KEEPALIVE_S', 900);
+// Placement of a new session (the proxy's comments say how each is used):
+//   STICKY_AFFINITY_TTL_S          a session keeps its prefill until it has been silent this long
+//   STICKY_PREFIX_BLOCK_CHARS      block size of the prompt-prefix fingerprints
+//   STICKY_PREFIX_MIN_LEAD_BLOCKS  blocks by which one prefill must lead to attract a new session
+//   STICKY_PREFIX_BALANCE_SLACK    the balance knob: a prefill may take a new session by prefix only while it
+//                                  carries at most this many more active sessions than the lightest prefill
+//                                  (0: never heavier than the lightest; larger: more cache hits, less balance)
+local stickyAffinityTtlS = cdk.numVar('STICKY_AFFINITY_TTL_S', 14400);
+local stickyPrefixBlockChars = cdk.numVar('STICKY_PREFIX_BLOCK_CHARS', 4096);
+local stickyPrefixMinLead = cdk.numVar('STICKY_PREFIX_MIN_LEAD_BLOCKS', 1);
+local stickyPrefixBalanceSlack = cdk.numVar('STICKY_PREFIX_BALANCE_SLACK', 4);
 local stickySubrouter = cdk.var('STICKY_SUBROUTER', 'gateway');
 assert routerKind != 'stickyproxy' || std.member(['gateway', 'minilb'], stickySubrouter) : 'STICKY_SUBROUTER is gateway or minilb';
 local stickySubPort = 18001;
@@ -205,21 +216,23 @@ local stickyProxyPy =
     HEALTH_PATH = os.environ.get("STICKY_HEALTH_PATH") or "/health"
     HEALTH_TIMEOUT_S = float(os.environ.get("STICKY_HEALTH_TIMEOUT_S") or 30)
     # A session stays on its sub-router until it has been silent this long (its prefill holds its prefix).
-    AFFINITY_TTL_S = float(os.environ.get("STICKY_AFFINITY_TTL_S") or 14400)
+    AFFINITY_TTL_S = float(os.environ["STICKY_AFFINITY_TTL_S"])
     # Placement of a new session by prompt prefix: the prompt text is cut into blocks of this many characters and
     # each leading run of whole blocks gets a fingerprint. A new session goes to the sub-router that has served the
     # longest run of its prompt (a sub-agent or a fork lands where its parent's prefix is cached), unless that
     # sub-router does not lead by MIN_LEAD blocks or already carries BALANCE_SLACK more active sessions than the
     # lightest one; then the lightest one takes it.
-    PREFIX_BLOCK_CHARS = int(os.environ.get("STICKY_PREFIX_BLOCK_CHARS") or 4096)
+    PREFIX_BLOCK_CHARS = int(os.environ["STICKY_PREFIX_BLOCK_CHARS"])
     PREFIX_MAX_BLOCKS = int(os.environ.get("STICKY_PREFIX_MAX_BLOCKS") or 64)
-    PREFIX_MIN_LEAD = int(os.environ.get("STICKY_PREFIX_MIN_LEAD_BLOCKS") or 1)
-    PREFIX_BALANCE_SLACK = int(os.environ.get("STICKY_PREFIX_BALANCE_SLACK") or 4)
+    PREFIX_MIN_LEAD = int(os.environ["STICKY_PREFIX_MIN_LEAD_BLOCKS"])
+    PREFIX_BALANCE_SLACK = int(os.environ["STICKY_PREFIX_BALANCE_SLACK"])
     # session key -> sub-router index, and the start time of its last request
     assign, last = {}, {}
     # prefix fingerprint -> {sub-router index: time it was last served there}
     seen = {}
-    by_prefix, by_load, expired = [0], [0], [0]
+    by_prefix, by_load, by_balance, expired = [0], [0], [0], [0]
+    # Largest gap between the heaviest and the lightest sub-router's active sessions seen at a placement.
+    widest = [0]
     rr = [0]
     sessions, requests, inflight, errors, gone = [0] * N, [0] * N, [0] * N, [0] * N, [0] * N
     nokey = [0]
@@ -305,10 +318,16 @@ local stickyProxyPy =
             if not cold and lead >= PREFIX_MIN_LEAD and counts[deepest] - counts[lightest] <= PREFIX_BALANCE_SLACK:
                 b, why = deepest, "prefix"
                 by_prefix[0] += 1
+            elif not cold and lead >= PREFIX_MIN_LEAD:
+                # Its prefix is on a sub-router that is already too far ahead: balance wins, the lightest takes it.
+                b, why = lightest, "balance"
+                by_balance[0] += 1
             else:
                 # The sub-router with the fewest sessions active in the window (lowest index on a tie).
                 b, why = lightest, "load"
                 by_load[0] += 1
+            counts[b] += 1
+            widest[0] = max(widest[0], max(counts) - min(counts))
             assign[key] = b
             sessions[b] += 1
             log("assign key=%s prefill=%d by=%s depths=%s active=%s" % (key, b, why, depths, counts))
@@ -402,9 +421,10 @@ local stickyProxyPy =
     def summary():
         log(
             "summary window_s=%g active=%s sessions=%s requests=%s inflight=%s errors=%s client_gone=%s nokey=%d "
-            "placed_by_prefix=%d placed_by_load=%d affinity_expired=%d fingerprints=%d"
+            "placed_by_prefix=%d placed_by_balance=%d placed_by_load=%d balance_slack=%d widest_gap=%d "
+            "affinity_expired=%d fingerprints=%d"
             % (WINDOW_S, active_counts(time.time()), sessions, requests, inflight, errors, gone, nokey[0],
-               by_prefix[0], by_load[0], expired[0], len(seen))
+               by_prefix[0], by_balance[0], by_load[0], PREFIX_BALANCE_SLACK, widest[0], expired[0], len(seen))
         )
 
 
@@ -827,6 +847,10 @@ local serverEnv =
        STICKY_WINDOW_S: stickyWindowS,
        STICKY_SUMMARY_S: stickySummaryS,
        STICKY_KEEPALIVE_S: stickyKeepaliveS,
+       STICKY_AFFINITY_TTL_S: stickyAffinityTtlS,
+       STICKY_PREFIX_BLOCK_CHARS: stickyPrefixBlockChars,
+       STICKY_PREFIX_MIN_LEAD_BLOCKS: stickyPrefixMinLead,
+       STICKY_PREFIX_BALANCE_SLACK: stickyPrefixBalanceSlack,
        STICKY_SUBROUTER: stickySubrouter,
      })
   + agentx.megascaleOff

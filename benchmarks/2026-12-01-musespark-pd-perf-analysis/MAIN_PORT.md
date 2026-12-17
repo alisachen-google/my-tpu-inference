@@ -6819,3 +6819,22 @@ that holds its prefix, 4-hour affinity); change the code where needed, smoke-tes
   TTFT 6.2 / 13.5 s, 69 errors. The decode's device log has the fused draft program (`dflash_draft_worker_L213_*`)
   and the verify program in equal numbers (90,983 and 90,982 launches), so the kernels are on by default. Against
   `df12on` (explicit switches, 35,571 @ 171.6): -1.9% throughput, -0.4% p90, inside the spread.
+
+### 11:33 UTC (2026-12-17): the routing proxy's balance knob; smoke test at three settings; two more 2P:2D runs
+
+User: keep the load balanced while placing by prefix; make it a knob.
+
+- The knob is `STICKY_PREFIX_BALANCE_SLACK` (now a recipe variable, default 4, with `STICKY_AFFINITY_TTL_S`,
+  `STICKY_PREFIX_BLOCK_CHARS`, `STICKY_PREFIX_MIN_LEAD_BLOCKS`): a prefill may take a new session by prefix only
+  while it carries at most that many more active sessions than the lightest prefill; otherwise the lightest takes
+  it. 0 never lets placement by prefix make a prefill heavier than the lightest; larger values trade balance for
+  cache hits. Sessions already placed stay where their prefix is.
+- The proxy now logs each refusal (`by=balance`) and the summary line carries `placed_by_prefix`,
+  `placed_by_balance`, `placed_by_load`, `balance_slack` and `widest_gap` (the largest difference in active
+  sessions seen at a placement).
+- Smoke test (`repro/sticky_proxy_smoke.py`, local): with 12 sub-agents of one parent, slack 0 / 2 / 8 gives
+  2 / 4 / 10 placements by prefix and a widest gap of 1 / 3 / 9, always within slack + 1. Passes.
+- End to end on nap (2P:2D, 112 lanes, cap 16, 2,700 s): `rp22` (slack 4) and `rl22` (load only) are loading;
+  added `rp22s1` (slack 1) and `rp22s8` (slack 8). Prediction: throughput rises with the slack up to the point
+  where one prefill's queue grows; widest gap within slack + 1 in each run. Falsifier: no difference across the
+  three settings (then placement by prefix is too rare in this trace to matter).
