@@ -6686,3 +6686,14 @@ nap, 2,700 s, merged tree, kernels on, lpf.
   best-frontier sheet. The other five on the lpf sheet.
 - This closes tuning by lanes, cap, limit and prefill batch at 1P:1D: throughput at this end is the prefill's
   cache traffic. Next is the 8-chip prefill (previous entry).
+
+### 08:47 UTC (2026-12-17): the 8-chip prefill: what exists and what it needs
+
+- Our recipe and profile build single-host engines only (`group hosts 1`, TP8, expert placement table
+  `ep_place_agentx_tp8.json`). An 8-chip prefill needs three things we do not have in this tree: a two-host
+  engine launch in the recipe, the SP+EP prefill megakernel and its placement at TP16, and a KV transfer that
+  re-shards 16 prefill ranks onto 8 decode ranks.
+- Upstream evidence that the layout runs: kaimaeda's `j-e50112c5-50a2-4f3d-8a99` (2026-12-01, tag
+  `kaimaeda-muse-pd-reshard-tp16-tp8-main`, 12 chips, 32 lanes): 8,588 tok/s per chip at p90 127.9, TTFT 20.5 s.
+  An early untuned run, so it shows the re-shard path works, not what it is worth.
+- Size: a port, not a tuning run. First step is reading that re-shard branch against our transfer path.
