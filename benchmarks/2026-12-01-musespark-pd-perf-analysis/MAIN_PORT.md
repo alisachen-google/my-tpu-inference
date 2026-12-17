@@ -6722,3 +6722,26 @@ nap, 2,700 s, merged tree, kernels on, lpf.
   Prediction: prefill pool 6.3M tokens or more; device share of cached tokens 70% or more at cap 16; throughput
   37K to 39K at cap 16 if the slower TP expert path does not eat it. Falsifier: pool under 5.5M (premise wrong),
   or under 35.4K at cap 16.
+
+### 09:45 UTC (2026-12-17): trading interactivity for throughput: the plan, and two runs for more prefill KV
+
+User: keep digging into P/D and find throughput at the cost of interactivity.
+
+- Earlier same-ratio multi-engine results (older trees): 2P:2D loses 16% to 24% per chip against 1P:1D at the same
+  lanes per engine (`j-b53fb9d3-3e5b-4747-bdf7` 22,020 against 29,010; pins per trajectory 24,483), from prefix
+  misses for sub-agents and uneven queues. Not re-measured on the current tree.
+- Why the plain trade (a larger decode batch) does not pay today: above cap 16 the prefill is the bound, and its
+  bound is KV room (5.03M tokens against an 8.4M working set). Any throughput bought with interactivity has to come
+  through more prefill KV or less prefill work per request.
+- Order of work:
+  1. More KV on the 4-chip prefill, three ways, all running or queued on nap (merged tree, kernels default):
+     - the SP+TP prefill program (`tp16c`, `tp12c`): up to +31% pool if the EP program's replicated weights are
+       the difference from the decode's 6.61M pool;
+     - a larger static memory fraction on the prefill, 0.95 to 0.97 and 0.985 (`mf97c16`, `mf985c16`, cap 16,
+       56 lanes): the slack after allocation is 3.74 GB per rank; 0.97 should add about 1.9 GB = +0.46M tokens
+       (+9%), 0.985 about +3.3 GB = +0.8M (+16%). Risk: device out-of-memory in the prefill forward; the watcher
+       counts RESOURCE_EXHAUSTED lines.
+     - Prediction: each 10% of pool takes about 4 points off the host share (40.5% now) and gives +2% to +4%
+       throughput at cap 16. Falsifier: pool grows and throughput stays inside the 35.4K to 37.9K spread.
+  2. With the best of those, caps 20 and 24 again (more lanes): that is where interactivity is actually traded.
+  3. A prefill-heavier layout with trajectory pins (3P:2D), only if 1 and 2 leave the prefill short.
