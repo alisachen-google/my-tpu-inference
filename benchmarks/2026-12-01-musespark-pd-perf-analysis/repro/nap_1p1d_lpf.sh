@@ -1,6 +1,6 @@
 #!/bin/bash
 # nap_1p1d_lpf.sh "<name> <lanes> <cap> [seconds [transfer limit [decode env K=V,K=V]]]" ...: 1P:1D longest-prompt-first points on the nap ubench queue
-# (45-minute timed phase by default). TREE=<serving tree>. Refuses to start at or after 21:00 UTC.
+# (45-minute timed phase by default). TREE=<serving tree>. PFRUN=<prefill running requests, default 16>. Refuses to start at or after 21:00 UTC.
 set -u
 H=$(date -u +%H); if [ "$H" -ge 21 ]; then echo "too close to 00:00 UTC ($H h): not submitting"; exit 1; fi
 export PATH="$HOME/bin:$PATH"; cd ~/my-tpu-inference/benchmarks/2026-12-01-musespark-pd-perf-analysis
@@ -14,5 +14,5 @@ U=/mnt/disks/scratch/alisachen/ubench-muse/ub_run.sh; T=${TREE:-/mnt/disks/scrat
 [ -z "$(git -C $T status --short)" ] || { echo "tree $T is not clean: not submitting"; exit 1; }
 for spec in "$@"; do read -r n l r d mt dx <<< "$spec"; dea=${DEA/MAX_TRANSFER_REQS\\\":\\\"12/MAX_TRANSFER_REQS\\\":\\\"${mt:-12}}
   for kv in $(echo "${dx:-}" | tr ',' ' '); do dea="$dea,"'\"'"${kv%%=*}"'\":\"'"${kv#*=}"'\"'; done
-  env NP=1 ND=1 ${DTREE:+DTREE=$DTREE} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":16,\"schedule_policy\":\"lpf\"' DAX='\"schedule_policy\":\"lpf\"' DEX="$dea" PX="$PXA" PEX="$PEA" bash $U $n repro/submkep.sh $l $r ${d:-2700} $n 2>&1 | tail -6 | cut -c1-220
+  env NP=1 ND=1 ${DTREE:+DTREE=$DTREE} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":'"${PFRUN:-16}"',\"schedule_policy\":\"lpf\"' DAX='\"schedule_policy\":\"lpf\"' DEX="$dea" PX="$PXA" PEX="$PEA" bash $U $n repro/submkep.sh $l $r ${d:-2700} $n 2>&1 | tail -6 | cut -c1-220
 done

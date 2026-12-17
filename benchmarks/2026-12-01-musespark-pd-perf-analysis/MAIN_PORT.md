@@ -6454,3 +6454,29 @@ KV transfer, first measured numbers (new metric filter; rank 0 of 8, timed 2,700
 - Interfaces on nap, from the transport's start-up lines of `df16on`: 20 servers on `10.39.63.218 numa=0` and 20
   on `10.38.63.218 numa=1`, the two data networks, no single-rail warning. So nap P/D runs use both data NICs,
   split by NUMA node. (The engine endpoints advertised to peers are on the pod network.)
+
+### 06:40 UTC (2026-12-17): throughput tuning wave with the draft kernels on; dash updates
+
+User: run more configurations for better throughput; think about trading interactivity for throughput; put
+kaimaeda's aggregated curve on the dash.
+
+- Dash `d-98daa381-510e-4d1f-8641`: added sheet `kaimaeda-muse-dflash2-pallas-pareto-aa4b57268c` (six
+  aggregated 4-chip runs of 2026-12-16, lanes 1 to 32, including `j-6b763906-cc40-40b4-aa48`).
+- Running on nap (merged tree 1010e1ef61, kernels on, lpf, 2,700 s):
+  - cap sweep: `df6on` (36 lanes), `df10on` (46), `df12on` (50), `df14on` (52), `df16on20` (56, limit 20);
+    `kv256dfon` (256K accuracy check).
+  - throughput: `t60l20` (cap 16, 60 lanes, limit 20), `t64l20` (64, 20), `t60l12` (60, 12), `t64l16` (64, 16),
+    `t56c14` (cap 14, 56 lanes, limit 20), `t60p24` (cap 16, 60 lanes, limit 20, prefill running 24).
+  - Prediction: best of the cap-16 runs 38.5K to 40K at p90 138 to 146. Falsifier: none above 37,890.
+    `t60p24`: within 2% of `t60l20` (the prefill is bound by cache traffic, not by its batch size).
+- Trading interactivity for throughput in P/D, what the data says:
+  - The decode alone trades well (cap 24: 2,500 output tok/s at cap against 2,300 at cap 16), but above cap 16
+    the prefill is the bound at about 300K prompt tok/s per 4 chips, with 44% to 49% of its batches loading a
+    prefix back from host memory. So a bigger decode batch only buys queueing (measured: caps 20/24/32 lower).
+  - The draft kernels are built for at most 64 draft rows (`MAX_DRAFT_ROWS`, 16 requests at width 4), so they do
+    not serve caps above 16 without a kernel change.
+  - What can move the left end: more lanes at cap 16 (running); less prefill cache traffic (more device KV on
+    the prefill or fewer sessions per prefill); a prefill-heavier layout (3P:2D: 3 x 300K against 2 decodes at
+    cap 24 to 32, about 40K per chip on 20 chips if both sides stay fed; every multi-engine layout so far lost
+    17% to 26% to imbalance and errors, so low odds); or the aggregated engine, which has no transfer and is
+    ahead at this end (43,247 @ 120.4; kaimaeda 42,507 @ 106.6).
