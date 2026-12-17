@@ -28,7 +28,7 @@ PE='{'${PEX:+$PEX,}'\"SGLANG_TPU_MUSE_MOE_MODE\":\"ep\",\"SGLANG_TPU_MUSE_MK_PRE
 # SP + EP: no ep_size and no EP environment. PEX then carries only members that are not EP-specific.
 if [ "${PFPROG:-spep}" = sptp ]; then
   PA='{'"$HCX"${PAX:+$PAX,}'\"hicache_write_policy\":\"'"${WP:-write_back}"'\"}'
-  PE='{'${PEX:+$PEX,}'\"SGLANG_TPU_MUSE_MK_PREFILL_SP\":\"1\"}'
+  PE='{'${PEX:+$PEX,}'\"SGLANG_TPU_MUSE_MK_PREFILL_SP\":null}'
 fi
 DE='{'${DEX:+$DEX,}'\"SGLANG_RAIDEN_MAX_BLOCKS\":\"'${MB:-256}'\",\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\",\"SGLANG_DISAGGREGATION_WAITING_TIMEOUT\":\"3600\"}'
 DA=""; if [ -n "${DAX:-}" ]; then DA=',"MUSE_PD_ARGS_JSON":"{'"$DAX"'}"'; fi

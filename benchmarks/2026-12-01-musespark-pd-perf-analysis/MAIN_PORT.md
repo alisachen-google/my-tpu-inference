@@ -6745,3 +6745,28 @@ User: keep digging into P/D and find throughput at the cost of interactivity.
        throughput at cap 16. Falsifier: pool grows and throughput stays inside the 35.4K to 37.9K spread.
   2. With the best of those, caps 20 and 24 again (more lanes): that is where interactivity is actually traded.
   3. A prefill-heavier layout with trajectory pins (3P:2D), only if 1 and 2 leave the prefill short.
+
+### 10:09 UTC (2026-12-17): does the GB300 P/D submission compute the suffix on the decode? No (public recipe)
+
+User: do GB300 P/D or GLM runs compute a cached turn's suffix where the prefix already is?
+
+Source: the public recipe `inferencex-e2e/benchmarks/multi_node/srt-slurm-recipes/musespark/trtllm/gb300-fp4/agentx/
+disagg-dynamo-dflash2-variants.yaml` (SemiAnalysisAI/InferenceX, read 2026-12-17).
+
+- It is a classic split. Prefill workers: TP4, `enable_block_reuse: true`, `enable_partial_reuse: true`, routed
+  with `DYN_ROUTER_MODE: kv`, `DYN_ROUTER_SESSION_AFFINITY_TTL_SECS: 14400`, `DYN_ENGINE_CONV_AFFINITY: 1`
+  (a session returns to the prefill that holds its prefix). Decode workers: TP8, `enable_block_reuse: false`,
+  `max_num_tokens: 512`, routed `least-loaded`: the decode keeps no prefix and cannot prefill a long suffix.
+- So GB300 P/D does not use that method. Its prefill holds the prefixes on the GPU (`free_gpu_memory_fraction
+  0.9`, `host_cache_size: 0`: no host tier) with a mooncake store as the overflow (`connector: mooncake-store`,
+  RDMA devices), and the measured GPU hit rate is 96% to 97%. That matches the memory reading: the prefixes fit.
+- The InferenceX result code does know the other mode ("Conditional disagg: decode's own local hits/compute are
+  real", a test for vLLM under Dynamo), so it exists in the ecosystem; this submission does not use it.
+- GLM-5.2: the rows I read are aggregated (one engine does both), so the question does not arise there; I have
+  not looked for a GLM disaggregated recipe.
+- Also from that recipe, for our own tuning: prefill scheduling `TRTLLM_SCHED_SHORTEST_PREFILL_FIRST: 1` (ours
+  is longest prompt first), prefill batch 64, decode batch 31 per TP8 worker.
+- Earlier today: `tp16c` and `tp12c` failed at start-up on my configuration (`SGLANG_TPU_MUSE_MK_PREFILL_SP`
+  needs EP experts in this tree). Resubmitted as `tpn16c` with the flag dropped (an older, slower TP prefill
+  program: tests KV room, not a like-for-like program swap). Decode weights are 7.36 GB per rank smaller than the
+  prefill's (35.49 against 28.13 GB free after loading), so the premise stands.
