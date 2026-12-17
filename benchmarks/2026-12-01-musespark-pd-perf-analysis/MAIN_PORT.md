@@ -6697,3 +6697,28 @@ nap, 2,700 s, merged tree, kernels on, lpf.
   `kaimaeda-muse-pd-reshard-tp16-tp8-main`, 12 chips, 32 lanes): 8,588 tok/s per chip at p90 127.9, TTFT 20.5 s.
   An early untuned run, so it shows the re-shard path works, not what it is worth.
 - Size: a port, not a tuning run. First step is reading that re-shard branch against our transfer path.
+
+### 09:00 UTC (2026-12-17): kernels default in the decode profile; the 8-chip prefill sized (substantial); a cheaper test of the same idea
+
+- Code: `muse-main-pd-dflash2` 6ad969169a (local): the P/D decode profile sets the three draft-kernel switches at
+  4-token verify (never on the prefill; 8-token verify keeps the unfused path). `benchmark/tpu/test_launch_server.py`
+  13 passed. Device check without explicit switches: `dfdef12` (nap, cap 12, 50 lanes) running; expected to match
+  `df12on` (35,571 @ 171.6).
+- 8-chip prefill, read-only sizing by a subagent (file and line evidence in its report; nothing was run):
+  - Launch: mostly config (no `group`, tp and ep 16, nnodes 2, drop `FORCE_SINGLE_HOST`) plus a recipe change for
+    two pods per engine and a 2x2x2 slice. `launch_server.py` refuses multi-host engines inside a P/D group today.
+  - Prefill kernel: substantial. `PREFILL_TP = 8` and `PFConfig.validate`; the megakernel accepts TP 1 or 8; the
+    in-kernel collectives (`Topo`, `GridColl`, the o-proj all-to-all) are written for one host's 2x2 chip grid;
+    the expert chunking sums to 256/8; the placement table is for 8 ranks and has no generator in the tree.
+  - Transfer: a 16-to-8 re-shard exists in raiden but is refused for our seq-along-lane KV layout; upstream side
+    branches have it (`c69a6609ff`), not main. The decode-DRAM offload refuses any re-sharded transfer.
+  - Caveat on the premise: the SP+EP prefill keeps some dense weights replicated on every rank, which do not halve
+    at 16 ranks, so the 5.6x KV estimate is an upper bound.
+  - Verdict: a multi-week port with three independent risks. Not started.
+- Cheaper test of the same idea (more KV on the 4-chip prefill): the decode, which runs the TP program, has a
+  6.61M-token pool on the same chips against the prefill's 5.03M. If the difference is the SP+EP program's
+  replicated weights, the SP+TP prefill program would give about 31% more KV. Runs (nap, merged tree with kernels
+  default, `MUSE_PD_PREFILL=sptp`, no EP settings): `tp16c` (cap 16, 56 lanes) and `tp12c` (cap 12, 50 lanes).
+  Prediction: prefill pool 6.3M tokens or more; device share of cached tokens 70% or more at cap 16; throughput
+  37K to 39K at cap 16 if the slower TP expert path does not eat it. Falsifier: pool under 5.5M (premise wrong),
+  or under 35.4K at cap 16.

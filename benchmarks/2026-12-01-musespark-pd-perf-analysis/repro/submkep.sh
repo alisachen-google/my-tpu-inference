@@ -24,6 +24,12 @@ HCX=""; if [ -n "$HC" ]; then HCX='\"hicache_size\":'"$HC,"; fi
 PA='{'"$HCX"${PAX:+$PAX,}'\"ep_size\":8,\"hicache_write_policy\":\"'"${WP:-write_back}"'\"}'
 # EP experts on the TP8 megakernel prefill engine: extend runs prefill/spep on the EP weight layout. PEX adds members.
 PE='{'${PEX:+$PEX,}'\"SGLANG_TPU_MUSE_MOE_MODE\":\"ep\",\"SGLANG_TPU_MUSE_MK_PREFILL_SP\":\"1\",\"SGLANG_TPU_MUSE_MK_SP_EP_LAYOUT\":\"1\",\"SGLANG_TPU_MUSE_MK_EP_ARM\":\"mixed\",\"SGLANG_TPU_MUSE_MK_PREFILL_FP8_GATHER\":\"0\"}'
+# PFPROG=sptp: the prefill runs the SP + TP program (experts sharded over the ranks, as on the decode) instead of
+# SP + EP: no ep_size and no EP environment. PEX then carries only members that are not EP-specific.
+if [ "${PFPROG:-spep}" = sptp ]; then
+  PA='{'"$HCX"${PAX:+$PAX,}'\"hicache_write_policy\":\"'"${WP:-write_back}"'\"}'
+  PE='{'${PEX:+$PEX,}'\"SGLANG_TPU_MUSE_MK_PREFILL_SP\":\"1\"}'
+fi
 DE='{'${DEX:+$DEX,}'\"SGLANG_RAIDEN_MAX_BLOCKS\":\"'${MB:-256}'\",\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\",\"SGLANG_DISAGGREGATION_WAITING_TIMEOUT\":\"3600\"}'
 DA=""; if [ -n "${DAX:-}" ]; then DA=',"MUSE_PD_ARGS_JSON":"{'"$DAX"'}"'; fi
 sheet=alisachen-muse-tpu7x-pd-tp8mkspep-tp8-agentx-mkv2dec-q4-run$run-$sfx
