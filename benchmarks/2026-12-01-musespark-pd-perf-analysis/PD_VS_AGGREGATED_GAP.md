@@ -880,3 +880,16 @@ knob (`STICKY_PREFIX_BALANCE_SLACK`). Four 2P:2D runs: least-loaded 33,536; pref
 Best P/D stays about 36K to 38K per chip at p90 about 145; aggregated is 43,247 at p90 120.4. Trading
 interactivity for throughput stops at cap 16: throughput falls at caps 24 and 32 while p90 keeps dropping. Open
 tests: caps 20 to 24 with 48 to 56 lanes (working set nearer the pool); the 8-chip prefill for caps 24 and above.
+
+### 20.4 Correction: suffix-only transfer already exists (2026-12-17, 22:35 UTC)
+
+Sections 19 and 19.5 said each request ships its whole context from prefill to decode (4.96 GB). That was read
+from a counter that counts pages from token 0 whether or not they move. The decode keeps a radix cache and pulls
+only the pages after its cached prefix (cap 24, 56 lanes: 529M cached tokens served from its device and 212M
+from its host tier in the timed phase). "Suffix-only P to D transfer" is not an open lever, and the transfer is
+not the ceiling.
+
+What bounds the prefill instead: one forward of at most 8,192 new tokens costs about 310 to 400 ms whatever it
+holds (1 to 4 sequences), and forwards run about 42% full on average (11K new tokens per s against about 26K).
+Being tested: a 16,384-token chunk, which should cut the fixed part per token and let more sequences share a
+forward.
