@@ -6408,3 +6408,49 @@ User: re-pull the InferenceX GB300 submission curve and show it on `d-98daa381-5
   The per-chip chart is right as it is.
 - Slip: I ran `gpu_targets.py --help`, which is not a help flag; it started a default run and stopped at its first
   `cdk job create` (no ack code). Nothing was created (job list checked).
+
+### 06:15 UTC (2026-12-17): draft kernels land a gain: cap 8 +5.2% p90, cap 16 +7.8% throughput (nap, same wave)
+
+All nap, 2,700 s, 1P:1D lpf, same wave (created 03:46 UTC). Carriers in brackets.
+
+| Run | Tree, decode switches, limit | Cap, lanes | tok/s per chip | p90 / median | TTFT mean / p90 | Errors |
+|---|---|---|---|---|---|---|
+| `g8ctl` (`j-5e275a06-031e-4a5a-8914`) | pre-merge 1005d6a44d | 8, 42 | 29,456 | 208.3 / 228.4 | 7.0 / 12.1 s | 40 |
+| `df8off` (`j-2d4b0998-fa34-46a0-be2b`) | merged 1010e1ef61, kernels off | 8, 42 | 29,399 | 209.5 / 227.4 | 7.2 / 12.8 s | 39 |
+| `df8on` (`j-8e36f810-24b3-4402-a37e`) | merged, draft kernels on | 8, 42 | 30,358 | 220.3 / 241.7 | 6.0 / 10.2 s | 40 |
+| `g8grd` (`j-814123b6-f816-47f4-86e6`) | pre-merge, guard switches | 8, 42 | 29,549 | 208.8 / 226.5 | 6.7 / 13.5 s | 44 |
+| `mt12c16b` (`j-a3286de6-f757-432a-865d`) | pre-merge, limit 12 | 16, 56 | 35,159 | 141.3 / 154.1 | 8.0 / 17.5 s | 88 |
+| `mt20c16b` (`j-91b082bc-e681-4202-bf90`) | pre-merge, limit 20 | 16, 56 | 36,331 | 141.5 / 154.0 | 7.4 / 15.3 s | 75 |
+| `df16on` (`j-e8bfac99-9d82-441b-8302`) | merged, draft kernels on, limit 12 | 16, 56 | 37,890 | 146.5 / 162.1 | 7.0 / 14.0 s | 91 |
+
+| Comparison | Throughput | p90 | Median | Prediction | Verdict |
+|---|---|---|---|---|---|
+| Merge alone, cap 8 (`df8off` against `g8ctl`) | -0.2% | +0.6% | -0.4% | within 2% | held: the merge is neutral with the switches off |
+| Draft kernels, cap 8 (`df8on` against `df8off`) | +3.3% | +5.2% | +6.3% | p90 +5% to +8% | held (low end); falsifier (under +2%) not fired |
+| Draft kernels, cap 16 (`df16on` against `mt12c16b`) | +7.8% | +3.7% | +5.2% | p90 +3% to +5%, throughput +1% to +4% | p90 held; throughput above the prediction |
+| Guard switches, cap 8 (`g8grd` against `g8ctl`) | +0.3% | +0.2% | -0.8% | p90 +1% to +3% | falsifier (under +1%) fired. Closed |
+| Transfer limit 20, cap 16 (`mt20c16b` against `mt12c16b`) | +3.3% | +0.1% | -0.1% | under +3% | small real gain (second run in the same direction; +7.0% across days was mostly day-to-day spread) |
+
+- Error counts unchanged with the kernels on. The default-cluster run `j-56d966af-ba2c-4e4c-9887` (kernels on,
+  cap 8) had given 30,255 @ 220.4: the nap run repeats it.
+- Why throughput rises at cap 16: a faster decode step empties the decode sooner, so the same 56 lanes complete
+  more requests per second (1.996 against 1.890) and the prefill is fed sooner (TTFT mean 7.0 against 8.0 s).
+- Both kernel-on points go on the best-frontier sheet: cap 16 is above the gsc lpf point on both axes (37,890 @
+  146.5 against 37,668 @ 138.0) and cap 8 likewise (30,358 @ 220.3 against 30,109 @ 204.8), although nap
+  controls read lower than gsc. The other five are on the lpf sheet.
+- Next: kernels on plus limit 20 at cap 16; kernels on across caps 6 to 14 (the kernels serve up to 16 requests);
+  the 256K accuracy check with the kernels on; then make the three switches part of the decode profile.
+
+KV transfer, first measured numbers (new metric filter; rank 0 of 8, timed 2,700 s):
+
+| Run | Transfers | Mean size per rank | Per request, 8 ranks | Bytes moved per rank | Pod average |
+|---|---|---|---|---|---|
+| `df16on` | 5,356 | 620 MB | 4.96 GB | 3.17 TB (1.20 GB/s) | 9.6 GB/s = 77 Gbit/s |
+| `df8on` | 4,231 | 625 MB | 5.00 GB | 2.52 TB (0.96 GB/s) | 7.7 GB/s = 61 Gbit/s |
+
+- Every request still ships its whole context: 620 MB per rank is 151K tokens at 4.1 KB per token per rank.
+- The engine's `kv_transfer_speed_gb_s` (10.5 and 8.9 GB/s per rank) divides the whole size by the last-chunk
+  time, so it overstates; the pod average above is bytes over wall time and is solid.
+- Interfaces on nap, from the transport's start-up lines of `df16on`: 20 servers on `10.39.63.218 numa=0` and 20
+  on `10.38.63.218 numa=1`, the two data networks, no single-rail warning. So nap P/D runs use both data NICs,
+  split by NUMA node. (The engine endpoints advertised to peers are on the pod network.)
