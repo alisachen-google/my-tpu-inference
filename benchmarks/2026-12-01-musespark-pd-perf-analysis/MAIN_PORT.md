@@ -6601,3 +6601,34 @@ User: why so much time to make room; do GB300 or GLM runs have this problem?
 - Why we are the outlier among the Muse runs: one P/D prefill engine carries the sessions of all 56 lanes on a
   pool the size of the aggregated engine's (39.5M tokens over 8 ranks = 4.94M per rank, ours 5.03M), which
   carries 32. Sessions per pool are 1.75x higher, so the device share falls from about 85% to 60%.
+
+### 07:40 UTC (2026-12-17): where the prefill's device memory goes: weights take 68%, KV gets what is left
+
+Start-up lines of the prefill, per rank (one TensorCore; 8 ranks on 4 chips), from the full server log of
+`j-c2b460c7-ee15-4719-b2eb` (same tree and profile; its KV pool was capped for the accuracy check, so the KV line
+below is the production pool of `df16on`):
+
+| Per rank | GB | Share |
+|---|---|---|
+| Device memory available at start | 94.74 | 100% |
+| Target model weights (NVFP4) | 64.56 | 68.1% |
+| Draft model weights | 1.84 | 1.9% |
+| Full-attention KV pool, 5.03M tokens at 4.1 KB | about 20.6 | 21.8% |
+| Sliding-window KV pool, 313K tokens at 11.5 KB | about 3.6 | 3.8% |
+| Left after allocation | 3.74 | 3.9% |
+
+- The weights are the whole model (8 x 64.56 = 516 GB) spread over the engine's ranks, so their share per rank is
+  fixed by the chip count of the engine. Nothing inside a 4-chip prefill frees much: the draft is 1.8 GB and the
+  slack 3.7 GB, together about +25% of the KV pool at most.
+- The effect is strongly non-linear in engine size. An 8-chip engine (16 ranks) would hold 32.3 GB of weights per
+  rank and leave about 58 GB per rank for KV, while each rank stores half the heads (about 2.05 KB per token):
+  about 28M tokens of full KV against 5.03M, 5.6x the capacity for 2x the chips. Two 4-chip prefills hold
+  2 x 5.03M = 10.1M in two separate caches.
+- This is the GB300 advantage in our own terms: 288 GB per GPU leaves about 186 GB for KV after the same weights.
+- Idea that follows: one 8-chip prefill (TP16 over two hosts) in front of two 4-chip decodes (16 chips, same 1:1
+  chip ratio as today, 112 lanes): working set about 16.8M tokens against about 28M of pool, so nearly every
+  prefix would be served from the device and the eviction and load-back time (about 31 s a minute today) would
+  mostly go. Upstream has run a TP16 prefill with TP8 decodes (kaimaeda's `pd-reshard-tp16-tp8` jobs), so the
+  layout exists; whether our SP+EP prefill kernel and placement table run at TP16 is the first thing to read.
+  Prediction if it runs: prefill input per chip from 75K to 100K tok/s or more, 1:1 throughput from 37.9K to
+  about 42K to 45K per chip at cap 16. Falsifier: device share of cached tokens under 85%, or under 39K.
