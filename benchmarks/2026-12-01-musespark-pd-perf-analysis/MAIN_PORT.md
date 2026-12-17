@@ -6910,3 +6910,31 @@ nap, 2,700 s, merged tree with kernels default, lpf, 2P:2D, 112 lanes, cap 16, 1
   earlier measurement was -16% to -24% (`j-b53fb9d3-3e5b-4747-bdf7`, old tree, hash routing). So adding engines at
   a fixed ratio is now close to linear.
 - Both on the lpf sheet (16 chips). `rp22s1` and `rp22s8` (slack 1 and 8) are loading.
+
+### 13:35 UTC (2026-12-17): freeing the dead weights: prefill pool +22.8%, accuracy identical; the balance knob changes nothing end to end
+
+Weight-freeing change (`muse-main-pd-dflash2` 06d43e0513), first device evidence (nap):
+
+| Check | Before | After |
+|---|---|---|
+| Prefill full-attention KV pool (`fw16c`, `fw12c`) | 5,031,424 tokens | 6,179,584 tokens (+22.8%), same 3.74 GB left per rank |
+| Free device memory with the pool capped (`kvfw128` against `j-c2b460c7-ee15-4719-b2eb`) | 24.54 GB | 29.88 GB (+5.34 GB per rank; predicted 5.33) |
+| 128K accuracy, round 1: right / wrong / missing | 39 / 7 / 2 | 39 / 7 / 2 (the same wrong items) |
+| 128K accuracy, round 2 (from cache) | 35 / 9 / 4 | 35 / 9 / 4 (the same wrong items) |
+
+- The pool prediction (6.1M or more) held; the numerics risk named by the subagent did not show (identical
+  answers, item for item). The replay runs `fw16c` and `fw12c` are in warm-up (13:30 and 13:24 UTC).
+
+Balance knob at 2P:2D (nap, 112 lanes, cap 16, 16 chips, 2,700 s):
+
+| Run (carrier) | Placement | tok/s per chip | p90 / median | TTFT mean / p90 | Errors |
+|---|---|---|---|---|---|
+| `rl22` (`j-964ed95a-ceb8-4d36-9946`) | load only | 33,536 | 150.8 / 166.0 | 11.3 / 21.3 s | 170 |
+| `rp22s1` | by prefix, slack 1 | 33,896 | 150.7 / 165.8 | 12.5 / 21.4 s | 175 |
+| `rp22` (`j-d783aeae-c364-4d37-9821`) | by prefix, slack 4 | 34,275 | 150.3 / 164.5 | 10.8 / 20.2 s | 153 |
+| `rp22s8` | by prefix, slack 8 | 33,689 | 149.7 / 165.0 | 11.4 / 22.7 s | 157 |
+
+- Falsifier fired: the four runs span 33,536 to 34,275 (2.2%), with no order in the slack. Placement by prefix
+  and its balance knob make no measurable difference on this trace at 2P:2D; the proxy keeps the knob (default 4)
+  and the balance stays within it, but there is no throughput to claim. What stands from these four runs is the
+  2P:2D level itself: 33.5K to 34.3K per chip, 5% to 7% under 1P:1D.
