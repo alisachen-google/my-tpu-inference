@@ -6968,3 +6968,17 @@ Prefill, `fw16c` against `df16on` (same cap and lanes, 2,700 s):
   References on the old pool (gsc one hour and nap): cap 24 at 64 lanes 34.9K to 36.2K @ 100 to 103; cap 20 35,006
   @ 111.8; cap 32 33.3K to 33.6K @ 86 to 88. Prediction: cap 24 at 37.5K to 39.5K with p90 about 100; cap 20
   37K to 39K. Falsifier: cap 24 at or under 36.2K.
+
+### 2026-12-17 18:38 UTC: higher caps on the weight-freeing tree (pool 6.18M): prediction failed
+
+| Run | Cap, lanes | tok/s per chip | p90 | TTFT mean / p90 | Errors | Old pool reference |
+|---|---|---|---|---|---|---|
+| fw20c | 20, 64 | 35,617 | 112.3 | 13.2 / 36.1 s | 118 | 35,006 @ 111.8 |
+| fw24c | 24, 64 | 36,141 | 99.8 | 12.0 / 28.3 s | 123 | 34.9K-36.2K @ 100-103 |
+| fw24c72 | 24, 72 | no result | | | | 33,550 @ 100.8 |
+| fw32c | 32, 80 | 34,151 | 89.1 | 24.9 / 70.0 s | 293 | 33.3K-33.6K @ 86-88 |
+
+- Prediction was cap 24 at 37.5K-39.5K and cap 20 at 37K-39K; falsifier was cap 24 at or under 36.2K. Cap 24 read 36,141: falsified.
+- Every point is at the top of or just above its old-pool reference (+0% to +2%), inside the 3.5% run-to-run spread. The larger prefill pool is not a throughput lever at any cap from 12 to 32.
+- fw24c72 wrote no end marker and no summary; its JobSet is gone. Cause not determined.
+- Lesson: cutting host reloads by a third does not move throughput, so the reload time was not what limits the prefill above cap 16. Next: read the prefill and decode busy split of fw24c to see what does.
