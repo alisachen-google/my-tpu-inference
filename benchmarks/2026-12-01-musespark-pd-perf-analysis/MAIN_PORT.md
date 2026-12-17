@@ -6938,3 +6938,33 @@ Balance knob at 2P:2D (nap, 112 lanes, cap 16, 16 chips, 2,700 s):
   and its balance knob make no measurable difference on this trace at 2P:2D; the proxy keeps the knob (default 4)
   and the balance stays within it, but there is no throughput to claim. What stands from these four runs is the
   2P:2D level itself: 33.5K to 34.3K per chip, 5% to 7% under 1P:1D.
+
+### 14:36 UTC (2026-12-17): more prefill KV cuts the reloads by a third but not the cap-16 throughput; higher caps submitted
+
+nap, 2,700 s, `muse-main-pd-dflash2` 06d43e0513 (weights freed, kernels default), lpf.
+
+| Run (carrier) | Cap, lanes | tok/s per chip | p90 / median | TTFT mean / p90 | Errors | Reference on the tree before |
+|---|---|---|---|---|---|---|
+| `fw16c` (`j-bfade5cf-f600-45f1-bea2`) | 16, 56 | 37,122 | 144.1 / 161.3 | 7.5 / 14.3 s | 90 | seven runs 35.4K to 37.9K, mean 36.2K, p90 about 145 |
+| `fw12c` (`j-2326ba8e-733b-4cda-a7a7`) | 12, 50 | 35,354 | 169.4 / 188.3 | 6.4 / 12.2 s | 72 | `df12on` 35,571 @ 171.6; `dfdef12` 34,911 @ 170.9 |
+
+Prefill, `fw16c` against `df16on` (same cap and lanes, 2,700 s):
+
+| | `df16on` (pool 5.03M) | `fw16c` (pool 6.18M) |
+|---|---|---|
+| Cached tokens from device | 59.5% | 73.4% |
+| Cached tokens from host | 40.5% | 26.6% |
+| Tokens evicted | 222.0M | 124.8M (-44%) |
+| Share of next batches loading from host (decode at cap / starved) | 52% / 47% | 36% / 40% |
+| Prefill device busy | 72.2% | 73.5% |
+| Decode at cap / starved by the prefill | 55.0% / 14.4% | 54.4% / 12.2% |
+
+- The cache predictions held (pool +22.8%; host share from 40.5% to 26.6%, predicted about 28%; evictions -44%).
+  The throughput prediction (38.5K or more at cap 16) failed and its falsifier fired: 37,122 is inside the spread.
+- Why: at cap 16 with 56 lanes the prefill is not the bound. The decode is at its cap 54% of the time and starved
+  by the prefill only 12% to 14%; the prefill is 73% busy either way. Cutting its reloads frees prefill time that
+  nothing asks for at this setting. The change should pay where the prefill is the bound: above cap 16.
+- Submitted (same tree): `fw20c` (cap 20, 64 lanes), `fw24c` (24, 64), `fw24c72` (24, 72), `fw32c` (32, 80).
+  References on the old pool (gsc one hour and nap): cap 24 at 64 lanes 34.9K to 36.2K @ 100 to 103; cap 20 35,006
+  @ 111.8; cap 32 33.3K to 33.6K @ 86 to 88. Prediction: cap 24 at 37.5K to 39.5K with p90 about 100; cap 20
+  37K to 39K. Falsifier: cap 24 at or under 36.2K.
