@@ -6632,3 +6632,32 @@ below is the production pool of `df16on`):
   layout exists; whether our SP+EP prefill kernel and placement table run at TP16 is the first thing to read.
   Prediction if it runs: prefill input per chip from 75K to 100K tok/s or more, 1:1 throughput from 37.9K to
   about 42K to 45K per chip at cap 16. Falsifier: device share of cached tokens under 85%, or under 39K.
+
+### 08:22 UTC (2026-12-17): draft kernels across caps 6 to 16; 256K accuracy passes; cap-16 throughput gain not robust
+
+nap, 2,700 s, merged tree 1010e1ef61, kernels on, lpf. Reference: the gsc one-hour lpf frontier point at the same
+cap and lanes (pre-merge tree), so this compares clusters as well; nap controls read 0% to 7% under gsc.
+
+| Run (carrier) | Cap, lanes, limit | tok/s per chip | p90 / median | TTFT mean | Errors | gsc reference | Throughput | p90 |
+|---|---|---|---|---|---|---|---|---|
+| `df6on` (`j-915f2ffb-6002-4255-b93b`) | 6, 36, 12 | 27,338 | 257.0 / 284.0 | 5.5 s | 12 | 27,864 @ 236.6 | -1.9% | +8.6% |
+| `df8on` (`j-8e36f810-24b3-4402-a37e`) | 8, 42, 12 | 30,358 | 220.3 / 241.7 | 6.0 s | 40 | 30,109 @ 204.8 | +0.8% | +7.6% |
+| `df10on` (`j-d0cf29bf-de99-4c5b-a7c3`) | 10, 46, 12 | 33,671 | 186.0 / 209.4 | 5.0 s | 66 | 33,408 @ 175.8 | +0.8% | +5.8% |
+| `df12on` (`j-2fd38049-e743-4f9d-b77e`) | 12, 50, 12 | 35,571 | 171.6 / 189.4 | 6.5 s | 75 | 34,689 @ 162.8 | +2.5% | +5.4% |
+| `df14on` (`j-36293720-e8eb-4512-8cb2`) | 14, 52, 12 | 35,015 | 157.7 / 174.4 | 7.4 s | 77 | 36,394 @ 148.0 | -3.8% | +6.6% |
+| `df16on` (`j-e8bfac99-9d82-441b-8302`) | 16, 56, 12 | 37,890 | 146.5 / 162.1 | 7.0 s | 91 | 37,668 @ 138.0 | +0.6% | +6.2% |
+| `df16on20` (`j-c95a494e-9beb-457a-9572`) | 16, 56, 20 | 35,953 | 148.3 / 163.3 | 8.6 s | 72 | | | |
+
+- The p90 gain holds at every cap: +5.4% to +8.6% against the gsc points, +3.7% to +5.2% in the same-wave nap
+  pairs. That is the solid result of the kernels.
+- Correction to the 06:08 entry: "cap 16 throughput +7.8%" does not hold up. `df16on20` (same tree, kernels on,
+  limit 20) reads 35,953, 5.1% under `df16on` and 1.0% under the pre-merge limit-20 control `mt20c16b` (36,331).
+  Two kernel-on runs at cap 16 differ by 5%, so nap run-to-run spread at cap 16 is about that size and the
+  throughput effect of the kernels at cap 16 is somewhere between -1% and +8%: not established. Limit 20 on top
+  of the kernels is no gain either (prediction of a combined gain failed).
+- Frontier sheet: `df6on`, `df8on`, `df10on`, `df12on`, `df16on` (each ahead of the old point at its cap on p90
+  with throughput within 2% or better). `df14on` and `df16on20` on the lpf sheet only.
+- 256K two-round accuracy check with the kernels on (`kv256dfon`, nap): round 1 right 28 / wrong 8 / missing 0,
+  round 2 (from cache, 261,376 of 261,554 tokens cached) 28 / 6 / 2, against three earlier 256K controls at
+  25 / 7 / 4 and 25 / 6 / 5. At or above the control level. With the 128K check and unchanged replay error
+  counts, the accuracy gate for the kernels is met.
