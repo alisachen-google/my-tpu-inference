@@ -6838,3 +6838,18 @@ User: keep the load balanced while placing by prefix; make it a knob.
   added `rp22s1` (slack 1) and `rp22s8` (slack 8). Prediction: throughput rises with the slack up to the point
   where one prefill's queue grows; widest gap within slack + 1 in each run. Falsifier: no difference across the
   three settings (then placement by prefix is too rare in this trace to matter).
+
+### 12:11 UTC (2026-12-17): the TP-experts prefill does not give more KV (falsifier fired); same throughput
+
+`tpn16c` (nap, cap 16, 56 lanes, merged tree, prefill on the megakernel's TP program, `MUSE_PD_PREFILL=sptp` with
+`SGLANG_TPU_MUSE_MK_PREFILL_SP` dropped): 36,742 @ p90 147.0 / median 165.1, TTFT 7.8 / 16.5 s, 96 errors.
+Prefill pool: 4,939,008 tokens, 3.65 GB free per rank.
+
+- Prediction was a pool of 6.3M or more; measured 4.94M, 1.8% SMALLER than the SP+EP prefill's 5.03M. The
+  falsifier (under 5.5M) fired: the 7.4 GB per rank by which a prefill's weights exceed a decode's is not the EP
+  layout. It is something every prefill engine loads (the prefill program's own weight copies), whichever MoE
+  program runs. Not identified further.
+- Throughput 36,742 is inside the cap-16 spread (35.4K to 37.9K): the older TP prefill program is as good end to
+  end as SP+EP at this point, which fits a prefill bound by cache traffic rather than compute.
+- With the static fraction closed as well, no configuration gives a 4-chip prefill more KV. More KV needs fewer
+  weight bytes per rank: the larger prefill engine, or finding and removing that 7.4 GB.
