@@ -6574,3 +6574,30 @@ Numbers: `df16on` (cap 16, 56 lanes, kernels on), prefill rank 0, timed 2,700 s.
   load from host against 47% to 52% at 56 lanes); (3) compute a cached turn's suffix where the prefix already is
   (the decode keeps the context of the turn it just served), which is what the aggregated engine does and why it
   is ahead at this end; (4) suffix-only P to D transfer, to free decode memory and DMA time.
+
+### 07:21 UTC (2026-12-17): why making room costs 19 s a minute, and whether GB300 or GLM runs show the same
+
+User: why so much time to make room; do GB300 or GLM runs have this problem?
+
+- What the 19.4 s is (`df16on`, prefill rank 0, one minute): `evict_for_alloc` 107 calls, 19.4 s, of which
+  17.9 s is `ack_wait` (80 waits). Under `write_back` a device page may be freed only once its KV has a host
+  copy, and that copy is made at eviction: 9.10M tokens a minute are backed up synchronously inside the eviction
+  against 0.88M copied ahead (91% synchronous; reason `past_window` for 8.60M: the pages were outside the
+  32,768-token copy-ahead window). The scheduler then waits for the device-to-host copy. Those copies finish
+  about one forward later when a forward is running (481 ms against 102 ms alone, DMA timers of
+  `j-fecf2f33-2d46-46a3-a928`). Volume: 222M tokens evicted in 45 minutes, 82K a second.
+- So the cost is volume times a copy that waits for the device, and the volume is the capacity ratio of the
+  previous entry (pool 5.03M tokens, working set about 8.4M).
+- Other runs, from the InferenceX API (server cache counters; theoretical hit rate about 97% everywhere):
+
+| Run set | Hits from GPU memory | Hits from host | Reading |
+|---|---|---|---|
+| GB300 disaggregated, dynamo-trt (7 points, 44 to 244 lanes) | 96.0% to 97.4% | not reported | at most 1.2 points under the theoretical rate: almost no reload |
+| GB300 disaggregated, dynamo-sglang (3 points, 176 to 672 lanes) | 82.9% to 86.7% | 9.6% to 11.4% | reloads, a quarter of ours |
+| TPU7x aggregated, official (22 and 32 lanes) | 89.1% and 84.4% | 8.2% and 12.8% | same engine family as ours, 4 chips |
+| TPU7x P/D prefill, ours (`df16on`, 56 lanes) | 59.5% | 40.5% | |
+| GLM-5.2 on B300, sglang aggregated, 8 GPUs (28 to 48 lanes) | 80% down to 10% | 17% up to 81% | yes: the same problem, worse, and p90 falls to 21 to 70 |
+
+- Why we are the outlier among the Muse runs: one P/D prefill engine carries the sessions of all 56 lanes on a
+  pool the size of the aggregated engine's (39.5M tokens over 8 ranks = 4.94M per rank, ours 5.03M), which
+  carries 32. Sessions per pool are 1.75x higher, so the device share falls from about 85% to 60%.
