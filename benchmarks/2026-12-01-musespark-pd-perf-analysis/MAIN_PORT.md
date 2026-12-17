@@ -6238,3 +6238,20 @@ User: merge the draft-kernel code into our branch and test it.
   and nap runs differ by a few percent between days. Same-wave pair at 00:05 UTC: `mt12c16b` (limit 12) and
   `mt20c16b` (limit 20). Prediction: under +3%. If it holds at +5% or more, limit 20 becomes the default.
 - Both on the lpf sheet only.
+
+### 00:10 UTC (2026-12-17): the midnight wave created nothing: no write access on nap any more; one check on the default cluster
+
+- All nine nap submissions of 00:02 to 00:05 UTC (`g8ctl`, `g8grd`, `g16grd`, `kvdfon`, `df8on`, `df8off`,
+  `df16on`, `mt12c16b`, `mt20c16b`) staged their tree and then failed at the first cluster write:
+  `configmaps is forbidden: User ... cannot create resource "configmaps" in ... "ubench-regression-tests"`.
+  `kubectl auth can-i`: create configmaps / jobsets / pods = no, get = yes. The same account created `mt24c24`
+  and `mt20c16` at 20:42 UTC, so the write access went away between 20:42 and 00:02. An access change, not ours to
+  work around. The submit script's `tail -1` hid the error; it now prints the last 6 lines.
+- gsc: `cdk-cluster-queue` still Stopped (since 2026-12-15 12:05 UTC). Default cdk cluster: 8 chips free, all on
+  `tpu7x-singlehost-spot` (two 2x2x1 hosts: one P/D run, preemptible).
+- So one run at a time on the default cluster, most valuable first. `repro/def_run.sh` sends the gsc submit
+  script there (drops the three gsc-only recipe arguments). Submitted 00:05 UTC:
+  `j-c2b460c7-ee15-4719-b2eb`, the 128K two-round accuracy check of the merged tree
+  (`muse-main-pd-dflash2` 1010e1ef61) with the three draft-kernel switches on the decode. It answers first:
+  does our image start the merged tree, does the draft checkpoint pass the kernels' startup checks, are the
+  answers right. Then, in order: cap 8 kernels on, cap 8 off, cap 16 on, the guard switches, the transfer limit.

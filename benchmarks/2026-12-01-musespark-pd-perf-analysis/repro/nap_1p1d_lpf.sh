@@ -14,5 +14,5 @@ U=/mnt/disks/scratch/alisachen/ubench-muse/ub_run.sh; T=${TREE:-/mnt/disks/scrat
 [ -z "$(git -C $T status --short)" ] || { echo "tree $T is not clean: not submitting"; exit 1; }
 for spec in "$@"; do read -r n l r d mt dx <<< "$spec"; dea=${DEA/MAX_TRANSFER_REQS\\\":\\\"12/MAX_TRANSFER_REQS\\\":\\\"${mt:-12}}
   for kv in $(echo "${dx:-}" | tr ',' ' '); do dea="$dea,"'\"'"${kv%%=*}"'\":\"'"${kv#*=}"'\"'; done
-  env NP=1 ND=1 ${DTREE:+DTREE=$DTREE} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":16,\"schedule_policy\":\"lpf\"' DAX='\"schedule_policy\":\"lpf\"' DEX="$dea" PX="$PXA" PEX="$PEA" bash $U $n repro/submkep.sh $l $r ${d:-2700} $n 2>&1 | tail -1 | cut -c1-90
+  env NP=1 ND=1 ${DTREE:+DTREE=$DTREE} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":16,\"schedule_policy\":\"lpf\"' DAX='\"schedule_policy\":\"lpf\"' DEX="$dea" PX="$PXA" PEX="$PEA" bash $U $n repro/submkep.sh $l $r ${d:-2700} $n 2>&1 | tail -6 | cut -c1-220
 done
