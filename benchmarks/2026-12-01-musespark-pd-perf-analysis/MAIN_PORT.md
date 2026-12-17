@@ -6531,3 +6531,46 @@ Same breakdown at the nearest pair (GB300 at p90 125.9 against our `df16on`, 1P:
   decode; theirs costs two thirds of their decode's.
 - TTFT 1.5 s against 7.0 s with a 96% GPU cache hit: their prefill rarely reloads a prefix; ours reloads from
   host for about half of its batches. That is the same prefill cache traffic that bounds us above cap 16.
+
+### 07:10 UTC (2026-12-17): why the prefill reloads so much prefix from host: capacity, not policy; what L2 carries
+
+User: why do we reload so much prefix from host; is the eviction policy right; do we push prefix to the decode
+DRAM (L2) when only the suffix is needed?
+
+Numbers: `df16on` (cap 16, 56 lanes, kernels on), prefill rank 0, timed 2,700 s.
+
+| Quantity | Value |
+|---|---|
+| Prefill device KV pool (full-attention) | 5.03M tokens, free on average 0.12M |
+| Prefill host pool (L1) | 12.30M tokens, used 12.22M on average (full) |
+| Cached prompt tokens served from device | 468.2M (59.5%) |
+| Cached prompt tokens served from host | 318.3M (40.5%) |
+| Tokens evicted from device | 222.0M (82K per s: the pool turns over every 61 s) |
+| Scheduler time, last minute | `evict_for_alloc` 19.4 s, `load_back` 12.0 s of 61 s |
+| L2 push (to decode DRAM) | 983 started, 912 stored; 392 tail pushes skipped 237,506 pages (60.8M tokens) already there |
+| L2 landing on the decode | 38.3M tokens landed, 43.7M reused (53%) |
+| L2 recall | 196 pulls, 57.9M tokens (295K per pull), 34.8M adopted from local backup |
+| Per-request P to D transfer | 5,356 transfers, 4.96 GB each: the whole context every turn |
+
+- Cause: the working set does not fit the device. 56 lanes at about 150K tokens of context each are about 8.4M
+  tokens; the prefill's device pool holds 5.03M, 60% of it. The measured device share of cached tokens is 59.5%.
+  The reload rate is the capacity ratio, to the percent.
+- Policy: device eviction is LRU (no other policy set). With every lane coming back within about half a minute and
+  the pool at 60% of the working set, no eviction order keeps much more than 60% of returning prefixes on the
+  device; the best possible order for a cyclic pattern misses about (N - C) / (N - 1), which is also 40%. So the
+  policy is not the lever. (lpf already moved host hits from 56% to 44% by serving large sessions sooner.)
+- The prefix has to be on the prefill's device: full-attention layers attend over the whole prefix to compute the
+  suffix, so a turn whose prefix was evicted must reload it before its forward. Offloading only the suffix does
+  not remove that.
+- L2 is not where the traffic is. Pushes already send only the tail when the decode holds the prefix (392 tail
+  pushes, 60.8M tokens skipped) and the decode reuses 53% of what lands. Recalls are whole contexts (295K tokens
+  per pull) but total 57.9M tokens, 18% of the host-served tokens. The dominant traffic is L1: device to host and
+  back on the prefill itself, 222M tokens evicted and 318M served from host.
+- What is shipped without need is elsewhere: the per-request transfer sends the whole context every turn
+  (4.96 GB, 9.6 GB/s for the pod) although the decode held most of that context one turn earlier. On the old
+  pipeline path this was measured not to be byte-limited (JOURNAL 67); not re-measured on the current path.
+- Levers that follow: (1) a larger prefill device pool (what else is in the prefill's HBM: draft KV, weights
+  layout, the 0.95 static fraction); (2) fewer sessions per prefill (cap 8 with 42 lanes: 31% to 33% of batches
+  load from host against 47% to 52% at 56 lanes); (3) compute a cached turn's suffix where the prefix already is
+  (the decode keeps the context of the turn it just served), which is what the aggregated engine does and why it
+  is ahead at this end; (4) suffix-only P to D transfer, to free decode memory and DMA time.
