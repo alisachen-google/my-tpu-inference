@@ -6891,3 +6891,22 @@ logs 64.56 GiB of model weights against a decode rank's 57.20 GiB.
   `fw12c` (cap 12, 50 lanes). Predictions as at the previous entry: pool 6.1M tokens or more; cap 16 at 38.5K or
   more; accuracy at the control level (right 35 to 40 of 48 per round). Falsifier: pool under 5.8M, throughput
   inside the 35.4K to 37.9K spread, or accuracy below the control range.
+
+### 12:52 UTC (2026-12-17): 2P:2D with prefix-aware placement: +2.2% over load-only; scale-out now costs 5% to 7% per chip
+
+nap, 2,700 s, merged tree with kernels default, lpf, 2P:2D, 112 lanes, cap 16, 16 chips.
+
+| Run (carrier) | Placement of new sessions | tok/s per chip | p90 / median | TTFT mean / p90 | Errors | New sessions by prefix / by load | Active sessions per prefill at the end |
+|---|---|---|---|---|---|---|---|
+| `rl22` | load only | 33,536 | 150.8 / 166.0 | 11.3 / 21.3 s | 170 | 0 / 1,851 | 215, 203 |
+| `rp22` | by prefix, balance slack 4 | 34,275 | 150.3 / 164.5 | 10.8 / 20.2 s | 153 | 430 / 1,447 | 214, 212 |
+
+- Prediction was +5% or more for placement by prefix; measured +2.2% throughput, TTFT -4%, errors -10%, balance
+  slightly better. The falsifier (under 2%) did not fire, but the gain is inside nap's run-to-run spread, so it is
+  not established by one pair. 23% of new sessions found a longer prefix on one prefill; the other 77% had nothing
+  to gain from placement.
+- The larger result is the baseline: at an unchanged 1:1 ratio, two engines per role now reach 33.5K to 34.3K per
+  chip against about 36.2K for 1P:1D (seven runs' mean), a cost of 5% to 7%, with p90 150 against about 145. The
+  earlier measurement was -16% to -24% (`j-b53fb9d3-3e5b-4747-bdf7`, old tree, hash routing). So adding engines at
+  a fixed ratio is now close to linear.
+- Both on the lpf sheet (16 chips). `rp22s1` and `rp22s8` (slack 1 and 8) are loading.
