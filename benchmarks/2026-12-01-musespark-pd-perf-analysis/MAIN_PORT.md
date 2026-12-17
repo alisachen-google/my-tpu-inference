@@ -6875,3 +6875,19 @@ logs 64.56 GiB of model weights against a decode rank's 57.20 GiB.
   128K accuracy check and a cap-16 run. Prediction: prefill pool 6.1M tokens or more; host share of cached tokens
   from 40% to about 28%; cap 16 throughput above the 35.4K to 37.9K spread (38.5K or more). Falsifier: pool
   under 5.8M, or throughput inside the spread.
+
+### 12:29 UTC (2026-12-17): the weight-freeing change is committed locally; first device runs submitted
+
+- `muse-main-pd-dflash2` 06d43e0513 (local, by a subagent; CPU tests only): on an EP megakernel engine, after the
+  megakernel has built its fp8 copies, the native dense weights it replaced (qkv, gate, o_proj, pre and post
+  expert projections, the router: 4.60 GiB per rank) and the native rope tables (0.25 GiB) are freed with the
+  mechanism already used for expert parameters; on a P/D prefill engine the decode-layout o_proj block (0.48 GiB)
+  is not built. It follows from the mode (no switch); the native decoder and a decode step on such a prefill
+  raise if reached. 86 unit tests passed (6 new).
+- Not verified on device, stated by the subagent: that the megakernel's copies are fully materialized before the
+  sources are freed (a numerics risk), that the freed memory returns to the KV budget, and that the compile cache
+  keys change (a one-time cold compile).
+- Device runs (nap): `kvfw128` (128K two-round accuracy check, the numerics test), `fw16c` (cap 16, 56 lanes) and
+  `fw12c` (cap 12, 50 lanes). Predictions as at the previous entry: pool 6.1M tokens or more; cap 16 at 38.5K or
+  more; accuracy at the control level (right 35 to 40 of 48 per round). Falsifier: pool under 5.8M, throughput
+  inside the 35.4K to 37.9K spread, or accuracy below the control range.
