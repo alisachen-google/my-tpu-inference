@@ -6480,3 +6480,54 @@ kaimaeda's aggregated curve on the dash.
     cap 24 to 32, about 40K per chip on 20 chips if both sides stay fed; every multi-engine layout so far lost
     17% to 26% to imbalance and errors, so low odds); or the aggregated engine, which has no transfer and is
     ahead at this end (43,247 @ 120.4; kaimaeda 42,507 @ 106.6).
+
+### 07:05 UTC (2026-12-17): the GB300 disaggregated curve by role, against our P/D
+
+User: analyze the GB300 curve: its P/D balance and idle time, and how it beats our P/D, by breakdown.
+
+Source: InferenceX API rows pulled 2026-12-17 (GB300 agentic, disaggregated, `dynamo-trt`, run 2026-12-07). The
+API gives GPUs per role, tokens per role, TTFT, cache hit rate and average power per role; it gives no device
+busy or idle time. The "busy" column is a proxy from power: (W - 341) / (1,187 - 341), 341 W being the lowest
+per-GPU average in the GB300 set (1 lane on 8 GPUs, so an upper bound on idle power) and 1,187 W the p90 power
+of the busiest point. Treat it as an indication only.
+
+| p90 | tok/s per GPU | Prefill : decode GPUs (workers) | Lanes | Requests/s | Input tok/s per prefill GPU | Output tok/s per decode GPU | Lanes per decode GPU | TTFT mean | W per GPU, prefill / decode | Busy proxy, prefill / decode |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 729.9 | 9,314 | 4 : 32 (1 : 4) | 44 | 2.04 | 83,274 | 69 | 1.4 | 1.6 s | 500 / 523 | 19% / 22% |
+| 561.8 | 15,349 | 4 : 24 (1 : 3) | 54 | 2.72 | 106,717 | 120 | 2.2 | 1.6 s | 558 / 625 | 26% / 34% |
+| 465.1 | 23,698 | 4 : 16 (1 : 2) | 58 | 2.95 | 117,717 | 194 | 3.6 | 1.4 s | 585 / 719 | 29% / 45% |
+| 347.2 | 33,984 | 4 : 16 (1 : 2) | 100 | 4.72 | 168,678 | 311 | 6.2 | 2.6 s | 828 / 800 | 58% / 54% |
+| 246.9 | 51,259 | 8 : 24 (2 : 3) | 244 | 10.85 | 203,634 | 468 | 10.2 | 2.3 s | 950 / 834 | 72% / 58% |
+| 178.9 | 63,026 | 8 : 16 (2 : 2) | 240 | 10.18 | 187,763 | 657 | 15.0 | 2.2 s | 945 / 949 | 71% / 72% |
+| 125.9 | 72,584 | 8 : 12 (2 : 3) | 244 | 9.99 | 180,181 | 852 | 20.3 | 1.5 s | 980 / 1,122 | 76% / 92% |
+
+- Their balance is set per point by the GPU ratio: one prefill worker (4 GPUs) per 2 to 4 decode workers at the
+  high-interactivity end (decode 8x the prefill GPUs at p90 730), down to 2 prefill GPUs per 3 decode GPUs at
+  p90 126. Server GPU cache hit 96% to 97% on every point; KV pool use 31% to 92%.
+- At the high-interactivity end their GPUs are mostly idle too (about 20% by the power proxy, 9,314 per GPU).
+
+Same breakdown at the nearest pair (GB300 at p90 125.9 against our `df16on`, 1P:1D, cap 16, 56 lanes, p90 146.5):
+
+| | GB300, 8 : 12 | TPU7x P/D, 4 : 4 | Ratio |
+|---|---|---|---|
+| tok/s per accelerator | 72,584 | 37,890 | 1.92x |
+| Accelerator-seconds per request, total | 2.00 | 4.01 | 2.0x |
+| of which prefill | 0.80 | 2.00 | 2.5x |
+| of which decode | 1.20 | 2.00 | 1.67x |
+| Input tok/s per prefill accelerator | 180,181 | 75,240 | 2.39x |
+| Output tok/s per decode accelerator | 852 | 538 | 1.59x |
+| Lanes per decode accelerator | 20.3 | 14.0 | |
+| Prefill busy | 76% (power proxy) | 72.2% (device log) | |
+| Decode busy | 92% (power proxy) | at cap 55.0% of the time | |
+| TTFT mean | 1.5 s | 7.0 s | |
+| Cache | GPU hit 96.0%, 3,359 GB DRAM offload | 47% to 52% of prefill batches load a prefix from host | |
+| Dollars per 1,000 requests ($2.31 and $1.03 per hour) | 1.28 | 1.15 | TPU7x 11% cheaper |
+
+- Where the 1.92x per-accelerator gap comes from: the prefill side is the larger part (2.5x fewer
+  accelerator-seconds per request) and the decode side the smaller (1.67x). Their idle is not lower than ours:
+  the prefill is about three quarters busy on both. So the gap is work per busy second, not idle time.
+- Balance: they give the decode 1.5x the prefill's GPUs at this point; we run 1:1 and the decode is at its cap
+  only 55% of the time while the prefill is 72% busy. Our prefill costs as many chip-seconds per request as our
+  decode; theirs costs two thirds of their decode's.
+- TTFT 1.5 s against 7.0 s with a 96% GPU cache hit: their prefill rarely reloads a prefix; ours reloads from
+  host for about half of its batches. That is the same prefill cache traffic that bounds us above cap 16.
