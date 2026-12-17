@@ -828,3 +828,55 @@ TPU7x P/D is 11% cheaper per request; VR200 (184,472 per GPU at p90 124.8, $3.61
 | Draft kernels above 16 requests and at 8-token verify | decode step at caps 1 to 3 and above 16 | kernel limit of 64 draft rows; not started |
 | Suffix-only P to D transfer | decode memory and copy time (4.96 GB per request today) | not re-measured on the current path |
 | Aggregated engine at the low-interactivity end | 43,247 @ 120.4 today | already ahead there; P/D's place is p90 above about 150 |
+
+## 20. More prefill KV and prefix routing: both land, neither lifts throughput (2026-12-17, 18:41 UTC)
+
+### 20.1 Freeing the weights the megakernel replaced (`muse-main-pd-dflash2` 06d43e0513)
+
+The EP megakernel keeps its own packed weights, so the original dense weights (4.60 GiB), the native rope tables
+(0.25 GiB) and the decode-only `w_wo` (0.48 GiB) were dead on the prefill. Freeing them grows the prefill
+full-attention KV pool from 5,031,424 to 6,179,584 tokens (+22.8%); the 128K two-round accuracy check is identical
+item for item.
+
+| Cap, lanes | Pool 5.03M | Pool 6.18M | Device share of cached tokens (after) |
+|---|---|---|---|
+| 12, 50 | 34.9K to 35.6K @ 171 | 35,354 @ 169.4 | |
+| 16, 56 | 35.4K to 37.9K, mean 36.2K @ 145 | 37,122 @ 144.1 | 73.4% (was 59.5%) |
+| 20, 64 | 35,006 @ 111.8 | 35,617 @ 112.3 | |
+| 24, 64 | 34.9K to 36.2K @ 100 to 103 | 36,141 @ 99.8 | 64.2% |
+| 32, 80 | 33.3K to 33.6K @ 86 to 88 | 34,151 @ 89.1 | 55.9% |
+
+Every point is 0% to +2.5% against its reference, inside the 3.5% run-to-run spread. Two predictions failed
+(38.5K or more at cap 16; 37.5K or more at cap 24).
+
+Why, from the time split (`repro/pfidle.py`):
+
+| | cap 16, 56 lanes | cap 24, 64 lanes | cap 32, 80 lanes |
+|---|---|---|---|
+| Decode at its cap | 54.4% | 54.3% | 17.6% |
+| Decode starved, prefill behind | 12.2% | 26.0% | 70.9% |
+| Prefill device busy | 73.5% | 75.6% | 80.6% |
+| Prefill scheduler in eviction, s per minute | | 13.6 (12.8 waiting on copies) | 18.7 (17.8) |
+| Cached tokens from host | 26.6% | 35.8% | 44.1% |
+
+- At cap 16 the decode is the bound more than half the time, so prefill time freed by fewer reloads is not asked
+  for.
+- At caps 24 and 32 the prefill is the bound, but those settings run 64 to 80 lanes, a working set of about 9.6M to
+  12M tokens against the 6.18M pool. Eviction is back to 14 to 19 s a minute, nearly all of it waiting for the
+  device-to-host copy, and the device is idle for about the same time.
+- Consequence for section 19.5: the 8-chip prefill was expected to give 42K to 45K at cap 16 "if the reloads go".
+  A third fewer reloads gave nothing at cap 16, so that estimate does not stand there. An 8-chip prefill could only
+  pay at caps 24 and above, where the prefill is the bound.
+
+### 20.2 Routing by prefix with 4-hour session affinity at 2P:2D (the GB300 recipe)
+
+Router: a session returns to the prefill that holds its prefix; new sessions go by shared prefix, with a balance
+knob (`STICKY_PREFIX_BALANCE_SLACK`). Four 2P:2D runs: least-loaded 33,536; prefix placement with slack 1, 4 and 8:
+33,896, 34,275 and 33,689. No order beyond the spread. 2P:2D now costs 5% to 7% per chip against 1P:1D (was 16% to
+24%).
+
+### 20.3 Where this leaves the gap
+
+Best P/D stays about 36K to 38K per chip at p90 about 145; aggregated is 43,247 at p90 120.4. Trading
+interactivity for throughput stops at cap 16: throughput falls at caps 24 and 32 while p90 keeps dropping. Open
+tests: caps 20 to 24 with 48 to 56 lanes (working set nearer the pool); the 8-chip prefill for caps 24 and above.

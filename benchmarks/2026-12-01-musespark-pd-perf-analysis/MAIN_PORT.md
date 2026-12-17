@@ -6982,3 +6982,17 @@ Prefill, `fw16c` against `df16on` (same cap and lanes, 2,700 s):
 - Every point is at the top of or just above its old-pool reference (+0% to +2%), inside the 3.5% run-to-run spread. The larger prefill pool is not a throughput lever at any cap from 12 to 32.
 - fw24c72 wrote no end marker and no summary; its JobSet is gone. Cause not determined.
 - Lesson: cutting host reloads by a third does not move throughput, so the reload time was not what limits the prefill above cap 16. Next: read the prefill and decode busy split of fw24c to see what does.
+
+### 2026-12-17 18:41 UTC: time split of fw24c and fw32c; credentials expired
+
+- `pfidle.py`: fw24c decode at cap 54.3%, starved 26.0%, prefill busy 75.6%, eviction 13.6 s per minute (12.8 in
+  copy waits), host share 35.8%, evicted 199.1M. fw32c: at cap 17.6%, starved 70.9%, prefill busy 80.6%, eviction
+  18.7 s per minute, host share 44.1%, evicted 304.2M.
+- Why the pool gain vanished above cap 16: those settings use 64 to 80 lanes, so the working set (9.6M to 12M)
+  outgrew the 6.18M pool again.
+- fw24c72: the bench reached the end of the timed phase at 17:03 (sent 4,690, completed 4,604) and the uploads stop
+  at 17:03:30 with no summary. Probably the 120-minute limit during wind-down; not confirmed.
+- Next (prediction): cap 24 at 56 lanes 36.5K to 38K @ p90 about 100 with host share under 30%; falsifier: at or
+  under 36.1K. Also 24/48, 20/56, 16/48. Not submitted: kubectl on nap and gsc returns invalid_rapt since about
+  18:40 UTC (ADC expired); nothing was created.
+- Report: PD_VS_AGGREGATED_GAP.md section 20.
