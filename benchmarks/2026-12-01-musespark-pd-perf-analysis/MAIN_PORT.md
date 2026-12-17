@@ -6409,7 +6409,7 @@ User: re-pull the InferenceX GB300 submission curve and show it on `d-98daa381-5
 - Slip: I ran `gpu_targets.py --help`, which is not a help flag; it started a default run and stopped at its first
   `cdk job create` (no ack code). Nothing was created (job list checked).
 
-### 06:15 UTC (2026-12-17): draft kernels land a gain: cap 8 +5.2% p90, cap 16 +7.8% throughput (nap, same wave)
+### 06:08 UTC (2026-12-17): draft kernels land a gain: cap 8 +5.2% p90, cap 16 +7.8% throughput (nap, same wave)
 
 All nap, 2,700 s, 1P:1D lpf, same wave (created 03:46 UTC). Carriers in brackets.
 
@@ -6455,7 +6455,7 @@ KV transfer, first measured numbers (new metric filter; rank 0 of 8, timed 2,700
   on `10.38.63.218 numa=1`, the two data networks, no single-rail warning. So nap P/D runs use both data NICs,
   split by NUMA node. (The engine endpoints advertised to peers are on the pod network.)
 
-### 06:40 UTC (2026-12-17): throughput tuning wave with the draft kernels on; dash updates
+### 06:32 UTC (2026-12-17): throughput tuning wave with the draft kernels on; dash updates
 
 User: run more configurations for better throughput; think about trading interactivity for throughput; put
 kaimaeda's aggregated curve on the dash.
@@ -6481,7 +6481,7 @@ kaimaeda's aggregated curve on the dash.
     17% to 26% to imbalance and errors, so low odds); or the aggregated engine, which has no transfer and is
     ahead at this end (43,247 @ 120.4; kaimaeda 42,507 @ 106.6).
 
-### 07:05 UTC (2026-12-17): the GB300 disaggregated curve by role, against our P/D
+### 06:38 UTC (2026-12-17): the GB300 disaggregated curve by role, against our P/D
 
 User: analyze the GB300 curve: its P/D balance and idle time, and how it beats our P/D, by breakdown.
 
