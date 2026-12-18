@@ -7231,3 +7231,15 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
   `inference-models-ubench` at the weights mount, and 403 on the tokenizer copy in the bench pod, with service
   account `default` and with `xpk-sa`. The reservation namespaces have no access to the weights bucket. Not
   ours to grant; reported to the user. Until it is granted, runs stay on `ubench-regression-tests`.
+
+### 2026-12-18 06:32 UTC: weights bucket read access added for the two upcoming nap reservations
+
+- With the user's go-ahead: on bucket `inference-models-ubench`, `roles/storage.objectViewer` and
+  `roles/storage.legacyBucketReader` for the default service account of namespaces `r-41799` and `r-e965b`
+  (the same two roles other reservation namespaces hold). Read-modify-write with the policy etag; diff against the
+  policy before: 4 members added, 0 removed. `ubench-logs` already grants every namespace of the cluster.
+- Not verified end to end. A third smoke run in `r-ea782` (with a temporary grant for that namespace, since
+  removed) was not admitted before I withdrew it: its admission preempted a queued cdk job of another user
+  (`j-36698197-ea5a-413d-9869`..., which had quota reserved again within a minute of the withdrawal). Lesson: a
+  submission to a reservation reclaims capacity from borrowers; do not smoke-test with minutes left in a window.
+  First real check: a short run when `r-41799` opens at 18:30 UTC.
