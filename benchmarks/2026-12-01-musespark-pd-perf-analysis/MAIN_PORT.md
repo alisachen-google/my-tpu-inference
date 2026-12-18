@@ -7143,3 +7143,30 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
 - Correction to the idea of an intermediate 6,144 graph: 87% of the batches on the 8,192 program hold more than
   7,168 tokens, so there is little padding there. The padding is on the 4,096 program: 1,334 batches (24%) hold
   2,048 tokens or fewer and pay 157 to 176 ms each.
+
+### 2026-12-18 04:50 UTC: 16,384-token chunk and 2P:1D measured (nap, 45-minute phase, tree 06d43e0513)
+
+| Run | Layout, lanes, cap | tok/s per chip | p90 / p50 | TTFT mean / p90 | Errors |
+|---|---|---|---|---|---|
+| `ct8c24` (control, 8,192 chunk) | 1P:1D, 56, 24 | 35,435 | 102.8 / 118.3 | 5.1 / 10.3 s | 90 |
+| `ch16p24` (16,384 chunk, pool 5,029,888) | 1P:1D, 56, 24 | 35,710 | 106.0 / 120.6 | 4.5 / 8.2 s | 87 |
+| `ct8c16` (control) | 1P:1D, 56, 16 | 36,669 | 146.6 / 162.3 | 8.1 / 14.6 s | 88 |
+| `ch16p16` (16,384 chunk) | 1P:1D, 56, 16 | 37,001 | 146.5 / 160.8 | 7.2 / 14.6 s | 88 |
+| `r21c24` | 2P:1D, 64, 24, 12 chips | 26,368 | 96.9 / 108.2 | 7.5 / 12.3 s | 33 |
+
+- **16,384 chunk: prediction failed.** `ch16p24` is +0.8% over its control (falsifier: within 2%), `ch16p16` +0.9%.
+  Closed as a throughput lever. Why: the 16,384 program (`unquant_L918_split5_fwd`) takes 614 ms median, twice the
+  8,192 program (346 ms here), not the 475 ms assumed; cost is linear in the compiled size. 79% of new tokens went
+  through it, 2.47 sequences per batch. Forward share of the device fell from 71% to 60% and prefill new tokens per
+  second stayed the same (10.6K against 11K): the forward is not what limits the prefill.
+- What the prefill scheduler does per minute, 8,192 run `fw24c56` -> `ch16p24`: waiting for eviction 9.6 -> 14.4 s,
+  ack waits 9.1 -> 14.1 s, backup for write-back 6.4 -> 9.1 s, load back 2.0 -> 3.9 s; scheduler idle 2.8 -> 1.6 s.
+  The scheduler loop is full in both; the smaller pool raised the eviction waits by about what the larger chunk
+  saved. Decode at cap 29% of the time (control tree at 56 lanes: 32%).
+- **2P:1D: prediction held on throughput, failed on TTFT.** 26,368 per chip at p90 96.9 (predicted 26K to 30K;
+  falsifier 34K). Total 316K tok/s against 289K for 1P:1D at 64 lanes (`fw24c`): +9% output for +50% chips. Decode
+  at cap 79% of the time (61% with one prefill). TTFT 7.5 s, not under 3 s as predicted: with the decode at cap the
+  wait moves to the decode. A prefill-heavier ratio does not pay per chip.
+- Request errors (33 to 90 per run, about 1.6% at 1P:1D) are present in controls and candidates alike; not yet read.
+- Next: the eviction and ack waits (10 to 14 s per minute each, 24 s in starved minutes) are the largest part of the
+  prefill's loop that is not a forward. Read the eviction path for what blocks the scheduler.
