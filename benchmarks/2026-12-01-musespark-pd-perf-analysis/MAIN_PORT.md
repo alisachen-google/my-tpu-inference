@@ -7281,3 +7281,23 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
   where 64 lanes had none. TTFT mean triples.
 - Closed: more than 64 lanes at cap 16 on 1P:1D. Not published to the sheet (no summary file, not on the
   frontier).
+
+### 2026-12-18 08:25 UTC: 1P:1D serves about 2.0 requests per second whatever the cap or lane count
+
+| Run | Cap | Lanes | Requests/s | Output tok/s | tok/s per chip | p90 intvty |
+|---|---|---|---|---|---|---|
+| `fw12c` | 12 | 64 | 1.81 | 1,924 | 35,354 | 169.4 |
+| `fw16c` | 16 | 64 | 1.96 | 2,095 | 37,122 | 144.1 |
+| `ct8c16` | 16 | 56 | 1.94 | 2,064 | 36,669 | 146.6 |
+| `fw16l72` (cut, lower bound) | 16 | 72 | 1.75 | 1,982 | 36,931 | 139.0 |
+| `fw20c56` | 20 | 56 | 1.95 | 2,065 | 35,838 | 115.2 |
+| `fw24c` | 24 | 64 | 2.03 | 2,107 | 36,141 | 99.8 |
+| `fw24c56` | 24 | 56 | 2.02 | 2,111 | 35,751 | 102.8 |
+| `fw32c` | 32 | 64 | 1.76 | 1,904 | 34,151 | 89.1 |
+
+- From caps 16 to 24 and 56 to 72 lanes the output rate stays within 2,065 to 2,111 tok/s and the request rate
+  within 1.94 to 2.03 per second. The cap only moves interactivity.
+- At cap 16 the decode is the limit (76% at cap with 72 lanes, output rate unchanged). At cap 24 the prefill is
+  (decode at cap 61% or less, prefill queue forms). Both engines saturate near the same request rate, so this
+  layout is already balanced; tuning cap, lanes or transfer limit has nothing left to give. A gain at 1P:1D
+  now needs a faster engine step (decode step cost per row, or the prefill forward of section 21).
