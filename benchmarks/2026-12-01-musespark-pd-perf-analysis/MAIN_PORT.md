@@ -7170,3 +7170,25 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
 - Request errors (33 to 90 per run, about 1.6% at 1P:1D) are present in controls and candidates alike; not yet read.
 - Next: the eviction and ack waits (10 to 14 s per minute each, 24 s in starved minutes) are the largest part of the
   prefill's loop that is not a forward. Read the eviction path for what blocks the scheduler.
+
+### 2026-12-18 05:10 UTC: correction: "eviction and ack waits are the next target" repeats closed work
+
+- The 04:50 entry and my answer to "how to make the prefill's service time shorter" named non-blocking eviction as
+  the next lever. This log already closes it (04:25 UTC entry of 2026-12-17 and 2026-12-09 to 12-12): copy-ahead
+  window 262,144 (`j-b6b7883c-c844-471d-bb46`: eviction wait down two thirds, the wait moved to the load copy,
+  -4%), deferred host loads (-3% to -13%), write_through (wait gone, 29% more recompute, no gain). The cause is
+  volume: the prefill's working set (about 8.4M tokens) against its pool (5.03M then, 6.18M with weight freeing,
+  which measured as no gain). I did not grep before proposing it, the same mistake as on 2026-12-17.
+- Re-read of the code path (tree 06d43e0513) and of `fw24c56`'s counters, for the record:
+  - `ack_wait` (9.1 s per minute) is inside `evict_for_alloc` (9.6 s) and is the sum of `sync_wait` (2.8 s, the
+    full-attention walk's one batched wait, 22 a minute at 124 ms) and `backup_for_write_back` (6.4 s: the
+    window-pool walk backs up one internal node per call, 81 calls a minute at 79 ms each).
+  - Synchronous backups: 542 a minute, 1.54M tokens a minute, reason `past_window` (outside the 32,768-token
+    copy-ahead window); device syncs from the free fence 0; all DMA reads issued past the write horizon.
+  - The existing free-ahead reserve (`SGLANG_TPU_HICACHE_FREE_AHEAD=262144`, on in these runs) covers the
+    full-attention pool only. A window-pool counterpart does not exist. It would address at most the 6.4 s per
+    minute of per-victim window backups, and only for victims whose host copy is already acknowledged; with
+    `past_window` the stated reason for nearly all synchronous backups, most victims would not qualify. Not built.
+- Standing of the prefill levers after today: forward size (16,384 chunk) closed, ratio (2P:1D) closed, pool size
+  closed, eviction timing closed three ways. What is left on the prefill is the volume itself (how much KV a
+  session keeps on the prefill device) and filling forwards with more sequences.
