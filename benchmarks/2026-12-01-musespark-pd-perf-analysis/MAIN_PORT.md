@@ -7211,3 +7211,10 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
 - Prediction: `fw16l72` decode at cap 75% or more, 38K to 39.5K tok/s per chip at p90 143 to 148, TTFT mean 15
   to 25 s. Falsifier: 37.9K or less (within 2% of `fw16c`), or the prefill hit rate from device falling by more
   than 5 points (cache churn).
+
+### 2026-12-18 04:51 UTC: the request errors of the nap runs are all in the warm-up phase
+
+- `ct8c24` per-request export (6,067 records): 90 errors, all with `benchmark_phase` warmup, all
+  `InvalidInferenceResultError` ("no responses with actual content were received": a response carrying only
+  usage). None in the timed phase. The error column of these tables does not touch the timed numbers. Why a warm-up
+  request returns no content was not looked into.
