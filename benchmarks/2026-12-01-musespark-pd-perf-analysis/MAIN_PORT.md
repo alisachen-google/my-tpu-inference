@@ -7068,7 +7068,7 @@ nap, 2,700 s, `muse-main-pd-dflash2` 06d43e0513, lpf, limit 12.
 
 ### 2026-12-18 02:36 UTC: the 16,384-token prefill chunk does not fit beside the enlarged pool
 
-- , ,  (nap, tree 06d43e0513): no result. The prefill loaded and compiled all three
+- `ch16c16`, `ch16c24`, `ch16c24l` (nap, tree 06d43e0513): no result. The prefill loaded and compiled all three
   graphs (HBM after compile 94,011 of 97,012 MB per rank), then the first real batches of the warm-up failed on
   all eight ranks with `RuntimeProgramAllocationFailure`; 61 of 61 warm-up requests errored and the bench
   exited 1. This is the outcome named as possible in the prediction: the graph needs more than the about 3 GB
