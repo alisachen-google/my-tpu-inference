@@ -7243,3 +7243,14 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
   (`j-36698197-ea5a-413d-9869`..., which had quota reserved again within a minute of the withdrawal). Lesson: a
   submission to a reservation reclaims capacity from borrowers; do not smoke-test with minutes left in a window.
   First real check: a short run when `r-41799` opens at 18:30 UTC.
+
+### 2026-12-18 06:45 UTC: SP+EP prefill roofline (report section 21); correction of the context slope
+
+- `PD_VS_AGGREGATED_GAP.md` section 21: floor of one forward on 8 devices 38 / 77 ms (fp8 / bf16 rate) for 8,192
+  rows at context 0 and 67 / 134 ms at 130K, against about 223 and 379 ms in serving: 2.8x to 5.8x above the
+  floor. Identified kernel steps add up to 1.2x to 1.33x. At 1P:1D a faster forward is bounded by the 9% that a
+  whole second prefill gave.
+- Correction to the 03:45 UTC entry: the 8,192 program's context slope is about 1.2 ms per 1K (single-sequence
+  batches with a real cached count: 313 / 391 / 545 / 956 ms at about 75K / 150K / 300K / 600K), not 0.4.
+  `#cached-token` reads 0 on continuation chunks and sums over sequences. The 4,096 program: 140 ms + 0.58 ms
+  per 1K. The flat-within-a-program finding of that entry stands.

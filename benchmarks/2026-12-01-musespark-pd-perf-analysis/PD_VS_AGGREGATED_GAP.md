@@ -893,3 +893,78 @@ What bounds the prefill instead: one forward of at most 8,192 new tokens costs a
 holds (1 to 4 sequences), and forwards run about 42% full on average (11K new tokens per s against about 26K).
 Being tested: a 16,384-token chunk, which should cut the fixed part per token and let more sequences share a
 forward.
+
+## 21. Roofline of the SP+EP prefill forward, and what it is worth (2026-12-18)
+
+Question: how far is the prefill program (`prefill/spep`: sequence-parallel attention, whole experts per device)
+from what 4 chips (8 devices) can do, and how much of that can be had.
+
+### 21.1 Inputs
+
+- Geometry (`test_muse_megakernel_numerics.py`, journal entry 36): 62 layers, hidden 8,192, 128 query heads, 16 KV
+  heads of 64, 256 experts, top-8, expert 4,096 x 8,192 + 4,096 x 4,096, window 2,048. Global-attention layers: 2
+  of the 8 in the microbench, taken as 15.5 of 62 (assumed proportional; not read from the config).
+- Work per new token: 88.4 GFLOP (experts 49.9, q/k/v/gate projection 18.7, output projection 8.3, pooler 8.3,
+  window attention 3.1). Global attention adds 32.8 kFLOP per new token per token of context per global layer.
+- Hardware figures (derived on 2026-12-02 from the megakernel README, not from a specification): MXU peak about
+  2.36 PFLOP/s per device at fp8 and half that at bf16; HBM 3.5 TB/s per device.
+- Expert weights: 6.4 GB per layer at fp4, 397 GB over 62 layers. From 4,096 rows up every expert is hit, so one
+  forward reads all of them: 14.2 ms on 8 devices whatever the batch.
+
+### 21.2 Floor against measured, one forward on 8 devices
+
+| Rows, context | Floor at fp8 / bf16 rate | Microbench (8 layers x 62/8) | Serving (`fw24c56`, 1 sequence) | Serving over floor |
+|---|---|---|---|---|
+| 4,096, 0 | 19 / 38 ms | 111 ms | about 135 ms | 7.0x / 3.5x |
+| 4,096, 130K | 34 / 67 ms | 195 ms | about 210 ms | 6.3x / 3.1x |
+| 8,192, 0 | 38 / 77 ms | 185 ms | about 223 ms | 5.8x / 2.9x |
+| 8,192, 130K | 67 / 134 ms | 352 ms | about 379 ms | 5.7x / 2.8x |
+
+- Context slope per 1K: floor 0.11 / 0.22 ms (4,096 rows) and 0.22 / 0.44 ms (8,192 rows); microbench 0.65 and
+  1.29 ms; serving 0.58 and about 1.2 ms.
+- As a rate at 130K of context: floor 122K new tokens per second at fp8 (61K at bf16), serving 21.6K: 18% (35%)
+  of the floor. The forward is compute-bound; the weight read (14.2 ms) binds only below about 3,000 rows.
+- Serving is 20% to 22% above the microbench at context 0 (223 against 185 ms, 135 against 111 ms).
+- Correction: the "0.4 ms per 1K of context" for the 8,192 program in `MAIN_PORT.md` (03:45 UTC entry) is wrong.
+  `#cached-token` is 0 on continuation chunks of a long prompt although their real context is the chunks before,
+  and it sums over the sequences of a batch. Single-sequence batches with a non-zero count give about 1.2 ms per
+  1K, in line with the microbench.
+
+### 21.3 Where the distance is (region trace `j-8299199b-40da-4260-8b16`, 4,096 rows, 8 layers, context 0: 13.70 ms)
+
+| Part | Measured | Floor (fp8 / bf16, or HBM) | Over floor | Bound named by the trace |
+|---|---|---|---|---|
+| Expert kernels | 5.37 ms | 1.40 / 2.79 compute, 1.83 weight read | 1.9x to 2.9x | 0.85 ms is waiting for first input tiles |
+| q/k/v/gate projection + all-gather | 2.71 | with output projection 0.99 / 1.98 | 1.8x to 3.5x | 1.56 ms of it is the gather over ICI |
+| Output projection all-to-all | 0.80 | (above) | | ICI |
+| EP glue (routing, pack, unpack) | 1.9 | 0 if fused | | pieces of 0.1 to 0.4 ms |
+| Window attention | 0.70 | 0.09 / 0.17 | 4x to 8x | |
+| Rest | about 2.0 | | | |
+| Global attention at 172K (2 layers) | 14.35 | 2.45 / 4.89 | 2.9x to 5.9x | elements through the vector unit, not FLOPs or HBM |
+
+### 21.4 How much can be had
+
+| Step | Size | Status |
+|---|---|---|
+| Fuse the EP glue | up to 1.9 of 13.70 ms at context 0 | modelled, not built |
+| Remove expert cold starts | up to 0.85 ms | modelled |
+| Exchange per-head slices in the projection instead of gathering x | 0.7 to 1.1 ms, about 8 GB more weights per device | modelled |
+| fp8 PV in the global attention | PV 11.4 -> 3.9 ms of a 33.8 ms slope (-22% of attention) | needs the compiler to emit narrow results; kernel code alone loses 30 ms converting |
+| Attention tile and block parameters | 0 | eight variants measured, none wins |
+| Serving overhead over the microbench | up to 20% | not broken down |
+
+- Identified total: 25% to 28% of the forward at context 0, about 25% at 130K if the compiler-side attention
+  change lands (about 15% without it). That is a 1.2x to 1.33x faster forward against a paper headroom of 2.8x
+  (bf16 rate) to 5.7x (fp8 rate). The rest of the headroom has no identified mechanism.
+
+### 21.5 What a faster forward is worth at the system level
+
+- At 1P:1D it is worth little today. Three measurements: the 16,384 chunk cut the forward's share of the device
+  from 71% to 60% with no change in throughput; the prefill's device is idle 29% to 40%; and a second whole
+  prefill (2P:1D, `r21c24`) raised total output by 9%. A forward 1.33x faster is bounded by that 9% and is
+  probably 2% to 4%.
+- It pays only if it changes the layout: one prefill feeding two decodes (12 chips) needs about twice today's
+  prefill capacity, forward and cache traffic together. 2 x 289K tok/s on 12 chips would be 48K per chip, above
+  the aggregated 43.2K. The identified 1.33x does not reach 2x, and the cache traffic (working set against pool)
+  doubles with the second decode's sessions; it is the binding part there, not the kernel.
+- A 2-chip prefill is not possible: the weights alone are about 400 GB against 388 GB of HBM on 4 devices.
