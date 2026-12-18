@@ -7085,3 +7085,34 @@ nap, 2,700 s, `muse-main-pd-dflash2` 06d43e0513, lpf, limit 12.
 - Prediction unchanged: `ch16p24` 37K or more tok/s per chip at p90 about 100; cap 16 inside the spread.
   Falsifier: `ch16p24` within 2% of `ct8c24`. Possible outcome: the allocation still fails with the smaller
   pool.
+
+### 2026-12-18 02:45 UTC: check of "the bottleneck is prefill compute, not KV transfer"; would a prefill-heavier ratio help
+
+Asked to verify the finding. Re-read from the runs' own counters (timed phase, rank 0 engine metrics and decode
+batch lines of `fw24c56`, `fw24c`, `fw16c`, tree 06d43e0513):
+
+- **Not the wire: holds.** `fw24c56`: 598 MB moved per request at 8.9 GB/s is about 67 ms, of a
+  `kv_transfer_latency_ms` mean of 473 ms. Prefill-side `kv_transfer_alloc_ms` 0.01 ms.
+- **The decode is waiting on the prefill side when it is below cap: holds.** Empty decode slot-seconds by what the
+  decode had pending (`fw24c56` / `fw24c` / `fw16c`): only requests in its transfer queue 46% / 8% / 40%; requests
+  also waiting in its prealloc queue 37% / 90% / 52%; nothing on the decode side (the client) 16% / 1% / 7%; its own
+  waiting queue non-empty under 1% in all three. In 91% to 98% of the prealloc-waiting lines the transfer queue is at
+  its limit of 12, so those requests are also waiting for the prefill, not for decode memory.
+- **"Prefill compute" was too narrow.** The prefill device is busy 71.4% in `fw24c56` (59% to 81% by decode state)
+  and its waiting queue averages 1.9 requests (queue time 0.95 s per request; 1.08 s in `fw16c`, 1.76 s in
+  `fw24c`). It is not saturated on average. It falls behind in bursts, and in the minutes with 20 s or more of decode
+  starvation its scheduler spends 24 s per minute in eviction and 23 s in ack waits (11.2 and 10.6 s over all
+  minutes). The accurate statement: the decode waits on the prefill's service time (compute of long prompts in
+  8,192-token chunks, plus eviction and ack waits, plus queueing in bursts), and the prefill's device is idle 29%.
+- Time below cap is 68% of the timed phase in `fw24c56` but 39% in `fw24c` and `fw16c`: with 64 lanes the decode is
+  at cap 61% of the time.
+
+Ratio. What a perfect prefill could add is bounded by the decode always running at cap: +16.4% for `fw24c56`
+(measured by `pfidle.py`). A second prefill at 1 decode costs +50% chips, so the best case is about -22% per chip;
+3P:2D costs +25% chips against 2P:2D, best case about -7%. Earlier measurements on an older tree agree: 2P:1D
+26,382 at p90 94.8 (`j-5aaf0c71-c916-45c4-81a6`), prefill-heavy layouts 20K to 28K at p90 84 to 99, against
+1P:1D cap 24 at 36,141 at 99.8.
+
+- Same-tree confirmation submitted 02:44 UTC: `r21c24`, 2P:1D, 64 lanes, cap 24, 12 chips.
+- Prediction: decode at cap 85% or more of the time, TTFT under 3 s, 26K to 30K tok/s per chip at p90 about 95 to
+  100. Falsifier for "ratio does not pay": 34K or more per chip.
