@@ -968,3 +968,35 @@ from what 4 chips (8 devices) can do, and how much of that can be had.
   the aggregated 43.2K. The identified 1.33x does not reach 2x, and the cache traffic (working set against pool)
   doubles with the second decode's sessions; it is the binding part there, not the kernel.
 - A 2-chip prefill is not possible: the weights alone are about 400 GB against 388 GB of HBM on 4 devices.
+
+## 22. Where 1P:1D stands after the 2026-12-18 runs (written 08:31 UTC)
+
+Best P/D point: 37,122 tok/s per chip at p90 144.1 (`fw16c`). Aggregated best: 43,247 at 120.4. Gap: 14% in
+throughput at a worse interactivity for the aggregated side's cap; P/D does not reach parity.
+
+### 22.1 The layout is balanced
+
+Across caps 16 to 24 and 56 to 64 lanes the system serves 1.94 to 2.03 requests per second and 2,065 to 2,111 output
+tok/s. At cap 16 the decode limits (stepping 98.7% of the time, 76% at cap with 72 lanes, output unchanged); at
+cap 24 the prefill limits (decode at cap 61% or less). Both engines saturate near the same request rate.
+
+### 22.2 Closed by measurement on 2026-12-17/18
+
+| Lever | Result |
+|---|---|
+| Lanes 72 and 80 at cap 16 | 36,931 and 36,066 against 37,122; TTFT x3; timed-phase errors |
+| 16,384-token prefill chunk | +0.8% over control (forward cost follows compiled size) |
+| Larger prefill KV pool (+22.8%) | within spread |
+| 2P:1D on 12 chips | 26,368 per chip (total +9% for +50% chips) |
+| 2P:2D with prefix-aware placement | 33.5K to 34.3K per chip, 5% to 7% under 1P:1D |
+| Transfer limit, eviction timing, sequence packing | within spread or re-closed |
+
+### 22.3 What can still move it
+
+| Item | Size | State |
+|---|---|---|
+| Prefill forward: glue fusion, expert cold starts, per-head exchange, fp8 second stage (section 21) | 1.2x to 1.33x faster forward; a few percent of throughput at 1P:1D | modelled, not built |
+| Decode step: 5.5 ms fixed + 0.87 ms per row, 90% of it the verify forward | each 10% off the step is at most 10% more decode output at cap 16, less once the prefill limits | per-row part not broken down |
+| 1P:2D (about 48K per chip if the prefill could feed two decodes) | needs about 2x prefill capacity including cache traffic | out of reach of the identified steps |
+
+No scheduling or layout setting is left that closes the gap; the remaining items are engine changes.
