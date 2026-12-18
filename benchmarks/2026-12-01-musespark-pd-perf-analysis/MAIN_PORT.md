@@ -7144,7 +7144,7 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
   7,168 tokens, so there is little padding there. The padding is on the 4,096 program: 1,334 batches (24%) hold
   2,048 tokens or fewer and pay 157 to 176 ms each.
 
-### 2026-12-18 04:50 UTC: 16,384-token chunk and 2P:1D measured (nap, 45-minute phase, tree 06d43e0513)
+### 2026-12-18 04:42 UTC: 16,384-token chunk and 2P:1D measured (nap, 45-minute phase, tree 06d43e0513)
 
 | Run | Layout, lanes, cap | tok/s per chip | p90 / p50 | TTFT mean / p90 | Errors |
 |---|---|---|---|---|---|
@@ -7171,9 +7171,9 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
 - Next: the eviction and ack waits (10 to 14 s per minute each, 24 s in starved minutes) are the largest part of the
   prefill's loop that is not a forward. Read the eviction path for what blocks the scheduler.
 
-### 2026-12-18 05:10 UTC: correction: "eviction and ack waits are the next target" repeats closed work
+### 2026-12-18 04:46 UTC: correction: "eviction and ack waits are the next target" repeats closed work
 
-- The 04:50 entry and my answer to "how to make the prefill's service time shorter" named non-blocking eviction as
+- The 04:42 entry and my answer to "how to make the prefill's service time shorter" named non-blocking eviction as
   the next lever. This log already closes it (04:25 UTC entry of 2026-12-17 and 2026-12-09 to 12-12): copy-ahead
   window 262,144 (`j-b6b7883c-c844-471d-bb46`: eviction wait down two thirds, the wait moved to the load copy,
   -4%), deferred host loads (-3% to -13%), write_through (wait gone, 29% more recompute, no gain). The cause is
