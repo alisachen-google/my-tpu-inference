@@ -7301,3 +7301,21 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
   (decode at cap 61% or less, prefill queue forms). Both engines saturate near the same request rate, so this
   layout is already balanced; tuning cap, lanes or transfer limit has nothing left to give. A gain at 1P:1D
   now needs a faster engine step (decode step cost per row, or the prefill forward of section 21).
+
+### 2026-12-18 08:30 UTC: decode step time by row count at cap 16 (`fw16c`, `fw16l72` device logs)
+
+- Read from the decode's device log (`repro/dstep.py`, `repro/dmap.py`): one program per row count from 1 to
+  12 rows, and a single program for 13 to 16 rows.
+
+| Running rows | 4 | 6 | 8 | 10 | 12 | 13 to 16 |
+|---|---|---|---|---|---|---|
+| Step, median ms (`fw16c`) | 8.6 | 11.3 | 13.2 | 15.2 | 16.4 | 19.4 |
+
+- Fit: about 5.5 ms fixed + 0.87 ms per row. Mean accepted length 3.06 tokens per step, so a full 16-row decode
+  yields about 2,530 tok/s; the runs deliver 2,095 to 2,169 because the rows average 13 to 14.
+- The 16-row program costs the same in both runs (19.35 ms at 64 lanes, 19.70 ms at 72), so the larger contexts
+  of the 72-lane run cost under 2% per step. The 72-lane run spent 91% of its steps in that program (72% at 64
+  lanes) and the decode was stepping 98.7% of the time: it is busy, and the missing output is rows 13 to 15
+  paying the 16-row price plus tokens generated for requests that ended with an empty-content error.
+- Not a lever: separate programs for 13, 14 and 15 rows would save about 1% (86% of steps in that program already
+  hold 16 rows).
