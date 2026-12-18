@@ -7192,3 +7192,22 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
 - Standing of the prefill levers after today: forward size (16,384 chunk) closed, ratio (2P:1D) closed, pool size
   closed, eviction timing closed three ways. What is left on the prefill is the volume itself (how much KV a
   session keeps on the prefill device) and filling forwards with more sequences.
+
+### 2026-12-18 04:50 UTC: the two open prefill levers sized from logs; more lanes at cap 16 submitted
+
+- Packing more sequences per forward: on the 8,192 program 87% of batches already hold more than 7,168 tokens. The
+  small batches (1,334 of 2,048 tokens or fewer, about 165 ms each) are 220 s of the 2,611 s window, 8% of wall;
+  merging them pairwise saves about 4% of prefill time. Not worth a change.
+- KV volume on the prefill: bounded by what eviction and load-back hold the device, measured with span lines on
+  2026-12-16 (`spn16lpf`, `spn24lpf`): 7.0% to 8.5% of the window with a request waiting; 74% to 78% of the
+  prefill's idle time has no request in its waiting queue. Not the limit at these lane counts.
+- Reading that follows: at 1P:1D the ceiling is the decode always at cap (+16.4% over `fw24c56`, about 41K per
+  chip); the runs sit at 36K to 37K because the decode is at cap only 61% of the time at cap 16 with 64 lanes.
+  More lanes at cap 16 on 1P:1D was never measured (grep: no row). The larger pool of tree 06d43e0513 measured as
+  no gain at 56 to 64 lanes, but it may move the point where more sessions start to churn the cache.
+- Submitted (nap, 2,700 s, tree 06d43e0513): `fw16l72` (72 lanes, cap 16, transfer limit 12), `fw16l80` (80
+  lanes), `fw16l72t` (72 lanes, limit 20). References: `fw16c` 37,122 @ 144.1 (64 lanes), `ct8c16`
+  36,669 @ 146.6 (56 lanes).
+- Prediction: `fw16l72` decode at cap 75% or more, 38K to 39.5K tok/s per chip at p90 143 to 148, TTFT mean 15
+  to 25 s. Falsifier: 37.9K or less (within 2% of `fw16c`), or the prefill hit rate from device falling by more
+  than 5 points (cache churn).
