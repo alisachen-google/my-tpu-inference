@@ -7065,3 +7065,23 @@ nap, 2,700 s, `muse-main-pd-dflash2` 06d43e0513, lpf, limit 12.
 - Prediction: `ch16c24` 37K or more at p90 about 100 (control about 35.8K); cap 16 inside the spread. Falsifier:
   `ch16c24` within 2% of `ct8c24`. Possible outcome: the 16,384 graph does not fit the 3.74 GB left per rank and
   the prefill fails to load.
+
+### 2026-12-18 02:36 UTC: the 16,384-token prefill chunk does not fit beside the enlarged pool
+
+- , ,  (nap, tree 06d43e0513): no result. The prefill loaded and compiled all three
+  graphs (HBM after compile 94,011 of 97,012 MB per rank), then the first real batches of the warm-up failed on
+  all eight ranks with `RuntimeProgramAllocationFailure`; 61 of 61 warm-up requests errored and the bench
+  exited 1. This is the outcome named as possible in the prediction: the graph needs more than the about 3 GB
+  left per rank at run time. The throughput prediction is untested, not confirmed or failed.
+- Each of these runs also had its server pods recreated once or twice between 00:41 and 01:02 UTC before the
+  failing attempt; the two controls were recreated at about 00:41 UTC too. Cause not established (cluster
+  credentials had expired between 00:40 and 02:33 UTC, so no events from that window were read).
+- Accuracy check `kvch16` (128K, two rounds, 8 prompts, small pool so the graph fits): round 1 fresh 33 right /
+  3 wrong / 12 missing; round 2 from cache 38 / 4 / 6, cached mean 130,304 of 130,375 tokens, no errors.
+  Reference with the 8,192 chunk: 39 / 7 / 2. The wrong count is not higher; more answers are missing in round 1.
+- Retry submitted 02:35 UTC: `ch16p24` (cap 24, 56 lanes) and `ch16p16` (cap 16, 56 lanes), same chunk and
+  graphs, prefill `max_total_tokens` 5,029,888 (the pool before weight freeing; the larger pool measured as no
+  throughput lever, so its memory goes to the graph). Controls stay `ct8c24`, `ct8c16` from the earlier wave.
+- Prediction unchanged: `ch16p24` 37K or more tok/s per chip at p90 about 100; cap 16 inside the spread.
+  Falsifier: `ch16p24` within 2% of `ct8c24`. Possible outcome: the allocation still fails with the smaller
+  pool.
