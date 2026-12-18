@@ -7116,3 +7116,30 @@ Ratio. What a perfect prefill could add is bounded by the decode always running 
 - Same-tree confirmation submitted 02:44 UTC: `r21c24`, 2P:1D, 64 lanes, cap 24, 12 chips.
 - Prediction: decode at cap 85% or more of the time, TTFT under 3 s, 26K to 30K tok/s per chip at p90 about 95 to
   100. Falsifier for "ratio does not pay": 34K or more per chip.
+
+### 2026-12-18 03:45 UTC: what one prefill forward costs, measured per batch (`fw24c56`, `repro/fwcost.py`)
+
+Each "Prefill batch" line paired with its forward on chip 0x0x0_TC0 (5,548 pairs, last three quarters of the run).
+The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for batches of 4,096 new tokens or fewer
+(2,157 forwards, median 174 ms) and `unquant_L918_split4_fwd` above that (3,402 forwards, median 310 ms).
+
+| New tokens in the batch | Batches | Forward, median |
+|---|---|---|
+| 1 to 512 | 313 | 157 ms |
+| 513 to 1,024 | 411 | 163 ms |
+| 1,025 to 2,048 | 610 | 176 ms |
+| 2,049 to 3,072 | 485 | 193 ms |
+| 3,073 to 4,096 | 337 | 191 ms |
+| 4,097 to 5,120 | 201 | 329 ms |
+| 5,121 to 6,144 | 122 | 324 ms |
+| 6,145 to 7,168 | 112 | 314 ms |
+| 7,169 to 8,191 | 1,531 | 323 ms |
+| 8,192 | 1,426 | 289 ms (cached context median 0) |
+
+- At equal cached context (50K to 150K): the 8,192 program takes 317 / 322 / 305 ms for 4,097-5,500 / 5,501-7,000 /
+  7,001-8,192 new tokens; the 4,096 program 161 / 173 / 181 ms for 1-1,024 / 1,025-2,500 / 2,501-4,096.
+- The 8,192 program by cached context: 273 ms under 50K, 302 at 50-100K, 329 at 100-150K, 356 at 150-250K, 403 at
+  250K and more: about 0.4 ms per 1K of context.
+- Correction to the idea of an intermediate 6,144 graph: 87% of the batches on the 8,192 program hold more than
+  7,168 tokens, so there is little padding there. The padding is on the 4,096 program: 1,334 batches (24%) hold
+  2,048 tokens or fewer and pay 157 to 176 ms each.
