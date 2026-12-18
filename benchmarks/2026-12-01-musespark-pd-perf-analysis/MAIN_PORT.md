@@ -7254,3 +7254,30 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
   batches with a real cached count: 313 / 391 / 545 / 956 ms at about 75K / 150K / 300K / 600K), not 0.4.
   `#cached-token` reads 0 on continuation chunks and sums over sequences. The 4,096 program: 140 ms + 0.58 ms
   per 1K. The flat-within-a-program finding of that entry stands.
+
+### 2026-12-18 08:24 UTC: lanes 72 and 80 at cap 16 measured: no gain (prediction failed)
+
+- Both runs were suspended by the 120-minute limit at 06:52 UTC, seconds after the 45-minute timed phase ended
+  (load took 53 minutes), so no summary file exists. Numbers below are rebuilt from `profile_export.jsonl`
+  (`repro/pe.py`). The method reproduces the finished reference `fw16c` exactly (37,122 @ 144.1). Requests in
+  flight at the cut are missing, so the two figures are lower bounds; adding every in-flight request raises
+  them by at most 1.5%.
+
+| Run | Lanes | tok/s per chip | p90 intvty | TTFT mean / p90 | Decode at cap | Timed-phase errors |
+|---|---|---|---|---|---|---|
+| `fw16c` (reference) | 64 | 37,122 | 144.1 | 7.5 / 14.3 s | 54.3% | 0 |
+| `fw16l72` | 72 | 36,931 (at most ~37,490) | 139.0 | 21.9 / 56.2 s | 75.6% | 25 |
+| `fw16l80` | 80 | 36,066 (at most ~36,700) | 143.3 | 23.3 / 64.1 s | not read | 84 |
+
+- Prediction for `fw16l72` was 38K to 39.5K; falsifier was 37.9K or less. Falsified. The occupancy part held
+  (decode at cap 75.6%, predicted 75% or more); the throughput part did not.
+- Why: decode output rate did not rise with occupancy. Mean running requests went 13.04 to 14.04 (+7.7%) but
+  the decode log's generation rate stayed 2,155 to 2,169 tok/s, so the rate per slot fell about 7%. Mean
+  input per request also rose (150K to 167K). At cap 16 the decode engine is bound by its step cost, not by
+  empty slots.
+- This revises the 2026-12-18 ceiling estimate ("decode always at cap is worth +16%"): filling the slots by
+  adding lanes does not deliver it at cap 16.
+- New cost: empty-content errors (`InvalidInferenceResultError`) now occur inside the timed phase (25 and 84),
+  where 64 lanes had none. TTFT mean triples.
+- Closed: more than 64 lanes at cap 16 on 1P:1D. Not published to the sheet (no summary file, not on the
+  frontier).
