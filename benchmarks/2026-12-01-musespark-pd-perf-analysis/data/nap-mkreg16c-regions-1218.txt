@@ -1,0 +1,187 @@
+== /tmp/claude-731364623/-home-alisachen-google-com/56a82281-be80-48e3-ae72-bffe0e08182f/scratchpad/mkregc/16x4_150000.pb
+ line XLA Modules events 12 sum ms/step 4.025
+    bench_muse_megakernel_step_L200_split1_fwd(27370549383057339    3.828 ms  x1
+    tt_jit_distributed.barrier_distributed.all_reduce(1816854422    0.192 ms  x1
+    tt_jit_to_copy(13878158896265100913)                            0.003 ms  x1
+    tt_jit_distributed.barrier_ones(12308943789250996463)           0.001 ms  x1
+ line XLA Ops events 72 sum ms/step 3.42
+    muse_megakernel_r64_q4.1                                        3.351 ms  x1
+    muse_kv_write_sal_r64.1                                         0.051 ms  x1
+    all-reduce.3                                                    0.010 ms  x1
+    as_strided.0                                                    0.001 ms  x1
+    custom-call.6                                                   0.001 ms  x1
+    custom-call.5                                                   0.001 ms  x1
+    distributed_all_reduce.20                                       0.001 ms  x1
+    custom-call.2                                                   0.001 ms  x1
+    copy.34                                                         0.001 ms  x1
+    copy-done                                                       0.001 ms  x1
+    copy.35                                                         0.001 ms  x1
+    copy-start                                                      0.000 ms  x1
+    copy-start.4                                                    0.000 ms  x1
+    copy-start.1                                                    0.000 ms  x1
+    copy-start.3                                                    0.000 ms  x1
+    copy-start.2                                                    0.000 ms  x1
+    copy-done.3                                                     0.000 ms  x1
+    copy-done.2                                                     0.000 ms  x1
+    copy-done.1                                                     0.000 ms  x1
+    copy-done.5                                                     0.000 ms  x1
+    copy-done.4                                                     0.000 ms  x1
+    copy-done.6                                                     0.000 ms  x1
+    copy-start.5                                                    0.000 ms  x1
+    copy-start.6                                                    0.000 ms  x1
+ line Async XLA Ops events 21 sum ms/step 13.51
+    async-copy                                                     13.510 ms  x7
+ line TC Overlay events 0 sum ms/step 0
+ line Pallas Primitives events 0 sum ms/step 0
+ line XLA TraceMe events 5940 sum ms/step 9.955
+    moe                                                             2.354 ms  x8
+    experts                                                         2.063 ms  x8
+    ex_p4                                                           1.057 ms  x573
+    attention                                                       0.944 ms  x8
+    attn_core                                                       0.683 ms  x8
+    barrier-cores                                                   0.598 ms  x2
+    chunk_loop                                                      0.584 ms  x128
+    ex_full                                                         0.527 ms  x427
+    ex_f8                                                           0.524 ms  x427
+    pool_router_fold                                                0.121 ms  x8
+    ex_c8                                                           0.107 ms  x103
+    qkvg_fold                                                       0.104 ms  x7
+    o_allreduce                                                     0.081 ms  x8
+    u_ag                                                            0.050 ms  x8
+    o_mv                                                            0.027 ms  x8
+    unique_experts                                                  0.027 ms  x8
+    combine                                                         0.024 ms  x8
+    ex_c4                                                           0.023 ms  x23
+    pool_ag                                                         0.015 ms  x8
+    ex_setup                                                        0.010 ms  x8
+    f_ag                                                            0.009 ms  x1
+    unpool_mv                                                       0.007 ms  x8
+    topk                                                            0.006 ms  x8
+    qkvg_mv                                                         0.006 ms  x1
+    smalls_wait                                                     0.003 ms  x8
+    kv_refill                                                       0.003 ms  x160
+    y_rs                                                            0.001 ms  x8
+== /tmp/claude-731364623/-home-alisachen-google-com/56a82281-be80-48e3-ae72-bffe0e08182f/scratchpad/mkregc/16x4_16000.pb
+ line XLA Modules events 12 sum ms/step 3.663
+    bench_muse_megakernel_step_L200_split2_fwd(19786224516079825    3.497 ms  x1
+    tt_jit_distributed.barrier_distributed.all_reduce(1816854422    0.162 ms  x1
+    tt_jit_to_copy(13878158896265100913)                            0.003 ms  x1
+    tt_jit_distributed.barrier_ones(12308943789250996463)           0.001 ms  x1
+ line XLA Ops events 72 sum ms/step 2.983
+    muse_megakernel_r64_q4.1                                        2.916 ms  x1
+    muse_kv_write_sal_r64.1                                         0.050 ms  x1
+    all-reduce.3                                                    0.009 ms  x1
+    as_strided.0                                                    0.001 ms  x1
+    custom-call.6                                                   0.001 ms  x1
+    custom-call.5                                                   0.001 ms  x1
+    distributed_all_reduce.20                                       0.001 ms  x1
+    custom-call.2                                                   0.001 ms  x1
+    copy.34                                                         0.001 ms  x1
+    copy-done                                                       0.001 ms  x1
+    copy.35                                                         0.001 ms  x1
+    copy-start                                                      0.000 ms  x1
+    copy-start.2                                                    0.000 ms  x1
+    copy-start.1                                                    0.000 ms  x1
+    copy-start.3                                                    0.000 ms  x1
+    copy-start.4                                                    0.000 ms  x1
+    copy-done.3                                                     0.000 ms  x1
+    copy-done.2                                                     0.000 ms  x1
+    copy-done.6                                                     0.000 ms  x1
+    copy-done.5                                                     0.000 ms  x1
+    copy-done.1                                                     0.000 ms  x1
+    copy-done.4                                                     0.000 ms  x1
+    copy-start.6                                                    0.000 ms  x1
+    copy-start.5                                                    0.000 ms  x1
+ line Async XLA Ops events 21 sum ms/step 11.765
+    async-copy                                                     11.765 ms  x7
+ line TC Overlay events 0 sum ms/step 0
+ line Pallas Primitives events 0 sum ms/step 0
+ line XLA TraceMe events 5592 sum ms/step 8.74
+    moe                                                             2.321 ms  x8
+    experts                                                         2.030 ms  x8
+    ex_p4                                                           1.033 ms  x560
+    barrier-cores                                                   0.673 ms  x2
+    attention                                                       0.542 ms  x8
+    ex_full                                                         0.518 ms  x419
+    ex_f8                                                           0.511 ms  x415
+    attn_core                                                       0.285 ms  x8
+    chunk_loop                                                      0.196 ms  x128
+    pool_router_fold                                                0.118 ms  x8
+    ex_c8                                                           0.112 ms  x108
+    qkvg_fold                                                       0.103 ms  x7
+    o_allreduce                                                     0.078 ms  x8
+    u_ag                                                            0.050 ms  x8
+    unique_experts                                                  0.027 ms  x8
+    o_mv                                                            0.027 ms  x8
+    ex_c4                                                           0.027 ms  x27
+    combine                                                         0.024 ms  x8
+    pool_ag                                                         0.018 ms  x8
+    ex_setup                                                        0.010 ms  x8
+    f_ag                                                            0.009 ms  x1
+    unpool_mv                                                       0.007 ms  x8
+    topk                                                            0.006 ms  x8
+    qkvg_mv                                                         0.006 ms  x1
+    ex_f16                                                          0.005 ms  x4
+    smalls_wait                                                     0.003 ms  x8
+    y_rs                                                            0.001 ms  x8
+    kv_refill                                                       0.000 ms  x64
+== /tmp/claude-731364623/-home-alisachen-google-com/56a82281-be80-48e3-ae72-bffe0e08182f/scratchpad/mkregc/8x4_150000.pb
+ line XLA Modules events 12 sum ms/step 2.791
+    bench_muse_megakernel_step_L200_split0_fwd(85355057914467506    2.692 ms  x1
+    tt_jit_distributed.barrier_distributed.all_reduce(1816854422    0.095 ms  x1
+    tt_jit_to_copy(14543616696516688958)                            0.003 ms  x1
+    tt_jit_distributed.barrier_ones(12308943789250996463)           0.001 ms  x1
+ line XLA Ops events 72 sum ms/step 2.295
+    muse_megakernel_r32_q4.1                                        2.251 ms  x1
+    muse_kv_write_sal_r32.1                                         0.026 ms  x1
+    all-reduce.3                                                    0.009 ms  x1
+    as_strided.0                                                    0.001 ms  x1
+    custom-call.6                                                   0.001 ms  x1
+    distributed_all_reduce.20                                       0.001 ms  x1
+    custom-call.5                                                   0.001 ms  x1
+    custom-call.2                                                   0.001 ms  x1
+    copy-done                                                       0.001 ms  x1
+    copy.34                                                         0.001 ms  x1
+    copy.35                                                         0.001 ms  x1
+    copy-start                                                      0.000 ms  x1
+    copy-start.3                                                    0.000 ms  x1
+    copy-start.2                                                    0.000 ms  x1
+    copy-start.1                                                    0.000 ms  x1
+    copy-start.4                                                    0.000 ms  x1
+    copy-done.4                                                     0.000 ms  x1
+    copy-done.6                                                     0.000 ms  x1
+    copy-done.1                                                     0.000 ms  x1
+    copy-done.2                                                     0.000 ms  x1
+    copy-done.5                                                     0.000 ms  x1
+    copy-start.6                                                    0.000 ms  x1
+    copy-done.3                                                     0.000 ms  x1
+    copy-start.5                                                    0.000 ms  x1
+ line Async XLA Ops events 21 sum ms/step 9.058
+    async-copy                                                      9.058 ms  x7
+ line TC Overlay events 0 sum ms/step 0
+ line Pallas Primitives events 0 sum ms/step 0
+ line XLA TraceMe events 2190 sum ms/step 6.15
+    moe                                                             1.729 ms  x8
+    experts                                                         1.523 ms  x8
+    ex_p4                                                           0.798 ms  x432
+    attention                                                       0.507 ms  x8
+    barrier-cores                                                   0.489 ms  x2
+    attn_core                                                       0.339 ms  x8
+    chunk_loop                                                      0.291 ms  x64
+    pool_router_fold                                                0.095 ms  x8
+    qkvg_mv                                                         0.086 ms  x8
+    qkvg_fold                                                       0.075 ms  x7
+    o_allreduce                                                     0.046 ms  x8
+    o_rs_wait                                                       0.044 ms  x8
+    u_ag                                                            0.037 ms  x8
+    o_mv                                                            0.023 ms  x8
+    topk                                                            0.016 ms  x8
+    unique_experts                                                  0.012 ms  x8
+    pool_ag                                                         0.009 ms  x8
+    combine                                                         0.009 ms  x8
+    f_ag                                                            0.007 ms  x1
+    unpool_mv                                                       0.007 ms  x8
+    ex_setup                                                        0.004 ms  x8
+    smalls_wait                                                     0.003 ms  x8
+    kv_refill                                                       0.001 ms  x80
+    y_rs                                                            0.000 ms  x8

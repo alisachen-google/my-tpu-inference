@@ -7319,3 +7319,31 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
   paying the 16-row price plus tokens generated for requests that ended with an empty-content error.
 - Not a lever: separate programs for 13, 14 and 15 rows would save about 1% (86% of steps in that program already
   hold 16 rows).
+
+### 2026-12-18 08:48 UTC: decode step region trace: 70% of the kernel is the experts, near the memory floor
+
+Microbench `mkreg16c` (nap ubench queue, one 2x2x1 host, tree 06d43e0513, 8 layers of which 2 global, 4 verify
+tokens per request, random weights, region trace on; raw: `data/nap-mkreg16c-regions-1218.txt`). Two earlier
+tries: `mkreg16` failed on a stale call in the bench script (fixed in the working tree, uncommitted);
+`mkreg16b` gave step times but no regions (the traced pass reused the untraced compiled program).
+
+| Case | Step wall, ms | Kernel on device | MoE (experts inside) | Attention (core inside) |
+|---|---|---|---|---|
+| 16 requests, 150K context | 4.115 | 3.351 | 2.354 (2.063) | 0.944 (0.683) |
+| 16 requests, 16K context | 3.662 | 2.916 | 2.321 (2.030) | 0.542 (0.285) |
+| 8 requests, 150K context | 3.035 | 2.251 | 1.729 (1.523) | 0.507 (0.339) |
+
+- The kernel is unchanged since 2026-12-11 (4.13 ms then, 4.09 to 4.12 now).
+- At 16 requests the MoE is 70% of the kernel and attention 28%. Context from 16K to 150K adds 0.40 ms, all in
+  attention.
+- The expert time follows the number of distinct experts touched, not the rows: 8 to 16 requests is 2x rows
+  but experts go 1.52 to 2.06 ms (x1.35). With uniform routing, 32 tokens x 8 picks touch 63% of 256 experts
+  and 64 tokens touch 86%: ratio 1.37. The experts are bound by reading their weights.
+- Floor for that read: 8 layers x 6.4 GB of fp4 expert weights x 86% = 44 GB at 28 TB/s (8 devices x 3.5) =
+  1.58 ms. Measured 2.06 ms, 1.3x the floor. The bandwidth figure is the one used in section 21.
+- About 0.75 ms of the 4.1 ms wall step is outside the kernel (barrier and host).
+- Reading: the decode step has at most about 1.3x left on 70% of the kernel, and nothing to find in the
+  per-row cost: a row is cheap once its experts are already being read. The decode's efficient direction is
+  more rows per step (a larger cap), which the prefill cannot feed at 1P:1D. Caveat: random weights route
+  uniformly; serving touches fewer distinct experts (serving verify forward 17.5 ms at 16 requests against
+  26 ms scaled from this bench).
