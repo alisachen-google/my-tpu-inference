@@ -7218,3 +7218,16 @@ The forward runs one of two compiled programs: `unquant_L918_split3_fwd` for bat
   `InvalidInferenceResultError` ("no responses with actual content were received": a response carrying only
   usage). None in the timed phase. The error column of these tables does not touch the timed numbers. Why a warm-up
   request returns no content was not looked into.
+
+### 2026-12-18 06:15 UTC: nap reservation namespaces: admitted at once, blocked on bucket access
+
+- The user listed nap reservations: `r-ea782` (24 chips, 03:45 to 06:45 UTC today), `r-41799` (128 chips, 18:30
+  UTC today to 00:30 UTC, shared with another owner), `r-e965b` (64 chips, 00:30 to 03:30 UTC on 2026-12-19).
+  I learned of `r-ea782` with 35 minutes left, too short for a run (about 50 minutes of load).
+- Submit path added: `UB_NS=<namespace>` and `UB_SA=<service account>` on the nap scripts
+  (`ubench_submit.sh`, `ubench_port.py`).
+- Smoke test in `r-ea782` (`rsmoke`, `rsmoke2`, deleted): the workload was admitted within seconds
+  (LocalQueue `multislice-queue`). The pods then failed: `PermissionDenied ... storage.objects.list` on bucket
+  `inference-models-ubench` at the weights mount, and 403 on the tokenizer copy in the bench pod, with service
+  account `default` and with `xpk-sa`. The reservation namespaces have no access to the weights bucket. Not
+  ours to grant; reported to the user. Until it is granted, runs stay on `ubench-regression-tests`.
