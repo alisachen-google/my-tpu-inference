@@ -8347,3 +8347,17 @@ the medium requests do not behave as the prefill's sharing rule says.
   beside a timed phase); `COMPILE_CACHE_FROM=<job id>` restores it in the weight-fetch step. Both off by
   default; a render with both off differs from before only by an inert block in the server script. Not used
   until the cache's size is known (reported by `ov96c24` and `kvps8`).
+
+### 2026-12-19 16:07 UTC: stress `kvps6` (third change `60cfb40a8e`, limit 3, long limit 1): pass, one round under the band
+
+- `j-14f65ded-16fd-44bc-a2b7`, default cdk cluster. No failed request in any round. Right of 144: 116 fresh, then
+  107 / 117 / 111 from cache (cached tokens 130,293 / 135,168 / 140,032 of 135,271 / 140,169 / 145,066: every
+  cached round read the prompt before it in full).
+- Round 2 is 3 under the band I set (110 to 120). I read it as the test's spread and not as a defect, for two
+  reasons. A round of 144 answers at 80% right has a standard deviation of 4.9, and the unchanged trees of
+  2026-12-09 gave 103 to 120 over six rounds. And rounds 3 and 4 extend the KV that round 2 read: a damaged
+  cache would keep them low, and they are 117 and 111. The band is narrower than the test resolves; the
+  criterion that carries weight is "cached rounds do not stay under the fresh one".
+- The decode's long count never went above 1 and the total reached 4 once: this stress fills both kinds of slot
+  but does not re-count a transfer, as expected. `kvps8` (`j-43061866-caa7-4066-905c`) is the run that does.
+- Job deleted (mine) after the client log and the decode log were saved.
