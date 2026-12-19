@@ -25,7 +25,8 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > pairs against the unchanged tree (five at 72 lanes, three at 64; default cluster): +10.1%, +10.7%, +2.4%, +7.5%,
 > +0.3%, +4.8%, +7.0%, -0.5% tok/s per chip: mean +5.3%, standard error 1.5 points (+6.2% at 72 lanes, +3.8% at
 > 64). First-token wait falls 11% to 28%, cache read is level (-0.04 point on average), and the one request
-> that fails is the one that fails on the unchanged tree (25.8, 25.10).** The best
+> that times out (after 600 s, the same turn every time) does so in 5 of 8 unchanged runs and 1 of 12 changed
+> ones (25.8, 25.10).** The best
 > point of that evening is 64 lanes, cap 16: 37,228 to 38,308 at p90 141 to 143, on the aggregated line (-3.3% to
 > +0.1%). Cap 20 and 24 add no throughput and cost 22% to 30% of the interactivity (25.10). With
 > the decode fed its own ceiling shows: about 2,400 to 2,500 output tok/s from 14 rows up. Engine work left: prefill forward 1.2x to

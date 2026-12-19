@@ -9283,10 +9283,11 @@ jobs: `ct64c20b` = `j-ea9e6058-6367-4677-8529`, `ov64f20b` = `j-d11cd9cb-736f-46
   11% to 28%, completion gaps of 10 s or more down 85% to 100%.
 - **Cache read over the eight pairs**: +0.24, +0.14, +0.02, -0.35, -0.25, +0.02, +0.12, -0.28 point: mean -0.04
   point, within the controls' own spread (95.97% to 96.60%). No decrease to report.
-- **The one failed request** of `ov64f20b` is the same request that fails in five of the eight controls: turn 92
-  of one sub-agent conversation, sent at minute 32.5 of the timed phase, answered after about 605 s with no
-  content. It is a property of that prompt on this engine, not of the change (the changed runs usually finish
-  the phase before it returns).
+- **The one failed request** of `ov64f20b` is the same request that fails in five of the eight controls and in
+  none of the other eleven changed runs: turn 92 of one sub-agent conversation, sent at minute 32 to 35 of the
+  timed phase, answered after 605 to 611 s with no content. The duration matches the 600 s transfer timeout set
+  in these runs (`SGLANG_RAIDEN_CHUNK_TRANSFER_TIMEOUT_S`): that request waits longer than the timeout for its KV.
+  Counted over today's runs: 5 of 8 on the unchanged tree, 1 of 12 on the changed one.
 - **Cap 24 again**: 37,383 at p90 99.4 (first run 36,971 at 99.8): level with cap 16 in tok/s per chip, 30% lower
   interactivity. Cap 20: 36,809 and 35,432 at p90 111 to 113. Confirmed closed.
 - **Unit tests on the head** (`21ab5ea3bb`): the selection of the earlier wide runs (`test/registered/unit/managers`,

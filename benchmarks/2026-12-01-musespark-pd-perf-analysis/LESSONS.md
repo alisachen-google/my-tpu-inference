@@ -2090,5 +2090,11 @@ What happened after section V, in the order it was learned:
   differs by tree (the control takes twice as long to get through the cold prompts), so "submitted together" is
   not "timed together": pairs drift up to 20 minutes apart.
 
+- **Later the same evening** (three more pairs at 64 lanes: +4.8%, +7.0%, -0.5%): all eight pairs average +5.3%
+  (standard error 1.5), +6.2% at 72 lanes and +3.8% at 64. The change is worth more where the engine is
+  overloaded. A larger decode cap (20, 24) gave no throughput, twice each: the decode's output is one number from
+  14 rows up. I had reopened that closed lever on one table from a run whose rows were young conversations.
+  *A rate measured in an unusual state of the run is not the engine's rate.*
+
 *The size of an effect is a property of several runs; the cause of an effect is a property of the trace. Today
 I had the cause right and the size wrong for four hours.*
