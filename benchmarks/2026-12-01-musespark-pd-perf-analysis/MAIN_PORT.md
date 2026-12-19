@@ -8038,3 +8038,11 @@ two differ only by the change), image `main-1f9d9f683c`, two single-host spot no
 (`tpu7x-singlehost-spot`, 2x2x1), submitted 12:52 UTC together, so the comparison is same cluster, same hour.
 `cdk job cmp-recipe` between them: job id, mapped tree and the long limit only. The prediction above is now
 read against `ct72c16`; a spot loss on either voids the pair.
+
+### 2026-12-19 12:56 UTC: accuracy stress of `0afe990760` submitted: `kvps3` = `j-251ebea2-eceb-4cfd-9e70`
+
+Two more single-host spot nodes came free, so the stress run did not have to wait: `repro/kvslots_nap.sh` with
+`RUNNER=dc_run.sh`, tree `0afe990760`, transfer limit 3, long limit 1 (24 conversations of 128K growing 4
+rounds, 8 at a time, 48 fresh short prompts a round, known answers, temperature 0, real acceptance). Pass: every
+answer right and no request lost; if any is wrong the unchanged tree runs the same settings to say whether the
+change is the cause. It is also the first time the prompt record runs on eight TP ranks.
