@@ -1341,8 +1341,8 @@ All runs in this section: nap, 2,700 s timed phase, image `main-1f9d9f683c`, tre
   lanes (38,177 against 34,891 at 40.5 minutes), at a higher p90 interactivity (143.7 and 142.4 against 129.5)
   and with TTFT lower at 56 lanes and level at 64.
 - **P/D against one aggregated engine on 4 chips,** the smaller deployment: -6.2% at 56 lanes and -2.9% at 64
-  lanes (38,177 against 39,336 at 40.5 minutes). The request rate per chip-second is 5% lower (0.249 against
-  0.262); tokens per request are level.
+  lanes (38,177 against 39,336 at 40.5 minutes). At 64 lanes the request rate per chip-second is 6% lower
+  (0.249 against 0.265 at 40.5 minutes) and tokens per request 3.6% higher (153.6K against 148.3K).
 - 64 lanes against 56 on P/D: +3.9% at 40.5 minutes, all of it tokens per request (+3.4%); the request rate is
   unchanged, p90 falls 1.3% and TTFT doubles. Cache hit rate 96.5% to 97.0% in every run.
 
