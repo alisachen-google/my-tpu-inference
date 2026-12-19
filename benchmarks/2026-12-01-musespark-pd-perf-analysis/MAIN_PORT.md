@@ -8776,3 +8776,77 @@ the entry above (so the gain column against `ct72c16b` is not a same-hour figure
   7 and 8 minutes, healthy 21 minutes later) against about 51 without the cache. Prediction (under 20) missed;
   the falsifier (over 35) did not fire. It saves about 23 minutes a job.
 - Review follow-up commit `21ab5ea3bb`: 3 touched test modules pass except the base's four failures; lint clean.
+
+### 2026-12-19 18:46 UTC: the fourth change, final: +10.7% tok/s per chip on its same-hour control, cache read not down
+
+`ov72d7` (`10e3767612`, `j-4c3d9289-a155-4209-b899`, timed 17:53 to 18:39 UTC) against `ct72c16c`
+(`c6c6f97cbe`, `j-a57020c8-a106-47a7-b44f`, timed 17:56 to 18:41 UTC): 72 lanes, cap 16, limit 12, long 3, bound
+7,168, spot nodes of the default cluster, 8 chips each, 45-minute timed phases three minutes apart.
+
+| Metric | `ct72c16c` (control) | `ov72d7` | Gain |
+|---|---|---|---|
+| tok/s per chip (result file) | 32,696 | 36,207 | +10.7% |
+| Requests completed | 4,302 | 4,876 | +13.3% |
+| Requests per second | 1.577 | 1.787 | +13.3% |
+| Tokens per request (K) | 165.9 | 162.1 | -2.3% |
+| Interactivity p90 (tok/s) | 146.0 | 143.3 | -1.8% |
+| Interactivity p50 (tok/s) | 163.3 | 160.6 | -1.7% |
+| First-token wait, mean (s) | 25.2 | 21.7 | -13.9% |
+| First-token wait, p90 (s) | 67.0 | 53.7 | -19.9% |
+| Short requests: first-token wait median (s) | 4.9 | 4.4 | -10.2% |
+| Short requests: p90 (s) | 58.6 | 44.2 | -24.6% |
+| Long requests: first-token wait median (s) | 23.7 | 27.4 | +15.6% |
+| Long requests: p90 (s) | 144.4 | 203.6 | +41.0% |
+| Decode at cap (share of the phase) | 45.5% | 55.8% | +10.3 pt |
+| Decode below cap with requests waiting for a slot | 43.3% | 34.1% | -9.2 pt |
+| Decode below cap, transfers in flight, none waiting | 10.2% | 8.8% | -1.4 pt |
+| Decode rows running (mean) | 10.6 | 12.2 | +15.1% |
+| Waiting for pre-allocation (mean) | 30.4 | 18.2 | -40.1% |
+| In transfer (mean) | 8.2 | 10.8 | +31.7% |
+|   of which outlasted their slot | 0.0 | 4.1 | +4.1 |
+| Completion gaps of 10 s or more (s) | 298 | 37 | -87.6% |
+jobs: `ct72c16c` = `j-a57020c8-a106-47a7-b44f`, `ov72d7` = `j-4c3d9289-a155-4209-b899`
+
+| Also | `ct72c16c` (control) | `ov72d7` | Gain |
+|---|---|---|---|
+| Cache read, measured (share of prompt tokens) | 96.03% | 96.17% | +0.14 pt |
+| Uncached tokens per request | 6,535 | 6,160 | -5.7% |
+| Output tokens in the phase (M) | 4.84 | 5.37 | +11.0% |
+| Requests failed | 1 | 0 | -1 |
+| Mis-guessed: full KV gone on the prefill (requests / M tokens) | 75 / 6.04 | 83 / 5.91 | +8 / -2.2% |
+
+- **Against the prediction** (+8% to +16%; decode rows above 10 through a wave; falsifiers: under +4%, a retraction,
+  pre-allocated usage above 0.8, cache read down more than 0.5 point): the gain is inside the range, cache read
+  is up 0.14 point, no retraction. **One falsifier fired** (pre-allocated usage 0.85 to 0.88 in the first wave,
+  rows 4.2 in minutes 4 to 8), so the mechanism is not the one I predicted: the change does not keep the decode
+  fed through a wave, it gets out of each wave sooner. Completion gaps of 10 s or more fall from 298 s to 37 s.
+- **Two same-hour pairs now agree**: the third change +10.1% (`ov72b7` on `ct72c16b`, 16:00 UTC) and the fourth
+  +10.7% (this pair, 18:00 UTC). The decode is at its cap 55.8% of the phase here against 74.3% in the third
+  change's pair, with controls at 45.5% and 55.3%: the hour was a harder one (control 32,696 against 34,276),
+  and the gain in points at cap is 10.3 against 19.0. I cannot rank the third and fourth change from two pairs
+  of different hours; the third change's second pair (`ov72b7r`, `ct72c16d`) is in its timed phase.
+- What is left in this run: the decode is below its cap with requests waiting 34.1% of the phase (17.5% of its
+  capacity empty), and 40% of the empty rows fall in time with 15 or more transfers in flight: the waves. The
+  same 75 to 83 evicted prompts (6M tokens) in both runs. That is what the record-size runs test.
+- Whether the record could size itself (`repro/recordlearn.py`, replay of `ov72b7`'s export; a request is looked
+  up at its start and reported at its first token; sizes in per-conversation tokens, about a quarter above the
+  record's own units):
+
+|---|---|---|---|---|---|
+| fixed 64M (today) | 46 / 4.43 | 500 / 16.15 | 72 | 4218 | 36.8 (24.1) |
+| fixed 21M | 33 / 1.52 | 513 / 19.05 | 77 | 4213 | 20.9 (20.2) |
+| fixed 18.5M | 27 / 1.03 | 519 / 19.54 | 93 | 4197 | 18.4 (17.8) |
+| fixed 16M | 21 / 0.72 | 525 / 19.85 | 190 | 4100 | 15.9 (15.3) |
+| fixed 14M | 19 / 0.69 | 527 / 19.88 | 299 | 3991 | 13.9 (13.2) |
+| fixed 12M | 18 / 0.65 | 528 / 19.92 | 399 | 3891 | 11.9 (11.2) |
+| learn | 18 / 0.64 | 528 / 19.93 | 433 | 3857 | 12.0 (0.6) |
+| learn, floor 6M | 18 / 0.64 | 528 / 19.93 | 338 | 3952 | 12.3 (5.7) |
+| learn, floor 10M | 19 / 0.69 | 527 / 19.88 | 256 | 4034 | 14.3 (9.5) |
+| learn, floor 14M | 20 / 0.81 | 526 / 19.76 | 169 | 4121 | 16.7 (13.4) |
+
+  A fixed size near the prefill's capacity is the better rule: 18.5M lets 1.03M tokens of long work in as short
+  (4.43M today) and sends 21 more short turns to the long lane (93 against 72 of 4,290). The rule that learns
+  from the prefill's report ("forget this conversation and all older ones when the prefill computed what the
+  record called served") catches no more than a fixed 12M does and mislabels 430 short turns: one report from a
+  young conversation empties the record. So the size should be given, by the prefill's capacity, not learned
+  from single misses. Jobs `j-4c3d9289-a155-4209-b899` and `j-a57020c8-a106-47a7-b44f` deleted after collection.
