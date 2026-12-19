@@ -7566,3 +7566,13 @@ Wave (nap ubench, 2,700 s):
   cut this entry and a report edit mid-write. Cause: 27.7 GB of unused Docker build cache. I pruned the cache
   older than 7 days (11.6 GB freed; images and the running `dev-box` container untouched), restored both files
   from the last commit and redid the edits. Nothing was lost.
+
+### 2026-12-19 06:35 UTC: lanes against tokens per request, from the exports of ten runs (report 24.6)
+
+- Question: since each lane starts on a long conversation, do more lanes raise tok/s per chip by keeping more of
+  them in flight? Answer from existing runs: no. Tokens per request do rise (151.5K at 56 lanes, 168.6K at 72,
+  162.0K at 80, cap 16) but the request rate falls by the same factor (1.961, 1.752, 1.781) and total tokens per
+  second stay at 289K to 297K.
+- The first conversations are 11% to 23% of timed requests and 19% to 54% of timed tokens.
+- No run needed; the 72 and 80 lane verdict of 2026-12-18 stands, now with its mechanism on the client side.
+- Scripts: `repro/lanes.py`, `repro/firstconv.py`.

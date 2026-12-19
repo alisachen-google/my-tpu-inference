@@ -1218,6 +1218,38 @@ generation.
   this work so far. Listed because it is the one remaining route to a prefill pool that covers the working set
   without more chips (the 8-chip prefill of 2026-12-17 was the other).
 
+### 24.6 Lanes, the first conversations and the fixed output rate (per-request exports, 06:35 UTC)
+
+Each lane starts on one conversation that is already long. Timed phase only (`repro/lanes.py`, `repro/firstconv.py`):
+
+| Run | Cap | Lanes | Requests/s | Tokens per request | Total tok/s | First conversations: share of requests | share of tokens | their tokens per request | the others' |
+|---|---|---|---|---|---|---|---|---|---|
+| `j-f3c00dd2-fd79-4752-9caa` (aggregated, 4 chips) | 12 | 32 | 1.047 | 165.2K | 173K | 12% | 21% | 281K | 149K |
+| `j-2c61977c-6d03-445c-b35d` | 6 | 32 | 1.209 | 175.7K | 212K | 11% | 19% | 297K | 160K |
+| `fw24c48` | 24 | 48 | 1.806 | 152.1K | 275K | 11% | 26% | 366K | 127K |
+| `fw16c` | 16 | 56 | 1.961 | 151.5K | 297K | 17% | 41% | 362K | 108K |
+| `df16on` | 16 | 56 | 1.996 | 151.9K | 303K | 16% | 42% | 399K | 105K |
+| `j-14520485-7d21-41c6-bd7f` (one hour) | 16 | 56 | 1.946 | 154.8K | 301K | 13% | 37% | 447K | 112K |
+| `fw24c56` | 24 | 56 | 2.021 | 141.5K | 286K | 17% | 43% | 354K | 97K |
+| `fw24c` | 24 | 64 | 2.025 | 142.8K | 289K | 15% | 44% | 402K | 95K |
+| `fw16l72` | 16 | 72 | 1.752 | 168.6K | 295K | 21% | 53% | 425K | 101K |
+| `fw24c72` | 24 | 72 | 1.699 | 160.8K | 273K | 20% | 52% | 415K | 96K |
+| `fw16l80` | 16 | 80 | 1.781 | 162.0K | 289K | 23% | 54% | 370K | 98K |
+| `rp22` (2P:2D, 16 chips) | 16 | 112 | 4.129 | 132.8K | 548K | 14% | 34% | 311K | 103K |
+
+- The first conversations are a seventh of the requests and two fifths to a half of the tokens (350K to 450K per
+  request against about 100K for the rest). In the one-hour run half of them have ended by minute 20 and the
+  last by the end; a lane that has finished its first conversation serves short ones from then on.
+- More lanes put more first conversations in flight: tokens per request rise from 151.5K at 56 lanes to 162K to
+  169K at 72 and 80. The request rate falls by the same factor (1.96 to 1.75), so total tokens per second stay
+  at 289K to 297K. At 1P:1D with 56 to 80 lanes and caps 16 to 24 the total is 273K to 303K in every run.
+- So tokens per request are not a lever on a given deployment: the decode's output rate is fixed (16 sequences
+  times about 3 accepted tokens per step of about 23 ms, 2.07K to 2.11K tok/s), requests on long conversations
+  generate more, and the request rate gives way. This is the same balance as the 2026-12-18 cap and lane table,
+  seen from the client side.
+- It also bounds what a comparison at unequal lanes can hide: at equal lanes (32) the P/D run has both more
+  requests per second and more tokens per request than the aggregated run, on twice the chips.
+
 ### 24.4 What this changes
 
 | Statement | Before | Now |
