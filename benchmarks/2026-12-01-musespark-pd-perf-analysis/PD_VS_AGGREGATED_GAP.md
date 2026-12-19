@@ -1243,10 +1243,11 @@ Each lane starts on one conversation that is already long. Timed phase only (`re
 - More lanes put more first conversations in flight: tokens per request rise from 151.5K at 56 lanes to 162K to
   169K at 72 and 80. The request rate falls by the same factor (1.96 to 1.75), so total tokens per second stay
   at 289K to 297K. At 1P:1D with 56 to 80 lanes and caps 16 to 24 the total is 273K to 303K in every run.
-- So tokens per request are not a lever on a given deployment: the decode's output rate is fixed (16 sequences
-  times about 3 accepted tokens per step of about 23 ms, 2.07K to 2.11K tok/s), requests on long conversations
-  generate more, and the request rate gives way. This is the same balance as the 2026-12-18 cap and lane table,
-  seen from the client side.
+- So tokens per request are not a lever on a given deployment. The decode's output rate is set by its step (16
+  sequences times about 3 accepted tokens per step of about 23 ms): 2,095 tok/s at 56 lanes, 1,982 at 72 and
+  1,965 at 80 (the last two runs were cut at the 120-minute limit). Requests on first conversations also generate
+  more (1,228 to 1,418 output tokens against 1,007 to 1,060), so with more of them in flight the request rate
+  gives way. This is the same balance as the 2026-12-18 cap and lane table, seen from the client side.
 - It also bounds what a comparison at unequal lanes can hide: at equal lanes (32) the P/D run has both more
   requests per second and more tokens per request than the aggregated run, on twice the chips.
 
