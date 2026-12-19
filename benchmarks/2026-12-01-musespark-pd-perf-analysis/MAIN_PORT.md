@@ -7903,3 +7903,14 @@ Wave (nap ubench, 2,700 s):
   the capacity check. I had been summing `flavorsUsage` (admitted only) and saw 19 free while the queue,
   rightly, saw 3. At 09:56 all 56 are borrowed (three queues, all at our priority): `sl72c16` waits, nothing is
   displaced.
+
+### 2026-12-19 10:02 UTC: `sl72c16` admitted at 10:01:36 after 42 minutes in the queue
+
+- Admitted when 8 lendable chips came free; nothing was displaced for it. (A preemption at 10:00 in the same
+  cohort was a reservation taking its own quota back from a borrower in another queue; the preempting workload is
+  not mine: checked by workload UID.) The run limit ends it at 12:01:36, so the timed phase will be read at
+  equal minutes against `fw16l72`.
+- Order after it, one run at a time while the cohort has no spare chips: the accuracy stress pair for the slot
+  change (`repro/kvslots_nap.sh`, unchanged tree first, then `2aeb9e67ff`), then `sl64c16` and `sl56c16`.
+  I put the 72-lane AgentX run ahead of the accuracy pair because it was already queued when I wrote the stress
+  script; no further AgentX run of the change goes in before the pair has passed.
