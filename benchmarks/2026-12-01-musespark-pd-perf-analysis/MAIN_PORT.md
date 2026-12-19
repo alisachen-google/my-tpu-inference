@@ -7374,3 +7374,23 @@ tries: `mkreg16` failed on a stale call in the bench script (fixed in the workin
 - Next (needs credentials): the confirmation run of section 23.3, two aggregated engines on 8 chips at 64 lanes
   behind session-affine routing. Prediction: 36.5K to 39.5K tok/s per chip at p90 125 to 140 with 145K to 152K
   tokens per request. Falsifier: 41K or more per chip, or 160K or more tokens per request.
+
+### 2026-12-19 05:31 UTC: confirmation wave prepared (not submitted: no credentials)
+
+- Built offline, since cdk cannot render without credentials: `ubench-muse/ag2_make.py` derives a nap JobSet from
+  the rendered 2P:2D sticky-proxy JobSet `rp22` (same skeleton, same client, same session-pinning proxy). The
+  engines are the aggregated reference of the gsc runs: image `sglang-torchtpu:muse-submission-dcc5fd2f60`
+  serving its own tree, `agentx.py` profile of concurrency 32 replaced by (12, 4, 64), adaptive interval off,
+  megakernel prefill on, block-256 experts, one engine per 2x2x1 host with `FORCE_SINGLE_HOST=1`. No tree is
+  staged. Submit with `ubench-muse/ag2_submit.sh <name>` (refuses after 21:00 UTC).
+- Checked offline only: YAML parses, both scripts pass `bash -n`, the profile regex matches one line of
+  `agentx.py` at dcc5fd2f60, the flags `--mk-prefill --mk-qblock 256` exist there, `windowed_draft` takes a
+  local draft directory. Not checked: that the image boots on nap and fits the 120-minute limit.
+
+| Run | Layout | Lanes | Chips | Prediction | Falsifier |
+|---|---|---|---|---|---|
+| `ag2c64` | 2 aggregated engines (12, 4, 64) behind the proxy | 64 | 8 | 36.5K to 39.5K tok/s per chip at p90 125 to 140; 0.245 to 0.265 requests per chip-second; 145K to 152K tokens per request | 41K or more per chip, or 160K or more tokens per request |
+| `ag1c32` | 1 aggregated engine (12, 4, 64) behind the proxy | 32 | 4 | 39.5K to 42.5K at p90 125 to 135; 160K to 170K tokens per request (gsc: 42,140 at 129.9, 1.020 requests/s, 165.2K) | under 38K, or tokens per request under 155K (the client or the proxy would differ from the gsc run) |
+
+- P/D reference for the wave: the three existing runs of cap 16 at 56 lanes (`fw16c` 37,122, `df16on` 37,890,
+  `ct8c16` 36,669; 0.242 to 0.250 requests per chip-second, 151.5K tokens per request).
