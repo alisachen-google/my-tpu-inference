@@ -13,8 +13,11 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > comparison, run on 2026-12-19 (section 25):** on the same 8 chips two aggregated engines read 35,079 at p90
 > 129.5, and 1P:1D P/D 37,432 at 143.7 (56 lanes) and 38,177 at 142.4 (64 lanes, 40.5 minutes): P/D +6.7% and
 > +9.4%. The 43,247 target is a one-hour, 4-chip figure; at 45 minutes it reads 41,036. Found the same day: the
-> decode's transfer slots are held by cold prompts through their whole prefill, which leaves 7% of decode capacity
-> empty (25.3); a fix is on branch `muse-main-pd-slots`, its run is queued. Engine work left: prefill forward 1.2x to
+> decode's transfer slots are held by cold prompts through their whole prefill, which leaves 7% to 10% of decode
+> capacity empty (25.3). Separate slots for short and long transfers, counted by what the decode still holds,
+> returned no throughput at 72 lanes (37,144 against 37,501; it did end the timed-phase timeouts, 0 against 25;
+> 25.4). The turns that wait are cached on the prefill but evicted from the decode, so they still counted as long;
+> a second version that counts by the prefill's work is in a same-cluster A/B (25.6). Engine work left: prefill forward 1.2x to
 > 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run 8% above their copy-only
 > time, at most 5% of the step (24.3); packed 4.5-bit KV storage would give a pool 1.78 times larger (24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
 
@@ -1395,7 +1398,7 @@ All runs in this section: nap, 2,700 s timed phase, image `main-1f9d9f683c`, tre
   conversations at once, the slots stay blocked half again as long (18% of the phase against 13%), and the request
   rate falls.
 
-### 25.4 The change (branch `muse-main-pd-slots`, commit `3378af5d4f`; result pending)
+### 25.4 The first change (branch `muse-main-pd-slots`, commit `3378af5d4f`): no throughput gain
 
 - Short and long transfers each get the limit's slots to themselves. A request is long when the reusable prefix
   the decode does not hold is above `SGLANG_DECODE_SHORT_TRANSFER_TOKENS` (default 16,384, two prefill passes).
@@ -1410,9 +1413,13 @@ All runs in this section: nap, 2,700 s timed phase, image `main-1f9d9f683c`, tre
 - No on/off switch: it is how the limit works. One tunable (the token bound).
 - Tests: 14 new CPU unit tests; the 753 that pass in the wider decode and disaggregation suites include every
   test that passed before the change (21 fail in both trees for want of optional modules).
-- Prediction for `sl56c16` (56 lanes, cap 16) against `p56c16`: 38.3K to 39.9K tok/s per chip (+2.5% to +6.5%)
-  from the request rate, p90 137 to 143, decode running mean above 13.8 of 16. Falsifier: under 37.8K, or a
-  running mean under 13.3, or any timed-phase error, or a cache hit rate under 96%.
+- **Result (`sl72c16`, 72 lanes, nap, cut at 44.1 minutes) against `fw16l72`:** 37,144 against 37,501 tok/s per
+  chip at 40.5 minutes (-1.0%; -1.3% to -0.3% from 30 to 44 minutes). The prediction was 38.8K to 40.8K and its
+  falsifier (under 38K) fired. Requests per chip-second 0.229 against 0.228; p90 141.2 against 139.6. What did
+  change: no request failed in the timed phase (25 in the control, each after 300 s without a decode slot);
+  first-token wait of short turns at p90 17.9 s against 21.0 s; of cold prompts 57.5 s against 37.0 s. The decode
+  was below cap with requests waiting 20.9% of the phase against 19.5%: the state the change was built to remove
+  is the same size. Cache hit rate 97.4%. The 56- and 64-lane runs of this version were not made.
 - Review follow-up, commit `2aeb9e67ff` (2026-12-19): kinds are looked up ahead only where the match of a
   waiting request can be undone safely. Under pipeline parallelism, with host receive and with a cache that binds
   recurrent state every request counts as long and the limit is the single count it was. A request left waiting
@@ -1440,7 +1447,9 @@ The decode's output rate sets the request rate, so its seconds are sorted by wha
   pages it frees) and 6.3% loading prefixes back from host. More lanes shrink this state (25.7% at 56 lanes,
   13.0% at 64, 10.5% at 72) by keeping more requests on the way.
 - **Order of the levers at cap 16**, with what each can return:
-  1. Slots per kind of transfer (25.4): up to +5% to +6% at 56 and 64 lanes, +10.5% at 72.
+  1. Slots per kind of transfer: up to +5% to +6% at 56 and 64 lanes, +10.5% at 72 if the waiting state went
+     away. As first built (kind by the decode's cache, 25.4) it returned nothing, because the turns that wait are
+     not the ones it lets through (25.6). The estimate stands for a version that does let them through.
   2. Lanes, once 1 holds: turns prefill-bound seconds into at-cap seconds. With both, the ceiling is the decode
      always at cap: +12% to +13% over today's 56- and 64-lane points, that is about 42.4K to 42.7K tok/s per
      chip at p90 near 140, against 39.9K (39.3K at 40.5 minutes) for one aggregated engine on 4 chips and 35.1K
@@ -1454,4 +1463,43 @@ The decode's output rate sets the request rate, so its seconds are sorted by wha
   hand-computed): today's 37.4K is 0.71x; the cap-16 ceiling of 42.5K would be 0.81x. The rest has to come from
   the engine's rates (decode step, prefill forward) or from a deployment in which the token mix per request
   matches the reference's depth, not from scheduling.
+
+### 25.6 Who waits while the decode runs half empty, and the second change (`repro/whowaits.py`, `repro/ttftstate.py`; 2026-12-19, 13:00 UTC)
+
+Requests waiting for a first token in the seconds the decode is below cap with requests waiting for
+pre-allocation, split by the prefill work they need (uncached prompt tokens as the client reports them):
+
+| Run | Lanes | Share of the phase, decode rows running | Warm on the prefill, at most 16,384 uncached (uncached each, prompt each) | Cold on the prefill (uncached each) |
+|---|---|---|---|---|
+| `p56c16` | 56 | 13.1%, 6.9 of 16 | 24.8 (2.6K, 144K) | 4.6 (62K) |
+| `p64c16` | 64 | 13.5%, 8.5 | 35.1 (3.1K, 102K) | 6.1 (90K) |
+| `fw16l72` | 72 | 19.5%, 7.1 | 52.6 (2.7K, 105K) | 7.2 (126K) |
+| `sl72c16` (first change) | 72 | 20.9%, 8.0 | 40.3 (3.6K, 130K) | 9.7 (84K) |
+
+- 84% to 88% of the waiting requests need about 3K tokens of prefill work. They are turns of conversations the
+  prefill has cached. A short turn that starts in this state waits a median of 8.0 s for its first token (10.3 s
+  without the first change), against 0.7 s when the decode is only waiting on transfers in flight.
+- Why they wait although short and long transfers had separate slots: the first change measured "short" by the
+  prefix the *decode* still holds. A burst of cold prompts is pre-allocated on the decode long before the
+  prefill reaches it (12 prompts of 183K tokens, a third of the pool, in the worst stretch of `sl72c16`); that
+  pushes the idle conversations out of the decode's pool, their next turns miss there, count as long, and queue
+  for the long slots behind the cold prompts. In that stretch (80 s, decode at 1 to 6 rows of 16) the prefill's
+  queue held 17 requests and 2.8M tokens, all cold: its passes are one sequence of 8,192 new tokens, 38 to 45
+  requests wait at its bootstrap for a decode slot, and the few turns the decode does hold ride along with a
+  cold chunk as soon as they arrive (passes of two sequences, 182K cached). Chunk sharing on the prefill works;
+  it has nothing to share with.
+- The time a request holds a slot is set by the prefill's work, which the decode does not know. Second change
+  (`0afe990760`, same branch): the decode records every prompt it took a transfer of (the prefill computed it
+  and keeps it) as chained hashes of 2,048-token blocks, and a request is short when its length less the longest
+  recorded prefix is at most 16,384 tokens. No match or lock in the decode's cache is made for a waiting request
+  any more, which removes the special cases of the first version. A separate, smaller limit for long transfers
+  (`SGLANG_DECODE_MAX_LONG_TRANSFER_REQS`, 3 in the run) keeps cold prompts from holding decode memory before
+  the prefill can serve them: the prefill chunks one at a time.
+- In a closed loop this is a reordering, and total prefill work per request is unchanged. It pays because the
+  two engines alternate as the limit: the prefill is busy 79% of the blocked seconds and 62% of the at-cap
+  seconds, so cold chunks pushed back by warm turns are computed while the decode is full anyway.
+- A/B in flight on the default cdk cluster, same hour, same node type: `ps72c16`
+  (`j-93c55310-b54e-4b02-b174`) against `ct72c16` (`j-63ab51db-227a-4a0d-b481`), 72 lanes, cap 16. Prediction
+  38.6K to 40.1K tok/s per chip with the blocked share under 10%; falsifier under 38.0K or a blocked share above
+  15%.
 

@@ -1950,3 +1950,27 @@ Decode step microbench, 16 sequences x 4 tokens, 16K context, 8 layers (2 fp8 + 
   `3378af5d4f`, 14 CPU tests). Prediction for 56 lanes: +2.5% to +6.5%, decode running mean above 13.8 of 16.
   After that: the same at 64 lanes, then whether the cap can rise once the decode is fed evenly.
 *A limit that counts requests treats a 2-second transfer and a 60-second one alike; when the long ones arrive together the short ones pay.*
+
+## T. 2026-12-19: slots per kind by the decode's cache gave nothing; the waiting turns are warm on the prefill
+
+- Run: `sl72c16` (first slot change, 72 lanes) 37,144 tok/s per chip at 40.5 minutes against `fw16l72` 37,501:
+  -1.0%. Prediction 38.8K to 40.8K, falsifier fired. The timed-phase timeouts did go (0 against 25).
+- Why, from the traces: in the seconds the decode is below cap with requests waiting, 84% to 88% of the waiting
+  requests need about 3K tokens of prefill work on prompts of 100K to 140K (`repro/whowaits.py`). They are cached
+  on the prefill and evicted from the decode: the cold prompts' pre-allocations take a third of the decode pool
+  before the prefill reaches them. My measure of "short" was the prefix the decode holds, so these turns counted
+  as long and queued behind the cold prompts exactly as before. The prefill's batch lines in a stall show the
+  other side: 17 queued, all cold, passes of one sequence, 38 to 45 requests at its bootstrap.
+- Lesson on method: I predicted from a count ("slots held, requests waiting") without asking which requests they
+  were and what the change would classify them as. One per-request table split by prefill work, which I had the
+  data for before the run, would have shown the change could not move them. Before a scheduling change: list the
+  requests in the state it targets, and check each against the rule the change applies.
+- Lesson on design: a proxy measured on the wrong engine. The quantity that matters (how long the slot is held)
+  is the prefill's work; the decode's cache is a different set with a different eviction pressure, and it diverges
+  exactly when the decode is short of memory, which is when the limit matters.
+- Lesson on capacity: when nap has nothing free and gsc is on hold, the default cdk cluster's single-host spot
+  nodes run the same recipe (`dc_run.sh` rewrites the gsc-only arguments), and two free pairs make a same-hour
+  A/B, which a cross-cluster comparison cannot be.
+- Next, in flight: kind by the prefill's work, estimated on the decode from the prompts it has taken transfers of
+  (`0afe990760`), with 3 long slots. `ps72c16` against `ct72c16`; prediction 38.6K to 40.1K.
+*Ask who is waiting before changing who goes first.*
