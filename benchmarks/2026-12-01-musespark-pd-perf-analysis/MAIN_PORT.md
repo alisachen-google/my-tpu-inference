@@ -7464,3 +7464,20 @@ Wave (nap ubench, 2,700 s):
   under the control, not "within 5%". With 3% to 4% more tokens per request the run should land at 34.5K to
   36K tok/s per chip with TTFT near 2 s. The logged falsifier (under 35K) may fire; the question the run answers
   is what TTFT costs in throughput at cap 16.
+
+### 2026-12-19 05:58 UTC: correction: the decode expert arms are not shown to be at a floor
+
+- Withdrawn: "Closed: decode expert kernel is at its memory floor" (my 05:25 UTC entry) and "5-to-8-row experts
+  run unpaired, about 4% of the step" (05:44 UTC entry).
+- What the trace shows (16 sequences x 4 tokens, 8 layers, device 0): the bench's first and last layers have fp8
+  experts, the other six fp4 (`_kinds` in the numerics test). `ex_f8` (427 visits) is those two layers, not busy
+  fp4 experts. Per visit and device: fp4 paired 0.93 us for 3.1 MB, fp8 1.24 us for 6.2 MB. The fp8 layers read
+  at 5.0 TB/s, above the 3.5 TB/s I had used as the limit (a figure I derived on 2026-12-02, not a
+  specification).
+- Two-point fit, not a measurement: about 0.6 us fixed per expert visit plus bytes at about 10 TB/s. What the
+  fixed part is, I do not know.
+- Lesson: a floor built from a derived hardware figure is a hypothesis until one measurement in the same trace
+  brackets it. Here the bracket was in the same table and I read it as something else because I did not check
+  which layers the bench builds.
+- Next device test (4 chips, minutes): region marks inside one expert arm, and the arm at two row counts, to
+  split fixed time from read time.
