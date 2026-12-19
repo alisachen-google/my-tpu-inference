@@ -9069,8 +9069,8 @@ jobs: `ct72c16e` = `j-196e5eff-fc2b-45c2-ae35`, `rc72e12` = `j-9eb58892-309a-4a0
   | 19:05 | `rc72e16` (`21ab5ea3bb`, record 16M) | 35,073 | 35,168 | +0.3% |
   | Mean | | 34,407 | 36,520 | **+6.2%** (standard error 2.0 points) |
 
-  The four controls spread 32.7K to 35.1K (standard deviation 3.2%), the five changed runs 35.2K to 37.7K (3.1%).
-  The change is real (every pair positive, first-token wait down 14% to 19% and gaps of 10 s or more down 85% to
+  The four controls spread 32.7K to 35.1K (standard deviation 3.2%), the five changed runs 35.2K to 37.7K (3.2%).
+  The change is real (every pair positive, first-token wait down 14% to 28% and gaps of 10 s or more down 85% to
   100% in all five) and about +6% in tok/s per chip at 72 lanes. I cannot rank the third change, the fourth and
   the record sizes against each other: their differences are inside one run's spread.
 - **Method from here**: one run is 3% noise, so a +3% effect needs about four runs a side. Replicates submitted
