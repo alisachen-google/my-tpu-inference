@@ -21,7 +21,7 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > lost 8.7% against a same-hour control (33,438 against 36,614, no errors, cache read 96.2% against 96.4%; 25.6):
 > the guess is wrong for prompts the prefill has to recompute and for requests too long to share a prefill pass,
 > and those fill the short slots. A third version re-counts a short transfer as long once later transfers keep
-> arriving before it; two runs and a second control are in flight (25.7). The control puts the prize at +13.9%
+> arriving before it; four runs and a second control are in flight (25.7). The control puts the prize at +13.9%
 > output. Engine work left: prefill forward 1.2x to
 > 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run 8% above their copy-only
 > time, at most 5% of the step (24.3); packed 4.5-bit KV storage would give a pool 1.78 times larger (24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
@@ -1570,6 +1570,16 @@ Runs in flight (default cdk cluster, same hour, 72 lanes, cap 16, limit 12, long
 | `ov72b7` | `j-5ec865ed-2eff-4ca1-9bf2` | third change, short bound 7,168 | the full fix |
 | `ov72b16` | `j-cb353c5f-7dad-4f63-afac` | third change, short bound 16,384 | the passing rule alone |
 | `ct72c16b` | `j-94c8e012-e70f-40f2-8e39` | unchanged tree | the control's spread on this cluster |
+| `ov72c7` | `j-5bc4bd6a-5748-4da5-84ed` | third change with the review fix (`fea0f99a9f`), short bound 7,168 | does the fix cost anything |
+| `ov80c7` | `j-610aa452-209e-4422-a0d2` | the same at 80 lanes | do more lanes pay once the slots are fixed |
+
+Review fix (`fea0f99a9f`, 15:20 UTC): an independent review of the third change found that a transfer re-counted
+as long used up a long slot although it had come in through the short lane, so a prompt known to be long could be
+kept waiting without bound by turns the prefill recomputes. A transfer that outlasted its short slot now holds no
+slot of either kind (the sum of both limits still bounds what is in transfer), and only transfers of its own
+prefill worker count as passing it. Unit tests: 117 pass in the touched modules, the failing set of the wide run
+is the base's. Accuracy stress runs of both commits are in flight (`j-14f65ded-16fd-44bc-a2b7`,
+`j-30286e7b-7414-473f-9aa8`).
 
 Prediction for `ov72b7`: 39.0K to 42.0K tok/s per chip (+6% to +14%), decode above 12 rows through a wave, the
 long count above 3 in waves, first-token wait of cold and medium requests up. Falsifiers: under 37.5K; the
