@@ -1413,4 +1413,45 @@ All runs in this section: nap, 2,700 s timed phase, image `main-1f9d9f683c`, tre
 - Prediction for `sl56c16` (56 lanes, cap 16) against `p56c16`: 38.3K to 39.9K tok/s per chip (+2.5% to +6.5%)
   from the request rate, p90 137 to 143, decode running mean above 13.8 of 16. Falsifier: under 37.8K, or a
   running mean under 13.3, or any timed-phase error, or a cache hit rate under 96%.
+- Review follow-up, commit `2aeb9e67ff` (2026-12-19): kinds are looked up ahead only where the match of a
+  waiting request can be undone safely. Under pipeline parallelism, with host receive and with a cache that binds
+  recurrent state every request counts as long and the limit is the single count it was. A request left waiting
+  puts the admission budgets back as it found them. 18 unit tests; the wider suites pass 757 with the same 21
+  failures as the unchanged tree.
+
+### 25.5 What bounds the decode's output, and the order of the levers (`repro/decout.py`, `repro/pipeline.py`, `repro/devbusy.py`, `repro/cachewait.py`)
+
+The decode's output rate sets the request rate, so its seconds are sorted by what it is doing:
+
+| Run | Lanes | Output mean | At cap: share of the phase, rate | Below cap, requests waiting for a slot: share, rate, gain if at the at-cap rate | Below cap, transfers in flight, none waiting: share, rate, gain | Nothing on the way: share, gain | Always at cap |
+|---|---|---|---|---|---|---|---|
+| `p56c16` | 56 | 2,117 tok/s | 58.1%, 2,397 | 13.1%, 1,386, +6.3% | 25.7%, 1,877, +6.3% | 3.1%, +0.6% | +13.2% |
+| `p64c16` | 64 | 2,151 | 70.3%, 2,407 | 13.5%, 1,595, +5.1% | 13.0%, 1,520, +5.4% | 3.2%, +1.4% | +11.9% |
+| `fw16l72` | 72 | 2,036 | 68.0%, 2,375 | 19.5%, 1,278, +10.5% | 10.5%, 1,369, +5.2% | 2.0%, +1.0% | +16.7% |
+
+- The decode's device is busy 96.2% of the phase whatever its state; a batch below cap runs as many steps, each
+  with fewer sequences. So output is lost only through empty rows, and the three states above are all of it.
+- **Waiting for a slot** is the transfer-slot blocking of 25.3. It is the only state that grows with lanes, which
+  is why 72 lanes lost to 56 before the change.
+- **Transfers in flight, none waiting** is the prefill's share: the 2.3 to 3.3 requests on the way are in the
+  prefill's batch (1.4) or one place behind it; at most 0.2 to 0.7 are in the KV transfer itself. The prefill
+  serves one batch at a time, and in those seconds its device is busy 66.5% (64.0% over the phase): its scheduler
+  thread is idle 1.7% of the phase, 16.1% in `evict_for_alloc` (15.1% waiting for device-to-host copies of the
+  pages it frees) and 6.3% loading prefixes back from host. More lanes shrink this state (25.7% at 56 lanes,
+  13.0% at 64, 10.5% at 72) by keeping more requests on the way.
+- **Order of the levers at cap 16**, with what each can return:
+  1. Slots per kind of transfer (25.4): up to +5% to +6% at 56 and 64 lanes, +10.5% at 72.
+  2. Lanes, once 1 holds: turns prefill-bound seconds into at-cap seconds. With both, the ceiling is the decode
+     always at cap: +12% to +13% over today's 56- and 64-lane points, that is about 42.4K to 42.7K tok/s per
+     chip at p90 near 140, against 39.9K (39.3K at 40.5 minutes) for one aggregated engine on 4 chips and 35.1K
+     for two on 8.
+  3. The prefill's host waits and its forward (section 21: 1.2x to 1.33x identified): they pay only for the
+     seconds the decode is below cap with nothing waiting, +5% to +6% at most today, less after 2.
+  4. Past that the decode's at-cap rate itself (2,400 tok/s on 4 chips, 150 per sequence) is the bound. A larger
+     cap trades interactivity for it, and needs supply the single prefill does not have: at cap 24 and 56 lanes
+     the decode was at cap 28.8% of the time (`fw24c56`, log entry of 2026-12-18).
+- Against VR200 per dollar (184,472 tok/s per GPU at p90 124.8, $3.61 per GPU-hour against $1.03 per chip-hour;
+  hand-computed): today's 37.4K is 0.71x; the cap-16 ceiling of 42.5K would be 0.81x. The rest has to come from
+  the engine's rates (decode step, prefill forward) or from a deployment in which the token mix per request
+  matches the reference's depth, not from scheduling.
 
