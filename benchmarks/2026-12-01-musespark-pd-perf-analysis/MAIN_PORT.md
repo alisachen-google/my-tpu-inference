@@ -7672,3 +7672,70 @@ Wave (nap ubench, 2,700 s):
   collectives 4.6% together (latency-bound, under 1 MB each). Table in report 24.3.
 - Consequence: the decode kernel has no item left above 4% of the step that a known change removes. Batching the
   sliding-window attention over sequences (at best 4%) goes on the list behind the prefill items.
+
+### 2026-12-19 08:55 UTC: `p56c16` and `p64c16` results (nap, 1P:1D on 8 chips, cap 16, longest prompt first)
+
+| Run | Lanes | Timed minutes | Tok/s per chip | Requests per chip-second | Tokens per request | Interactivity p90 / p50 | TTFT mean / p90 | Errors in the timed phase |
+|---|---|---|---|---|---|---|---|---|
+| `p56c16` | 56 | 45.0 (complete) | 37,432 | 0.246 | 151.9K | 143.7 / 159.6 | 7.3 / 15.2 s | 0 |
+| `p56c16`, first 40.5 minutes | 56 | 40.5 | 36,756 | 0.248 | 148.5K | 144.3 / 160.1 | 7.3 / 14.6 s | 0 |
+| `p64c16` | 64 | 40.5 (cut by the run limit) | 38,177 | 0.249 | 153.6K | 142.4 / 159.5 | 13.5 / 30.8 s | 0 |
+| Gain of 64 over 56 lanes at 40.5 minutes | | | +3.9% | +0.4% | +3.4% | -1.3% / -0.4% | +85% / +111% | |
+
+- `p56c16` (control): prediction 35.4K to 37.9K held; it reproduces `fw16c` (37,122) to +0.8%. 89 errors, all in
+  the warm-up (responses without content, the known issue), none in the timed phase.
+- `p64c16`: suspended by the queue 120 minutes after pod start, 40.5 minutes into the timed phase, so it wrote no
+  result file. The client's per-request export had been synced to the bucket up to the cut; the row above is
+  computed from it (`repro/window.py`, `repro/intv.py`; `intv.py` reproduces the official figures of the complete
+  run exactly). Prediction 36.0K to 38.0K at p90 139 to 146: p90 held, throughput is 0.5% above the band at 40.5
+  minutes and would pass the 38.5K falsifier at 45 minutes if it rose as the control did (+1.9% in the last 4.5
+  minutes). I under-weighted the token mix: the request rate is the same at both lane counts, and all of the gain
+  is 3.4% more tokens per request.
+- Against the equal-size aggregated pair (`ag2c64`, same 64 lanes, 8 chips): 38,177 against 34,891 at 40.5
+  minutes, +9.4%, at p90 142.4 against 129.5. TTFT is the cost: 13.5 s mean against 12.5 s.
+- Cache hit rate did not fall (96.5% to 97.0% of prompt tokens).
+- Both runs' jobsets and launcher ConfigMaps are deleted; no chips held.
+
+### 2026-12-19 08:55 UTC: why the decode runs short of requests: transfer slots held by cold prompts (no run; logs of five runs)
+
+- Observation: P/D runs have gaps of 10 to 40 s without a single completed request (`repro/stalls.py`):
+  `fw16c` 1 gap, `fw16l72` 5 gaps (131 s, 4.8% of the phase), `fw24c56` 4, `p56c16` 2, `p64c16` 1. The
+  aggregated runs have none.
+- Mechanism, from the engine logs of `fw16c` at 13:51 to 13:52: a wave of new conversations arrives (prefill
+  pending tokens 2.3M, single-sequence 8,192-token passes with `cached=0`). The decode grants its 12 transfer
+  slots (`SGLANG_DECODE_MAX_TRANSFER_REQS`) longest prompt first, and a request holds its slot from
+  pre-allocation until its KV has arrived, which includes its whole prefill. The cold prompts take all 12 slots
+  for tens of seconds. The short turns (median 1.9K uncached tokens, one prefill pass) cannot get a slot, so the
+  prefill never sees them: they sit in its bootstrap queue, where chunk sharing cannot reach them. The decode's
+  running batch drains to 1 of 16.
+- Size (`repro/slotblock.py`: seconds in which all 12 slots are held, requests wait for one and the decode is
+  below its cap):
+
+  | Run | Lanes | Share of the timed phase | Decode capacity empty in that time | Share of all empty running slots | Decode running, mean of 16 |
+  |---|---|---|---|---|---|
+  | `fw16c` | 56 | 12.8% | 7.1% | 35% | 12.7 |
+  | `p56c16` | 56 | 13.1% | 7.4% | 38% | 12.9 |
+  | `p64c16` | 64 | 12.8% | 6.2% | 37% | 13.3 |
+  | `fw16l72` | 72 | 24.3% | 17.3% | 67% | |
+  | `fw24c56` (cap 24) | 56 | 13.2% | 9.0% | | |
+
+- Who holds the slots: 4.4% of requests have more than 16,384 uncached tokens and carry 49% of all uncached
+  tokens (`p56c16`; 5.6% and 62% at 72 lanes). They are few and long; the other 95% need a pass or two.
+- This also explains the closed lever "72 lanes at cap 16": more lanes bring more new conversations at once, the
+  slots are blocked twice as long, and the request rate falls.
+- Fix (branch `muse-main-pd-slots`, on `muse-main-pd-dflash2`): short and long transfers each get the limit's
+  slots to themselves. A request is long when the reusable prefix the decode does not hold is above
+  `SGLANG_DECODE_SHORT_TRANSFER_TOKENS` (default 16,384, two prefill passes). When one kind's slots are taken
+  the pass goes on to requests of the other kind instead of stopping. Memory admission is unchanged: a request
+  that has a slot but does not fit still ends the pass, so large requests keep their place. The kind is recorded
+  on the waiting request (one prefix match, undone the way the not-fits path undoes it) and counted again from
+  the actual match at admission. No new on/off switch: it is how the limit works.
+- CPU unit tests first: 12 new tests (slot accounting, short past long, long past short, both full, no second
+  match while waiting, reclassification at admission, window tail not counted, no limit, state-binding cache,
+  not-fits still ends the pass). The tests found one bug before any chip did: iterating the transfer queue
+  yields bare requests, not the records that carry the kind.
+- Prediction for `sl56c16` (the fix, 56 lanes, cap 16, 2,700 s) against `p56c16` (37,432 at p90 143.7): 38.3K
+  to 39.9K tok/s per chip (+2.5% to +6.5%), from the request rate (tokens per request unchanged within 2%); p90
+  137 to 143 (more sequences running per step); decode running mean above 13.8 of 16; TTFT mean 5.5 to 7.3 s.
+  Falsifier: under 37.8K, or decode running mean under 13.3, or any timed-phase error or cache hit rate under
+  96%. For 64 lanes (`sl64c16` against 38,177 at 40.5 minutes): 39.1K to 40.6K at 40.5 minutes.
