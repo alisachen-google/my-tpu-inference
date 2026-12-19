@@ -8613,3 +8613,36 @@ the entry above (so the gain column against `ct72c16b` is not a same-hour figure
   errors; the failing set is identical to `fea0f99a9f`'s and the base's (two more pass: the new tests). An
   independent review of the commit is running.
 - `ov72c7` deleted (mine) after its export and engine logs were saved.
+
+### 2026-12-19 17:41 UTC: RESULT `ov80c7`; review and tests of the fourth change; the compile cache is saved; a second same-hour pair of the third change is submitted with the cache restored
+
+- **`ov80c7`** = `j-610aa452-209e-4422-a0d2` (`fea0f99a9f`, 80 lanes, cap 16; timed 16:47 to 17:32 UTC): 34,257
+  tok/s per chip, 1.745 requests/s, p90 interactivity 143.0, first-token wait mean 32.4 s, no failed request.
+  Against `ov72c7` (72 lanes, same commit, 35,136): -2.5% with the same requests per second and 2.6% fewer
+  tokens per request; prediction -2% to +4%: at the low edge. Eight more lanes add nothing on this commit: the
+  sum of both limits is reached 24.6% of the phase (21.9% at 72 lanes) and makes 67% of the empty running slots.
+  Deleted (mine).
+- **Independent review of `10e3767612`**: nothing serious. Confirmed correct by simulation and on the real queue:
+  the most in flight is exactly 2 x limit + long limit and never exceeded; `has_room` never turns false without
+  an admission; the count is the same for any order of the list (so the ranks cannot disagree); a failed or
+  aborted outlasted transfer frees one slot; the long lane no longer depends on short or outlasted transfers
+  (worst long wait in the simulation 24 to 43 steps against 76 to 89 before). Findings, all low: (1) with a long
+  limit above the short limit the new bound admits fewer short turns than before (bound should be the larger of
+  the two limits); (2) the docstring claims an order dependence that does not exist, and the log's outlasted
+  count saturates at the bound; (3) tests reach the bound only through preset counters, not through arrivals,
+  and do not cover a failure of an outlasted transfer or several prefill workers; (4) the risk I logged: what
+  stuck transfers hold is now bounded by the decode's memory check only, and when that binds admission stops
+  for every kind (`if not fits: break`). (1) to (3) go into a follow-up commit; (4) is what `ov72d7` measures.
+- **Wide unit run of `10e3767612`**: 1,914 passed, 126 failed, 25 collection errors, failing set identical to
+  the previous commit's and the base's.
+- **Compile cache saved** by `kvps9` (`j-a88fe12c-3d6d-4fca-90fb`, `COMPILE_CACHE_SAVE=true`): prefill 4 parts,
+  3,989 MB, written in 42 s; decode 14 parts, about 13.5 GB. Every node of the spot pool reports the same
+  rank-to-device assignment and topology (`[0, 1, 4, 5, 6, 7, 2, 3]`, `2,2,1,2`), which the cache is keyed on, so
+  an archive of one node should serve any other.
+- **Submitted 17:39 UTC, both with `COMPILE_CACHE_FROM=j-a88fe12c-3d6d-4fca-90fb`**: `ov72b7r` =
+  `j-33f3c05b-b892-407c-9be2` (`60cfb40a8e`, 72 lanes, cap 16, limit 12, long 3, bound 7,168: the settings of
+  `ov72b7`) and its control `ct72c16d` = `j-06408835-07c0-4feb-8bad` (`c6c6f97cbe`). Stored recipes differ from
+  `ov72b7`'s only by the cache blocks, and from each other only by the tree and the two decode settings.
+  **Predictions.** Boot to a healthy engine in under 20 minutes against 51 (falsifier: over 35: the cache did
+  not apply). `ov72b7r` against `ct72c16d`: +6% to +13% tok/s per chip, decode at cap at least 12 points above
+  the control, cache read within 0.3 point (falsifier: under +4%: then the +10.1% was in part the hour).
