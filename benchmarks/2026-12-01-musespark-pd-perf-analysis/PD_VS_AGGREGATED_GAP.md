@@ -11,8 +11,8 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > 8-chip run goes 3.2 to 3.8 times as deep as a 4-chip one (sections 23 and 24). Against the designated target
 > `devjain-tp-best`, P/D is +2.6% at p90 222, +7.4% at p90 253 and -13.7% at p90 113 (23.4). Not yet run: two
 > aggregated engines on 8 chips at 64 lanes, the equal-size comparison. Engine work left: prefill forward 1.2x to
-> 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run at 1.12x of their weight-copy
-> floor, at most 7% of the step (24.3); packed 4.5-bit KV storage would give a pool 1.78 times larger (24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
+> 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run 8% above their copy-only
+> time, at most 5% of the step (24.3); packed 4.5-bit KV storage would give a pool 1.78 times larger (24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
 
 <!-- BEST-LINE-START -->
 ## Current state (updated 22:59 UTC, 2026-12-13): three TPU lines
@@ -1185,6 +1185,10 @@ generation.
   They run at 1.12x of the copy floor (1.01 us against 0.90 us per expert). If the matrix work hid completely
   under the copies, an fp4 layer would save 0.024 ms, 1.4 ms of a 62-layer step at 16 sequences (about 7%).
   That is the ceiling for any work on the expert arms; no mechanism for it is known.
+- Two more runs at 06:32 UTC close this. `mkreg16e` (fp4 expert arithmetic replaced by zeros): 0.196 ms per fp4
+  layer, so the arithmetic adds 8% to the copies. `mkreg16f` (the same with expert ring depth 7 instead of 5):
+  0.197 ms, so more experts in flight do not raise the copy rate. The fp4 expert loop runs at the device's read
+  rate (3.4 TB/s) plus 8%; the ceiling for arithmetic work in the arms is 1.0 ms of a 62-layer step (5%).
 - What sets the step is the number of distinct experts visited (about 210 of each layer's experts at 16 sequences,
   about 145 at 8): a step at 16 sequences reads about 0.66 GB of expert weights per layer and device.
 - The bench's "scaled to 62 layers" figure counts the two fp8 layers 2 of 8 times; the model has 2 of 62. Scaled
@@ -1221,7 +1225,7 @@ generation.
 | Gap of 1P:1D to aggregated at p90 113 to 147 | 10% to 14% in tok/s per chip | 1% to 4% in requests per chip-second; the rest is how deep an 8-chip run goes into the conversation list |
 | Why 2P:2D on 16 chips reads 5% to 7% under 1P:1D | routing and cache placement | the deeper run: `rp22` serves 4.129 requests/s, 0.258 per chip-second (1P:1D: 0.245 to 0.250) at 132.8K tokens per request; 1,848 conversations, 66% of requests from ones the 1P:1D run never reached (86.2K per request) |
 | More priority for long prompts | idea | bounded at +2.7% reachable (24.2); no run |
-| Decode expert kernels | at the floor (paired arm) | fp4 layers at 1.12x of the weight-copy floor, measured with the wait named; at most 7% of the step, no mechanism (24.3) |
+| Decode expert kernels | at the floor (paired arm) | measured three ways: 8% above copy-only time, copy rate does not rise with ring depth; at most 5% of the step (24.3) |
 | Against VR200 | TPU aggregated 0.71x to 0.83x per dollar at p90 about 125 | unchanged as scored; the 4-chip TPU points draw 165K to 172K tokens per request against VR200's 139K to 150K, so at equal depth the ratio would be lower, not higher (inferred) |
 
 Submitted 2026-12-19 05:49 UTC on nap and waiting for quota: `ag2c64` (two aggregated engines, 8 chips, 64

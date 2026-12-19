@@ -7546,3 +7546,23 @@ Wave (nap ubench, 2,700 s):
 - Prediction: copy-only fp4 layer time within 3% of 0.196 ms (memory limit). If it falls by 8% or more, the ring
   limits the copies and depth becomes a lever for the decode step; the with-arithmetic case then says how much
   survives. A plan change (fewer KV ring slots to make room) would show as a slower attention region.
+
+### 2026-12-19 06:32 UTC: `mkreg16f` result: a deeper expert ring does not raise the copy rate; decode expert loop closed
+
+- `mkreg16f` case 1 (no expert arithmetic, expert ring depth 7; the planner gave up two KV ring slots for it:
+  ring slots 5 to 3, stream depth 4 to 2): copy-only time per fp4 layer 0.197 ms against 0.196 at depth 5.
+  Prediction (within 3%) held: 3.4 TB/s per device is the limit of the memory or its copy engine, not of the
+  number of experts in flight.
+- Case 2 (depth 7 with arithmetic) is invalid: it reports `traced: false`, first call 0.8 s, and its arms are
+  empty, so it reused the cached no-arithmetic program. The compile cache key does not include the development
+  switches and the cache is not under the directory my script cleared. Not rerun: case 1 answers the question.
+- Closed, with three measurements instead of a derived figure: the decode's fp4 expert loop is 8% above its
+  copy-only time, and the copy rate does not rise with ring depth. A 62-layer step at 16 sequences reads about
+  42 GB of expert weights per device (about 210 distinct experts per layer), 12.5 ms of a step of about 20.4 ms
+  at 16K context. What is left on this part of the step is the 8% (1.0 ms, 5%).
+- Lesson for the bench: two cases with different development switches in one pod share a compile cache; run them
+  in separate pods or check `traced` in every result line.
+- Housekeeping, 06:28 to 06:36 UTC: the scratch disk (which holds this repo) filled during an export download and
+  cut this entry and a report edit mid-write. Cause: 27.7 GB of unused Docker build cache. I pruned the cache
+  older than 7 days (11.6 GB freed; images and the running `dev-box` container untouched), restored both files
+  from the last commit and redid the edits. Nothing was lost.
