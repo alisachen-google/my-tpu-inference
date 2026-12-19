@@ -8273,7 +8273,7 @@ Submitted 15:22 to 15:23 UTC on the default cdk cluster (spot, 52 chips were fre
 | `kvps6` (accuracy stress) | `j-14f65ded-16fd-44bc-a2b7` | `60cfb40a8e` | same, submitted 15:08 |
 
 `cdk job cmp-recipe` of `ov72b7` against `ov72c7`: only the id and the run name differ (the tree is the mapped
-directory). Its timed phase will be about 17:35 to 18:20 UTC, an hour after the others.
+directory). Its timed phase will be about 16:35 to 17:20 UTC, half an hour after the others.
 
 Prediction for `ov72c7` against `ov72b7` (the two differ only in whether outlasted transfers keep long
 requests out): within 2% in tok/s per chip, with the first-token wait of long requests lower and up to 3 more
