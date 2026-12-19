@@ -7494,3 +7494,20 @@ Wave (nap ubench, 2,700 s):
   the matrix unit is the limit and reading faster gains nothing.
 - Caveat: the inner regions number in the thousands per step and distort the timing; the totals will be compared
   with `mkreg16c` (16 sequences at 16K: step 2.92 ms, experts 2.03 ms).
+
+### 2026-12-19 06:09 UTC: wave admitted on borrowed chips; second decode microbench (`mkreg16e`, no expert compute), prediction
+
+- 06:03 to 06:05 UTC: `ag1c32`, `ag2c64` and `mkreg16d` admitted (16 chips, all borrowed: the queue's own quota is
+  0 while reservation `r-8bc7a` is active). Both aggregated engines' launch scripts ran through to
+  `launch_server` with running 12, draft 4, interval 64, fcfs. The three P/D runs wait for quota.
+- Code read while they boot: in the level-1 trace the arm regions (`ex_p4`, `ex_f8`) start after the wait for the
+  expert's weights, so the 0.93 us per fp4 expert is compute on weights already in on-chip memory, and the wait is
+  part of the 0.34 ms "outside the arms". fp4 and fp8 experts have the same number of weight elements (6.2M); the
+  fp4 arm is 1.33 times faster per element, not 2 times. Upstream's own note for the paired arm: the second
+  expert's weight pushes hide the first's matrix-unit drain; README: one expert's four copies take 0.91 us.
+- `mkreg16e`: same bench, 16x4 and 8x4 at 16K, with `SGLANG_TPU_MUSE_MK_DEV_EX_NOCOMP=1` (fp4 expert arithmetic
+  replaced by zeros; weight copies, row gather and result sends stay). It measures what the fp4 expert loop costs
+  with no matrix work.
+- Prediction: the six fp4 layers' expert time falls by a quarter to a half (to 0.6 to 0.9 us per expert visit),
+  because the copies alone take about that long. Reading the result: a fall under 15% means weight copies set the
+  step and compute work is free; a fall over 60% means the matrix pass sets it and the copies have slack.
