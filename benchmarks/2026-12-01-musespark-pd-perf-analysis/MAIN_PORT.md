@@ -7753,3 +7753,41 @@ Wave (nap ubench, 2,700 s):
 - Lane time (`repro/shortwait.py`): on P/D, short requests' waits above their 2.1 s median take 17% of all lane
   time at 56 lanes, 31% at 64 and 41% at 72; the aggregated engine keeps the short p90 at 7 s and makes the long
   prompts wait instead (median 45 s against 7 s on P/D). Table in report 25.2.
+
+### 2026-12-19 09:18 UTC: the "empty content" errors are 300 s wait timeouts; what bounds the decode (no run; exports and logs)
+
+- Open item closed. Every request that ended in `InvalidInferenceResultError: No responses with actual content`
+  ran 301 s or longer before it failed (`p56c16` 301 to 545 s, `p64c16` 303 to 667 s, `fw16l72` 307 to 759 s),
+  and the server's first byte came at the end. The engine fails a P/D request that waits 300 s for the decode's
+  pre-allocation or for its KV (`SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT`, `SGLANG_DISAGGREGATION_WAITING_TIMEOUT`,
+  both 300 by default); the client receives an empty response. No abort line reaches the engine logs.
+- Who times out. Warm-up (all runs): the cold long prompts every lane starts with, median 100K to 110K tokens; 45
+  of the 56 first conversations of `p56c16` lose at least one turn this way. Timed phase (`fw16l72` only, 25
+  errors): the shortest prompts, median 3,096 tokens, largest 21,066. Longest-prompt-first puts them last in the
+  decode's pre-allocation queue, and with the 12 slots held by cold prompts for minutes they never get one. This
+  is the same blockage as in the entry above, seen from its worst case. The aggregated runs have no errors.
+- A failed turn does not end its conversation (the replay goes on with the recorded history), and as many first
+  conversations reach the timed phase on P/D (64% to 65%) as on the aggregated engine (59% to 66%), so the
+  timeouts do not move tokens per request. They are failed requests, not a throughput effect.
+- What bounds the decode (`repro/decstate.py`, timed phase, cap 16):
+
+  | Decode state | `p56c16`: share of the phase | capacity empty | `p64c16`: share of the phase | capacity empty |
+  |---|---|---|---|---|
+  | at cap, requests waiting | 55.7% | 0 | 69.5% | 0.1% |
+  | at cap, none waiting | 2.5% | 0 | 0.8% | 0 |
+  | below cap, requests waiting for pre-allocation | 13.1% | 7.4% | 13.5% | 6.3% |
+  | below cap, transfers in flight, none waiting | 25.7% | 10.7% | 13.0% | 8.1% |
+  | below cap, nothing on the way | 3.1% | 1.4% | 3.2% | 2.2% |
+
+- Output rate by running sequences (decode log, `p56c16`): 2,399 tok/s at 16, 2,339 at 14 to 15, 1,824 at 8 to 9,
+  1,479 at 4 to 5, 1,040 at 2 to 3; mean of the phase 2,045. The slot-blocked seconds run at 1,408 tok/s; at the
+  at-cap rate they would add 6.4% to the phase's output (5.8% at 64 lanes). An always-full decode would add 17%.
+- This corrects the 2026-12-18 reading of `fw16l72` ("output did not rise with occupancy, so the decode is bound
+  by its step"): the decode was at cap 75.6% of the time and slot-blocked 24.3% of it. 0.756 x 2,400 + 0.244 x
+  1,400 = 2,156 tok/s, the rate the log showed. More lanes filled the at-cap time and lengthened the blocked time.
+- Arithmetic of the target: one aggregated engine gives about 1,090 output tok/s on 4 chips. A 1P:1D pair needs
+  2,180 from its decode to equal that per chip; it gives 2,045 (94%) and would give 2,399 (110%) always at cap.
+- Plan: `sl56c16` (queued) is the clean A/B. Next `sl72c16` against `fw16l72` (36,931, 25 timed errors, 24.3%
+  blocked): the largest predicted effect and so the strongest test. Prediction for `sl72c16`: no timed-phase
+  error, request rate 1.9 per second or more (control 1.75), 39.5K to 42K tok/s per chip, TTFT mean under 20 s
+  (control 21.9 s). Falsifier: under 38K, or 5 or more timed-phase errors. The cap (20) is re-opened after that.
