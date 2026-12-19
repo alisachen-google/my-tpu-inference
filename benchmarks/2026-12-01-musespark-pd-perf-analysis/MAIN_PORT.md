@@ -9123,3 +9123,103 @@ jobs: `ct72c16e` = `j-196e5eff-fc2b-45c2-ae35`, `rc72e12` = `j-9eb58892-309a-4a0
   starved 22% of the phase at 56 lanes; twelve rows need less feed, and 56 lanes had the lowest first-token wait
   (6.3 s) and as few evictions as 64. **Prediction:** 34.5K to 36.5K at p90 168 to 180, first-token wait mean
   under 15 s, 0% to +5% against the line. **Falsifier:** more than 2% under the line.
+
+### 2026-12-19 21:13 UTC: 64 lanes: the slot change is +4.8% at cap 16 and +7.0% at cap 20 on same-hour controls; cap 20 and 24 add no throughput; seven pairs average +6.1%
+
+All 64 lanes, limit 12, long 3, bound 7,168, default cluster spot nodes, 8 chips, 45-minute timed phases
+(start times UTC in the labels). The line is the four `devjain-tp-best` jobs, linear between points.
+
+| Run | tok/s per chip | p90 interactivity | p50 | First-token wait mean / p90 (s) | Requests | Decode at cap | Rows running | Aggregated line at this p90 | Against the line |
+|---|---|---|---|---|---|---|---|---|---|
+| cap 16, head (19:53) `j-b904b56f-8400-4da8-a9eb` | 37,228 | 140.8 | 157.5 | 13.9 / 28.8 | 5,302 | 68.3% | 13.3 of 16 | 38,491 | -3.3% |
+| cap 16, head (20:17) `j-6f5fbd8b-ec5a-4390-b360` | 38,308 | 142.8 | 158.3 | 13.4 / 29.4 | 5,469 | 70.1% | 13.6 of 16 | 38,272 | +0.1% |
+| cap 16, third change (18:40) `j-08ce4226-53f3-4839-ac43` | 38,083 | 142.5 | 157.7 | 13.8 / 29.2 | 5,449 | 73.7% | 13.7 of 16 | 38,305 | -0.6% |
+| cap 16, control (20:22) `j-519149b6-7fd6-41e4-82c3` | 36,556 | 145.2 | 159.3 | 15.2 / 33.3 | 5,144 | 66.3% | 12.8 of 16 | 38,009 | -3.8% |
+| cap 20, head (20:17) `j-ce39b4b6-7fa1-4362-a897` | 36,809 | 111.5 | 124.2 | 12.4 / 25.6 | 5,373 | 61.4% | 16.5 of 20 | 41,528 (last point) | -11.4% |
+| cap 20, control (20:18) `j-97dfd3df-07cc-428e-9c41` | 34,395 | 113.2 | 125.0 | 14.8 / 42.1 | 5,085 | 60.5% | 15.5 of 20 | 41,517 | -17.2% |
+| cap 24, head (20:17) `j-f8aa37ae-1efa-4a7e-8a7a` | 36,971 | 99.8 | 112.1 | 9.5 / 19.2 | 5,665 | 48.1% | 18.9 of 24 | 41,528 (last point) | -11.0% |
+
+**Pair at cap 16** (`ct64c16` `j-519149b6-7fd6-41e4-82c3` against `ov64f16b` `j-6f5fbd8b-ec5a-4390-b360`, head `21ab5ea3bb`):
+
+| Metric | `ct64c16` (control) | `ov64f16b` | Gain |
+|---|---|---|---|
+| tok/s per chip (result file) | 36,556 | 38,308 | +4.8% |
+| Requests completed | 5,144 | 5,469 | +6.3% |
+| Requests per second | 1.885 | 2.007 | +6.5% |
+| Tokens per request (K) | 155.2 | 152.7 | -1.6% |
+| Interactivity p90 (tok/s) | 145.2 | 142.8 | -1.7% |
+| Interactivity p50 (tok/s) | 159.3 | 158.3 | -0.6% |
+| First-token wait, mean (s) | 15.2 | 13.4 | -11.8% |
+| First-token wait, p90 (s) | 33.3 | 29.4 | -11.7% |
+| Short requests: first-token wait median (s) | 3.8 | 3.4 | -10.5% |
+| Short requests: p90 (s) | 29.8 | 25.2 | -15.4% |
+| Long requests: first-token wait median (s) | 11.2 | 12.0 | +7.1% |
+| Long requests: p90 (s) | 68.2 | 109.8 | +61.0% |
+| Decode at cap (share of the phase) | 66.3% | 70.1% | +3.8 pt |
+| Decode below cap with requests waiting for a slot | 20.1% | 16.3% | -3.8 pt |
+| Decode below cap, transfers in flight, none waiting | 10.8% | 11.0% | +0.2 pt |
+| Decode rows running (mean) | 12.8 | 13.6 | +6.2% |
+| Waiting for pre-allocation (mean) | 8.3 | 6.1 | -26.5% |
+| In transfer (mean) | 5.9 | 6.6 | +11.9% |
+|   of which outlasted their slot | 0.0 | 1.6 | +1.6 |
+| Completion gaps of 10 s or more (s) | 68 | 0 | -100.0% |
+jobs: `ct64c16` = `j-519149b6-7fd6-41e4-82c3`, `ov64f16b` = `j-6f5fbd8b-ec5a-4390-b360`
+
+**Pair at cap 20** (`ct64c20` `j-97dfd3df-07cc-428e-9c41` against `ov64f20` `j-ce39b4b6-7fa1-4362-a897`):
+
+| Metric | `ct64c20` (control) | `ov64f20` | Gain |
+|---|---|---|---|
+| tok/s per chip (result file) | 34,395 | 36,809 | +7.0% |
+| Requests completed | 5,085 | 5,373 | +5.7% |
+| Requests per second | 1.864 | 1.971 | +5.7% |
+| Tokens per request (K) | 147.6 | 149.4 | +1.2% |
+| Interactivity p90 (tok/s) | 113.2 | 111.5 | -1.5% |
+| Interactivity p50 (tok/s) | 125.0 | 124.2 | -0.6% |
+| First-token wait, mean (s) | 14.8 | 12.4 | -16.2% |
+| First-token wait, p90 (s) | 42.1 | 25.6 | -39.2% |
+| Short requests: first-token wait median (s) | 3.7 | 3.7 | +0.0% |
+| Short requests: p90 (s) | 39.4 | 21.8 | -44.7% |
+| Long requests: first-token wait median (s) | 12.9 | 15.6 | +20.9% |
+| Long requests: p90 (s) | 77.3 | 92.4 | +19.5% |
+| Decode at cap (share of the phase) | 60.5% | 61.4% | +0.9 pt |
+| Decode below cap with requests waiting for a slot | 23.5% | 23.1% | -0.4 pt |
+| Decode below cap, transfers in flight, none waiting | 12.6% | 13.0% | +0.4 pt |
+| Decode rows running (mean) | 15.5 | 16.5 | +6.5% |
+| Waiting for pre-allocation (mean) | 7.7 | 5.3 | -31.2% |
+| In transfer (mean) | 6.3 | 7.4 | +17.5% |
+|   of which outlasted their slot | 0.0 | 1.7 | +1.7 |
+| Completion gaps of 10 s or more (s) | 126 | 0 | -100.0% |
+jobs: `ct64c20` = `j-97dfd3df-07cc-428e-9c41`, `ov64f20` = `j-ce39b4b6-7fa1-4362-a897`
+
+| Also | `ct64c16` | `ov64f16b` | Gain | `ct64c20` | `ov64f20` | Gain | `ov64f24` |
+|---|---|---|---|---|---|---|---|
+| Cache read, measured | 96.51% | 96.53% | +0.02 pt | 96.28% | 96.40% | +0.12 pt | 96.43% |
+| Uncached tokens per request | 5,380 | 5,265 | -2.1% | 5,448 | 5,341 | -2.0% | 5,049 |
+| Requests failed | 0 | 0 | 0 | 1 | 0 | -1 | 0 |
+| Full KV gone on the prefill (M tokens) | 3.77 | 3.83 | +1.6% | 4.37 | 4.03 | -7.8% | 3.75 |
+| Output tok/s over the phase | 2,067 | 2,161 | +4.5% | 2,005 | 2,092 | +4.3% | 2,168 |
+| Output tok/s while at cap | 2,420 | 2,388 | -1.3% | 2,381 | 2,331 | -2.1% | 2,465 |
+
+- **The slot change at 64 lanes: +4.8% at cap 16** (prediction +1% to +6%: inside; falsifiers above +9% or under
+  -2%: not fired) **and +7.0% at cap 20** (prediction +6% to +14%: inside). Cache read level or up, no failed
+  request on the changed tree, first-token wait down 12% and 16% on average.
+- **Seven same-hour pairs now** (five at 72 lanes, two at 64): +10.1%, +10.7%, +2.4%, +7.5%, +0.3%, +4.8%, +7.0%.
+  **Mean +6.1%, standard error 1.5 points, every pair positive.** That is the size I will state for the change.
+- **Cap 20 and cap 24 give no throughput**: 36,809 at p90 111.5 and 36,971 at p90 99.8 against 37,228 to 38,308
+  at p90 141 to 143 with cap 16. Output while at cap is 2,331 to 2,465 tok/s at 20 and 24 rows against 2,388 at
+  16. **Predictions wrong** (40K to 43.5K and 40.5K to 45K); the cap-20 falsifier (under the cap-16 run) fired.
+  A larger cap sells 22% to 30% of the interactivity for nothing. Closed again, with the reason: the decode's
+  step time is proportional to the rows (about 0.4 ms a row), so its output is one number, about 2,400 tok/s,
+  from 14 rows up.
+- **Best point of the evening: 38,308 tok/s per chip at p90 142.8** (`ov64f16b`), +0.1% against the aggregated
+  line at that p90; the three changed runs at 64 lanes and cap 16 read 37,228, 38,083 and 38,308 (mean 37,873,
+  -1.3% against the line). **Correction to the 19:32 entry**: I called 37,735 "the earlier best". This
+  morning's unchanged tree on nap read 38,177 at 64 lanes in a 40.5-minute window (report 25.1), and 37,501 at 72
+  lanes where tonight's controls on the default cluster read 32.7K to 35.1K. The clusters differ by more than the
+  effect, so tonight's 38.3K is not a record over this morning; what tonight adds is the pairs: on one pool in
+  one hour the change is worth 6%.
+- Jobs deleted after collection: `j-6f5fbd8b-ec5a-4390-b360`, `j-519149b6-7fd6-41e4-82c3`,
+  `j-ce39b4b6-7fa1-4362-a897`, `j-97dfd3df-07cc-428e-9c41`, `j-f8aa37ae-1efa-4a7e-8a7a` (the compile caches of
+  cap 20 and cap 24 stay in the first and last of these jobs' outputs).
+- Still running: replicates `ov64f20b`, `ct64c20b`, `ov64f24b`, `ct64c16b` (timed from about 20:50 UTC) and the
+  smaller caps `ov64f14`, `ov64f12`, `ov56f12` (timed from about 21:55 UTC).
