@@ -7722,7 +7722,7 @@ Wave (nap ubench, 2,700 s):
 - Who holds the slots: 4.4% of requests have more than 16,384 uncached tokens and carry 49% of all uncached
   tokens (`p56c16`; 5.6% and 62% at 72 lanes). They are few and long; the other 95% need a pass or two.
 - This also explains the closed lever "72 lanes at cap 16": more lanes bring more new conversations at once, the
-  slots are blocked twice as long, and the request rate falls.
+  slots are blocked half again as long (18% of the phase against 13%), and the request rate falls.
 - Fix (branch `muse-main-pd-slots`, on `muse-main-pd-dflash2`): short and long transfers each get the limit's
   slots to themselves. A request is long when the reusable prefix the decode does not hold is above
   `SGLANG_DECODE_SHORT_TRANSFER_TOKENS` (default 16,384, two prefill passes). When one kind's slots are taken

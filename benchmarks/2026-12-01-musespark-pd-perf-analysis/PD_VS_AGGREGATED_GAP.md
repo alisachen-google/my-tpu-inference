@@ -1392,7 +1392,8 @@ All runs in this section: nap, 2,700 s timed phase, image `main-1f9d9f683c`, tre
 - The slot holders are few: 4.4% of requests have more than 16,384 uncached tokens and carry 49% of all uncached
   tokens (5.6% and 62% at 72 lanes).
 - This is also why "more lanes at cap 16" closed without a gain on 2026-12-17: more lanes bring more new
-  conversations at once, the slots stay blocked twice as long, and the request rate falls.
+  conversations at once, the slots stay blocked half again as long (18% of the phase against 13%), and the request
+  rate falls.
 
 ### 25.4 The change (branch `muse-main-pd-slots`, commit `3378af5d4f`; result pending)
 
