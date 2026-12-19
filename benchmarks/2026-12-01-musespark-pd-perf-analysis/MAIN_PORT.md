@@ -7481,3 +7481,16 @@ Wave (nap ubench, 2,700 s):
   which layers the bench builds.
 - Next device test (4 chips, minutes): region marks inside one expert arm, and the arm at two row counts, to
   split fixed time from read time.
+
+### 2026-12-19 06:00 UTC: decode microbench with inner regions (`mkreg16d`), prediction
+
+- The kernel names finer regions at trace level 2 (`SGLANG_TPU_MK_TRACE_REGIONS=2`: `ex_wait`, `ex_gather`,
+  `ex_scatter`, ...). `mkreg16d` reruns the 2026-12-18 region bench with that level, cases 16x4 and 8x4 at 16K
+  context, 4 chips, same tree content as `mkreg16c` (its staged tarball).
+- Question: what the about 0.93 us per fp4 expert visit consists of.
+- Two readings and what each predicts: (a) waiting for the expert's weights dominates (`ex_wait` half or more of
+  the fp4 arm time): then the fp8 layers are faster per byte because they use two slots, and more streams or a
+  deeper ring for fp4 experts is a lever; (b) the dots dominate (`ex_wait` under 30%): the weight pass through
+  the matrix unit is the limit and reading faster gains nothing.
+- Caveat: the inner regions number in the thousands per step and distort the timing; the totals will be compared
+  with `mkreg16c` (16 sequences at 16K: step 2.92 ms, experts 2.03 ms).
