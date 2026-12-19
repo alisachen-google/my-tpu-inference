@@ -2037,3 +2037,52 @@ Decode step microbench, 16 sequences x 4 tokens, 16K context, 8 layers (2 fp8 + 
   failed job a spot loss; and keep the watch item: a second such fault on a changed tree only would be a finding.
 *Measure the server's rate against its load before and after: the first tells what the fix is worth, the second
 what is worth doing next.*
+
+## W. 2026-12-19: one pair is a sign, not a size; and the lanes were worth as much as the code
+
+What happened after section V, in the order it was learned:
+
+- **The +10.1% did not repeat as +10%.** Five same-hour pairs of the slot change at 72 lanes (two commits, two
+  record sizes): +10.1%, +10.7%, +2.4%, +7.5%, +0.3%. Mean +6.2%, standard error 2.0 points. Controls spread
+  32.7K to 35.1K tok/s per chip and changed runs 35.2K to 37.7K, each about 3% standard deviation. Every pair is
+  positive, first-token wait falls 14% to 28% and completion gaps of 10 s or more fall 85% to 100% in all five,
+  so the change is real; its size is about +6%, not +10%. I wrote two more changes and a root-cause story on the
+  first pair before the second pair of the same commit existed. *A pair gives the sign. For a size, repeat the
+  pair; with 3% noise a run, a +3% effect needs four runs a side.*
+- **A review fix undid the gain, and a wider bound did not add one.** The review's fix to the third change
+  (stuck transfers take no long slot, total still 15) measured +2.5%; the fourth change (stuck transfers have a
+  bound of their own, 27 in flight) fills the decode's memory in the first wave (pre-allocated usage 0.88, my
+  falsifier) and ends at +10.7% in its pair, which five pairs cannot tell from the third change. What the runs do
+  say: the short turns must keep their slots, and room for more wrong guesses moves the wall from the count to
+  the decode's pool. *When a falsifier fires and the headline still looks good, the mechanism is not the one in
+  the prediction: say so, and do not build on it.*
+- **Who the stuck transfers are.** Three quarters are prompts the prefill evicted (4.9M to 7.4M tokens in 45
+  minutes at 72 lanes, 16% to 20% of the prefill's work); the lost sliding window is a tenth of that. The prefill
+  holds 6.2M tokens on the device and 12.3M on host, its pod is at 796 of 900 GiB on a 945 GiB node, and the
+  live conversations are 15.5M tokens. A replay of the export says least-recently-used needs twice the live
+  set, and no order the server can compute does better; knowing a conversation is over would remove nearly all
+  of it, and the server is not told.
+- **The record's size was not the lever** (two runs, both falsifiers fired). The decode's record of served
+  prefixes holds 64M tokens against the prefill's 18.5M, which looked like the reason evicted prompts are taken
+  for cached ones. At 12M and 16M the first wave fills the stuck bound exactly as before. Two reasons: the
+  conversations of a wave were served 11 minutes before and the record is at its edge only at 12M; and in a wave
+  the cached turns are slow too (the prefill is moving 6M to 11M tokens a minute between device and host), so
+  they are passed and counted as stuck. *A replay that classifies requests is not a replay of the queue: it
+  cannot see that the "right" requests are slow as well.*
+- **The lanes were worth as much as the code.** Same hour, same commit: 72 lanes 35,774 at p90 142.4; 64 lanes
+  38,083 at p90 142.5; 56 lanes 37,375 at p90 146.1. At 64 lanes the tokens recomputed after an eviction fall
+  from 6.35M to 2.88M, cache read rises 0.66 point, first-token wait falls from 21.7 s to 13.8 s on average, and
+  the decode sits at its cap 73.7% of the phase with ready requests queued. At 56 it starves 22% of the time. I
+  had predicted -3% to +3% for 64 lanes: I took 72 lanes for the tuned point because earlier sweeps, on an engine
+  with the slot stalls, peaked there. *After a queueing fix the best load moves. Sweep the load again before
+  writing the next fix.* 38,083 is 0.6% under the aggregated line (38,306 at p90 142.5).
+- **Grep before reopening.** The prefill's log shows a third of each minute in eviction and backup, and I was a
+  paragraph into a theory of redundant write-backs before a grep of MAIN_PORT.md showed the eviction wait closed
+  three ways between 2026-12-08 and 2026-12-17 (larger reserve, write-through, deferred loads: no throughput).
+- **Compile cache.** Every node of the spot pool reports the same rank-to-device assignment, so one saved
+  archive serves any node: a job is healthy 28 minutes after submission instead of 51. Warm-up length then
+  differs by tree (the control takes twice as long to get through the cold prompts), so "submitted together" is
+  not "timed together": pairs drift up to 20 minutes apart.
+
+*The size of an effect is a property of several runs; the cause of an effect is a property of the trace. Today
+I had the cause right and the size wrong for four hours.*
