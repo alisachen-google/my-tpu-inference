@@ -8885,3 +8885,118 @@ Live, third change (`60cfb40a8e`), compile cache restored, decode per 2 minutes 
 - Capacity at 19:01 UTC: default cluster 32 chips free on 8 empty spot nodes, nobody waiting, my seven running
   jobs the only active ones; gsc still `HoldAndDrain`. With these four I hold 88 chips, above the 64 of the fair
   share: the extra jobs are the first to be preempted if anyone queues.
+
+### 2026-12-19 19:32 UTC: the third change's second pair is only +2.4% (falsifier fired); 64 lanes gives 38,083 at p90 142.5, on the aggregated line
+
+**Second same-hour pair of the third change** (`60cfb40a8e`, settings of `ov72b7`, compile cache restored):
+`ov72b7r` `j-33f3c05b-b892-407c-9be2` (timed 18:33 to 19:19 UTC) against `ct72c16d` `j-06408835-07c0-4feb-8bad`
+(timed 18:35 to 19:21 UTC).
+
+| Metric | `ct72c16d` (control) | `ov72b7r` | Gain |
+|---|---|---|---|
+| tok/s per chip (result file) | 34,919 | 35,774 | +2.4% |
+| Requests completed | 4,686 | 4,887 | +4.3% |
+| Requests per second | 1.719 | 1.791 | +4.2% |
+| Tokens per request (K) | 162.5 | 159.8 | -1.7% |
+| Interactivity p90 (tok/s) | 143.1 | 142.4 | -0.5% |
+| Interactivity p50 (tok/s) | 159.1 | 158.5 | -0.4% |
+| First-token wait, mean (s) | 25.6 | 21.7 | -15.2% |
+| First-token wait, p90 (s) | 63.2 | 54.2 | -14.2% |
+| Short requests: first-token wait median (s) | 4.1 | 4.6 | +12.2% |
+| Short requests: p90 (s) | 52.9 | 37.9 | -28.4% |
+| Long requests: first-token wait median (s) | 21.5 | 37.5 | +74.4% |
+| Long requests: p90 (s) | 129.4 | 214.4 | +65.7% |
+| Decode at cap (share of the phase) | 56.8% | 61.2% | +4.4 pt |
+| Decode below cap with requests waiting for a slot | 32.1% | 28.4% | -3.7 pt |
+| Decode below cap, transfers in flight, none waiting | 9.8% | 8.9% | -0.9 pt |
+| Decode rows running (mean) | 11.7 | 12.3 | +5.1% |
+| Waiting for pre-allocation (mean) | 23.1 | 19.5 | -15.6% |
+| In transfer (mean) | 6.9 | 8.4 | +21.7% |
+|   of which outlasted their slot | 0.0 | 0.0 | +0.0 |
+| Completion gaps of 10 s or more (s) | 207 | 32 | -84.5% |
+jobs: `ct72c16d` = `j-06408835-07c0-4feb-8bad`, `ov72b7r` = `j-33f3c05b-b892-407c-9be2`
+
+| Also | `ct72c16d` (control) | `ov72b7r` | Gain |
+|---|---|---|---|
+| Cache read, measured | 95.97% | 95.99% | +0.02 pt |
+| Uncached tokens per request | 6,501 | 6,361 | -2.2% |
+| Requests failed | 1 | 0 | -1 |
+| Full KV gone on the prefill (requests / M tokens) | 99 / 6.36 | 96 / 6.35 | -3 / -0.2% |
+
+- **Prediction** +6% to +13%, decode at cap 12 points above the control, cache read within 0.3 point; **falsifier**
+  under +4%: **fired**. +2.4% tok/s per chip, +4.4 points at cap. Cache read is level.
+- The three same-hour pairs of the slot changes at 72 lanes:
+
+  | Pair (UTC) | Commit | Control | Changed | Gain | Control at cap | Changed at cap | First-token wait mean | Gaps of 10 s or more |
+  |---|---|---|---|---|---|---|---|---|
+  | 16:00 `ct72c16b` / `ov72b7` | `60cfb40a8e` | 34,276 | 37,735 | +10.1% | 55.3% | 74.3% | 27.1 to 19.5 s | |
+  | 17:55 `ct72c16c` / `ov72d7` | `10e3767612` | 32,696 | 36,207 | +10.7% | 45.5% | 55.8% | 25.2 to 21.7 s | 298 to 37 s |
+  | 18:35 `ct72c16d` / `ov72b7r` | `60cfb40a8e` | 34,919 | 35,774 | +2.4% | 56.8% | 61.2% | 25.6 to 21.7 s | 207 to 32 s |
+  | Mean of three | | 33,964 | 36,572 | +7.7% | 52.5% | 63.8% | 26.0 to 21.0 s | |
+
+  What holds in all three: tok/s per chip up, first-token wait down 14% to 28% (short requests' p90 down 25% to
+  55%), completion gaps of 10 s or more down 85%, cache read level or up, no failed request on the changed tree.
+  What does not: the size. The controls spread 32.7K to 34.9K and the changed runs 35.8K to 37.7K, so one pair
+  can read +2% or +11%. **The honest size of the slot change at 72 lanes is +8% with three pairs between +2% and
+  +11%, not +10%.** A pair tells the sign; the size needs several.
+- Lesson for me: I called +10.1% a landed gain on one pair and wrote the next two changes from it. The second
+  pair of the same commit is the measurement I should have asked for first.
+
+**Lanes, third change, same hour** (18:33 to 19:27 UTC, cap 16, limit 12, long 3, bound 7,168):
+
+| Metric | `ov72b7r` (72 lanes) | `ov64b7r` | Gain | `ov56b7r` | Gain |
+|---|---|---|---|---|---|
+| tok/s per chip (result file) | 35,774 | 38,083 | +6.5% | 37,375 | +4.5% |
+| Requests completed | 4,887 | 5,449 | +11.5% | 5,509 | +12.7% |
+| Requests per second | 1.791 | 1.999 | +11.6% | 2.019 | +12.7% |
+| Tokens per request (K) | 159.8 | 152.4 | -4.6% | 148.1 | -7.3% |
+| Interactivity p90 (tok/s) | 142.4 | 142.5 | +0.1% | 146.1 | +2.6% |
+| Interactivity p50 (tok/s) | 158.5 | 157.7 | -0.5% | 161.0 | +1.6% |
+| First-token wait, mean (s) | 21.7 | 13.8 | -36.4% | 6.3 | -71.0% |
+| First-token wait, p90 (s) | 54.2 | 29.2 | -46.1% | 12.5 | -76.9% |
+| Short requests: first-token wait median (s) | 4.6 | 3.7 | -19.6% | 2.5 | -45.7% |
+| Short requests: p90 (s) | 37.9 | 24.9 | -34.3% | 11.0 | -71.0% |
+| Long requests: first-token wait median (s) | 37.5 | 13.7 | -63.5% | 7.4 | -80.3% |
+| Long requests: p90 (s) | 214.4 | 81.1 | -62.2% | 46.1 | -78.5% |
+| Decode at cap (share of the phase) | 61.2% | 73.7% | +12.5 pt | 53.8% | -7.4 pt |
+| Decode below cap with requests waiting for a slot | 28.4% | 13.2% | -15.2 pt | 17.9% | -10.5 pt |
+| Decode below cap, transfers in flight, none waiting | 8.9% | 10.7% | +1.8 pt | 22.3% | +13.4 pt |
+| Decode rows running (mean) | 12.3 | 13.7 | +11.4% | 13.0 | +5.7% |
+| Waiting for pre-allocation (mean) | 19.5 | 6.3 | -67.7% | 1.9 | -90.3% |
+| In transfer (mean) | 8.4 | 5.6 | -33.3% | 5.1 | -39.3% |
+|   of which outlasted their slot | 0.0 | 0.0 | +0.0 | 0.0 | +0.0 |
+| Completion gaps of 10 s or more (s) | 32 | 10 | -68.8% | 0 | -100.0% |
+jobs: `ov72b7r` = `j-33f3c05b-b892-407c-9be2`, `ov64b7r` = `j-08ce4226-53f3-4839-ac43`, `ov56b7r` = `j-8d2dfe21-3fc5-41eb-8e8a`
+
+| Also | `ov72b7r` (72 lanes) | `ov64b7r` (64) | Gain | `ov56b7r` (56) | Gain |
+|---|---|---|---|---|---|
+| Cache read, measured | 95.99% | 96.65% | +0.66 pt | 96.76% | +0.77 pt |
+| Uncached tokens per request | 6,361 | 5,072 | -20.3% | 4,757 | -25.2% |
+| Prefill work, uncached tokens (M) | 31.1 | 27.6 | -11.3% | 26.2 | -15.8% |
+| Full KV gone on the prefill (requests / M tokens) | 96 / 6.35 | 113 / 2.88 | -54.6% tokens | 116 / 2.72 | -57.2% tokens |
+| Output tok/s over the phase | 1,975 | 2,159 | +9.3% | 2,128 | +7.7% |
+| Lanes in the server on average | 52.5 | 40.8 | -22.3% | 25.2 | -52.0% |
+
+- **64 lanes is the better operating point for this engine: 38,083 tok/s per chip at p90 142.5** (+6.5% on 72
+  lanes in the same hour, first-token wait mean 13.8 s against 21.7 s, p90 29 s against 54 s), **and cache read
+  rises** 0.66 point. The cause is the one measured this afternoon: with 64 lanes the live conversations fit the
+  prefill's cache better, so the tokens recomputed after an eviction fall by more than half (6.35M to 2.88M) and
+  the prefill has 11% less work for 11.5% more requests.
+- **Against the aggregated line** (the four `devjain-tp-best` jobs, interpolated): at p90 142.5 the line is
+  38,306, so 38,083 is 0.6% under it; 56 lanes, 37,375 at p90 146.1, is 1.4% under 37,911. The earlier best was
+  37,735 at p90 139.7, 2.3% under.
+- **Predictions**: tok/s per chip -3% to +3% at 64 lanes and -6% to +1% at 56: both beaten (+6.5%, +4.5%);
+  first-token wait mean -15% and -30%: beaten (-36%, -71%); recomputed tokens -20% to -35% and -35% to -50%:
+  beaten at 64 (-55%), and 56 lanes adds nothing over 64 (-57%). No falsifier fired. What I had wrong: I
+  expected fewer lanes to cost throughput; at 72 lanes the engine was past its best point.
+- At 56 lanes the decode is at its cap only 53.8% of the phase and 22.3% below it with nothing waiting: too few
+  lanes to keep 16 rows fed. At 64 lanes it is at cap 73.7% with 28.6 requests waiting on average while at cap,
+  and its output there is 2,393 tok/s: the cap is the limit, which the cap series in flight tests.
+- **Submitted 19:25 UTC**, a same-hour pair at 64 lanes, cap 16: head `21ab5ea3bb` `ov64f16b` =
+  `j-6f5fbd8b-ec5a-4390-b360` against control `ct64c16` = `j-519149b6-7fd6-41e4-82c3`. **Prediction:** +1% to +6%
+  (the waves the slots help with are shallow at 64 lanes); **falsifier:** above +9% or under -2%.
+- **Record-size runs, first wave** (`rc72e12`, `rc72e16`): the outlasted bound is full (12) in minutes 6 to 10 of
+  both, as in `ov72d7`. **The falsifier fired** (outlasted above 8): a record of 12M or 16M tokens still lets
+  the first wave's prompts in as short. Final numbers and the reason at about 19:50 UTC.
+- All four finished jobs deleted after collection (`j-33f3c05b-b892-407c-9be2`, `j-06408835-07c0-4feb-8bad`,
+  `j-08ce4226-53f3-4839-ac43`, `j-8d2dfe21-3fc5-41eb-8e8a`).
