@@ -7602,3 +7602,62 @@ Wave (nap ubench, 2,700 s):
   equally between layer kinds; every K and V page of a sequence read once per step and layer.
 - Consequence for the plan: no kernel item on the decode is worth more than about 5% of the step. The decode
   gains by tokens per pass (sequences per step, accepted tokens), which at 1P:1D is limited by prefill supply.
+
+### 2026-12-19 08:10 UTC: results: one aggregated engine at 32 lanes and two at 64 lanes (nap, 2,700 s)
+
+| Run | Chips, lanes | tok/s per chip | p90 / p50 interactivity | TTFT mean / p90 | Requests/s (per chip-second) | Tokens per request | Cache hit | Errors |
+|---|---|---|---|---|---|---|---|---|
+| `ag1c32` (one engine) | 4, 32 | 39,900 | 132.4 / 161.1 | 9.1 / 10.3 s | 1.047 (0.262) | 152.5K | 97.0% | 0 |
+| `ag2c64` (two engines, session-sticky proxy) | 8, 64 | 35,079 | 129.5 / 157.9 | 12.5 / 16.5 s | 1.891 (0.236) | 148.4K | 96.5% and 97.0% | 0 |
+| `fw16c` (1P:1D cap 16, 2026-12-17, for reference) | 8, 56 | 37,122 | 144.1 | 7.0 s mean | 1.961 (0.245) | 151.5K | | 0 |
+
+- **`ag1c32` against its prediction** (39.5K to 42.5K at p90 125 to 135, 160K to 170K tokens per request; falsifier
+  below 38K or below 155K per request): tok/s and p90 inside the band at its low edge; **the tokens-per-request
+  falsifier is hit** (152.5K). The request rate is identical to the one-hour cdk run of the same configuration
+  (`j-f3c00dd2-fd79-4752-9caa`: 1.047 requests/s, 165.2K per request, 43,247). The whole 7.7% between 39,900 and
+  43,247 is tokens per request, and that is run length: cut to its first 45 timed minutes the one-hour run reads
+  41,036 (`repro/window.py`), and its last 15 minutes alone carry 215K tokens per request at 50.0K tok/s per chip.
+  I had expected 45 minutes to cost 0% to 4%; it costs 5.4%, plus 2.7% between the two clusters' runs.
+- **`ag2c64` against its prediction** (36.5K to 39.5K at p90 125 to 140, 145K to 152K tokens per request;
+  falsifier 41K or more, or 160K or more per request): p90 and tokens per request inside the band, **tok/s per
+  chip 3.9% below it**. Neither falsifier is hit: the long prompts belong to the lane count, not to the engine
+  (148.4K at 64 lanes on aggregated engines, 143K to 152K on P/D at 56 to 64 lanes).
+- **Why two engines serve 9.9% fewer requests per chip-second than one** (`repro/agbal.py` on the engines' own
+  counters over the timed phase, and the proxy's minute summaries):
+
+  | Engine | Requests/s | Prompt tokens per request | tok/s per chip | Queue time per request | Queued, mean | In flight at the proxy, mean | Served from host copies |
+  |---|---|---|---|---|---|---|---|
+  | `ag2c64` engine 0 | 0.872 | 152.7K | 33.5K | 16.5 s | 14.0 | 23.0 | 14.9% of prompt tokens |
+  | `ag2c64` engine 1 | 1.037 | 143.3K | 37.4K | 5.7 s | 8.0 | 16.3 | 11.9% |
+  | `ag1c32` (alone) | 1.049 | 152.7K | 40.3K | 7.5 s | 7.8 | | 12.9% |
+
+  The proxy placed the same number of sessions on each engine (active sessions 129 and 128 in a 15-minute window)
+  but not the same work: engine 0 drew the heavier sessions, ran with a queue of 14, and finished 16% fewer
+  requests than engine 1. In 26 of the 45 minute samples one engine had twice the other's requests in flight.
+  Engine 1, with the lighter half, is at the single engine's request rate.
+- **Equal-size comparison (8 chips, 2,700 s, nap):** two aggregated engines 35,079 at p90 129.5 and TTFT 12.5 s;
+  1P:1D P/D 37,122 at p90 144.1 (cap 16, 56 lanes), 35,838 at 115.2 (cap 20) and 35,751 at 102.8 (cap 24), TTFT
+  7.0 to 7.5 s. Interpolated to p90 129.5 the P/D line is at about 36.5K, 4% above the aggregated pair as
+  measured, and below the 37.4K per chip of the pair's better-loaded engine. At equal size the two modes are level
+  to within the routing imbalance; `p64c16` (same 64 lanes) is still running.
+- Cache hit rate did not fall: 96.5% to 97.0% of prompt tokens on all three engines.
+- Lesson: the 43,247 target is a 4-chip, 32-lane, one-hour figure. 45 minutes instead of 60 takes 5.4% off it, a
+  second engine behind session-count routing another 12%. Comparisons between runs of different length need
+  `repro/window.py` (cumulative figures at equal elapsed minutes).
+
+### 2026-12-19 08:10 UTC: queue side effect found, and `p48c16` removed
+
+- The ubench queue has a nominal quota of 0 chips today (reservation `r-8bc7a` holds 512 of the cohort's 615) and
+  runs on borrowed chips. Its policy lets a borrowing workload at priority 500 preempt lower-priority borrowers.
+  Kueue events: my `p48c16` was preempted at 07:19 by the reservation, and its re-admission at 07:46 preempted a
+  priority-400 cdk job of another user (`j-b5744423-1bfa-41d8-8b7b`, itself borrowing; the same job was preempted
+  again at 08:05 by a workload that is not mine).
+- `p48c16` was the least informative run of the wave (expected at or below the 56-lane control). Deleted at
+  08:07 after 17 minutes of boot, with its launcher ConfigMap; 8 chips returned.
+- Rule from here: before submitting to this queue, read the cohort (`kubectl get clusterqueue`): submit only when
+  there are unused chips, or when the run is worth displacing a lower-priority job; never queue fillers.
+- Boot time of the P/D runs tonight: 55 to 56 minutes from pod start to the client's first request, the same as
+  on 2026-12-17 (54 to 59 minutes). With 16 to 22 minutes of warm-up and 45 timed minutes a run ends 119 to 131
+  minutes after pod start; `p64c16` (8 minutes of trace loading, warm-up from 07:48) may be cut by the
+  120-minute limit before it writes its result. The client log is synced to the bucket each minute, so the
+  cumulative figures at the cut survive.
