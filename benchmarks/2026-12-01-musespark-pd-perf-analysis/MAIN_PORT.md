@@ -8180,3 +8180,55 @@ turns they no longer block). `ov72b16`: between the control and `ov72b7`. Falsif
 the short lane still full in waves with the long count at 3 (nothing gets re-counted: the stuck requests are not
 being passed); or the prefill's `evict_for_alloc` time rising past 20 s a minute (warm turns thrash the pool
 while a long prompt is computed, the cause the 2026-12-17 runs named).
+
+### 2026-12-19 15:06 UTC: final: `ps72c16` (second slot version) is 8.7% under its control; stress of `6d5ce44c18` passes
+
+Same cluster, same hour, 72 lanes, cap 16, limit 12 (change: long limit 3), 2,700 s timed. No failed request in
+either run.
+
+| Metric | `ps72c16` change `j-93c55310-b54e-4b02-b174` (`0afe990760`) | `ct72c16` control `j-63ab51db-227a-4a0d-b481` (`c6c6f97cbe`) | Gain |
+|---|---|---|---|
+| tok/s per chip (result file) | 33,438 | 36,614 | -8.7% |
+| tok/s per chip at 40.5 min | 33,786 | 36,780 | -8.1% |
+| Requests completed | 4,426 | 4,858 | -8.9% |
+| Interactivity p90 / p50 (tok/s) | 145.3 / 163.7 | 143.8 / 157.6 | +1.0% / +3.9% |
+| First-token wait mean / p90 (s) | 24.9 / 61.7 | 23.7 / 60.3 | +5.1% / +2.3% |
+| Cache read (measured) | 96.2% | 96.4% | -0.2 pt |
+| Decode at cap | 48.6% of the phase | 64.0% | -15.4 pt |
+| Decode below cap with requests waiting for a slot | 41.1% | 24.5% | +16.6 pt |
+| Decode rows running (mean of 16) | 11.0 | 12.4 | -11% |
+| In transfer (mean) | 9.7 (long 1.8, short 7.9) | 6.2 | +56% |
+| Prefill `evict_for_alloc` (s per minute, first 24 min) | 16.9 | 12.9 | +31% |
+
+Against the prediction (38.6K to 40.1K, blocked share under 10%): falsified on both counts. In the change the
+decode is short of requests with **both lanes full** 30.4% of the phase.
+
+What the control says about the size of the prize: its decode is below cap with requests waiting 24.5% of the
+phase at 1,258 output tok/s against 2,392 at cap. Fed at the at-cap rate that is +13.9% output (and +5.1% more
+from the time transfers are in flight with nothing waiting).
+
+Who fills the short lane, from the export (`perreq/recordfit.py`, the record modelled per source trace and agent
+depth against the cache read the server reports): 61 requests (1.4%) the record calls short and the prefill
+computes long, 7.3M tokens, 26% of everything the prefill computed for the timed phase; 36 of them recompute the
+whole prompt. 23 had their prefix served less than 5 minutes earlier: a smaller or younger record would not
+catch them. They are prompts that leave a cached prompt part-way (`swa_branch` in the prefill's line: 199,680
+tokens of full KV cached, 0 usable, because a match can only end where a sliding window was kept) and prompts
+whose window was dropped. The same list in the control: 61 requests, 5.3M tokens. Together with the medium
+requests (7,168 to 16,384 new tokens, 6.5 a minute, which cannot share a pass) this is what the 14:52 entry
+describes; the final numbers do not change it.
+
+- Accuracy stress `kvps5` = `j-13a30b1d-24ed-4416-bda0`, tree `6d5ce44c18`, transfer limit 3, long limit 1:
+  96 long prompts (24 conversations of 128K growing over 4 rounds, 8 at a time) and 192 fresh short prompts, no
+  failed request. Values right of 144 per round: 114 fresh, then 115 / 116 / 114 served from cache
+  (`repro/kvfast_score.py 21900 24`). The unchanged tree gave 110 to 120 on this test (2026-12-09 entry): inside
+  the band, and the cached rounds are level with the fresh one. Pass. Round 1 took 140.5 s for 24 cold prompts:
+  the single long slot was in use throughout.
+- `60cfb40a8e` wide unit run (`managers`, `disaggregation`, the offload recall module): 127 failed, 1,960 passed,
+  25 collection errors, the base's totals (127 and 25) with the five new tests passing.
+- All three finished jobs were mine and are deleted (`j-93c55310-b54e-4b02-b174`, `j-63ab51db-227a-4a0d-b481`,
+  `j-13a30b1d-24ed-4416-bda0`); exports and engine logs are under `perreq/` and `stall/` on the scratch disk.
+- In flight since 14:54 UTC: `ov72b7` = `j-5ec865ed-2eff-4ca1-9bf2`, `ov72b16` = `j-cb353c5f-7dad-4f63-afac`,
+  `ct72c16b` = `j-94c8e012-e70f-40f2-8e39` (the 14:52 entry). First requests about 15:50, timed phase about
+  16:12 to 16:57 UTC.
+- Tooling slip: my watchers listed jobs with `cdk job list -A`, which shows active jobs only, so a finished job
+  read as "not listed" and the watcher never saw `Succeeded`. Watchers now list my own jobs without `-A`.
