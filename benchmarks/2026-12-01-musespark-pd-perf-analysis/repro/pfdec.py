@@ -1,6 +1,6 @@
 """pfdec.py <diag-prefill.txt.gz> <diag-decode.txt.gz> <HH:MM:SS start> <HH:MM:SS end> <cap>: what the prefill is doing
-in each state of the decode. Prefill busy time per second = sum over that second's batches of new tokens / the
-batch's input rate."""
+in each state of the decode. For device busy time use devbusy.py: the batch line's input rate includes the idle
+time between batches."""
 import gzip, re, sys, collections
 pf, df, a, b, cap = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
 sec = lambda s: int(s[:2]) * 3600 + int(s[3:5]) * 60 + int(s[6:8])
@@ -36,10 +36,9 @@ for t in range(A, B + 1):
     if t in P:
         v = P[t]; s[1] += min(v[0], 1.0); s[2] += v[1]; s[3] += v[2]; s[4] += v[3]; s[5] += v[4]; s[6] += v[5]; s[7] += v[6]; s[8] += v[7]
 tot = sum(s[0] for s in S.values())
-print("| Decode state | Share of the phase | Prefill busy | Prefill batches per second | Sequences per batch | New tokens per batch | Batches that are one full chunk of one prompt | Prefill queue (mean of per-second max) | Prefill bootstrap queue | Decode transfers in flight |")
-print("|---|---|---|---|---|---|---|---|---|---|")
+print("| Decode state | Share of the phase | Prefill batches per second | Sequences per batch | New tokens per batch | Batches that are one full chunk of one prompt | Prefill queue (mean of per-second max) | Prefill bootstrap queue | Decode transfers in flight |")
+print("|---|---|---|---|---|---|---|---|---|")
 for k, s in S.items():
     n = s[0]; bt = max(s[2], 1)
-    print(f"| {k} | {n/tot*100:.1f}% | {s[1]/n*100:.0f}% | {s[2]/n:.2f} | {s[3]/bt:.2f} | {s[4]/bt:.0f} | {s[5]/bt*100:.0f}% | {s[6]/n:.1f} | {s[7]/n:.1f} | {s[9]/n:.1f} |")
-allb = sum(s[1] for s in S.values())
-print(f"prefill busy over the phase: {allb/tot*100:.0f}%")
+    print(f"| {k} | {n/tot*100:.1f}% | {s[2]/n:.2f} | {s[3]/bt:.2f} | {s[4]/bt:.0f} | {s[5]/bt*100:.0f}% | {s[6]/n:.1f} | {s[7]/n:.1f} | {s[9]/n:.1f} |")
+print("device busy time: devbusy.py (the batch line's input rate includes the idle time between batches, so it gives no busy time)")
