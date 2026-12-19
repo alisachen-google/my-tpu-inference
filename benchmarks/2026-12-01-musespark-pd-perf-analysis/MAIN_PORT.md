@@ -9000,3 +9000,83 @@ jobs: `ov72b7r` = `j-33f3c05b-b892-407c-9be2`, `ov64b7r` = `j-08ce4226-53f3-4839
   the first wave's prompts in as short. Final numbers and the reason at about 19:50 UTC.
 - All four finished jobs deleted after collection (`j-33f3c05b-b892-407c-9be2`, `j-06408835-07c0-4feb-8bad`,
   `j-08ce4226-53f3-4839-ac43`, `j-8d2dfe21-3fc5-41eb-8e8a`).
+
+### 2026-12-19 20:02 UTC: record size: 12M +7.5%, 16M +0.3% on the same control; five pairs now, +6.2% on average; replicates at 64 lanes submitted
+
+Head `21ab5ea3bb`, 72 lanes, cap 16, limit 12, long 3, bound 7,168, with the decode's record of served prefixes
+at 12M tokens (`rc72e12` `j-9eb58892-309a-4a04-9c41`, timed 19:04 to 19:50 UTC) and 16M (`rc72e16`
+`j-6355ff0a-b730-490f-a045`, 19:02 to 19:47), against control `ct72c16e` `j-196e5eff-fc2b-45c2-ae35` (19:05 to 19:50).
+
+| Metric | `ct72c16e` (control) | `rc72e12` | Gain | `rc72e16` | Gain |
+|---|---|---|---|---|---|
+| tok/s per chip (result file) | 35,073 | 37,716 | +7.5% | 35,168 | +0.3% |
+| Requests completed | 4,632 | 5,134 | +10.8% | 4,711 | +1.7% |
+| Requests per second | 1.698 | 1.881 | +10.8% | 1.726 | +1.6% |
+| Tokens per request (K) | 165.3 | 160.4 | -3.0% | 163.0 | -1.4% |
+| Interactivity p90 (tok/s) | 144.0 | 140.5 | -2.4% | 141.7 | -1.6% |
+| Interactivity p50 (tok/s) | 159.1 | 156.7 | -1.5% | 164.7 | +3.5% |
+| First-token wait, mean (s) | 24.5 | 19.8 | -19.2% | 20.9 | -14.7% |
+| First-token wait, p90 (s) | 68.7 | 53.1 | -22.7% | 45.5 | -33.8% |
+| Short requests: first-token wait median (s) | 5.0 | 3.5 | -30.0% | 4.1 | -18.0% |
+| Short requests: p90 (s) | 57.0 | 35.1 | -38.4% | 31.0 | -45.6% |
+| Long requests: first-token wait median (s) | 25.6 | 29.4 | +14.8% | 54.8 | +114.1% |
+| Long requests: p90 (s) | 126.8 | 196.0 | +54.6% | 281.6 | +122.1% |
+| Decode at cap (share of the phase) | 57.8% | 64.7% | +6.9 pt | 47.8% | -10.0 pt |
+| Decode below cap with requests waiting for a slot | 30.6% | 24.7% | -5.9 pt | 42.1% | +11.5 pt |
+| Decode below cap, transfers in flight, none waiting | 10.3% | 9.5% | -0.8 pt | 8.8% | -1.5 pt |
+| Decode rows running (mean) | 11.8 | 13.3 | +12.7% | 11.8 | +0.0% |
+| Waiting for pre-allocation (mean) | 21.0 | 16.0 | -23.8% | 20.7 | -1.4% |
+| In transfer (mean) | 7.6 | 7.1 | -6.6% | 10.9 | +43.4% |
+|   of which outlasted their slot | 0.0 | 2.2 | +2.2 | 3.9 | +3.9 |
+| Completion gaps of 10 s or more (s) | 167 | 10 | -94.0% | 0 | -100.0% |
+jobs: `ct72c16e` = `j-196e5eff-fc2b-45c2-ae35`, `rc72e12` = `j-9eb58892-309a-4a04-9c41`, `rc72e16` = `j-6355ff0a-b730-490f-a045`
+
+| Also | `ct72c16e` (control) | `rc72e12` | Gain | `rc72e16` | Gain |
+|---|---|---|---|---|---|
+| Cache read, measured | 96.29% | 95.94% | -0.35 pt | 96.04% | -0.25 pt |
+| Uncached tokens per request | 6,083 | 6,473 | +6.4% | 6,415 | +5.5% |
+| Requests failed | 1 | 0 | -1 | 0 | -1 |
+| Full KV gone on the prefill (requests / M tokens) | 82 / 4.54 | 97 / 7.37 | +62% tokens | 79 / 6.00 | +32% tokens |
+| Output tok/s over the phase | 1,924 | 2,091 | +8.7% | 1,951 | +1.4% |
+
+- **Predictions** (first wave: outlasted at most 4, pre-allocated usage under 0.45, rows above 8 in minutes 6 to
+  10; phase: below cap with requests waiting under 10%, +12% to +18%, cache read within 0.3 point, 12M with fewer
+  outlasted than 16M). **Falsifiers** (outlasted above 8 in the first wave; short requests' first-token p90 above
+  the control's; gain under +8%): **the first fired in both runs** (outlasted 12 in minutes 6 to 8), **the third
+  in both** (+7.5%, +0.3%). The record's size is not what lets the first wave's prompts in. Only the order of
+  12M and 16M came out as predicted (outlasted 2.2 against 3.9 on average; 4.1 with the default record).
+- **Cache read is 0.25 to 0.35 point under the control here** (96.29% is the highest control of the day; the
+  other three read 96.07%, 96.03%, 95.97%). Over the five pairs the changed runs are +0.24, +0.14, +0.02, -0.35
+  and -0.25 point: no shift, on average -0.04 point.
+- Why the record did not do it. The eight conversations of the first wave were last served 11 to 12 minutes
+  before; for a 12M record to have forgotten them, more than 12M tokens of other blocks must have been touched
+  since, and the conversations that are live in those minutes are about that much: the record is at the edge at
+  12M and well inside at 16M. A record small enough to be sure (under 10M) calls 8% of the cached turns long
+  (`repro/recordlearn.py`), which is the second change's failure. And the bound is not filled by mis-guessed
+  prompts alone: in a wave the cached turns are slow as well (the prefill moves 6M to 11M tokens a minute between
+  device and host; short requests' first-token p90 is 31 to 57 s in every run of today), so they are passed
+  twelve times and count as outlasted. No record fixes that. **Closed: the record's size is not a lever; the
+  default stays.** `SGLANG_DECODE_SERVED_PREFIX_TOKENS` remains a tunable.
+- **Five same-hour pairs of the slot change at 72 lanes** (third and fourth change, and the fourth with two record
+  sizes):
+
+  | Pair (UTC) | Changed run | Control | Changed | Gain |
+  |---|---|---|---|---|
+  | 16:00 | `ov72b7` (`60cfb40a8e`) | 34,276 | 37,735 | +10.1% |
+  | 17:55 | `ov72d7` (`10e3767612`) | 32,696 | 36,207 | +10.7% |
+  | 18:35 | `ov72b7r` (`60cfb40a8e`) | 34,919 | 35,774 | +2.4% |
+  | 19:05 | `rc72e12` (`21ab5ea3bb`, record 12M) | 35,073 | 37,716 | +7.5% |
+  | 19:05 | `rc72e16` (`21ab5ea3bb`, record 16M) | 35,073 | 35,168 | +0.3% |
+  | Mean | | 34,407 | 36,520 | **+6.2%** (standard error 2.0 points) |
+
+  The four controls spread 32.7K to 35.1K (standard deviation 3.2%), the five changed runs 35.2K to 37.7K (3.1%).
+  The change is real (every pair positive, first-token wait down 14% to 19% and gaps of 10 s or more down 85% to
+  100% in all five) and about +6% in tok/s per chip at 72 lanes. I cannot rank the third change, the fourth and
+  the record sizes against each other: their differences are inside one run's spread.
+- **Method from here**: one run is 3% noise, so a +3% effect needs about four runs a side. Replicates submitted
+  20:01 UTC at 64 lanes, where the best point is (compile caches of the cap-20 and cap-24 runs restored):
+  `ov64f20b` = `j-d11cd9cb-736f-4683-b2c3` (head, cap 20), `ct64c20b` = `j-ea9e6058-6367-4677-8529` (control, cap
+  20), `ov64f24b` = `j-d1db8af4-ab1d-4d2c-be5b` (head, cap 24), `ct64c16b` = `j-3397a2ab-3b07-4f0a-a6da`
+  (control, cap 16). With the six already running that is, at 64 lanes: cap 16 head 2 + control 2 (and the third
+  change's 38,083), cap 20 head 2 + control 2, cap 24 head 2. Predictions as logged at 19:03 and 19:32.
+- Jobs `j-9eb58892-309a-4a04-9c41`, `j-6355ff0a-b730-490f-a045`, `j-196e5eff-fc2b-45c2-ae35` deleted after collection.
