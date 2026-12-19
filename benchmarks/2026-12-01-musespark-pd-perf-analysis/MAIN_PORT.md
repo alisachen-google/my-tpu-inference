@@ -9080,3 +9080,42 @@ jobs: `ct72c16e` = `j-196e5eff-fc2b-45c2-ae35`, `rc72e12` = `j-9eb58892-309a-4a0
   (control, cap 16). With the six already running that is, at 64 lanes: cap 16 head 2 + control 2 (and the third
   change's 38,083), cap 20 head 2 + control 2, cap 24 head 2. Predictions as logged at 19:03 and 19:32.
 - Jobs `j-9eb58892-309a-4a04-9c41`, `j-6355ff0a-b730-490f-a045`, `j-196e5eff-fc2b-45c2-ae35` deleted after collection.
+
+### 2026-12-19 20:43 UTC: the decode's output does not rise with rows (cap 20 and 24, live): a larger cap only costs interactivity; cap 14 and 12 submitted
+
+- **Head at 64 lanes, cap 16** (`ov64f16` `j-b904b56f-8400-4da8-a9eb`, timed 19:53 to 20:38 UTC): 37,228 at p90
+  140.8. Prediction 38.0K to 40.5K at p90 137 to 143: under the range by 2%; falsifier (under 36.5K) not fired.
+  Cache read 96.50% (third change at 64 lanes 96.65%), tokens recomputed after eviction 3.81M (2.88M), decode at
+  cap 68.3% (73.7%), no failed request. Job deleted after collection.
+
+| Run | tok/s per chip | p90 interactivity | p50 | First-token wait mean / p90 (s) | Requests | Decode at cap | Rows running | Aggregated line at this p90 | Against the line |
+|---|---|---|---|---|---|---|---|---|---|
+| 64 lanes, cap 16, third change `j-08ce4226-53f3-4839-ac43` | 38,083 | 142.5 | 157.7 | 13.8 / 29.2 | 5,449 | 73.7% | 13.7 of 16 | 38,305 | -0.6% |
+| 64 lanes, cap 16, head `j-b904b56f-8400-4da8-a9eb` | 37,228 | 140.8 | 157.5 | 13.9 / 28.8 | 5,302 | 68.3% | 13.3 of 16 | 38,491 | -3.3% |
+
+- **Cap 20 and cap 24 at 64 lanes, minutes 10 to 16 of the timed phase** (decode status lines; both head):
+
+  | Run | Cap | Rows running | Ready requests queued | Output tok/s | tok/s per row | tok/s per chip at 20 min |
+  |---|---|---|---|---|---|---|
+  | `ov64b7r` (third change, 18:40 UTC) | 16 | 15.9 to 16.0 | 17 to 30 | 2,284 to 2,484 | 150 | 35,595 |
+  | `ov64f16b` `j-6f5fbd8b-ec5a-4390-b360` | 16 | | | | | 34,990 |
+  | `ov64f20` `j-ce39b4b6-7fa1-4362-a897` | 20 | 19.4 to 19.9 | 14 to 28 | 2,362 to 2,409 | 120 | 34,671 |
+  | `ov64f24` `j-f8aa37ae-1efa-4a7e-8a7a` | 24 | 23.6 to 24.0 | 17 to 21 | 2,508 to 2,550 | 105 | 35,175 |
+  | `ct64c20` `j-97dfd3df-07cc-428e-9c41` (control) | 20 | 17.9 to 19.9 | 8 to 33 | 2,340 to 2,475 | 122 | 33,647 |
+
+  With 20 rows the decode gives what it gives with 16 (2,400 tok/s), with 24 rows 5% more: a step costs about
+  0.4 ms a row and almost nothing fixed, so more rows share one output. **My prediction (2,600 to 2,750 tok/s at
+  20 rows, 40K to 43.5K tok/s per chip) is wrong**; final numbers at about 21:05 UTC. It rested on one table of
+  `ov96c24` (2,632 tok/s at 20 rows), a run whose rows were mostly young conversations in a wave: short
+  contexts, cheap steps. And "cap above 16" was already a closed lever in my notes (2026-12-10: every 1P:1D run
+  from cap 12 to 32 sits at one tok/s per chip). I reopened it on one table without the grep. What the cap does
+  is move a point along the curve: the same tok/s per chip at p90 142 (cap 16), about 120 (cap 20), about 105
+  (cap 24).
+- **Which way to move it.** The aggregated line rises as p90 falls (38.3K at p90 142, 41.5K at p90 113), so a
+  larger cap at equal tok/s per chip falls under it; a smaller cap rises above it, if output holds. On the cap-16
+  engine 14 rows gave 2,376 tok/s and 12 rows 2,190 (of 2,414 at 16). **Submitted 20:38 UTC**, head, 64 lanes
+  (cold decode compile, caches saved): `ov64f14` = `j-d53292a8-7866-42eb-9241` (cap 14) and `ov64f12` =
+  `j-bedd2e5b-b063-46d2-af61` (cap 12). **Predictions:** cap 14: 36.5K to 38.5K at p90 153 to 162, 0% to +5%
+  against the line at its p90; cap 12: 34.5K to 36.5K at p90 166 to 178, 0% to +5% against the line.
+  **Falsifier** for each: more than 2% under the line. First-token wait rises (more ready requests queue for a
+  row); that is the trade the user accepted.
