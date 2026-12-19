@@ -7995,7 +7995,7 @@ Change (branch `muse-main-pd-slots`, `0afe990760`, on top of `2aeb9e67ff`; not p
 - Rank agreement: the TP ranks of the decode are processes that classify the same requests and must agree. The
   chain is a hash of tuples of integers, which does not depend on the process (a test runs it under three hash
   seeds). This is the one new way the change could fail on a real engine, and the stress run below would show it.
-- Unit tests: 41 in the three affected classes pass (the prompt record, the slot counts, the pre-allocation
+- Unit tests: 36 in the three affected classes pass (the prompt record, the slot counts, the pre-allocation
   loop: a turn the decode no longer holds is short, a prompt the decode holds but the prefill never computed is
   long, long limit, no match for a waiting request, a retracted request's output counts as work). Wide decode
   and disaggregation suites: 660 passed, 21 failed, 12 collection errors, the failing set identical to
@@ -8007,6 +8007,9 @@ free; `dc_run.sh` sends the same recipe arguments there, spot loss is the risk):
 - `ps72c16`: 72 lanes, cap 16, limit 12, long limit 3, prefill bootstrap timeout 3600 s (cold prompts now wait
   for a long slot at the prefill's bootstrap, where the default 300 s would abort them), 2,700 s.
 - `kvps3`: the static accuracy stress of `repro/kvslots_nap.sh` on the same tree, limit 3, long limit 1.
+  Not submitted yet: with room for two runs the second went to a same-cluster control instead (below). The stress
+  runs before the change is called landed; this version no longer matches or unlocks anything in the decode's
+  cache for a waiting request, which was the reason for putting the stress first.
 
 Prediction for `ps72c16` against `fw16l72` (37,501 at 40.5 min) and `sl72c16` (37,144):
 
@@ -8022,3 +8025,16 @@ Prediction for `ps72c16` against `fw16l72` (37,501 at 40.5 min) and `sl72c16` (3
   needs its prefix on the prefill's device).
 - Caveat on the comparison: the controls ran on nap. A gain of 3% or more gets a same-cluster control before it
   is called a gain.
+
+### 2026-12-19 12:53 UTC: `ps72c16` and its control submitted on the default cdk cluster
+
+| Run | Job | Tree | Settings |
+|---|---|---|---|
+| `ps72c16` (change) | `j-93c55310-b54e-4b02-b174` | `0afe990760` | 72 lanes, cap 16, limit 12, long limit 3, 2,700 s |
+| `ct72c16` (control) | `j-63ab51db-227a-4a0d-b481` | `c6c6f97cbe` | 72 lanes, cap 16, limit 12, 2,700 s |
+
+Both: prefill bootstrap timeout 3600 s (so the control's slow requests wait instead of failing at 300 s and the
+two differ only by the change), image `main-1f9d9f683c`, two single-host spot nodes each
+(`tpu7x-singlehost-spot`, 2x2x1), submitted 12:52 UTC together, so the comparison is same cluster, same hour.
+`cdk job cmp-recipe` between them: job id, mapped tree and the long limit only. The prediction above is now
+read against `ct72c16`; a spot loss on either voids the pair.
