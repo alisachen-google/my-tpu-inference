@@ -8305,3 +8305,27 @@ the medium requests do not behave as the prefill's sharing rule says.
   20.7%; 65,536 and more: 1.4%, 38.4% (`ct72c16`). Lowering what the chunked prompt keeps of a pass (1,024) would
   let only the 1.5% between 7,168 and 8,192 share: not worth a run. The 4.0% between one and two passes cannot
   share at all, because the prefill tracks one partially computed request at a time.
+
+### 2026-12-19 15:33 UTC: `ov96c24` submitted (cap 24, 96 lanes on `fea0f99a9f`); wide tests of `fea0f99a9f`
+
+- Wide unit run of `fea0f99a9f` (`managers` and `disaggregation`): 126 failed, 1,912 passed, 25 collection
+  errors; the failing set is `60cfb40a8e`'s name for name. The offload recall module, run on its own: 56 pass.
+- `ov96c24` = `j-d1a1de70-43a3-42e3-ac83`: `fea0f99a9f`, 96 lanes, decode cap 24, limit 12, long limit 3,
+  short bound 7,168, 45 minutes. `cdk job cmp-recipe` against `ov72c7`: lanes, the cap in `MUSE_PD_PROFILE`, the
+  run name, and one harness line (below). Timed phase about 16:45 to 17:30 UTC.
+- Why reopen cap 24, which is on the closed list: every cap-24 run so far (`fw24c`, `fw24c56`, 56 to 64 lanes)
+  gave the same output rate as cap 16 (2,065 to 2,111 tok/s) and was read as "the prefill is the limit there".
+  Today's traces say the decode was short of requests because of how transfer slots are held, with the prefill's
+  forward busy about 40% of the time. If that is the cause, cap 24 was never tested with a decode that gets fed;
+  and 56 lanes put only about 42 requests in the server, too few for 24 rows plus transfers.
+- Prediction: if the slots were the limit, output 2,400 to 2,650 tok/s and 41K to 45K tok/s per chip at p90
+  interactivity 95 to 105. If the prefill is the limit after all, it stays near 36K with a prefill queue.
+  Falsifier of "the slots were what limited cap 24": under 38K with the decode below cap and the short lane not
+  full. The cache read is reported either way: 96 lanes hold more conversations than the prefill's pool has
+  held so far (96.4% at 72 lanes).
+- Harness: the recipe's diagnostic copy now also appends the size of `SGLANG_CACHE_DIR` to
+  `sglang-cache-size-<role>.txt` in the job outputs every 4 minutes. A run's start-up is 6 minutes of weight
+  fetch, 6 of weight load and about 38 of compiles (26 decode shapes per rank); the engine's compile cache is
+  keyed on kernel sources, stack versions, flags and topology, none of which a scheduler change touches, but it
+  sits on the per-job disk. If it is small enough to keep in the bucket, a run drops from two hours to about
+  eighty minutes. Measured from `ov96c24` on.
