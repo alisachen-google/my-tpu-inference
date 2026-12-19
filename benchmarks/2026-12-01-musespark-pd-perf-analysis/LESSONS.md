@@ -1885,3 +1885,35 @@ Runs: `j-0149f1dc-69d9-4b05-b2c2` (old base `252f89ec5d` + launch profile only: 
   assumed the fault was in what we added. None of them was tested against the base with nothing added.
 - The "lean" control of 2026-12-09 removed the kernel ports but kept the old base, so it could not separate the two.
 *Before debugging a fault in a patched tree, run its unmodified base and the current upstream tip. One run each.*
+
+## Q. The decode expert loop against its weight copies (nap `mkreg16d`, `mkreg16e`, `mkreg16f`; 2026-12-19)
+
+Decode step microbench, 16 sequences x 4 tokens, 16K context, 8 layers (2 fp8 + 6 fp4), device 0. Details in
+`PD_VS_AGGREGATED_GAP.md` 24.3.
+
+- Trace level 2 names the wait for an expert's weights. fp8 layers: 0.380 ms per layer, 29% of it waiting, 3.46 TB/s.
+  fp4 layers (60 of the model's 62): 0.212 ms, 2% waiting.
+- fp4 expert arithmetic replaced by zeros: 0.196 ms per fp4 layer. The arithmetic adds 8% to the copies.
+- Expert ring depth 7 instead of 5, no arithmetic: 0.197 ms. More experts in flight do not raise the copy rate.
+- Why: a step at 16 sequences touches about 210 distinct experts per layer and must read each one's weights
+  (3.15 MB per device at fp4); that is about 42 GB per device and step over 62 layers, 12.5 ms of about 20.4 ms.
+- I read the level-1 table wrong twice before running anything: "at the floor" from a hardware figure I had derived
+  myself, then "not at a floor, 5.0 TB/s" by dividing bytes by an arm time that excludes the wait.
+- Next idea: none on the expert arms (ceiling 5% of the step). The decode gains by tokens per weight pass (more
+  sequences per step, which needs prefill supply), not by a faster pass.
+*A region's time means nothing until you know where the region starts; three 5-minute device runs settled what an hour of reading an old table could not.*
+
+## R. Lanes, first conversations and tok/s per chip (per-request exports of twelve runs; 2026-12-19)
+
+`repro/lanes.py`, `repro/firstconv.py`, `repro/depth.py`; tables in `PD_VS_AGGREGATED_GAP.md` 24.1 and 24.6.
+
+- Each lane starts on a conversation that is already long (350K to 450K tokens per request); every later one starts
+  short (about 100K). The first conversations are 11% to 23% of timed requests and 19% to 54% of timed tokens.
+- A deployment that completes more requests per lane goes further into the short conversations: tokens per request
+  are 165K to 176K on 4 chips at 32 lanes, 152K to 155K on 8 chips at 56, 133K on 16 chips at 112. tok/s per chip
+  falls with deployment size for that reason alone.
+- More lanes raise tokens per request (151.5K at 56, 168.6K at 72) and lower requests per second by the same factor
+  (1.96 to 1.75): total tok/s stays at 289K to 297K, because the decode's output rate is fixed by its step.
+- Next idea: compare engines at equal chips and lanes (`ag2c64` against `p64c16`, running), and report requests per
+  chip-second and tokens per request beside tok/s per chip.
+*tok/s per chip is requests per chip-second times tokens per request, and the client decides the second factor; never compare it across deployment sizes or lane counts without splitting it.*
