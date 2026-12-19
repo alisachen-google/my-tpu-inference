@@ -7617,7 +7617,8 @@ Wave (nap ubench, 2,700 s):
   (`j-f3c00dd2-fd79-4752-9caa`: 1.047 requests/s, 165.2K per request, 43,247). The whole 7.7% between 39,900 and
   43,247 is tokens per request, and that is run length: cut to its first 45 timed minutes the one-hour run reads
   41,036 (`repro/window.py`), and its last 15 minutes alone carry 215K tokens per request at 50.0K tok/s per chip.
-  I had expected 45 minutes to cost 0% to 4%; it costs 5.4%, plus 2.7% between the two clusters' runs.
+  My tokens-per-request band assumed run length moves the mix by 3% at most; it moves it by 5.4% (41,036 against
+  43,272 on the same run, same script), and the two clusters' runs differ by another 2.7% at equal minutes.
 - **`ag2c64` against its prediction** (36.5K to 39.5K at p90 125 to 140, 145K to 152K tokens per request;
   falsifier 41K or more, or 160K or more per request): p90 and tokens per request inside the band, **tok/s per
   chip 3.9% below it**. Neither falsifier is hit: the long prompts belong to the lane count, not to the engine
