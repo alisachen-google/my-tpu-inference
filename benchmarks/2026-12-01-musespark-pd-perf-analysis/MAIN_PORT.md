@@ -7576,3 +7576,16 @@ Wave (nap ubench, 2,700 s):
 - The first conversations are 11% to 23% of timed requests and 19% to 54% of timed tokens.
 - No run needed; the 72 and 80 lane verdict of 2026-12-18 stands, now with its mechanism on the client side.
 - Scripts: `repro/lanes.py`, `repro/firstconv.py`.
+
+### 2026-12-19 06:38 UTC: wave changed: `p64c16` added for the equal-lanes comparison, `p52c16` dropped
+
+- State: `ag1c32`, `ag2c64` and `p56c16` are running on 20 borrowed chips (the queue's own quota is still 0);
+  both aggregated engines are compiling (ready about 06:45 to 06:50, inside the 120-minute limit).
+- Gap in the plan: `ag2c64` has 64 lanes, and on the current tree cap 16 was only measured at 56, 72 and 80 lanes
+  (the "64 lanes" label on `fw16c` in the 2026-12-18 table is wrong: its output directory is `conc_56`). An exact
+  equal-lanes pair needs 1P:1D cap 16 at 64 lanes.
+- `p64c16` (64 lanes, cap 16, transfer limit 12, tree c6c6f97cbe) replaces `p52c16` in the queue; `p48c16` is
+  re-queued behind it (its revised expectation says it mostly confirms the lane bound).
+- Prediction for `p64c16`: 36.0K to 38.0K tok/s per chip at p90 139 to 146, 1.85 to 1.98 requests/s, 155K to 165K
+  tokens per request (between 56 and 72 lanes in table 24.6). Falsifier: above 38.5K (then 64 lanes is the better
+  setting at cap 16) or below 35.5K.
