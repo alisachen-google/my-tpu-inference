@@ -8444,3 +8444,23 @@ expected of this stress; `kvps8` and `kvps9` force that path). Job deleted (mine
   under `ov72b7` (34,246): with the 16,384 bound the medium requests enter the short lane and have to be passed
   out of it first. No conclusion from a cut run. Job deleted (mine); engine logs to the crash are in `stall/`.
 - Live at 27 minutes: `ov72b7` 35,704 against `ct72c16b` 33,001 (+8.2%), trace cache hit 97.1% and 97.3%.
+
+### 2026-12-19 16:43 UTC: stress `kvps8` (`fea0f99a9f`, every prompt taken for short): pass on the path of outlasted transfers
+
+| Accuracy stress, right of 144 per round | Commit | Fresh | Cached rounds | Failed requests | Outlasted count seen |
+|---|---|---|---|---|---|
+| `kvps5` `j-13a30b1d-24ed-4416-bda0` | `6d5ce44c18` | 114 | 115 / 116 / 114 | 0 | n.a. |
+| `kvps6` `j-14f65ded-16fd-44bc-a2b7` | `60cfb40a8e` | 116 | 107 / 117 / 111 | 0 | n.a. (long count at most 1) |
+| `kvps7` `j-30286e7b-7414-473f-9aa8` | `fea0f99a9f` | 109 | 125 / 113 / 116 | 0 | 0 |
+| `kvps8` `j-43061866-caa7-4066-905c` | `fea0f99a9f`, short bound 1,000,000 | 107 | 109 / 117 / 107 | 0 | up to 3 (above 0 on 90 of 248 status lines) |
+
+- `kvps8` is the run that exercises the new code: with every prompt taken for short, the cold 128K prompts
+  were passed by the fresh short ones and left their slots (total in transfer 4 = limit 3 + long limit 1, with
+  up to 3 outlasted). No failed request, every cached round read its whole prefix (130,293 / 135,168 / 140,032
+  cached tokens), and the cached rounds are level with the fresh one (mean 111 against 107).
+- Over the four runs the fresh round alone spans 107 to 116 and the cached rounds 107 to 125: the spread of the
+  test (standard deviation 4.9 for 144 answers at 80%), not of the trees. The criterion that holds in all four:
+  no failed request, and no run whose cached rounds stay under its fresh round.
+- Side effect visible in the stress: the 24 cold prompts of round 1 took 21.5 s each on average against 38 s in
+  `kvps6` and `kvps7`, because the short ones no longer wait behind them.
+- Job deleted (mine). `kvps9` (`j-a88fe12c-3d6d-4fca-90fb`) repeats this on the fourth change `10e3767612`.
