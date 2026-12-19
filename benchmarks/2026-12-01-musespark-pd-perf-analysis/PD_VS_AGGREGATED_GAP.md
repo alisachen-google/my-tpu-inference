@@ -1528,8 +1528,8 @@ against 2,392 at cap, which is +13.9% output if that time ran at the at-cap rate
 **The stalls come in waves, and a wave is one or two very long recomputes.** Every 8 to 10 minutes the decode
 falls to 3 to 6 rows for 2 to 4 minutes, in both runs. In the control's wave at minute 18 the prefill computed
 684,059 tokens of a 686,363-token prompt whose full KV was cached for 652,544 tokens: the prompt leaves a cached
-prompt part-way, and a match can only end where a sliding window was kept (the fork-point loss of README section
-14, still there after the two fixes that are on). 84 passes, 55 s with one cold sequence per pass. Behind it in
+prompt part-way, and a match can only end where a sliding window was kept (the missing-window loss of LESSONS.md
+section J, still there after the two fixes that are on). 84 passes, 55 s with one cold sequence per pass. Behind it in
 the prefill's queue, each holding a decode slot: two more cold prompts (232K, 200K) and five requests with 7,214
 to 16,689 new tokens that waited 93 to 120 s.
 
