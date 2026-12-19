@@ -8232,3 +8232,56 @@ describes; the final numbers do not change it.
   16:12 to 16:57 UTC.
 - Tooling slip: my watchers listed jobs with `cdk job list -A`, which shows active jobs only, so a finished job
   read as "not listed" and the watcher never saw `Succeeded`. Watchers now list my own jobs without `-A`.
+
+### 2026-12-19 15:23 UTC: review of `60cfb40a8e`: one starvation, fixed in `fea0f99a9f`; run `ov72c7` and stress `kvps7` submitted
+
+An independent review of `60cfb40a8e` (the passing rule) found no crash, no deadlock and no decision that could
+differ between ranks. It did find, by running scenarios against the tree:
+
+1. **A prompt known to be long could wait without bound (new with `60cfb40a8e`).** A short transfer that was
+   passed often enough was counted as a long one, so it used up a long slot, and it had come in through the short
+   lane ahead of the requests waiting for the long slots. With limit 2 and long limit 1 and one mis-guessed turn
+   always in flight, a cold prompt at the head of the queue was not admitted in 12 rounds while 24 quick and 12
+   stuck turns were. Under priority scheduling the requests behind it stopped too. With the run's own numbers:
+   a wave with four re-counted transfers in flight admits no cold or medium request until the count is under 3.
+2. **The count of passes was global.** A health-check transfer (no prefill serves it, it arrives at the next
+   poll) and a transfer served by another prefill worker both counted as passes. Low impact with one prefill.
+3. Not new: a short lane filled entirely by stuck requests is never re-counted, because nothing passes them.
+
+Fix, commit `fea0f99a9f` on `muse-main-pd-slots` (local): a transfer that outlasted its short slot holds **no**
+slot of either kind. The long slots stay with the requests that were long when admitted; the sum of both limits
+still bounds what is in transfer. A transfer is passed only by transfers of its own prefill worker (bootstrap
+address and DP rank). The kind of a request is no longer rewritten: the slot class counts each transfer from its
+kind and its pass count, and the decode's log line reports `#outlasted-transfer-req` beside
+`#long-transfer-req` (which is now the long slots in use).
+
+- Tests: 117 pass in the three touched modules; the 4 failures are the base's (the fourth,
+  `test_decode_queue_cleanup`'s `test_seed_is_ordered_on_forward_stream_without_schedule_wait`, fails on
+  `c6c6f97cbe` as well). New tests cover what the review listed as untested: the real arrival path with two
+  arrivals and a failure in one poll, a long transfer's arrival as a pass, other workers and health checks not
+  passing, a cold prompt admitted beside outlasted transfers, priority scheduling beside one, kinds off, the
+  record's defaults, and two ranks with a pass counted. Wide run in progress.
+- Item 3 stays open. It needs every short slot held by a mis-guessed request at once (12 here); a rule for it
+  needs a clock the ranks share, which the pass count avoids.
+
+Submitted 15:22 to 15:23 UTC on the default cdk cluster (spot, 52 chips were free):
+
+| Run | Job | Tree | Setting |
+|---|---|---|---|
+| `ov72c7` | `j-5bc4bd6a-5748-4da5-84ed` | `fea0f99a9f` | as `ov72b7`: 72 lanes, cap 16, limit 12, long limit 3, short bound 7,168 |
+| `kvps7` (accuracy stress) | `j-30286e7b-7414-473f-9aa8` | `fea0f99a9f` | limit 3, long limit 1, 24 conversations of 128K, 4 rounds |
+| `kvps6` (accuracy stress) | `j-14f65ded-16fd-44bc-a2b7` | `60cfb40a8e` | same, submitted 15:08 |
+
+`cdk job cmp-recipe` of `ov72b7` against `ov72c7`: only the id and the run name differ (the tree is the mapped
+directory). Its timed phase will be about 17:35 to 18:20 UTC, an hour after the others.
+
+Prediction for `ov72c7` against `ov72b7` (the two differ only in whether outlasted transfers keep long
+requests out): within 2% in tok/s per chip, with the first-token wait of long requests lower and up to 3 more
+requests in transfer during a wave. Falsifier: more than 3% under `ov72b7`, which would mean the extra long
+admissions cost the decode memory that its running rows need.
+
+What the review's item 1 means for reading `ov72b7` and `ov72b16` (both on `60cfb40a8e`): in a wave their long
+admissions stop while re-counted transfers are in flight. With bound 16,384 the medium requests (6.5 a minute)
+are admitted as short, get stuck behind the chunked prompt, and are re-counted, so `ov72b16` can fill the sum of
+both limits (15) with them and starve the short lane again. I expect `ov72b16` under `ov72b7`; if it is not,
+the medium requests do not behave as the prefill's sharing rule says.
