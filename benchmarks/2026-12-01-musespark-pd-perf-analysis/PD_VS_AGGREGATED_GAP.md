@@ -1208,13 +1208,33 @@ attention between layer kinds is assumed equal):
 |---|---|---|---|
 | Expert weight copies | 12.5 | 53% | device read rate, 3.4 TB/s (measured: ring depth does not raise it) |
 | KV copies, full-attention layers | 2.8 | 12% | the same read rate |
-| Attention, context-independent part | 3.8 | 16% | per-sequence loop in every layer; no floor computed |
-| Rest of the MoE (pooler, router, gathers) | 2.3 | 10% | not analysed |
+| Attention, context-independent part | 3.8 | 16% | a long tail of small regions (list below); largest single one 3.4% of the step |
+| Rest of the MoE (pooler, router, gathers) | 2.3 | 10% | the same: largest single region 3.8% of the step |
 | Expert arithmetic above the copies | 1.0 | 4% | |
 | Attention above its KV copies | 0.8 | 3% | |
 | Other | 0.5 | 2% | |
 | Total | about 23.6 | | serving median at 13 to 16 running: 19.4 ms at the run's own context mix |
 
+- The two rows without a floor, opened up (08:20 UTC; `mkreg16d` inner regions for the split, the level-1 trace
+  for the totals, because the markers inside the per-sequence loop add 0.23 ms per 8 layers; 16 sequences):
+
+  | Region | ms per 8 layers | In a 62-layer step | Share of the step |
+  |---|---|---|---|
+  | Attention: per-sequence loop without its context-dependent reads | 0.24 | 1.9 ms | 7.9% |
+  | Attention: folding the Q, K, V and gate projections | 0.10 | 0.8 | 3.4% |
+  | Attention: output all-reduce over the 8 devices | 0.07 | 0.6 | 2.4% |
+  | Attention: output projection and the rest | 0.08 | 0.6 | 2.5% |
+  | MoE: pooler and router fold | 0.12 | 0.9 | 3.8% |
+  | MoE: all-gathers (two per layer) | 0.07 | 0.5 | 2.2% |
+  | MoE: unique experts, combine, permutation, top-k, set-up | 0.10 | 0.8 | 3.3% |
+
+  The largest is the attention's per-sequence loop: 1.9 us per sequence and layer, of which the sliding-window
+  read (2,047 tokens, 0.5 MB) is 0.15 us; the rest is per-sequence set-up, own rows, softmax and the two matrix
+  products on a few chunks. Handling the 16 sequences' windows in one pass instead of 16 could at best halve it
+  (4% of the step). The three collectives per layer together are 1.1 ms (4.6%); they move under 1 MB each, so
+  they are bound by link latency, not bandwidth. The cross-core barrier in the trace (0.18 ms) sits between kernel
+  calls, not inside the step. No row here is a kernel project on its own: 20% off every row together would be 5%
+  of the step.
 - Two thirds of a decode step is memory reads at the rate the device delivers. A kernel with no other cost
   would be 1.5 times faster; the identified pieces are far smaller (expert arithmetic 4%, attention excess 3%).
 - What moves the first two rows is bytes: packed 4.5-bit KV would cut the KV row by 44% (1.2 ms, 5% of the step,

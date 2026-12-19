@@ -7662,3 +7662,13 @@ Wave (nap ubench, 2,700 s):
   minutes after pod start; `p64c16` (8 minutes of trace loading, warm-up from 07:48) may be cut by the
   120-minute limit before it writes its result. The client log is synced to the bucket each minute, so the
   cumulative figures at the cut survive.
+
+### 2026-12-19 08:14 UTC: the decode step's last quarter, opened up (no run; trace `mkreg16d`)
+
+- Question: the two rows of the decode step without a floor (context-independent attention 16%, rest of the MoE
+  10%): is there one large item?
+- Answer: no. Seven regions, the largest the attention's per-sequence loop at 7.9% of the step (1.9 us per
+  sequence and layer, read 0.15 us of it), then the pooler and router fold 3.8%, the projection fold 3.4%, three
+  collectives 4.6% together (latency-bound, under 1 MB each). Table in report 24.3.
+- Consequence: the decode kernel has no item left above 4% of the step that a known change removes. Batching the
+  sliding-window attention over sequences (at best 4%) goes on the list behind the prefill items.
