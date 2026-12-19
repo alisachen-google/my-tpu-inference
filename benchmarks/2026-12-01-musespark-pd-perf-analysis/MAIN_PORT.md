@@ -8361,3 +8361,65 @@ the medium requests do not behave as the prefill's sharing rule says.
 - The decode's long count never went above 1 and the total reached 4 once: this stress fills both kinds of slot
   but does not re-count a transfer, as expected. `kvps8` (`j-43061866-caa7-4066-905c`) is the run that does.
 - Job deleted (mine) after the client log and the decode log were saved.
+
+### 2026-12-19 16:36 UTC: third change, first read at 20 minutes: +9.2%; the stall that is left is the total cap; fourth change `10e3767612` submitted
+
+**Live read, same hour, 72 lanes, cap 16 (tok/s per chip so far; the runs end about 16:57 UTC).**
+
+| Minutes into the timed phase | `ov72b7` third change, bound 7,168 | `ov72b16` third change, bound 16,384 | `ct72c16b` control | Gain of `ov72b7` |
+|---|---|---|---|---|
+| 5 | 21,679 | 21,340 | 20,857 | +3.9% |
+| 10 | 24,383 | 22,432 | 22,394 | +8.9% |
+| 15 | 32,204 | 30,056 | 31,508 | +2.2% |
+| 20 | 34,246 | (31,518 at 19 min) | 31,360 | +9.2% |
+
+Trace cache hit 97.3% in all three. Jobs: `j-5ec865ed-2eff-4ca1-9bf2`, `j-cb353c5f-7dad-4f63-afac`,
+`j-94c8e012-e70f-40f2-8e39`. Not a result yet: 20 of 45 minutes.
+
+**What the first wave shows (minutes 6 to 10 of both runs, `repro/dcpart.sh`).**
+
+| Decode, per 2 minutes | `ov72b7` rows running | in transfer (long, short) | output tok/s | `ct72c16b` rows running | in transfer | output tok/s |
+|---|---|---|---|---|---|---|
+| 6-8 | 4.3 | 14.9 (10.9, 4.0) | 944 | 2.6 | 12.0 | 743 |
+| 8-10 | 15.9 | 9.2 (4.9, 4.4) | 2,203 | 9.6 | 11.2 | 1,552 |
+| 10-12 | 15.9 | 3.2 (0.8, 2.4) | 2,259 | 15.9 | 3.8 | 2,304 |
+
+- The passing rule works: eight transfers taken for short were re-counted (long 10.9 with 3 long slots), and
+  the decode came back to 16 rows two minutes earlier than the control.
+- It still fell to 1 to 6 rows for two minutes, and the log says why: `#transfer-req: 15, #long-transfer-req:
+  11` on every line. The re-counted transfers count against the sum of both limits (15), so with 11 of them and
+  the long ones only 4 short transfers were admitted, and those were stuck too (nobody was left to pass them:
+  the known gap, now measured).
+- The prefill in those two minutes (16:18 to 16:19): 100% of its passes full at 8,192 tokens with **1.01
+  sequences a pass**: one prompt alone, no sharing. Its waiting queue held 14 requests with 1.9M tokens pending
+  (137K each: whole prompts being recomputed), and **50 requests sat in its bootstrap queue waiting for the
+  decode to pre-allocate**. The short turns that fit beside a chunk were kept out by the decode's count, not by
+  the prefill.
+- The review fix `fea0f99a9f` (`ov72c7`, `ov80c7`, `ov96c24`) counts the same sum, so those runs will show
+  the same stall.
+
+**Fourth change, `10e3767612` (branch `muse-main-pd-slots`, local).** A transfer that outlasted its slot counts
+against no limit but one of its own: as many may be without a slot as there are short slots (12 here), and one
+passed beyond that keeps its slot. The most in transfer is then 12 short + 3 long + 12 outlasted = 27. Unit
+tests: the three touched modules pass but for the base's four failures; two tests rewritten for the new rule
+(short transfers keep going beside those that outlasted their slots; only a lane's worth outlast).
+
+Submitted 16:34 UTC (default cdk cluster, they start as my running jobs release chips):
+
+| Run | Job | Setting |
+|---|---|---|
+| `ov72d7` | `j-4c3d9289-a155-4209-b899` | `10e3767612`, 72 lanes, cap 16, limit 12, long limit 3, bound 7,168 |
+| `ct72c16c` | `j-a57020c8-a106-47a7-b44f` | unchanged tree, same hour |
+| `kvps9` | `j-a88fe12c-3d6d-4fca-90fb` | accuracy stress of `10e3767612`, every prompt taken for short; also saves its compile cache (`COMPILE_CACHE_SAVE=true`) |
+
+Prediction for `ov72d7` against `ct72c16c`: +8% to +16% tok/s per chip (the control's below-cap-with-requests-
+waiting time is worth +13.9% output if fed), decode rows above 10 through a wave, the prefill above 1.5
+sequences a pass while a prompt is chunked, in transfer up to 20 to 27 in waves with pre-allocated usage under
+0.6. First-token wait of cold prompts up (they share passes now): accepted. Falsifiers: under +4%; decode
+`#retracted-req` above 0 or pre-allocated usage above 0.8 (the decode's memory is then the limit, and the bound
+of 12 is too wide); measured cache read down by more than 0.5 pt (reported to the user either way).
+
+**Stress `kvps7` (`fea0f99a9f`, limit 3, long limit 1): pass.** `j-30286e7b-7414-473f-9aa8`: no failed request;
+right of 144: 109 fresh, 125 / 113 / 116 from cache. The fresh round, which reads no cache at all, is under the
+110-to-120 band here, which shows the band is narrower than the test's spread. Outlasted count 0 throughout (as
+expected of this stress; `kvps8` and `kvps9` force that path). Job deleted (mine).
