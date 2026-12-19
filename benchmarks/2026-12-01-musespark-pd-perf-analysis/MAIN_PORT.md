@@ -8850,3 +8850,38 @@ jobs: `ct72c16c` = `j-a57020c8-a106-47a7-b44f`, `ov72d7` = `j-4c3d9289-a155-4209
   record called served") catches no more than a fixed 12M does and mislabels 430 short turns: one report from a
   young conversation empties the record. So the size should be given, by the prefill's capacity, not learned
   from single misses. Jobs `j-4c3d9289-a155-4209-b899` and `j-a57020c8-a106-47a7-b44f` deleted after collection.
+
+### 2026-12-19 19:01 UTC: at 64 and 56 lanes the decode is the limit (cap 16 full, 12 to 30 ready requests queued); cap series on the head submitted
+
+Live, third change (`60cfb40a8e`), compile cache restored, decode per 2 minutes after the first wave:
+
+| Run | Lanes | Minutes 8 to 18: rows running | waiting for pre-allocation | ready and queued at the decode | output tok/s | tok/s per chip at 15 min |
+|---|---|---|---|---|---|---|
+| `ov72b7r` `j-33f3c05b-b892-407c-9be2` | 72 | 12.7 to 16.0 | 6.8 to 31.4 | 3 to 27 | 1,978 to 2,484 | 33,411 |
+| `ov64b7r` `j-08ce4226-53f3-4839-ac43` | 64 | 15.9 to 16.0 | 0.7 to 9.0 | 17 to 30 | 2,284 to 2,484 | 35,108 |
+| `ov56b7r` `j-8d2dfe21-3fc5-41eb-8e8a` | 56 | 15.5 to 16.0 | 0.0 to 0.4 | 8 to 16 | 2,319 to 2,520 | 34,671 |
+| control `ct72c16d` `j-06408835-07c0-4feb-8bad` | 72 | | | | | 32,013 |
+
+- With fewer lanes the first wave is half as deep (pre-allocated usage 0.29 to 0.31 against 0.64, 10 rows in
+  minutes 6 to 8 against 3.4) and after it the decode runs at its cap with nothing waiting for a slot. What waits
+  is ready: 8 to 30 requests whose KV has arrived queue for a row. The decode's cap is the limit there, and its
+  output is at the cap-16 ceiling (2,450 to 2,520 tok/s).
+- So the next step on this curve is the cap, at 64 lanes: the cap-24 engine gave 2,632 tok/s at 20 rows (cap 16:
+  2,414 at 16 rows). **Submitted** on the head `21ab5ea3bb` (the candidate to land), 64 lanes, limit 12, long 3,
+  bound 7,168, spot nodes, compile cache from `j-a88fe12c-3d6d-4fca-90fb` (the cap-20 and cap-24 runs compile
+  their decode shapes and save them):
+
+  | Run | Job | Commit | Lanes | Cap | Prediction | Falsifier |
+  |---|---|---|---|---|---|---|
+  | `ov64f16` | `j-b904b56f-8400-4da8-a9eb` | `21ab5ea3bb` | 64 | 16 | 38.0K to 40.5K tok/s per chip at p90 137 to 143 | under 36.5K |
+  | `ov64f20` | `j-ce39b4b6-7fa1-4362-a897` | `21ab5ea3bb` | 64 | 20 | rows running 17 or more on average, 40K to 43.5K at p90 115 to 125 | under `ov64f16`'s tok/s per chip, or p90 under 108 |
+  | `ov64f24` | `j-f8aa37ae-1efa-4a7e-8a7a` | `21ab5ea3bb` | 64 | 24 | 40.5K to 45K at p90 100 to 113 | under `ov64f20`'s tok/s per chip (the feed limits, not the cap) |
+  | `ct64c20` | `j-97dfd3df-07cc-428e-9c41` | `c6c6f97cbe` (control) | 64 | 20 | `ov64f20` is +6% to +14% above it | under +3% |
+
+  Stored recipes checked: the three settings on the three runs, limit 12 alone on the control; `ov64f20` against
+  `ct64c20` differ in the tree, the decode settings and the cache-save switch only. Why these matter for the
+  target: the aggregated line (the four `devjain-tp-best` jobs) is 38.6K at p90 140, about 41.0K at p90 118 and
+  41.5K at p90 113. A cap-16 point at 39K or more, or a cap-20 point at 41K or more, is on or above it.
+- Capacity at 19:01 UTC: default cluster 32 chips free on 8 empty spot nodes, nobody waiting, my seven running
+  jobs the only active ones; gsc still `HoldAndDrain`. With these four I hold 88 chips, above the 64 of the fair
+  share: the extra jobs are the first to be preempted if anyone queues.
