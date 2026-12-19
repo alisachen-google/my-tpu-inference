@@ -1572,6 +1572,8 @@ Runs in flight (default cdk cluster, same hour, 72 lanes, cap 16, limit 12, long
 | `ct72c16b` | `j-94c8e012-e70f-40f2-8e39` | unchanged tree | the control's spread on this cluster |
 | `ov72c7` | `j-5bc4bd6a-5748-4da5-84ed` | third change with the review fix (`fea0f99a9f`), short bound 7,168 | does the fix cost anything |
 | `ov80c7` | `j-610aa452-209e-4422-a0d2` | the same at 80 lanes | do more lanes pay once the slots are fixed |
+| `ov96c24` | `j-d1a1de70-43a3-42e3-ac83` | the same at 96 lanes, decode cap 24 | cap 24 was slot-starved before (same output rate as cap 16); does it pay once slots turn over |
+| `kvps8` | `j-43061866-caa7-4066-905c` | accuracy stress, every prompt taken for short | answers stay right when transfers outlast their slots |
 
 Review fix (`fea0f99a9f`, 15:20 UTC): an independent review of the third change found that a transfer re-counted
 as long used up a long slot although it had come in through the short lane, so a prompt known to be long could be
