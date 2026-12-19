@@ -7511,3 +7511,22 @@ Wave (nap ubench, 2,700 s):
 - Prediction: the six fp4 layers' expert time falls by a quarter to a half (to 0.6 to 0.9 us per expert visit),
   because the copies alone take about that long. Reading the result: a fall under 15% means weight copies set the
   step and compute work is free; a fall over 60% means the matrix pass sets it and the copies have slack.
+
+### 2026-12-19 06:12 UTC: `mkreg16d` result: fp4 expert layers at 1.12x of the weight-copy floor; my 05:58 correction was half wrong
+
+- Run: `mkreg16d` (nap ubench, 4 chips, 4 minutes), trace level 2. Kernel 3.15 ms per step on the device at 16
+  sequences and 16K context (2.92 at level 1: the inner attention regions add 0.23 ms); the experts region is
+  unchanged at 2.03 ms, so the expert numbers are usable.
+- Per layer and step, device 0: fp8 layers 0.380 ms (arms 0.257, waiting for weights 0.111); fp4 layers 0.212 ms
+  (arms 0.196, waiting 0.004). Per expert visit: fp8 1.82 us for 6.29 MB = 3.46 TB/s; fp4 1.01 us for 3.15 MB.
+- Prediction check (05:59 UTC entry): reading (b) holds: the wait is 2% of the fp4 expert time, far under 30%.
+- What I got wrong at 05:58: I divided the fp8 bytes by the arm time and got 5.0 TB/s. The arm region starts
+  after the wait, so the rate was overstated; the fp8 layers in fact wait on their copies 29% of the time and run
+  at 3.46 TB/s. That figure is therefore a measured read rate of this kernel, and the fp4 layers are at 1.12x of
+  it. The 05:25 statement "at its memory floor" was close (1.12x, not 1.04x); the "two thirds fixed cost" fit is
+  withdrawn.
+- Ceiling for work on the expert arms: 0.024 ms per fp4 layer, 1.4 ms of a 62-layer step at 16 sequences, about
+  7%. No mechanism known. `mkreg16e` (no expert arithmetic) is queued; my prediction for it (fall of a quarter to
+  a half) should now fail: expected fall about 10%.
+- Lesson: before dividing bytes by a region's time, read where the region starts in the code. Two wrong readings
+  of one table cost an hour; the 4-minute trace settled it.

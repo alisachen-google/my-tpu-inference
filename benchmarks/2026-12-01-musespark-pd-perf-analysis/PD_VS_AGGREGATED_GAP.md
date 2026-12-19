@@ -11,8 +11,8 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > 8-chip run goes 3.2 to 3.8 times as deep as a 4-chip one (sections 23 and 24). Against the designated target
 > `devjain-tp-best`, P/D is +2.6% at p90 222, +7.4% at p90 253 and -13.7% at p90 113 (23.4). Not yet run: two
 > aggregated engines on 8 chips at 64 lanes, the equal-size comparison. Engine work left: prefill forward 1.2x to
-> 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts (61% of the step) are not shown to be
-> at a floor, mechanism unknown (24.3); packed 4.5-bit KV storage would give a pool 1.78 times larger (24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
+> 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run at 1.12x of their weight-copy
+> floor, at most 7% of the step (24.3); packed 4.5-bit KV storage would give a pool 1.78 times larger (24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
 
 <!-- BEST-LINE-START -->
 ## Current state (updated 22:59 UTC, 2026-12-13): three TPU lines
@@ -1167,23 +1167,29 @@ generation.
 
 - Each sequence adds 0.14 ms per 8 layers at 150K (1.07 ms over 62 layers; serving fits 0.87 ms per row): 49%
   experts, 39% attention, 12% other. Context adds 0.40 ms per 134K at 16 sequences, all of it in attention.
-- **Corrected 05:58 UTC.** The first version of this subsection read the 427 `ex_f8` visits as "experts with 5 to 8
-  rows running unpaired" and called the paired arm 1.04x of a 3.5 TB/s read floor. Both were wrong. The bench
-  builds its first and last layer with fp8 experts and the rest with fp4 (`_kinds`), and `ex_f8` is the two fp8
-  layers (427 visits = 2 layers x 213 experts). An fp8 expert is twice the bytes.
-- Per expert visit and device, 16 sequences: fp4 paired arm 0.93 us for 3.1 MB (1,146 visits); fp4 single 8-row
-  arm 1.07 us (103); fp8 1.24 us for 6.2 MB (427). The same step therefore reads at 5.0 TB/s per device in the
-  fp8 layers, so 3.5 TB/s is not the device's limit and the fp4 arm (3.35 TB/s) is not shown to be at a floor.
-- A two-point fit (time = fixed + bytes / rate; not a measurement of either term) gives about 0.6 us fixed per
-  expert visit and about 10 TB/s. If that is right, two thirds of an fp4 expert's time does not depend on its
-  bytes. What that time is (weight pass through the matrix unit, slot waits, unpacking 4-bit values) is not
-  established; the region trace has no regions inside the arms.
-- Outside the arms the `experts` region has another 0.34 ms per step (17%).
-- Consequence: "the decode expert kernel is at its memory floor" (my 05:25 UTC log entry) is withdrawn. Experts
-  are 61% of this step and almost all of a 62-layer step is fp4, so this is the largest open item on the decode,
-  with no mechanism yet. First test when chips are free (4 chips, minutes): the same bench with region marks
-  inside one arm, and one row count per expert against another, to separate the fixed part from the read.
-- The bench's "scaled to 62 layers" figure counts the two fp8 layers 2 of 8 times; the model has 2 of 62.
+- **Measured 06:12 UTC with inner regions (`mkreg16d`, 16 sequences, context 16K).** This replaces two earlier
+  versions of this paragraph: the first called the paired arm 1.04x of a 3.5 TB/s floor from a derived figure;
+  my 05:58 UTC correction then said the fp8 layers read at 5.0 TB/s and the fp4 arms were not shown to be at a
+  floor. The second was wrong: an arm region starts after the wait for the expert's weights, so dividing bytes
+  by arm time overstates the rate. With the wait named:
+
+| Layers (bench has 2 fp8 + 6 fp4) | Experts region per layer | In arms | Waiting for weights | Other | Per expert visit | Bytes per expert and device | Effective rate |
+|---|---|---|---|---|---|---|---|
+| fp8 (first, last) | 0.380 ms | 0.257 | 0.111 (29%) | 0.012 | 1.82 us | 6.29 MB | 3.46 TB/s |
+| fp4 (six in the bench, 60 of 62 in the model) | 0.212 ms | 0.196 | 0.004 (2%) | 0.013 | 1.01 us | 3.15 MB | 3.11 TB/s |
+
+- The fp8 layers wait on their weight copies 29% of the time, so the copies set their pace: 3.46 TB/s per device
+  is the read rate this kernel reaches, measured in the same trace. The README's 0.91 us for one fp4 expert's four
+  copies is the same rate.
+- The fp4 layers do not wait (2%): the matrix work on each expert takes 0.93 us against 0.91 us for its copies.
+  They run at 1.12x of the copy floor (1.01 us against 0.90 us per expert). If the matrix work hid completely
+  under the copies, an fp4 layer would save 0.024 ms, 1.4 ms of a 62-layer step at 16 sequences (about 7%).
+  That is the ceiling for any work on the expert arms; no mechanism for it is known.
+- What sets the step is the number of distinct experts visited (about 210 of each layer's experts at 16 sequences,
+  about 145 at 8): a step at 16 sequences reads about 0.66 GB of expert weights per layer and device.
+- The bench's "scaled to 62 layers" figure counts the two fp8 layers 2 of 8 times; the model has 2 of 62. Scaled
+  by layer kind (level-1 trace): about 20.4 ms at 16 sequences and 16K context, against 22.6 ms from the plain
+  62 / 8 scaling.
 - No floor is computed for attention here: which part of the context a step reads was not established.
 
 ### 24.5 KV storage: 8 bits per element here, a packed 4.5-bit form on the GPU path (code read, 05:56 UTC)
@@ -1215,7 +1221,7 @@ generation.
 | Gap of 1P:1D to aggregated at p90 113 to 147 | 10% to 14% in tok/s per chip | 1% to 4% in requests per chip-second; the rest is how deep an 8-chip run goes into the conversation list |
 | Why 2P:2D on 16 chips reads 5% to 7% under 1P:1D | routing and cache placement | the deeper run: `rp22` serves 4.129 requests/s, 0.258 per chip-second (1P:1D: 0.245 to 0.250) at 132.8K tokens per request; 1,848 conversations, 66% of requests from ones the 1P:1D run never reached (86.2K per request) |
 | More priority for long prompts | idea | bounded at +2.7% reachable (24.2); no run |
-| Decode expert kernels | at the floor (paired arm) | not shown to be at a floor: fp8 experts in the same step read twice the bytes in 1.24 us against 0.93 us; largest open item on the decode, mechanism unknown (24.3) |
+| Decode expert kernels | at the floor (paired arm) | fp4 layers at 1.12x of the weight-copy floor, measured with the wait named; at most 7% of the step, no mechanism (24.3) |
 | Against VR200 | TPU aggregated 0.71x to 0.83x per dollar at p90 about 125 | unchanged as scored; the 4-chip TPU points draw 165K to 172K tokens per request against VR200's 139K to 150K, so at equal depth the ratio would be lower, not higher (inferred) |
 
 Submitted 2026-12-19 05:49 UTC on nap and waiting for quota: `ag2c64` (two aggregated engines, 8 chips, 64
