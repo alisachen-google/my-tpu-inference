@@ -8720,3 +8720,59 @@ the entry above (so the gain column against `ct72c16b` is not a same-hour figure
   chip -3% to +3% at 64 and -6% to +1% at 56 (the decode needs about 50 lanes in the server to stay at cap);
   first-token wait mean -15% and -30%. Falsifiers: the recomputed tokens do not fall (the capacity model is
   wrong), or tok/s per chip falls more than 5% at 64 lanes (the lanes feed the decode).
+
+### 2026-12-19 18:10 UTC: the fourth change fills the decode's memory in the first wave (its falsifier fired); the cause is the record's size; record-size test submitted
+
+**`ov72d7`** (`10e3767612`, `j-4c3d9289-a155-4209-b899`, timed from 17:53 UTC) against its control `ct72c16c`
+(`j-a57020c8-a106-47a7-b44f`, from 17:56), decode per 2 minutes (in transfer: long, outlasted, short):
+
+| Minutes | `ov72d7` rows | in transfer | pre-allocated usage | output tok/s | `ct72c16c` rows | in transfer | pre-allocated usage | output tok/s |
+|---|---|---|---|---|---|---|---|---|
+| 4-6 | 4.3 | 6.4 (1.3, 2.4, 2.6) | 0.22 | 1,267 | 4.2 | 5.3 | 0.29 | 1,274 |
+| 6-8 | 4.2 | 23.3 (3.0, 12.0, 8.3) | 0.70 | 983 | 1.7 | 12.0 | 0.69 | 533 |
+| 8-10 | 9.1 | 23.5 (2.7, 10.9, 10.0) | 0.44 | 1,575 | 4.0 | 11.9 | 0.55 | 940 |
+| 10-12 | 15.7 | 11.1 (2.1, 4.9, 4.0) | 0.25 | 2,294 | 14.8 | 6.9 | 0.19 | 2,111 |
+| 12-14 | 16.0 | 9.9 (3.0, 4.2, 2.7) | 0.13 | 2,423 | 15.3 | 6.6 | 0.18 | 2,246 |
+
+- Live tok/s per chip at 10 minutes: 25,089 against 18,602 (+35%); at 15 minutes `ov72d7` 32,782. So the change
+  gets through the first wave faster than its control. But **the falsifier I set fired**: in the wave every
+  bound is reached (27 in transfer: 3 long, 12 outlasted, 12 short), single status lines show the decode's pool
+  96% to 100% used with pre-allocated usage 0.85 to 0.88, 20 to 40 requests waiting for pre-allocation, and the
+  decode at 1 to 5 rows. `#retracted-req` stays 0. The prefill's queue holds 12 to 23 requests with 3.3M to 3.8M
+  tokens pending (four minutes of work) and runs 1.4 to 1.9 sequences a pass where the third change ran 1.01.
+- **What it shows.** All 27 are long work. The short slots are full of prompts the prefill has to compute
+  again, and each of them holds its whole room on the decode from admission, for minutes, while it waits in the
+  prefill's queue: 24 of them fill the decode's pool. A larger count only moves the wall from the count to the
+  memory. The short turns need the guess to be right, not more room for wrong guesses.
+- **Why the guess is wrong, and the fix that is one setting.** The decode's record of served prefixes
+  (`ServedPrefixes`) is a least-recently-used list of prompt blocks with a budget of 2^26 tokens (64M), set
+  "several times what a prefill's caches hold" so that it never calls a cached turn long. The prefill holds 6.2M
+  tokens on the device and 12.3M on host. Every prompt the prefill has evicted in the last 64M tokens of
+  traffic is therefore "served", takes a short slot and is found out only after twelve transfers have passed
+  it. A record of about the prefill's own size forgets what the prefill forgets, in the same order (both are
+  least-recently-used over the same requests, and the record shares prefix blocks as the tree does). Those
+  prompts are then long before they are admitted: three at a time, the others wait un-admitted and hold no
+  memory. The outlasting rule stays as the correction for what the record still gets wrong.
+- **The cost of the other error** is small: a turn the prefill still holds that the record has forgotten takes
+  a long slot for one pass. In the replay (`repro/reuse.py`) 82 of 4,608 cached turns have a reuse distance of
+  15M to 18.5M tokens and 4 beyond.
+- **Submitted 18:08 UTC**, commit `21ab5ea3bb` (the fourth change plus the review's follow-up: the bound is the
+  larger kind's slots, tests driven by arrivals; no change of behavior at 12 and 3), 72 lanes, cap 16, limit
+  12, long 3, bound 7,168, compile cache restored: `rc72e12` = `j-9eb58892-309a-4a04-9c41`
+  (`SGLANG_DECODE_SERVED_PREFIX_TOKENS=12000000`), `rc72e16` = `j-6355ff0a-b730-490f-a045` (16,000,000), control
+  `ct72c16e` = `j-196e5eff-fc2b-45c2-ae35` (`c6c6f97cbe`). Stored recipes checked: the three settings and the
+  record size on the two runs, limit 12 alone on the control.
+  **Predictions** (against `ct72c16e`): in the first wave outlasted at most 4 (12 in `ov72d7`), the long lane
+  full, pre-allocated usage under 0.45, decode rows above 8 in minutes 6 to 10; over the phase the decode below
+  cap with requests waiting for a slot under 10% (control about 33%, third change 15.9%); tok/s per chip +12% to
+  +18%; cache read within 0.3 point. The 12M run should have fewer outlasted and more turns in the long lane
+  than the 16M run. **Falsifiers:** outlasted above 8 in the first wave (the record is not what lets them in);
+  short requests' first-token p90 above the control's (the record is too small and turns queue in the long
+  lane); gain under +8%.
+- **Cancelled to free the chips** (both mine, both still in warm-up): `ov72d20` `j-081980d7-c907-461d-b517` and
+  `ov64d12` `j-4a0f77d5-b046-4168-90de`, curve points on `10e3767612`, whose wave behavior would have set their
+  results. The cap curve is rerun on the commit that passes.
+- **Compile cache restore, measured**: `ov72b7r` was healthy 27.8 minutes after submission (engines started at
+  7 and 8 minutes, healthy 21 minutes later) against about 51 without the cache. Prediction (under 20) missed;
+  the falsifier (over 35) did not fire. It saves about 23 minutes a job.
+- Review follow-up commit `21ab5ea3bb`: 3 touched test modules pass except the base's four failures; lint clean.
