@@ -8285,3 +8285,23 @@ admissions stop while re-counted transfers are in flight. With bound 16,384 the 
 are admitted as short, get stuck behind the chunked prompt, and are re-counted, so `ov72b16` can fill the sum of
 both limits (15) with them and starve the short lane again. I expect `ov72b16` under `ov72b7`; if it is not,
 the medium requests do not behave as the prefill's sharing rule says.
+
+### 2026-12-19 15:27 UTC: `ov80c7` submitted (80 lanes on `fea0f99a9f`); capacity read
+
+- `ov80c7` = `j-610aa452-209e-4422-a0d2`: `fea0f99a9f`, 80 lanes, cap 16, limit 12, long limit 3, short bound
+  7,168, 45 minutes, default cdk cluster spot nodes. Timed phase about 16:40 to 17:25 UTC. Why now and not after
+  `ov72b7`: a run takes two hours end to end and nothing may cross 00:00 UTC, so a lanes point that waits for
+  the first result costs one of the two rounds left today. Without the slot fix, 80 lanes was 2.3% under 72
+  with three times the first-token wait and timed-phase errors (2026-12-18), because the extra requests only
+  queued for slots.
+- Prediction against `ov72c7`: -2% to +4% tok/s per chip, no failed request, measured cache read within 0.3 pt.
+  Falsifier: more than 3% under `ov72c7`, or failed requests in the timed phase, or the cache read down by more
+  than 0.5 pt (that one gets reported to the user whatever the throughput).
+- Capacity at 15:26 UTC: nap 3 chips free to borrow (45 of its 48 lendable chips are borrowed); gsc
+  `cdk-cluster-queue` still `HoldAndDrain`; default cdk cluster `tpu7x-singlehost-spot` had 36 chips free before
+  this submission. All runs today are on the default cluster's spot nodes; a lost node voids a run.
+- From the two finished exports, uncached tokens per request (share of requests, share of the prefill's tokens):
+  under 7,168: 89.3%, 31.6%; 7,168 to 8,192: 1.5%, 2.0%; 8,192 to 16,384: 4.0%, 7.3%; 16,384 to 65,536: 3.8%,
+  20.7%; 65,536 and more: 1.4%, 38.4% (`ct72c16`). Lowering what the chunked prompt keeps of a pass (1,024) would
+  let only the 1.5% between 7,168 and 8,192 share: not worth a run. The 4.0% between one and two passes cannot
+  share at all, because the prefill tracks one partially computed request at a time.
