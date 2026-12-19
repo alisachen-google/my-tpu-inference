@@ -1651,3 +1651,56 @@ Accuracy: four stress runs over the three commits, the last forcing every prompt
 failed request and no run whose cached rounds stay under its fresh round (right of 144: fresh 107 to 116, cached
 107 to 125). One benchmark run of the hour (`ov72b16`) was lost to a native segmentation fault on the decode
 (`std::thread::detach` in the image's binaries); nothing ties it to the change, and it is a watch item.
+
+### 25.9 What the waves are: the prefill's cache runs out, and the decode guesses from a record four times too long (2026-12-19, 18:20 UTC)
+
+**The stuck transfers are evictions.** Of the requests the decode takes for a short transfer and the prefill
+computes long (129 in `ov72b7`, 109 in its control), three quarters by count and 86% to 91% by tokens have **no
+full KV left on the prefill at all** (4.9M and 6.0M tokens in 45 minutes, 16% to 20% of the prefill's work); the
+missing sliding window, which earlier sections chased, is 0.5M to 0.6M (`repro/wrongkinds.py`). The first wave of
+every run is the same eight conversations: they resume together at minute 5.0 of the timed phase after 11 to 12
+idle minutes, 2.4M tokens of prompt, three of them 543K to 604K tokens, all gone from the prefill.
+
+**The cache cannot be made larger.** The prefill holds 6.2M tokens on the device and 12.3M on host per rank
+(50.4 GB; with the window pools 76.7 GB a rank); its pod uses 796 GiB of a 945 GiB node. Replaying the export
+against a cache of a given size (`repro/reuse.py`; sizes in per-conversation tokens, about a quarter above the
+tree's, which shares prefixes):
+
+| Cache (M tokens) | Least recently used: M tokens recomputed in 45 min | If conversations that are over were dropped at once |
+|---|---|---|
+| 16 | 43.6 | 3.1 |
+| 18.5 | 17.1 | 0.7 |
+| 22 | 6.7 | 0 |
+| 25 | 4.3 | 0 |
+| 31 | 2.8 | 0 |
+
+The live set is 15.5M tokens at the median (17.5M at most). Least-recently-used needs about twice that, because
+a finished conversation is the youngest entry and a live one may be idle for minutes (a parent waits for its
+sub-agents: gap between own turns p90 182 s, p99 959 s). No order the server can compute from what it sees does
+better in the replay (idle time weighed by size or by turns seen; recency of the root conversation is three
+times worse, `repro/evictorder.py`). Knowing that a conversation is over would be worth nearly the whole loss;
+the replay does not say. **So on this hardware the giants come back cold a few times an hour whatever the cache
+does, and the lever is twice the tokens per GB on host (a packed 4.5-bit KV), or fewer lanes.**
+
+**More room for wrong guesses moves the wall to the decode's memory.** The fourth change (`10e3767612`) lets up
+to 27 transfers be in flight. In its first wave all 27 are long work, each holding its whole room on the decode
+while it waits in the prefill's queue: the decode's pool is 96% to 100% used (pre-allocated usage 0.85 to 0.88),
+the short turns cannot be pre-allocated, the decode runs 1 to 5 rows. Against its same-hour control it is +35%
+at 10 minutes and +3% at 20 (`ov72d7`, `ct72c16c`; result to follow). The review-fix commit before it kept
++2.5% (`ov72c7`): there the sum of both limits was reached 21.9% of the phase against 6.0% in the third change.
+Both say the same thing: the third change gained because short turns kept slots, and any rule that lets long
+work, known or found out, take the short turns' slots or the decode's memory gives the gain back.
+
+**The guess is wrong because the record is too long.** The decode calls a request short when the prefix it has
+served before leaves at most 7,168 tokens to compute. Its record of served prefixes is a least-recently-used
+list with a budget of 64M tokens, chosen "several times what the prefill holds" so that no cached turn would be
+called long. The prefill holds about 18M. Everything it evicted within the last 64M tokens of traffic still
+counts as served. Sized like the prefill's cache, the record forgets what the prefill forgets, in the same
+order, and those prompts are long before they are admitted: three at a time, the others un-admitted and holding
+nothing. From the exports (`repro/recordsize.py`, per-conversation units): a record of 16M forgets 80% to 91% of
+the mis-guessed tokens and 3% to 4% of the true short turns (which then take a long slot for one pass); 18.5M
+forgets 69% to 80% and under 1%; 21M 60% and 0.2%. Runs at 12M and 16M of the record's own units, with a
+same-hour control, are in flight (`rc72e12` `j-9eb58892-309a-4a04-9c41`, `rc72e16` `j-6355ff0a-b730-490f-a045`,
+`ct72c16e` `j-196e5eff-fc2b-45c2-ae35`), beside a second same-hour pair of the third change and the third
+change at 64 and 56 lanes.
+
