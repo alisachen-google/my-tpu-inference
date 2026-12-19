@@ -4,6 +4,16 @@ Muse Spark, AgentX, TPU7x. "Aggregated" here is `devjain-tp-best`, the aggregate
 `d-98daa381-510e-4d1f-8641`, not my own reruns of the submission profile (see the correction in README 18.2).
 Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubench-muse/tracemix.py`.
 
+> **Where this stands on 2026-12-19 (sections 19 to 24 are newer than the block below).** Best 1P:1D P/D point:
+> 37,122 to 37,890 tok/s per chip at p90 144 to 147 (8 chips, cap 16, 56 lanes). Best aggregated point: 43,247 at
+> 120.4 (4 chips, 32 lanes). In requests per chip-second the two are level at cap 16 (-1.4% and +0.8%); the tok/s
+> difference is tokens per request, which fall as a run goes deeper into the benchmark's conversation list, and an
+> 8-chip run goes 3.2 to 3.8 times as deep as a 4-chip one (sections 23 and 24). Against the designated target
+> `devjain-tp-best`, P/D is +2.6% at p90 222, +7.4% at p90 253 and -13.7% at p90 113 (23.4). Not yet run: two
+> aggregated engines on 8 chips at 64 lanes, the equal-size comparison. Engine work left: prefill forward 1.2x to
+> 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode experts at most 16% of the step above the read
+> floor, about 4% with a mechanism (24.3). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
+
 <!-- BEST-LINE-START -->
 ## Current state (updated 22:59 UTC, 2026-12-13): three TPU lines
 
@@ -1038,9 +1048,10 @@ Median gap: tok/s per chip -10.7%, requests per chip-second -4.3%, tokens per re
 ### 23.2 Why the prompts differ: the lane count, not the engine
 
 - Measured at equal lanes (section 16): at 32 lanes P/D carried 174.6K tokens per request and aggregated 171.9K.
-  The aggregated engine at 16 lanes carried 146K to 151K. The mix follows the lane count: a fixed handful of very
-  long sessions come early in the benchmark's seeded order and are a fifth of the requests at 32 lanes, an eighth
-  at 48 and more.
+  The aggregated engine at 16 lanes carried 146K to 151K. The mix follows the lane count. (The mechanism given
+  here on 2026-12-19 05:25, "a handful of very long sessions early in the order", was incomplete; section 24.2
+  has the measured one: each lane starts on a conversation that is already long, every later conversation starts
+  from its first turn, and later conversations are shorter.)
 - A 4-chip engine is full at 32 lanes, where requests are longest. An 8-chip pair needs 50 to 56. Any 8-chip
   deployment shares the same few long sessions over twice the chips.
 - Within P/D the mix also moves with the queue under longest-prompt-first: 141.5K, 147.0K and 151.4K at caps 24,
@@ -1076,3 +1087,106 @@ Median gap: tok/s per chip -10.7%, requests per chip-second -4.3%, tokens per re
   35.4K to 35.6K at 169 to 172, 33.7K at 186) lie on the straight line between the two target points (-2.6% to
   +1.3%), but that line understates the aggregated engine: my capped aggregated runs at 32 lanes measured 42,140
   at 129.9 and 39,511 at 167.0 (the table at the top of this section is against those).
+
+## 24. Per-request records: what sets the prompt mix, where a lane's time goes, and the decode step against its floor (2026-12-19, 05:44 UTC)
+
+No new runs (no cluster credentials). Sources: the client's per-request export of finished runs
+(`repro/cyc.py`, `repro/depth.py`) and the decode kernel region traces of 2026-12-18.
+
+### 24.1 The client starts each lane on a long conversation; everything after is fresh and short
+
+One-hour gsc runs. Conversations are numbered by first appearance in the run; "requests each" counts the
+warmup too.
+
+| Conversations | Aggregated, 32 lanes (`j-f3c00dd2-fd79-4752-9caa`) | P/D cap 6, 32 lanes (`j-2c61977c-6d03-445c-b35d`) | P/D cap 16, 56 lanes (`j-14520485-7d21-41c6-bd7f`) |
+|---|---|---|---|
+| 1 to 32 | start at turn 46, first prompt 189K; 22.5 requests each | turn 46, 189K; 23.0 | turn 58, 215K; 17.9 |
+| 33 to 56 | turn 4, 102K; 15.5 | turn 4, 102K; 17.2 | turn 22, 276K; 28.4 |
+| 57 to 100 | turn 0, 39K; 31.2 | turn 0, 39K; 31.6 | turn 5, 76K; 30.2 |
+| 101 to 200 | turn 0, 38K; 12.4 | turn 0, 35K; 13.9 | turn 0, 22K; 12.8 |
+| 201 to 400 | turn 0, 39K; 8.4 (52 reached) | turn 0, 52K; 8.3 (96 reached) | turn 0, 22K; 7.3 |
+| 401 and later | not reached | not reached | turn 0, 22K; 4.1 (548 conversations) |
+| Whole run | 252 conversations, 3,787 timed requests, 165.2K tokens per request | 296; 4,369; 175.7K | 948; 7,065; 154.8K |
+
+- The first conversation of every lane begins mid-way (turn 46 to 58, prompt 189K to 276K). Every conversation
+  after those begins at turn 0 with 22K to 52K and has fewer turns the later it comes.
+- The order is the same across runs with the same lane count: all 252 conversations of the aggregated run are among
+  the 296 of the P/D run at 32 lanes.
+- So tokens per request depend on how many conversations a run consumes. In the 56-lane P/D run, 43% of the
+  requests come from conversations the 32-lane P/D run also reached (237.0K tokens per request) and 57% from
+  conversations it never reached (93.8K, 5.6 requests each). Against the aggregated run the split is 39% at 225.8K
+  and 61% at 109.6K.
+- At equal lanes and duration P/D carried more tokens per request than aggregated (175.7K against 165.2K) while
+  serving more requests (1.209 against 1.047 per second). Longest-prompt-first is the likely reason (requests over
+  200K are 31.6% of P/D's requests and 27.7% of aggregated's); not isolated by a run.
+- Run length adds a little: the same 56-lane setting carried 151.5K in 45 minutes on nap and 154.8K in one hour
+  on gsc.
+
+Consequence: tok/s per chip falls with the size of a deployment on this benchmark, whatever the engine, because a
+deployment that serves more requests per hour goes deeper into the conversation list (here 1.6 to 1.9 times the
+requests and 3.2 to 3.8 times the conversations: 948 against 252 to 296). This is the mechanism behind section 23, and it is why the fair
+comparison is at equal chips and lanes (`ag2c64`, prepared, not run).
+
+### 24.2 Where a lane's time goes (`repro/cyc.py`, timed phase)
+
+Gap is the client's own wait between a response and the conversation's next request. Cycle = gap + TTFT +
+generation.
+
+| Prompt size | Run | Share of requests | Share of tokens | Gap | TTFT mean / p90 | Generation | Cycle | TTFT share |
+|---|---|---|---|---|---|---|---|---|
+| under 50K | P/D 56 lanes (`fw16c`, nap) | 23.0% | 4.1% | 14.1 s | 17.6 / 43.0 s | 4.1 s | 35.9 s | 49% |
+| | aggregated 32 lanes | 13.7% | 2.6% | 7.1 s | 11.1 / 20.7 s | 2.1 s | 20.2 s | 55% |
+| 50K to 100K | P/D | 28.5% | 13.8% | 19.0 s | 5.2 / 10.6 s | 4.5 s | 28.8 s | 18% |
+| | aggregated | 28.5% | 12.8% | 12.3 s | 7.6 / 7.2 s | 4.8 s | 24.7 s | 31% |
+| 100K to 200K | P/D | 24.4% | 22.2% | 22.5 s | 4.0 / 6.8 s | 7.7 s | 34.2 s | 12% |
+| | aggregated | 30.2% | 26.7% | 23.1 s | 6.4 / 6.6 s | 8.2 s | 37.7 s | 17% |
+| 200K to 400K | P/D | 15.8% | 28.0% | 29.4 s | 3.7 / 5.6 s | 8.5 s | 41.6 s | 9% |
+| | aggregated | 22.3% | 37.0% | 28.6 s | 4.1 / 4.2 s | 9.6 s | 42.2 s | 10% |
+| over 400K | P/D | 8.3% | 31.8% | 21.3 s | 5.0 / 7.9 s | 10.0 s | 36.4 s | 14% |
+| | aggregated | 5.4% | 20.9% | 33.7 s | 3.9 / 5.5 s | 15.2 s | 52.8 s | 7% |
+
+- 60% to 70% of a lane's cycle is the client's gap, which the server does not control. The server's part is 9 to
+  15 s of a 29 to 42 s cycle.
+- Requests over 200K are 24% of P/D's requests and 60% of its tokens. They already wait little (TTFT mean 3.7 to
+  5.0 s, median 2.0 to 2.9 s, 9% to 14% of their cycle). Bound on giving them still more priority, with the
+  decode slot time they take removed from the shortest requests: +2.7% tok/s if every long request had today's
+  median TTFT, +6.6% with no wait at all (unreachable). The reachable end is inside the +-3.5% run-to-run spread,
+  so this is not worth a run of its own.
+- Requests under 50K carry the wait instead (P/D: mean 17.6 s, p90 43 s; one hour on gsc: 23.8 and 58 s). They
+  are 4% of the tokens. That is the price of longest-prompt-first, and it is paid by new conversations.
+- A faster decode raises throughput twice: more requests per slot, and long conversations come round sooner
+  (generation is 20% to 29% of their cycle).
+
+### 24.3 The decode step against its floor (microbench, 8 layers, 4-token verify, device 0)
+
+| Case | Step kernel | Experts | Rest of MoE | Attention |
+|---|---|---|---|---|
+| 16 sequences, context 150K | 3.35 ms | 2.06 | 0.29 | 0.94 |
+| 16 sequences, context 16K | 2.92 | 2.03 | 0.29 | 0.54 |
+| 8 sequences, context 150K | 2.25 | 1.52 | 0.21 | 0.51 |
+
+- Each sequence adds 0.14 ms per 8 layers at 150K (1.07 ms over 62 layers; serving fits 0.87 ms per row): 49%
+  experts, 39% attention, 12% other. Context adds 0.40 ms per 134K at 16 sequences, all of it in attention.
+- Experts at 16 sequences: 1,699 expert visits per step, each reading 3.1 MB per device. At 3.5 TB/s (derived
+  figure, section 21.1) the read floor is 1.51 ms; measured 2.06 ms, 1.37x.
+- The 0.55 ms above the floor (16% of the step) is: 0.34 ms outside the expert arms (the trace does not name it;
+  the code has the wait for weights and the loop control there);
+  0.15 ms in the single 8-row arm, which takes 1.24 us per expert against 0.93 us in the paired 4-row arm (427
+  experts with 5 to 8 rows per step); 0.06 ms elsewhere.
+- So expert work can give at most 16% of the decode step, and the only part with a named mechanism (pairing the
+  5-to-8-row experts) is about 4%, unbuilt and unmeasured. The paired arm itself is at 1.04x of the floor.
+- No floor is computed for attention here: which part of the context a step reads was not established.
+
+### 24.4 What this changes
+
+| Statement | Before | Now |
+|---|---|---|
+| Gap of 1P:1D to aggregated at p90 113 to 147 | 10% to 14% in tok/s per chip | 1% to 4% in requests per chip-second; the rest is how deep an 8-chip run goes into the conversation list |
+| Why 2P:2D on 16 chips reads 5% to 7% under 1P:1D | routing and cache placement | not re-examined; a 16-chip run goes deeper still, so its tokens per request must be checked before any other cause |
+| More priority for long prompts | idea | bounded at +2.7% reachable (24.2); no run |
+| Decode expert kernels | at the floor (paired arm) | at most 16% of the step above the floor, about 4% with a mechanism |
+| Against VR200 | TPU aggregated 0.71x to 0.83x per dollar at p90 about 125 | unchanged as scored; the 4-chip TPU points draw 165K to 172K tokens per request against VR200's 139K to 150K, so at equal depth the ratio would be lower, not higher (inferred) |
+
+Not measured and still needed: `ag2c64` (two aggregated engines, 8 chips, 64 lanes) for the equal-size
+comparison, and tokens per request of the 2P:2D runs.
+

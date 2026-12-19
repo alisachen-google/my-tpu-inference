@@ -7403,3 +7403,37 @@ tries: `mkreg16` failed on a stale call in the bench script (fixed in the workin
   lanes). Section 19 had compared the kernels-on line only with our own earlier points.
 - The two prepared aggregated runs (`ag2c64`, `ag1c32`) are controls of the aggregated side. The user asked on
   2026-12-13 not to run many of those, so they wait for a go-ahead as well as for credentials.
+
+### 2026-12-19 05:48 UTC: credentials back; per-request analysis (report section 24); wave submitted
+
+- Credentials restored at 05:46 UTC (bucket copy deleted). nap ubench queue empty.
+- Offline findings since the last entry (report section 24, `repro/cyc.py`, `repro/depth.py`):
+  - The client starts each lane on a conversation that is already long (turn 46 to 58, prompt 189K to 276K);
+    every later conversation starts at turn 0 with 22K to 52K and has fewer turns. Tokens per request therefore
+    fall as a run consumes more conversations: 948 in the 56-lane P/D hour against 252 to 296 at 32 lanes. In the
+    56-lane run 57% of requests come from conversations the 32-lane run never reached (93.8K per request against
+    237.0K for the shared ones). This is the mechanism of section 23; my "handful of long sessions" wording was
+    incomplete.
+  - 2P:2D `rp22` (16 chips, 112 lanes): 4.129 requests/s = 0.258 per chip-second, above 1P:1D's 0.245 to 0.250,
+    at 132.8K tokens per request. Its 5% to 7% lower tok/s per chip is the deeper run, not routing or placement.
+  - A lane's cycle is 60% to 70% the client's own gap. Long prompts (over 200K: 24% of requests, 60% of tokens)
+    wait 3.7 to 5.0 s under longest-prompt-first; more priority for them is bounded at +2.7% reachable.
+  - Decode microbench: experts 1.37x of the weight-read floor; at most 16% of the step, about 4% with a
+    mechanism (5-to-8-row experts run unpaired at 1.24 us against 0.93 us).
+- Lesson: on this benchmark tok/s per chip falls with deployment size and with speed, because later conversations
+  are short. Compare at equal chips and lanes, or in requests per chip-second.
+- Tree: `wt-pd-dflash2` c6c6f97cbe (06d43e0513 plus a microbench-only fix; serving code unchanged).
+
+Wave (nap ubench, 2,700 s):
+
+| Run | What | Prediction | Falsifier |
+|---|---|---|---|
+| `ag2c64` | 2 aggregated engines (12, 4, 64), 8 chips, 64 lanes, session-pinning proxy | 36.5K to 39.5K tok/s per chip at p90 125 to 140; 145K to 152K tokens per request | 41K or more, or 160K or more tokens per request |
+| `ag1c32` | 1 aggregated engine (12, 4, 64), 4 chips, 32 lanes, same client and proxy | 39.5K to 42.5K at p90 125 to 135; 160K to 170K tokens per request | under 38K, or under 155K tokens per request |
+| `p56c16` | 1P:1D cap 16, 56 lanes (control) | 35.4K to 37.9K at p90 143 to 148; TTFT mean 7 to 8 s | outside the seven-run spread |
+| `p52c16` | same, 52 lanes | between the other two | |
+| `p48c16` | same, 48 lanes | requests/s within 5% of the control (the engines, not the lanes, limit at 56); 154K to 160K tokens per request; 36.0K to 38.5K tok/s per chip; TTFT mean 5 s or less | under 35K tok/s per chip: the 56 lanes were needed |
+
+- Why the lane sweep: at 56 lanes the decode is at cap 54% of the time and requests under 50K wait 17.6 s on
+  average. If the engines limit, fewer lanes give the same requests/s with less waiting and a shallower run.
+  With longest-prompt-first and the draft kernels only 56 lanes and more were measured at cap 16.
