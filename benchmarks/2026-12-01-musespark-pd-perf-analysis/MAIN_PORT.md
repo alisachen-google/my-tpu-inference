@@ -8532,3 +8532,29 @@ minutes. Table by `repro/abtab.py` from the two `dccollect.sh` outputs.
   cap 20: 37.5K to 40.5K at p90 112 to 122 (output 2,450 to 2,550 at 20 rows; falsifier: under 36K, or p90
   under 105); cap 12: 33.0K to 35.5K at p90 168 to 180 (2,190 of 2,414 of the cap-16 output; falsifier: under
   32K). No control of their own: the effect is measured at cap 16, these are points for the curve.
+
+### 2026-12-19 17:11 UTC: live read of the review-fix runs: the shared total binds more often than in `ov72b7`; the cap-24 decode's rate by rows; decode memory in a wave
+
+- `ov72c7` (`fea0f99a9f`, `j-5bc4bd6a-5748-4da5-84ed`, timed phase from 16:41 UTC) at 25 minutes: 33,115 tok/s
+  per chip, where `ov72b7` read 34,997 and its control 33,779 at their 25 minutes. It has no same-hour control
+  (it started 29 minutes after them), so the 5% is not a measured loss, but the decode table shows a mechanism:
+  rows running 2.6, 6.6 (minutes 6 to 10), then 13.0, 12.4, 7.8, 12.4, 12.8 in five later intervals, each with
+  12.4 to 15.0 in transfer made of **3 long + 6 to 10 outlasted + 2 to 5 short**. In `ov72b7` a re-counted
+  transfer took a long slot, so no known-long request was admitted while three or more were stuck, and the sum
+  stayed under 15 after the first wave (at most 9.6). The review fix keeps the three long slots for known-long
+  requests, which is fair to them and adds three to a sum that is capped at 15. My prediction for `ov72c7`
+  ("within 2% of `ov72b7`", falsifier more than 3% under) is likely to fail, for a reason the fourth change
+  removes (no shared total). `ov80c7` (80 lanes, same commit) shows the same: 2.2 to 6.3 rows in minutes 16 to 20
+  with 15 in transfer and 57 to 63 requests waiting.
+- **Decode memory in a wave** (`pre-allocated usage` on the status lines): 0.57 and 0.44 in `ov72c7`'s first
+  wave, 0.63 in `ov80c7`'s, **0.76 to 0.80 in `ov96c24`'s** (2.3 rows running, 14.5 in transfer, 88 waiting). The
+  stuck transfers are whole prompts and the decode holds room for each from admission. So the fourth change
+  (`10e3767612`, up to 27 in transfer) will run into the decode's pool in a wave, not into a count: the falsifier
+  I set for it (pre-allocated usage above 0.8) is likely to fire. What that costs is to be read from `ov72d7`
+  (warm-up from about 17:30, first wave about 18:00): if the short turns still flow in whatever room is left,
+  it is a gain; if the decode's cache is emptied and every turn needs its whole KV sent, it may not be.
+- **The cap-24 decode by rows running** (`ov96c24`, status lines): 8 rows 1,963 tok/s, 14 rows 2,156, 16 rows
+  2,314, 18 rows 2,436, 20 rows 2,632 (132 a row). Against the cap-16 engine (16 rows 2,414): the same engine
+  compiled for 24 is 4% slower at 16 rows and 9% faster at 20. So a cap above 16 does add output once the decode
+  is fed (+9% at 20 rows for interactivity 132 against 151); the earlier "cap above 16 gives nothing" was
+  measured slot-starved. `ov72d20` (cap 20) is the run that tests it end to end.
