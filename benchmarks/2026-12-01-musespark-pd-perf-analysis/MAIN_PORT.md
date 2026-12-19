@@ -7849,3 +7849,26 @@ Wave (nap ubench, 2,700 s):
   tok/s per chip** (control 36,931), request rate 1.84 to 1.93 per second (control 1.75), no timed-phase error,
   share of the phase below cap with requests waiting for a slot under 8% (control 19.5%). Falsifier unchanged:
   under 38K, or 5 or more timed-phase errors.
+
+### 2026-12-19 09:32 UTC: where the requests the decode waits for are (`repro/pipeline.py`)
+
+| Run | Decode state | Share of the phase | Decode: transfers in flight | Prefill: in the batch | In its waiting queue | In its bootstrap queue | Prefilled, KV in transfer |
+|---|---|---|---|---|---|---|---|
+| `p56c16` | at cap | 58.1% | 3.6 | 1.57 | 1.01 | 0.65 | 1.73 |
+| `p56c16` | below cap, waiting for a slot | 13.1% | 11.9 | 1.94 | 8.21 | 15.76 | 1.60 |
+| `p56c16` | below cap, transfers in flight, none waiting | 25.7% | 3.3 | 1.42 | 0.94 | 0.25 | 1.43 |
+| `p56c16` | below cap, nothing on the way | 3.1% | 0.0 | 1.12 | 0.00 | 0.05 | 1.20 |
+| `p64c16` | at cap | 70.3% | 5.0 | 1.71 | 1.97 | 5.49 | 1.89 |
+| `p64c16` | below cap, waiting for a slot | 13.5% | 11.5 | 1.93 | 7.71 | 26.05 | 1.70 |
+| `p64c16` | below cap, transfers in flight, none waiting | 13.0% | 2.3 | 1.36 | 0.41 | 0.14 | 1.46 |
+
+- The prefill's count of prefilled requests whose KV is in transfer reads 1.2 even when the decode has no transfer
+  in flight, so about 1.2 of it is bookkeeping lag on the prefill side, not requests the decode waits for. Real
+  time in the KV transfer is at most 0.2 to 0.7 requests: the transfer itself is not where the wait is.
+- With the decode below cap and nothing waiting for a slot, the 2.3 to 3.3 requests on the way are in the prefill
+  batch (1.4) or one place behind it. The prefill serves one batch at a time and its device is busy 66.5% in
+  that state. More lanes shrink that state (25.7% of the phase at 56 lanes, 13.0% at 64) by keeping more
+  requests on the way; the slot fix is what lets more lanes do that without lengthening the blocked time.
+- So the order of levers at cap 16 is: slot fix (+5% to +10% of output where blocked), then lanes (turn
+  prefill-bound seconds into at-cap seconds), then the prefill pipeline's host waits (16% of its time in
+  `evict_for_alloc`), which only pay once the decode is at cap less than the prefill is busy.
