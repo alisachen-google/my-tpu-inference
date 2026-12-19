@@ -7692,7 +7692,7 @@ Wave (nap ubench, 2,700 s):
   minutes). I under-weighted the token mix: the request rate is the same at both lane counts, and all of the gain
   is 3.4% more tokens per request.
 - Against the equal-size aggregated pair (`ag2c64`, same 64 lanes, 8 chips): 38,177 against 34,891 at 40.5
-  minutes, +9.4%, at p90 142.4 against 129.5. TTFT is the cost: 13.5 s mean against 12.5 s.
+  minutes, +9.4%, at p90 142.4 against 129.5, with TTFT level (13.5 s mean against 12.5 s).
 - Cache hit rate did not fall (96.5% to 97.0% of prompt tokens).
 - Both runs' jobsets and launcher ConfigMaps are deleted; no chips held.
 
@@ -7730,7 +7730,7 @@ Wave (nap ubench, 2,700 s):
   that has a slot but does not fit still ends the pass, so large requests keep their place. The kind is recorded
   on the waiting request (one prefix match, undone the way the not-fits path undoes it) and counted again from
   the actual match at admission. No new on/off switch: it is how the limit works.
-- CPU unit tests first: 12 new tests (slot accounting, short past long, long past short, both full, no second
+- CPU unit tests first: 14 new tests (slot accounting, short past long, long past short, both full, no second
   match while waiting, reclassification at admission, window tail not counted, no limit, state-binding cache,
   not-fits still ends the pass). The tests found one bug before any chip did: iterating the transfer queue
   yields bare requests, not the records that carry the kind.
@@ -7739,3 +7739,17 @@ Wave (nap ubench, 2,700 s):
   137 to 143 (more sequences running per step); decode running mean above 13.8 of 16; TTFT mean 5.5 to 7.3 s.
   Falsifier: under 37.8K, or decode running mean under 13.3, or any timed-phase error or cache hit rate under
   96%. For 64 lanes (`sl64c16` against 38,177 at 40.5 minutes): 39.1K to 40.6K at 40.5 minutes.
+
+### 2026-12-19 09:07 UTC: fix committed, `sl56c16` submitted and waiting for quota
+
+- Branch `muse-main-pd-slots`, commit `3378af5d4f` (on `c6c6f97cbe`). Wider CPU suites (decode, disaggregation,
+  scheduling): 753 pass on the changed tree and 739 on the unchanged one; the same 21 fail in both (optional
+  modules missing in this environment).
+- Local test environment rebuilt: the host's C library lacks the float128 functions the wheels need, so the tests
+  run in an `ubuntu:24.04` container with the tree and the venv mounted (`tmp/ut.sh <tree> <pytest args>`).
+- Cohort at 09:04: 596 of 615 chips used, 19 unused; default cdk cluster 0 free chips (spot pools only); gsc
+  queues all on HoldAndDrain. `sl56c16` submitted at 09:04:57 to the nap ubench queue; Kueue answers
+  "insufficient unused quota in flavor tpu7x-flavor", so it waits and displaces nobody. One run at a time.
+- Lane time (`repro/shortwait.py`): on P/D, short requests' waits above their 2.1 s median take 17% of all lane
+  time at 56 lanes, 31% at 64 and 41% at 72; the aggregated engine keeps the short p90 at 7 s and makes the long
+  prompts wait instead (median 45 s against 7 s on P/D). Table in report 25.2.

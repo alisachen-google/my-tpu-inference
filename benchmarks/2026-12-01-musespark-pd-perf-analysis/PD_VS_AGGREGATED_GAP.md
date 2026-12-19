@@ -9,8 +9,12 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > 120.4 (4 chips, 32 lanes). In requests per chip-second the two are level at cap 16 (-1.4% and +0.8%); the tok/s
 > difference is tokens per request, which fall as a run goes deeper into the benchmark's conversation list, and an
 > 8-chip run goes 3.2 to 3.8 times as deep as a 4-chip one (sections 23 and 24). Against the designated target
-> `devjain-tp-best`, P/D is +2.6% at p90 222, +7.4% at p90 253 and -13.7% at p90 113 (23.4). Not yet run: two
-> aggregated engines on 8 chips at 64 lanes, the equal-size comparison. Engine work left: prefill forward 1.2x to
+> `devjain-tp-best`, P/D is +2.6% at p90 222, +7.4% at p90 253 and -13.7% at p90 113 (23.4). **Equal-size
+> comparison, run on 2026-12-19 (section 25):** on the same 8 chips two aggregated engines read 35,079 at p90
+> 129.5, and 1P:1D P/D 37,432 at 143.7 (56 lanes) and 38,177 at 142.4 (64 lanes, 40.5 minutes): P/D +6.7% and
+> +9.4%. The 43,247 target is a one-hour, 4-chip figure; at 45 minutes it reads 41,036. Found the same day: the
+> decode's transfer slots are held by cold prompts through their whole prefill, which leaves 7% of decode capacity
+> empty (25.3); a fix is on branch `muse-main-pd-slots`, its run is queued. Engine work left: prefill forward 1.2x to
 > 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run 8% above their copy-only
 > time, at most 5% of the step (24.3); packed 4.5-bit KV storage would give a pool 1.78 times larger (24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
 
@@ -1215,7 +1219,7 @@ attention between layer kinds is assumed equal):
 | Other | 0.5 | 2% | |
 | Total | about 23.6 | | serving median at 13 to 16 running: 19.4 ms at the run's own context mix |
 
-- The two rows without a floor, opened up (08:20 UTC; `mkreg16d` inner regions for the split, the level-1 trace
+- The two rows without a floor, opened up (08:14 UTC; `mkreg16d` inner regions for the split, the level-1 trace
   for the totals, because the markers inside the per-sequence loop add 0.23 ms per 8 layers; 16 sequences):
 
   | Region | ms per 8 layers | In a 62-layer step | Share of the step |
@@ -1307,6 +1311,105 @@ Each lane starts on one conversation that is already long. Timed phase only (`re
 | Decode expert kernels | at the floor (paired arm) | measured three ways: 8% above copy-only time, copy rate does not rise with ring depth; at most 5% of the step (24.3) |
 | Against VR200 | TPU aggregated 0.71x to 0.83x per dollar at p90 about 125 | unchanged as scored; the 4-chip TPU points draw 165K to 172K tokens per request against VR200's 139K to 150K, so at equal depth the ratio would be lower, not higher (inferred) |
 
-Submitted 2026-12-19 05:49 UTC on nap and waiting for quota: `ag2c64` (two aggregated engines, 8 chips, 64
-lanes), `ag1c32`, and 1P:1D at cap 16 with 56, 52 and 48 lanes.
+Submitted 2026-12-19 05:49 UTC on nap: `ag2c64` (two aggregated engines, 8 chips, 64 lanes), `ag1c32`, and 1P:1D
+at cap 16 with 56 and 64 lanes. Results in section 25.
+
+## 25. Equal size and equal run length; why the decode runs short of requests (2026-12-19, 09:07 UTC)
+
+All runs in this section: nap, 2,700 s timed phase, image `main-1f9d9f683c`, tree `muse-main-pd-dflash2`
+(`c6c6f97cbe`) unless stated. Scripts: `repro/window.py`, `repro/intv.py`, `repro/agbal.py`, `repro/stalls.py`,
+`repro/slotblock.py`, `repro/shortwait.py`.
+
+### 25.1 The comparison at equal size
+
+| Run | Layout | Chips | Lanes | Tok/s per chip at 45 min | at 40.5 min | Requests per chip-second | Tokens per request | Interactivity p90 / p50 | TTFT mean / p90 |
+|---|---|---|---|---|---|---|---|---|---|
+| `j-f3c00dd2-fd79-4752-9caa` (cdk, one hour: 43,247) | one aggregated engine | 4 | 32 | 41,036 | | 0.262 | 165.2K over the hour | 120.4 over the hour | |
+| `ag1c32` | one aggregated engine | 4 | 32 | 39,900 | 39,336 | 0.262 | 152.5K | 132.4 / 161.1 | 9.1 / 10.3 s |
+| `ag2c64` | two aggregated engines, session-sticky proxy | 8 | 64 | 35,079 | 34,891 | 0.236 | 148.4K | 129.5 / 157.9 | 12.5 / 16.5 s |
+| `fw16c` (2026-12-17) | 1P:1D, cap 16 | 8 | 56 | 37,122 | 36,773 | 0.245 | 151.5K | 144.1 / 161.3 | 7.5 / 14.3 s |
+| `p56c16` | 1P:1D, cap 16 | 8 | 56 | 37,432 | 36,756 | 0.246 | 151.9K | 143.7 / 159.6 | 7.3 / 15.2 s |
+| `p64c16` (cut at 40.5 min by the run limit) | 1P:1D, cap 16 | 8 | 64 | | 38,177 | 0.249 | 153.6K | 142.4 / 159.5 | 13.5 / 30.8 s |
+
+- **Run length.** The 43,247 target is a one-hour figure. Cut to its first 45 minutes the same run reads 41,036:
+  its last 15 minutes carry 215K tokens per request. The nap rerun at 45 minutes reads 39,900 with the same
+  request rate (1.047 requests/s). 5.4% of the target is run length, 2.7% cluster and run difference.
+- **Size.** A second aggregated engine behind session-count routing costs 12% per chip (39,900 to 35,079): the
+  proxy places the same number of sessions on each engine but not the same work. One engine ran at 33.5K per
+  chip with a queue of 14, the other at 37.4K.
+- **P/D against aggregated on the same 8 chips:** +6.7% at 56 lanes (37,432 against 35,079) and +9.4% at 64
+  lanes (38,177 against 34,891 at 40.5 minutes), at a higher p90 interactivity (143.7 and 142.4 against 129.5)
+  and with TTFT lower at 56 lanes and level at 64.
+- **P/D against one aggregated engine on 4 chips,** the smaller deployment: -6.2% at 56 lanes and -2.9% at 64
+  lanes (38,177 against 39,336 at 40.5 minutes). The request rate per chip-second is 5% lower (0.249 against
+  0.262); tokens per request are level.
+- 64 lanes against 56 on P/D: +3.9% at 40.5 minutes, all of it tokens per request (+3.4%); the request rate is
+  unchanged, p90 falls 1.3% and TTFT doubles. Cache hit rate 96.5% to 97.0% in every run.
+
+### 25.2 Who waits for the first token (`repro/shortwait.py`; short: at most 16,384 uncached prompt tokens)
+
+| Run | Kind | Requests | TTFT median | mean | p90 | p99 | Share of lane time in TTFT | Of which above the kind's median |
+|---|---|---|---|---|---|---|---|---|
+| `p56c16` | short | 5,122 | 2.1 s | 6.9 s | 13.5 s | 82.2 s | 23.1% | 17.4% |
+| `p56c16` | long | 237 | 7.0 s | 17.6 s | 45.8 s | 144.2 s | 2.7% | 1.9% |
+| `p64c16` | short | 4,655 | 3.4 s | 13.0 s | 28.3 s | 157.6 s | 38.3% | 30.7% |
+| `p64c16` | long | 243 | 11.6 s | 29.3 s | 89.4 s | 138.0 s | 4.5% | 3.2% |
+| `fw16l72` (72 lanes) | short | 4,497 | 4.3 s | 21.0 s | 51.9 s | 275.8 s | 48.2% | 40.9% |
+| `ag1c32` | short | 2,713 | 2.0 s | 6.4 s | 7.3 s | 116.5 s | 19.8% | 14.7% |
+| `ag1c32` | long | 134 | 45.5 s | 64.7 s | 146.7 s | 185.9 s | 10.0% | 5.3% |
+| `ag2c64` | short | 4,917 | 2.5 s | 8.8 s | 12.4 s | 153.3 s | 24.7% | 19.3% |
+| `ag2c64` | long | 239 | 74.7 s | 89.2 s | 203.9 s | 322.5 s | 12.2% | 5.3% |
+
+- 96% of requests are short, and half of them get their first token in about 2 s on either engine. The two
+  engines differ in who pays: P/D with longest-prompt-first serves a long prompt in 7 s (median) and lets one
+  short request in ten wait over 13 s; the aggregated engine makes the long prompts wait 45 s and keeps the
+  short p90 at 7 s.
+- On P/D the lanes spend 17% of their time in short requests' waits above the 2.1 s median at 56 lanes, 31% at
+  64 lanes and 41% at 72. That is the queue the extra lanes join: the request rate does not rise with them.
+
+### 25.3 The cause: transfer slots held through whole prefills
+
+- P/D runs have gaps of 10 to 40 s without one completed request (`repro/stalls.py`): 1 to 5 per run; the
+  aggregated runs have none. In the engine logs of such a gap (`fw16c`, 13:51 to 13:52) a wave of new
+  conversations is in the prefill (pending tokens 2.3M, single-sequence 8,192-token passes with `cached=0`).
+- The decode limits the requests whose KV is in transfer to 12 (`SGLANG_DECODE_MAX_TRANSFER_REQS`, there so
+  that incoming KV cannot take the pool from the running batch). It grants the slots longest prompt first, and
+  a request holds its slot from pre-allocation until its KV has arrived, which includes its whole prefill. The
+  cold prompts take all 12 for tens of seconds. A short turn cannot get a slot, and without one the prefill
+  never sees it: it stays in the prefill's bootstrap queue, out of reach of chunk sharing (which is on). The
+  decode's running batch drains, to 1 of 16 in the worst seconds.
+- Size (`repro/slotblock.py`; seconds in which all 12 slots are held, requests wait for one and the decode is
+  below its cap):
+
+  | Run | Lanes | Share of the timed phase | Decode capacity empty in that time | Share of all empty running slots |
+  |---|---|---|---|---|
+  | `fw16c` | 56 | 12.8% | 7.1% | 35% |
+  | `p56c16` | 56 | 13.1% | 7.4% | 38% |
+  | `p64c16` | 64 | 12.8% | 6.2% | 37% |
+  | `fw16l72` | 72 | 24.3% | 17.3% | 67% |
+  | `fw24c56` (cap 24) | 56 | 13.2% | 9.0% | n/a |
+
+- The slot holders are few: 4.4% of requests have more than 16,384 uncached tokens and carry 49% of all uncached
+  tokens (5.6% and 62% at 72 lanes).
+- This is also why "more lanes at cap 16" closed without a gain on 2026-12-17: more lanes bring more new
+  conversations at once, the slots stay blocked twice as long, and the request rate falls.
+
+### 25.4 The change (branch `muse-main-pd-slots`, commit `3378af5d4f`; result pending)
+
+- Short and long transfers each get the limit's slots to themselves. A request is long when the reusable prefix
+  the decode does not hold is above `SGLANG_DECODE_SHORT_TRANSFER_TOKENS` (default 16,384, two prefill passes).
+  When one kind's slots are taken the pre-allocation pass goes on to requests of the other kind instead of
+  stopping.
+- Unchanged: the memory admission. A request that has a slot but does not fit still ends the pass, so a large
+  request keeps its place and nothing already cached is evicted for a request that cannot be admitted.
+- The kind is found by the same prefix match admission uses and released the same way the not-fits path
+  releases it; it is recorded on the waiting request so later passes skip it without a second match, and it is
+  counted again from the actual match at admission. With a cache whose match binds recurrent state the request
+  is not classified ahead and the limit works as before.
+- No on/off switch: it is how the limit works. One tunable (the token bound).
+- Tests: 14 new CPU unit tests; the 753 that pass in the wider decode and disaggregation suites include every
+  test that passed before the change (21 fail in both trees for want of optional modules).
+- Prediction for `sl56c16` (56 lanes, cap 16) against `p56c16`: 38.3K to 39.9K tok/s per chip (+2.5% to +6.5%)
+  from the request rate, p90 137 to 143, decode running mean above 13.8 of 16. Falsifier: under 37.8K, or a
+  running mean under 13.3, or any timed-phase error, or a cache hit rate under 96%.
 
