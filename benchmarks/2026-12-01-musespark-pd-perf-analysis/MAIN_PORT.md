@@ -9299,3 +9299,61 @@ jobs: `ct64c20b` = `j-ea9e6058-6367-4677-8529`, `ov64f20b` = `j-d11cd9cb-736f-46
   states what is in transfer at most). Branch `muse-main-pd-slots`, not pushed.
 - Jobs deleted after collection: `j-d11cd9cb-736f-4683-b2c3`, `j-ea9e6058-6367-4677-8529`,
   `j-d1db8af4-ab1d-4d2c-be5b`, `j-3397a2ab-3b07-4f0a-a6da`. Still running: `ov64f14`, `ov64f12`, `ov56f12`.
+
+### 2026-12-19 22:24 UTC: cap 14 at 64 lanes is on the aggregated line (-0.5%), not above it; new points on the dashboard
+
+| Run | tok/s per chip | p90 interactivity | p50 | First-token wait mean / p90 (s) | Requests | Decode at cap | Rows running | Aggregated line at this p90 | Against the line |
+|---|---|---|---|---|---|---|---|---|---|
+| cap 16, 64 lanes, head (20:17) `j-6f5fbd8b-ec5a-4390-b360` | 38,308 | 142.8 | 158.3 | 13.4 / 29.4 | 5,469 | 70.1% | 13.6 of 16 | 38,272 | +0.1% |
+| cap 14, 64 lanes, head (21:34) `j-d53292a8-7866-42eb-9241` | 36,986 | 152.8 | 168.2 | 15.8 / 33.0 | 5,176 | 76.0% | 12.4 of 14 | 37,176 | -0.5% |
+
+Against the best cap-16 run of the evening (not a pair: 80 minutes apart; the first column is the cap-16 run):
+
+| Metric | `ov64f16b` (cap 16) | `ov64f14` | Gain |
+|---|---|---|---|
+| tok/s per chip (result file) | 38,308 | 36,986 | -3.5% |
+| Requests completed | 5,469 | 5,176 | -5.4% |
+| Requests per second | 2.007 | 1.897 | -5.5% |
+| Tokens per request (K) | 152.7 | 155.9 | +2.1% |
+| Interactivity p90 (tok/s) | 142.8 | 152.8 | +7.0% |
+| Interactivity p50 (tok/s) | 158.3 | 168.2 | +6.3% |
+| First-token wait, mean (s) | 13.4 | 15.8 | +17.9% |
+| First-token wait, p90 (s) | 29.4 | 33.0 | +12.2% |
+| Short requests: first-token wait median (s) | 3.4 | 3.9 | +14.7% |
+| Short requests: p90 (s) | 25.2 | 28.0 | +11.1% |
+| Long requests: first-token wait median (s) | 12.0 | 15.8 | +31.7% |
+| Long requests: p90 (s) | 109.8 | 123.8 | +12.8% |
+| Decode at cap (share of the phase) | 70.1% | 76.0% | +5.9 pt |
+| Decode below cap with requests waiting for a slot | 16.3% | 12.8% | -3.5 pt |
+| Decode below cap, transfers in flight, none waiting | 11.0% | 9.1% | -1.9 pt |
+| Decode rows running (mean) | 13.6 | 12.4 | -8.8% |
+| Waiting for pre-allocation (mean) | 6.1 | 8.0 | +31.1% |
+| In transfer (mean) | 6.6 | 6.4 | -3.0% |
+|   of which outlasted their slot | 1.6 | 1.5 | -0.1 |
+| Completion gaps of 10 s or more (s) | 0 | 0 | n.a. |
+jobs: `ov64f16b` = `j-6f5fbd8b-ec5a-4390-b360`, `ov64f14` = `j-d53292a8-7866-42eb-9241`
+
+- **Prediction** (20:43): 36.5K to 38.5K at p90 153 to 162, 0% to +5% against the line. **Outcome**: 36,986 at
+  p90 152.8, -0.5% against the line (37,176). Throughput in range; interactivity at the range's lower edge; the
+  "above the line" part did not happen. Falsifier (more than 2% under the line): not fired.
+- Why not above: two rows fewer cost 4.4% of the output (2,066 against 2,161 tok/s; 12.4 rows running against
+  13.6) and buy 7.0% of p90 interactivity (152.8 against 142.8). The line's slope between its two nearest points
+  is 110 tok/s per chip for a point of p90: 10 points of p90 are worth 1,100, and the run gave up 1,322. P/D's
+  curve and the aggregated line are parallel here: a smaller cap moves along the line, not across it.
+- Cache read 96.60% (cap 16 runs of the evening: 96.49% to 96.65%). No request failed.
+- First-token wait rises (mean 13.4 to 15.8 s): the same 64 lanes queue for 14 rows.
+
+**Dashboard** `d-98daa381-510e-4d1f-8641` (at the user's request, 22:18 UTC): two sheets added.
+`alisachen-muse-tpu7x-pd-slots-agentx` holds the changed tree's runs at 64 and 56 lanes
+(`j-6f5fbd8b-ec5a-4390-b360`, `j-08ce4226-53f3-4839-ac43`, `j-b904b56f-8400-4da8-a9eb`,
+`j-8d2dfe21-3fc5-41eb-8e8a`, `j-ce39b4b6-7fa1-4362-a897`, `j-d11cd9cb-736f-4683-b2c3`,
+`j-f8aa37ae-1efa-4a7e-8a7a`, `j-d1db8af4-ab1d-4d2c-be5b`, `j-d53292a8-7866-42eb-9241`);
+`alisachen-muse-tpu7x-pd-slots-ctrl-agentx` the unchanged tree of the same pool and evening
+(`j-519149b6-7fd6-41e4-82c3`, `j-3397a2ab-3b07-4f0a-a6da`, `j-97dfd3df-07cc-428e-9c41`,
+`j-ea9e6058-6367-4677-8529`). On `alisachen-muse-tpu7x-pd-best-frontier`: `j-6f5fbd8b-ec5a-4390-b360`
+(38,308 at 142.8) and `j-d53292a8-7866-42eb-9241` (36,986 at 152.8), both undominated there. Not on the dash:
+the 72-lane runs (same p90, lower throughput) and the two runs with a non-default record size. The jobs publish
+their own results on the default cluster; `repro/dashrows.sh <tag | job ids>` prints what a dash plots.
+
+Job deleted after collection: `j-d53292a8-7866-42eb-9241`. Still running: `ov64f12`, `ov56f12` (timed from
+about 22:19 UTC).
