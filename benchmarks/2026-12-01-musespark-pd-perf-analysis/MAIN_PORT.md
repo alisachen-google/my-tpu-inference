@@ -9119,3 +9119,7 @@ jobs: `ct72c16e` = `j-196e5eff-fc2b-45c2-ae35`, `rc72e12` = `j-9eb58892-309a-4a0
   against the line at its p90; cap 12: 34.5K to 36.5K at p90 166 to 178, 0% to +5% against the line.
   **Falsifier** for each: more than 2% under the line. First-token wait rises (more ready requests queue for a
   row); that is the trade the user accepted.
+- Also submitted 20:43 UTC: `ov56f12` = `j-0ee5d6c4-773a-4e01-a2d9` (head, 56 lanes, cap 12). At cap 16 the decode
+  starved 22% of the phase at 56 lanes; twelve rows need less feed, and 56 lanes had the lowest first-token wait
+  (6.3 s) and as few evictions as 64. **Prediction:** 34.5K to 36.5K at p90 168 to 180, first-token wait mean
+  under 15 s, 0% to +5% against the line. **Falsifier:** more than 2% under the line.
