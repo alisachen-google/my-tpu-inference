@@ -21,10 +21,12 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > lost 8.7% against a same-hour control (33,438 against 36,614, no errors, cache read 96.2% against 96.4%; 25.6):
 > the guess is wrong for prompts the prefill has to recompute and for requests too long to share a prefill pass,
 > and those fill the short slots. **A third version reads the outcome instead: a short transfer that later transfers keep
-> arriving before gives its slot back. Measured against a same-hour control at 72 lanes, cap 16: 37,735 against
-> 34,276 tok/s per chip, +10.1%, requests +13.8%, cache read 96.31% against 96.07%, no failed request, p90
-> interactivity 139.7 against 141.8, first-token wait p90 45 s against 83 s (25.8).** A fourth version that lets
-> short transfers keep going beside a backlog of stuck ones, and cap 20 and cap 12 points, are in flight. With
+> arriving before gives its slot back; a fourth gives those stuck transfers a bound of their own. Seven same-hour
+> pairs against the unchanged tree (five at 72 lanes, two at 64; default cluster): +10.1%, +10.7%, +2.4%, +7.5%,
+> +0.3%, +4.8%, +7.0% tok/s per chip: mean +6.1%, standard error 1.5 points. First-token wait falls 12% to 28%,
+> cache read is level (-0.04 point on average), no failed request on the changed tree (25.8, 25.10).** The best
+> point of that evening is 64 lanes, cap 16: 37,228 to 38,308 at p90 141 to 143, on the aggregated line (-3.3% to
+> +0.1%). Cap 20 and 24 add no throughput and cost 22% to 30% of the interactivity (25.10). With
 > the decode fed its own ceiling shows: about 2,400 to 2,500 output tok/s from 14 rows up. Engine work left: prefill forward 1.2x to
 > 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run 8% above their copy-only
 > time, at most 5% of the step (24.3); packed 4.5-bit KV storage would give a pool 1.78 times larger (24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
@@ -1703,4 +1705,79 @@ forgets 69% to 80% and under 1%; 21M 60% and 0.2%. Runs at 12M and 16M of the re
 same-hour control, are in flight (`rc72e12` `j-9eb58892-309a-4a04-9c41`, `rc72e16` `j-6355ff0a-b730-490f-a045`,
 `ct72c16e` `j-196e5eff-fc2b-45c2-ae35`), beside a second same-hour pair of the third change and the third
 change at 64 and 56 lanes.
+
+### 25.10 The slot change is worth 6%; the best point is 64 lanes at cap 16, on the aggregated line; what is left (2026-12-19, 21:14 UTC)
+
+**The size of the change.** One pair is one control and one changed run on the same pool in the same hour, 45
+minutes timed, 8 chips. Changed runs are the third change (`60cfb40a8e`), the fourth (`10e3767612`) and its
+follow-up `21ab5ea3bb` (same behavior at these settings), two of them with a smaller record of served prefixes.
+
+| Pair (UTC) | Lanes, cap | Control | Changed | Gain | First-token wait, mean | Cache read |
+|---|---|---|---|---|---|---|
+| 16:00 `ct72c16b` / `ov72b7` | 72, 16 | 34,276 | 37,735 | +10.1% | 27.1 to 19.5 s | 96.07% to 96.31% |
+| 17:55 `ct72c16c` / `ov72d7` | 72, 16 | 32,696 | 36,207 | +10.7% | 25.2 to 21.7 s | 96.03% to 96.17% |
+| 18:35 `ct72c16d` / `ov72b7r` | 72, 16 | 34,919 | 35,774 | +2.4% | 25.6 to 21.7 s | 95.97% to 95.99% |
+| 19:05 `ct72c16e` / `rc72e12` | 72, 16 | 35,073 | 37,716 | +7.5% | 24.5 to 19.8 s | 96.29% to 95.94% |
+| 19:05 `ct72c16e` / `rc72e16` | 72, 16 | 35,073 | 35,168 | +0.3% | 24.5 to 20.9 s | 96.29% to 96.04% |
+| 20:20 `ct64c16` / `ov64f16b` | 64, 16 | 36,556 | 38,308 | +4.8% | 15.2 to 13.4 s | 96.51% to 96.53% |
+| 20:18 `ct64c20` / `ov64f20` | 64, 20 | 34,395 | 36,809 | +7.0% | 14.8 to 12.4 s | 96.28% to 96.40% |
+| **Mean of seven** | | | | **+6.1%** (standard error 1.5) | -12% to -28% | -0.04 pt |
+
+A single run has a standard deviation of about 3%, so single pairs read between 0% and +11%. Section 25.8 called
+the first pair "+10.1%, a gain"; the sign was right and the size was a third too high. Completion gaps of 10 s or
+more fall by 85% to 100% in every pair: the change removes the stalls, and what a stall costs depends on how
+deep that hour's waves are.
+
+**The operating point.** 64 lanes, cap 16, same evening and pool (the line is the four `devjain-tp-best` jobs):
+
+| Run | tok/s per chip | p90 interactivity | p50 | First-token wait mean / p90 (s) | Requests | Decode at cap | Rows running | Aggregated line at this p90 | Against the line |
+|---|---|---|---|---|---|---|---|---|---|
+| cap 16, head (19:53) `j-b904b56f-8400-4da8-a9eb` | 37,228 | 140.8 | 157.5 | 13.9 / 28.8 | 5,302 | 68.3% | 13.3 of 16 | 38,491 | -3.3% |
+| cap 16, head (20:17) `j-6f5fbd8b-ec5a-4390-b360` | 38,308 | 142.8 | 158.3 | 13.4 / 29.4 | 5,469 | 70.1% | 13.6 of 16 | 38,272 | +0.1% |
+| cap 16, third change (18:40) `j-08ce4226-53f3-4839-ac43` | 38,083 | 142.5 | 157.7 | 13.8 / 29.2 | 5,449 | 73.7% | 13.7 of 16 | 38,305 | -0.6% |
+| cap 16, control (20:22) `j-519149b6-7fd6-41e4-82c3` | 36,556 | 145.2 | 159.3 | 15.2 / 33.3 | 5,144 | 66.3% | 12.8 of 16 | 38,009 | -3.8% |
+| cap 20, head (20:17) `j-ce39b4b6-7fa1-4362-a897` | 36,809 | 111.5 | 124.2 | 12.4 / 25.6 | 5,373 | 61.4% | 16.5 of 20 | 41,528 (last point) | -11.4% |
+| cap 20, control (20:18) `j-97dfd3df-07cc-428e-9c41` | 34,395 | 113.2 | 125.0 | 14.8 / 42.1 | 5,085 | 60.5% | 15.5 of 20 | 41,517 | -17.2% |
+| cap 24, head (20:17) `j-f8aa37ae-1efa-4a7e-8a7a` | 36,971 | 99.8 | 112.1 | 9.5 / 19.2 | 5,665 | 48.1% | 18.9 of 24 | 41,528 (last point) | -11.0% |
+
+- With 72 lanes the same commits read 35.2K to 37.7K. At 64 lanes the tokens recomputed after an eviction are
+  2.9M to 3.8M in 45 minutes against 6.0M to 7.4M, cache read is 96.4% to 96.65% against 95.9% to 96.3%, and
+  first-token wait is 13 to 14 s against 20 to 22 s. At 56 lanes the decode starves 22% of the phase (37,375).
+  This morning's unchanged tree on nap already had 64 lanes ahead of 56 (25.1); tonight adds the cause.
+- A larger cap does not raise throughput: output while the decode is at its cap is 2,388 tok/s at 16 rows, 2,331
+  at 20 and 2,465 at 24. A decode step costs about 0.4 ms a row with almost no fixed part, so from 14 rows up
+  the engine has one output, about 2,400 tok/s. Cap 20 and 24 give 36.8K and 37.0K at p90 111.5 and 99.8: 11%
+  under the line. (The 2,632 tok/s at 20 rows that sent me there came from a run whose rows were young
+  conversations; and "cap above 16" had been closed on 2026-12-10.)
+- The line is made of one-hour runs; a 45-minute window of the same engine reads about 5% lower (25.1). So "on
+  the line" at 45 minutes is a few percent above it at equal run length. I do not claim that margin until a
+  one-hour P/D run at 64 lanes exists.
+
+**What did not work today, with the reason.**
+
+| Idea | Result | Why |
+|---|---|---|
+| Review fix to the third change (stuck transfers take no long slot, total still 15) | +2.5%, one run | known-long prompts took the freed long slots; the sum of both limits was reached 21.9% of the phase |
+| Fourth change: more transfers in flight (27) | level with the third change within the spread | in a wave all 27 are long work and fill the decode's pool (pre-allocated usage 0.88) |
+| Record of served prefixes sized like the prefill's cache (12M, 16M tokens) | +7.5%, +0.3%; the stuck bound still fills in the first wave | the wave's conversations are 11 minutes old, at the record's edge; and cached turns are slow in a wave too |
+| A record that learns from the prefill's report | replay only: mislabels 8% of cached turns | one miss on a young conversation empties it |
+| Cap 20, cap 24 | -2.5% and -2.1% tok/s per chip at 22% and 30% lower p90 | the decode's output does not rise with rows |
+| Another eviction order on the prefill | replay only: none beats least-recently-used | the server cannot tell a finished conversation from an idle one |
+
+**What is left, in the order I would do it.**
+
+1. **Smaller caps at 64 and 56 lanes** (running: cap 14 and 12). The output at 14 rows is 98% of that at 16 and
+   at 12 rows 91%, and the line falls 110 tok/s per chip for every point of p90, so the same engine should sit
+   above the line at p90 155 to 175. Cost: first-token wait (more ready requests queue for a row).
+2. **A one-hour run of the best point** on a reserved pool, to compare with the line at its own length.
+3. **Twice the KV per GB on host** (packed 4.5-bit KV, 24.5): the prefill's cache is the cause of every wave and
+   has no memory to grow into (796 of 900 GiB). A pool 1.78 times larger holds the 15.5M-token live set of 96
+   conversations twice over, which the replay says ends the recomputes (13% to 20% of the prefill's work at 64 to
+   72 lanes) and would let lanes rise without the eviction penalty. This is the largest lever and it is
+   engine work: weeks, and an accuracy check of the packed format.
+4. **The decode step** (24.3): 0.4 ms a row is the ceiling of every curve in this report. The fp4 expert loop is
+   within 8% of its copy time; the rest of the step is attention over 150K-token contexts. Nothing found today.
+5. **The prefill forward** (section 21): 1.2x to 1.33x identified, worth 2% to 4% at 1P:1D.
+6. **A "conversation over" signal from the client**: the replay says it removes nearly all recomputes at today's
+   cache size. Not ours to add to the benchmark; worth raising for production serving.
 
