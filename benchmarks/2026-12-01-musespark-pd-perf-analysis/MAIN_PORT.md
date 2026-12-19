@@ -7914,3 +7914,64 @@ Wave (nap ubench, 2,700 s):
   change (`repro/kvslots_nap.sh`, unchanged tree first, then `2aeb9e67ff`), then `sl64c16` and `sl56c16`.
   I put the 72-lane AgentX run ahead of the accuracy pair because it was already queued when I wrote the stress
   script; no further AgentX run of the change goes in before the pair has passed.
+
+### 2026-12-19 12:23 UTC: `sl72c16` result: the slot change adds no throughput (falsifier fired); what actually waits in a stall
+
+`sl72c16`: fixed tree `3378af5d4f`, 72 lanes, cap 16, limit 12, nap. Cut by the run limit at 44.1 minutes of
+the timed phase (11:19:39 to 12:03:47); decode log to 12:00:00. Control `fw16l72` (same settings, tree
+`06d43e0513`). Jobset and launcher ConfigMap deleted.
+
+| | `fw16l72` (control) | `sl72c16` (slots per kind) | Change |
+|---|---|---|---|
+| Tok/s per chip at 30 / 35 / 40 / 40.5 / 44.1 min | 36,528 / 36,976 / 37,326 / 37,501 / 36,978 | 36,053 / 36,646 / 36,966 / 37,144 / 36,883 | -1.3% / -0.9% / -1.0% / **-1.0%** / -0.3% |
+| Requests per chip-second, tokens per request (40.5 min) | 0.228, 164.5K | 0.229, 162.4K | +0.4%, -1.3% |
+| Interactivity p90 / p50 (40.5 min) | 139.6 / 157.7 | 141.2 / 156.8 | +1.1% / -0.6% |
+| TTFT mean / p90 (40.5 min) | 20.3 / 49.3 s | 18.9 / 49.2 s | -6.9% / -0.2% |
+| Requests without a first token in the timed phase | 25 (all waited over 300 s) | 0 | gone |
+| First-token wait, at most 16,384 uncached tokens: median / p90 | 4.3 / 21.0 s | 4.2 / 17.9 s | -2% / -15% |
+| First-token wait, more than 16,384: median / p90 | 17.8 / 37.0 s | 22.0 / 57.5 s | +24% / +55% |
+| Decode at cap (trimmed windows) | 68.0% | 65.2% | -2.8 points |
+| Decode below cap with requests waiting for pre-allocation | 19.5% (10.9% of capacity empty) | 20.9% (10.4%) | unchanged |
+| Decode output, mean / at cap | 2,036 / 2,375 tok/s | 2,062 / 2,363 tok/s | +1.3% / -0.5% |
+| Requests in transfer, mean (long + short) | 6.3 | 9.0 (6.0 + 3.0) | +43% |
+| Prefill device busy | 64.7% | 69.2% | |
+| Cache hit rate | 97% | 97.4% | no fall |
+
+- **Prediction (38.8K to 40.8K, under 8% of the phase blocked): wrong. Falsifier (under 38K): fired.** The one
+  part that held: no timed-phase error. The change does what it says (short transfers pass, 0 failed turns
+  against 25) and it is not a throughput gain. Not pursued further as it stands; no 56- or 64-lane run of it.
+- Why (`repro/whowaits.py`, `repro/ttftstate.py`): the requests that wait while the decode runs short are not
+  the ones the change lets through.
+
+  | Run | Lanes | Decode below cap with requests waiting: share of the phase, rows running | Waiting for a first token then: warm on the prefill (uncached each, prompt each) | cold on the prefill (uncached each) |
+  |---|---|---|---|---|
+  | `p56c16` | 56 | 13.1%, 6.9 of 16 | 24.8 (2.6K, 144K) | 4.6 (62K) |
+  | `p64c16` | 64 | 13.5%, 8.5 | 35.1 (3.1K, 102K) | 6.1 (90K) |
+  | `fw16l72` | 72 | 19.5%, 7.1 | 52.6 (2.7K, 105K) | 7.2 (126K) |
+  | `sl72c16` | 72 | 20.9%, 8.0 | 40.3 (3.6K, 130K) | 9.7 (84K) |
+
+  84% to 88% of them need about 3K tokens of prefill work. A short turn that starts in that state waits a median
+  of 8.0 s for its first token with the change (10.3 s without) and 0.7 s when the decode is merely waiting on
+  transfers in flight.
+- The worst stretch of `sl72c16` (11:39:10 to 11:40:30, 80 s): the decode runs 1 to 6 of 16. 60 requests wait
+  for a first token, 48 of them with 3.5K uncached tokens (prompts of 137K) and already 51 s old. On the decode:
+  42 to 51 requests wait for pre-allocation, all 12 long slots are taken and 3 to 6 short slots are free, and half
+  the pool (0.50 to 0.55) is pre-allocated for transfers that have not arrived. On the prefill in that minute:
+  43.5 s of 60 forming batches, 35.3 s of it in `evict_for_alloc` (27.9 s writing pages to host before they
+  can be freed), 11 s waiting for forwards; 17 host loads against 40 to 69 in the minutes around it.
+- Reading. My measure of "long" was the prefix the *decode* does not hold. In a stall the decode holds almost
+  nothing: the pre-allocations for the cold prompts push the idle conversations out of its pool, so their next
+  turns miss on the decode and count as long, although the prefill has them cached and needs 3K tokens of work.
+  They queue for the long slots behind the cold prompts, exactly as before the change. The quantity that says how
+  long a request will hold a slot is the prefill's work, and the decode does not know it.
+- This is the third time the transfer limit comes up and the second time it is not the cause (2026-12-16: "the
+  transfer limit is where it shows, not the cause"). What I had not seen then is who waits behind it.
+- Two things follow, both testable in one change:
+  1. Kinds by prefill work. The decode can estimate it without a new message between the engines: every prompt
+     it pre-allocates is one the prefill computes and keeps, so the longest prefix of a request that the decode
+     has pre-allocated before is what the prefill most likely holds. A small index of served prefixes (chained
+     block hashes) gives that length; no prefix match, lock or unlock is needed to classify a waiting request,
+     which also removes the look-ahead match of `3378af5d4f` and its special cases.
+  2. Few long slots. The prefill chunks one cold prompt at a time, so 12 cold prompts admitted at once only
+     pre-allocate decode memory early (half the pool in the stall above), which is what evicts the warm
+     conversations. Two or three in flight keep the prefill fed.
