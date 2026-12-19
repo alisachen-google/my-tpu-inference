@@ -8464,3 +8464,71 @@ expected of this stress; `kvps8` and `kvps9` force that path). Job deleted (mine
 - Side effect visible in the stress: the 24 cold prompts of round 1 took 21.5 s each on average against 38 s in
   `kvps6` and `kvps7`, because the short ones no longer wait behind them.
 - Job deleted (mine). `kvps9` (`j-a88fe12c-3d6d-4fca-90fb`) repeats this on the fourth change `10e3767612`.
+
+### 2026-12-19 17:06 UTC: RESULT: the third change is a gain: +10.1% tok/s per chip against the same-hour control, cache read up, first-token wait down
+
+`ov72b7` = `j-5ec865ed-2eff-4ca1-9bf2` (commit `60cfb40a8e`, short bound 7,168, long limit 3) against `ct72c16b` =
+`j-94c8e012-e70f-40f2-8e39` (unchanged tree `c6c6f97cbe`). Default cdk cluster, spot nodes of one pool, submitted
+in the same minute, timed phases 16:12 to 16:58 UTC, 1P:1D on 8 chips, 72 lanes, cap 16, transfer limit 12, 45
+minutes. Table by `repro/abtab.py` from the two `dccollect.sh` outputs.
+
+| Metric | `ct72c16b` (control) | `ov72b7` | Gain |
+|---|---|---|---|
+| tok/s per chip (result file) | 34,276 | 37,735 | +10.1% |
+| Requests completed | 4,527 | 5,150 | +13.8% |
+| Requests per second | 1.658 | 1.887 | +13.8% |
+| Tokens per request (K) | 165.4 | 160.0 | -3.3% |
+| Interactivity p90 (tok/s) | 141.8 | 139.7 | -1.5% |
+| Interactivity p50 (tok/s) | 158.4 | 154.4 | -2.5% |
+| First-token wait, mean (s) | 27.1 | 19.5 | -28.0% |
+| First-token wait, p90 (s) | 82.6 | 45.2 | -45.3% |
+| Short requests: first-token wait median (s) | 4.3 | 3.9 | -9.3% |
+| Short requests: p90 (s) | 75.4 | 33.9 | -55.0% |
+| Long requests: first-token wait median (s) | 19.2 | 25.1 | +30.7% |
+| Long requests: p90 (s) | 124.0 | 144.8 | +16.8% |
+| Decode at cap (share of the phase) | 55.3% | 74.3% | +19.0 pt |
+| Decode below cap with requests waiting for a slot | 33.4% | 15.9% | -17.5 pt |
+| Decode below cap, transfers in flight, none waiting | 9.9% | 8.4% | -1.5 pt |
+| Decode rows running (mean) | 11.3 | 13.7 | +21.2% |
+| Waiting for pre-allocation (mean) | 23.5 | 13.9 | -40.9% |
+| In transfer (mean) | 7.2 | 6.1 | -15.3% |
+|   of which outlasted their slot | 0.0 | 0.0 | +0.0 |
+| Completion gaps of 10 s or more (s) | 236 | 92 | -61.0% |
+| Measured cache read (prompt tokens read from cache) | 96.07% | 96.31% | +0.24 pt |
+| Uncached prompt tokens per request | 6,452 | 5,859 | -9.2% |
+| Failed requests in the timed phase | 1 | 0 | |
+| Output tokens per second (client) | 1,835 | 2,074 | +13.0% |
+
+- **Against the prediction** (39.0K to 42.0K, +6% to +14%, output 2,150 to 2,300 tok/s, long count above 3 in
+  waves; falsifiers: under 37.5K, short lane still full in waves with the long count at 3, prefill
+  `evict_for_alloc` above 20 s a minute): the gain is inside the band (+10.1%); the absolute figure is under it
+  (37,735) because this hour's control is 34,276 where the 13:00 control was 36,614. **The controls of one day
+  differ by 6.8%, as much as the effect: only same-hour pairs count.** Output 2,074 is under the band for the
+  same reason (+13.0% on the control). The long count reached 11 in the first wave. No falsifier fired
+  (prefill eviction time: next entry, from the prefill log).
+- **Cache read did not fall** (96.31% against 96.07%), and the change computes 9% fewer new tokens per request.
+- **Tokens per request -3.3%** (160.0K against 165.4K): the requests the change lets through are turns, and the
+  giant recomputes complete later. tok/s per chip = requests per second x tokens per request: +13.8% x -3.3%.
+- **First-token wait fell** although it was offered up: mean -28%, p90 -45%. Short requests' p90 fell from 75 s
+  to 34 s; long requests pay (median +31%, p90 +17%), as intended.
+- **Interactivity is the cap's** (p90 139.7 against 141.8): the decode is at 16 rows 74% of the phase where it
+  was 55%, and rows run slower when all 16 run.
+- **What is left in this run:** below cap with requests waiting for a slot 15.9% of the phase at 1,364 output
+  tok/s against 2,354 at cap, worth +7.4% output; of the empty running slots, 20% are with the sum of both
+  limits reached (the fourth change's target), 23% with both lanes full, 12% with the long lane full and the
+  short one free. Transfers in flight with none waiting: 8.4% of the phase, worth +3.2% (the prefill is the
+  limit there: the first 8 minutes of every timed phase are the cold first turns of 72 conversations).
+- **The decode's output by rows running** (status lines of `ov72b7`): 8 rows 1,942 tok/s, 12 rows 2,190, 14
+  rows 2,376, 16 rows 2,414. From 8 to 16 rows the output grows by 24%: above about 14 rows the decode's step
+  time grows as fast as its batch. The ceiling of this decode is about 2,400 to 2,500 output tok/s at any cap
+  from 14 up, 2.2 requests a second, about 45K tok/s per chip on 8 chips. The run is at 2,074.
+- Both jobs deleted (mine) after exports and engine logs were saved (`perreq/{ov72b7,ct72c16b}.jsonl`,
+  `stall/{ov72b7,ct72c16b}.{decode,prefill}.gz`, `stall/*.collect.txt`).
+- Still to come on this commit line: `ov72c7` (`fea0f99a9f`, review fix; ends about 17:30), `ov80c7`, `ov96c24`;
+  and the fourth change `ov72d7` with its own same-hour control `ct72c16c` (about 18:40).
+- Submitted 16:58 UTC on the fourth change `10e3767612`, for the curve against aggregated: `ov72d20` =
+  `j-081980d7-c907-461d-b517` (72 lanes, cap 20; the target's highest point is 41,528 at p90 113.1 and the P/D
+  point there was 35,838 at 115.2) and `ov64d12` = `j-4a0f77d5-b046-4168-90de` (64 lanes, cap 12). Predictions:
+  cap 20: 37.5K to 40.5K at p90 112 to 122 (output 2,450 to 2,550 at 20 rows; falsifier: under 36K, or p90
+  under 105); cap 12: 33.0K to 35.5K at p90 168 to 180 (2,190 of 2,414 of the cap-16 output; falsifier: under
+  32K). No control of their own: the effect is measured at cap 16, these are points for the curve.
