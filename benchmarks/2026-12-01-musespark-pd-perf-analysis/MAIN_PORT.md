@@ -8092,3 +8092,23 @@ all in what the estimate of the prefill's work assumes:
   prefill pool, already the tight one, holds finished prompts longer.
 - `fw16l72t` (open item): its decode was still in the warm-up compile 50 minutes after the pods started and never
   became reachable; no crash in either engine log. Not a result about limit 20.
+
+### 2026-12-19 14:03 UTC: correction: the stress runs did not start because the region's SSD quota is full, not because of a node
+
+- My 13:02 entry blamed node `gke-tpu-f224f2db-t50q`. Wrong. The second stress submission
+  (`j-f2e1c436-b944-47dd-a29b`, tree `6d5ce44c18`) sat the same way on two other nodes, and the volume events say why:
+  `QUOTA_EXCEEDED: Quota 'SSD_TOTAL_GB' exceeded. Limit: 500000.0 in region us-central1`. Read with the user
+  credentials: 499,822 of 500,000 GB used. The recipe gives each engine a 1,024 GiB `premium-rwo` volume for
+  497 GiB of weights; my two running jobs hold 4,096 GiB of that quota. The scheduler's "insufficient cpu, tpu,
+  memory" line was about a pod that cannot be placed until its volume exists. Deleted that job too (mine, 6 minutes
+  queued, nothing ran).
+- Way round, in `dc_run.sh`: `DC_STORAGE=<class>[:<size>]`. `dynamic-rwo` gives a Hyperdisk on these nodes
+  (label `disk-type.gke.io/hyperdisk-balanced`), which the SSD quota does not count, and 640Gi is enough. Cost: the
+  class sets no throughput, so the volume fills slower than the 7 minutes of the SSD one.
+- Third submission, same settings as before (limit 3, long limit 1): `kvps5` = `j-13a30b1d-24ed-4416-bda0`, tree
+  `6d5ce44c18`, `DC_STORAGE=dynamic-rwo:640Gi`. One engine is fetching weights; the other waits for a node another
+  job is leaving.
+- Lesson: read the events of the object that is actually pending (the volume claim) before naming a cause. And on
+  this cluster a P/D run should not ask for 2 TiB of SSD when it needs 1.
+- The timed phase of `ps72c16` / `ct72c16`: engines took 51 minutes from pod start to the first request (weights 7,
+  cold compile 44: no compile cache on this cluster); warm-up began 13:52.

@@ -3,7 +3,9 @@
 # (cloud-devkit-gke) as a cdk job: the gsc-only recipe arguments of the submit script are dropped and the cluster
 # selection is reset. DC_TOPOLOGY picks the nodes: 2x2x1 (default: two single-host 4-chip nodes, the tpu7x-singlehost-*
 # pools) or 2x2x2 (one two-host slice of a tpu7x-multihost-spot-* pool, one engine per host).
-# DC_DRY=1 renders the recipe to <name>.dc.rendered.yaml and submits nothing.
+# DC_STORAGE=<class>[:<size>] sets the model volume (default: the recipe's premium-rwo, 1024Gi). premium-rwo counts
+# against the region's SSD quota, which runs full; dynamic-rwo gives a Hyperdisk, which does not, but fills slower.
+# The weights are 497 GiB. DC_DRY=1 renders the recipe to <name>.dc.rendered.yaml and submits nothing.
 export DC_NAME=$1 DC_HERE=$(cd "$(dirname "$0")" && pwd); S=$2; shift 2
 cdkx() {
   local real="$HOME/bin/cdkx"
@@ -19,6 +21,10 @@ cdkx() {
       *) kv+=("$1"); shift;;
     esac
   done
+  if [ -n "${DC_STORAGE:-}" ]; then
+    kv+=("MODEL_STORAGE_CLASS=${DC_STORAGE%%:*}")
+    case "$DC_STORAGE" in *:*) kv+=("MODEL_STORAGE_SIZE=${DC_STORAGE#*:}");; esac
+  fi
   if [ "${DC_DRY:-0}" = 1 ]; then
     env -u CDK_CLUSTER KUBECONFIG="$HOME/.config/cdk/kubeconfig" "$real" recipe render "$recipe" "${kv[@]}" --no-color > "$DC_HERE/$DC_NAME.dc.rendered.yaml" 2> "$DC_HERE/$DC_NAME.dc.render.err"
     echo "dry: $DC_HERE/$DC_NAME.dc.rendered.yaml ($(wc -l < "$DC_HERE/$DC_NAME.dc.rendered.yaml") lines)" 1>&2; echo "dry:$DC_NAME"; return
