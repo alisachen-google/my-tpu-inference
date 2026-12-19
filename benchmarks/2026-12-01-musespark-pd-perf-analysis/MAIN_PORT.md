@@ -7872,3 +7872,34 @@ Wave (nap ubench, 2,700 s):
 - So the order of levers at cap 16 is: slot fix (+5% to +10% of output where blocked), then lanes (turn
   prefill-bound seconds into at-cap seconds), then the prefill pipeline's host waits (16% of its time in
   `evict_for_alloc`), which only pay once the decode is at cap less than the prefill is busy.
+
+### 2026-12-19 09:56 UTC: independent review of the slot change; follow-up commit `2aeb9e67ff`; whose timeout fires; reading the queue
+
+- A second reader went through commit `3378af5d4f` cold (leaks, stale state, starvation, agreement between ranks,
+  counting, tests). Clean: no lock or resource is left on a request that stays in the queue; ranks decide alike
+  (two integer counters, kinds from token counts and the prefix match); the count of requests in transfer is right
+  on every path that fills the transfer queue. Four points, and what I did with each:
+
+  | Point | Applies to our profile | Action |
+  |---|---|---|
+  | With host receive, requests received into host memory wait in the transfer queue for device space; short transfers admitted past them would keep taking that space | no (host receive off) | kinds off with host receive: one count, as before the change |
+  | Under pipeline parallelism only the first stage matches a request it then leaves waiting, so its cache ages apart from the other stages' | no (decode has one stage) | kinds off under pipeline parallelism |
+  | A request admitted without a prefix match (a resumed one) right after a request left waiting read budgets taken with that request's prefix locked, and could end the pass one iteration early | yes, rarely | the budgets from before the match are put back when a request is left waiting |
+  | A request classified long keeps that kind while long slots are full, even if its prefix lands in the cache meanwhile | yes, rarely (sequential turns: the parent turn is cached before the next turn is sent) | left as is: never worse than the single count, and re-matching every waiting request each pass costs decode time; pinned by a test |
+
+- `2aeb9e67ff` on `muse-main-pd-slots`: the three conditions under which kinds are not looked up ahead sit in
+  one predicate with their reasons; 4 more unit tests (18 for the change). Wider suites: 757 passed, and the 21
+  failures and 12 collection errors are the same set as on the unchanged tree.
+- The queued `sl72c16` holds a snapshot of `3378af5d4f` (the tree is packed at submission). In our profile
+  the follow-up changes one rare path (the budget after a skipped request), so its result stands for the branch;
+  later runs take `2aeb9e67ff`.
+- Whose 300 s fires: the decode is already launched with both waits at 3,600 s (`repro/submkep.sh`). The prefill
+  is not, and its bootstrap timeout ("the prefill did not receive the KV indices from the decode") is exactly a
+  request waiting in the prefill's bootstrap queue for a decode slot. So the empty-content errors measure slot
+  waiting directly, and the A/B's error count is a clean second witness of the fix. Not raising the prefill's
+  timeout in the A/B for that reason.
+- Reading the queue: free chips are the lendable quota (48 in the flex pool plus an idle reservation's 8) minus
+  the cohort's borrowed *reservations* (`status.flavorsReservation`), which include workloads still waiting on
+  the capacity check. I had been summing `flavorsUsage` (admitted only) and saw 19 free while the queue,
+  rightly, saw 3. At 09:56 all 56 are borrowed (three queues, all at our priority): `sl72c16` waits, nothing is
+  displaced.
