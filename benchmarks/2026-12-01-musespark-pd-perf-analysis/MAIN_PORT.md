@@ -8558,3 +8558,58 @@ minutes. Table by `repro/abtab.py` from the two `dccollect.sh` outputs.
   compiled for 24 is 4% slower at 16 rows and 9% faster at 20. So a cap above 16 does add output once the decode
   is fed (+9% at 20 rows for interactivity 132 against 151); the earlier "cap above 16 gives nothing" was
   measured slot-starved. `ov72d20` (cap 20) is the run that tests it end to end.
+
+### 2026-12-19 17:32 UTC: RESULT: the review fix kept a quarter of the gain (+2.5%): the shared total of both limits binds; who the stuck transfers are
+
+`ov72c7` = `j-5bc4bd6a-5748-4da5-84ed` (`fea0f99a9f`: a transfer that outlasted its short slot takes no long
+slot; total in transfer still capped at 12 + 3), timed phase 16:41 to 17:26 UTC, 29 minutes after the pair of
+the entry above (so the gain column against `ct72c16b` is not a same-hour figure; the mechanism rows are).
+
+| Metric | `ct72c16b` (control) | `ov72b7` | Gain | `ov72c7` | Gain |
+|---|---|---|---|---|---|
+| tok/s per chip (result file) | 34,276 | 37,735 | +10.1% | 35,136 | +2.5% |
+| Requests completed | 4,527 | 5,150 | +13.8% | 4,731 | +4.5% |
+| Requests per second | 1.658 | 1.887 | +13.8% | 1.744 | +5.2% |
+| Tokens per request (K) | 165.4 | 160.0 | -3.3% | 161.2 | -2.5% |
+| Interactivity p90 (tok/s) | 141.8 | 139.7 | -1.5% | 141.4 | -0.3% |
+| Interactivity p50 (tok/s) | 158.4 | 154.4 | -2.5% | 156.7 | -1.1% |
+| First-token wait, mean (s) | 27.1 | 19.5 | -28.0% | 24.2 | -10.7% |
+| First-token wait, p90 (s) | 82.6 | 45.2 | -45.3% | 69.6 | -15.7% |
+| Short requests: first-token wait median (s) | 4.3 | 3.9 | -9.3% | 4.6 | +7.0% |
+| Short requests: p90 (s) | 75.4 | 33.9 | -55.0% | 57.7 | -23.5% |
+| Long requests: first-token wait median (s) | 19.2 | 25.1 | +30.7% | 25.4 | +32.3% |
+| Long requests: p90 (s) | 124.0 | 144.8 | +16.8% | 170.1 | +37.2% |
+| Decode at cap (share of the phase) | 55.3% | 74.3% | +19.0 pt | 57.2% | +1.9 pt |
+| Decode below cap with requests waiting for a slot | 33.4% | 15.9% | -17.5 pt | 32.8% | -0.6 pt |
+| Decode below cap, transfers in flight, none waiting | 9.9% | 8.4% | -1.5 pt | 8.6% | -1.3 pt |
+| Decode rows running (mean) | 11.3 | 13.7 | +21.2% | 12.0 | +6.2% |
+| Waiting for pre-allocation (mean) | 23.5 | 13.9 | -40.9% | 22.6 | -3.8% |
+| In transfer (mean) | 7.2 | 6.1 | -15.3% | 8.9 | +23.6% |
+|   of which outlasted their slot | 0.0 | 0.0 | +0.0 | 2.8 | +2.8 |
+| Completion gaps of 10 s or more (s) | 236 | 92 | -61.0% | 99 | -58.1% |
+| Measured cache read | 96.07% | 96.31% | +0.24 pt | 96.07% | +0.00 pt |
+| Requests waiting, decode below cap, **sum of both limits reached** (share of the phase) | n.a. | 6.0% | | 21.9% | |
+|   its share of all empty running slots | n.a. | 20% | | 55% | |
+
+- **Prediction** ("within 2% of `ov72b7`"; falsifier: more than 3% under): **falsified**, 6.9% under. The
+  review fix was right about fairness (a re-counted transfer no longer uses up a long slot, so a known cold
+  prompt is not passed over) and I did not think through what it does to the sum: three known-long requests are
+  now admitted beside every backlog of stuck ones, the sum of 15 is reached 21.9% of the phase where it was
+  6.0%, and then the short turns have 2 to 5 slots, which the next stuck ones take. Decode at cap 57.2% (control
+  55.3%, `ov72b7` 74.3%).
+- **The lesson for the design**: what made `60cfb40a8e` work was not the re-count as such but that short turns
+  kept slots. Any rule that lets the long work in flight (known or found out) eat into the short slots loses
+  the gain. The fourth change (`10e3767612`) has no shared total: 12 short slots are for short transfers only,
+  whatever is stuck. Its risk is the decode's memory (previous entry), not a count.
+- **Who gets stuck in a short slot** (`repro/recordfit.py` at the 7,168 bound, `ov72b7`): of 5,150 requests the
+  record calls 4,694 short; 129 of those (2.5% of all requests, 5.6M uncached tokens = 19% of the prefill's
+  work) the prefill computed long: 66 computed the whole prompt again, the others have a median of 12,441 new
+  tokens (the medium requests that cannot share a pass with a chunked prompt). The prefix had been served a
+  median of 2.8 minutes earlier (78 under 5 minutes). On the prefill's side (`repro/lostwin.py`): 25 requests
+  with full KV cached and no usable sliding window (3.5M tokens computed, 1.8M of them cached), the known
+  fork-point loss. The work that is new by any measure: 188 prompts never sent before, 13.9M tokens (46% of the
+  prefill's work), which no cache change removes.
+- Unit tests of `10e3767612`, wide run (`managers` + `disaggregation`): 1,914 passed, 126 failed, 25 collection
+  errors; the failing set is identical to `fea0f99a9f`'s and the base's (two more pass: the new tests). An
+  independent review of the commit is running.
+- `ov72c7` deleted (mine) after its export and engine logs were saved.
