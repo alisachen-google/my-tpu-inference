@@ -2073,9 +2073,15 @@ What happened after section V, in the order it was learned:
   38,083 at p90 142.5; 56 lanes 37,375 at p90 146.1. At 64 lanes the tokens recomputed after an eviction fall
   from 6.35M to 2.88M, cache read rises 0.66 point, first-token wait falls from 21.7 s to 13.8 s on average, and
   the decode sits at its cap 73.7% of the phase with ready requests queued. At 56 it starves 22% of the time. I
-  had predicted -3% to +3% for 64 lanes: I took 72 lanes for the tuned point because earlier sweeps, on an engine
-  with the slot stalls, peaked there. *After a queueing fix the best load moves. Sweep the load again before
-  writing the next fix.* 38,083 is 0.6% under the aggregated line (38,306 at p90 142.5).
+  had predicted -3% to +3% for 64 lanes. And this was not new: this morning's equal-size runs on nap (section
+  25.1 of the report) already had 64 lanes ahead of 56 on the unchanged tree (38,177 against 36,756 at 40.5
+  minutes). I ran every slot experiment at 72 lanes because the stall I was fixing shows there. *A fix measured
+  only where the fault is largest says how robust the engine became, not how fast its best point is. Measure it
+  at the best point too.* 38,083 is 0.6% under the aggregated line (38,306 at p90 142.5): the level of this
+  morning's unchanged tree on nap, not above it. Whether the change adds anything at 64 lanes is a pair in flight.
+- **Clusters differ by more than the effect.** At 72 lanes the unchanged tree read 37,501 on nap this morning and
+  32.7K to 35.1K on the default cluster's spot nodes this evening. Numbers of different clusters are not
+  comparable to 5%; a pair is two runs on the same pool in the same hour.
 - **Grep before reopening.** The prefill's log shows a third of each minute in eviction and backup, and I was a
   paragraph into a theory of redundant write-backs before a grep of MAIN_PORT.md showed the eviction wait closed
   three ways between 2026-12-08 and 2026-12-17 (larger reserve, write-through, deferred loads: no throughput).
