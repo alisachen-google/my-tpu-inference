@@ -8423,3 +8423,24 @@ of 12 is too wide); measured cache read down by more than 0.5 pt (reported to th
 right of 144: 109 fresh, 125 / 113 / 116 from cache. The fresh round, which reads no cache at all, is under the
 110-to-120 band here, which shows the band is narrower than the test's spread. Outlasted count 0 throughout (as
 expected of this stress; `kvps8` and `kvps9` force that path). Job deleted (mine).
+
+### 2026-12-19 16:40 UTC: `ov72b16` void: a native segmentation fault on the decode, 19 minutes into the timed phase
+
+- `j-cb353c5f-7dad-4f63-afac` (third change `60cfb40a8e`, short bound 16,384) ended `Failed` at 16:34 UTC. The
+  pod event says `Evicted: Pod ephemeral local storage usage exceeds the total limit of containers 100Gi`; the
+  other decode pods of the hour hold 12 to 14 GiB, so something wrote about 90 GiB in a minute.
+- Cloud Logging has the cause (`ubench-muse/logq.py`, excerpt kept in `stall/ov72b16.crash.txt`): at 16:31:19.5 a
+  decode rank printed `Fatal Python error: Segmentation fault` with no Python thread marked as current (its main
+  thread was waiting in `torch_tpu` `streams.synchronize`), and at 16:31:22 `!!!!!!! Segfault encountered
+  !!!!!!!` with the native frames `raise` <- `pthread_detach` <- `std::thread::detach()`. The other ranks then
+  failed on the broken gloo connection (16:32:47) and the TPU runtime reported a `UserFatalError`. The core
+  file of a process this size is what filled the pod's storage.
+- The fault is in native code of the image (no `std::thread` detach in the serving tree's own sources) and the
+  change is Python admission logic. Nothing ties the two, and nothing rules it out either: the decode held 2
+  to 6 transfers at the moment, below what the unchanged tree holds. First segmentation fault recorded in this
+  work (grep of README, LESSONS, MAIN_PORT: none). **Watch item for the acceptance criteria (no system errors):
+  a second one on a changed tree, with none on the controls, would make it a finding against the change.**
+- Read up to the crash (19 minutes): 31,518 tok/s per chip, level with the control (31,360 at 20 minutes) and
+  under `ov72b7` (34,246): with the 16,384 bound the medium requests enter the short lane and have to be passed
+  out of it first. No conclusion from a cut run. Job deleted (mine); engine logs to the crash are in `stall/`.
+- Live at 27 minutes: `ov72b7` 35,704 against `ct72c16b` 33,001 (+8.2%), trace cache hit 97.1% and 97.3%.
