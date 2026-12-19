@@ -1182,11 +1182,11 @@ generation.
 | Statement | Before | Now |
 |---|---|---|
 | Gap of 1P:1D to aggregated at p90 113 to 147 | 10% to 14% in tok/s per chip | 1% to 4% in requests per chip-second; the rest is how deep an 8-chip run goes into the conversation list |
-| Why 2P:2D on 16 chips reads 5% to 7% under 1P:1D | routing and cache placement | not re-examined; a 16-chip run goes deeper still, so its tokens per request must be checked before any other cause |
+| Why 2P:2D on 16 chips reads 5% to 7% under 1P:1D | routing and cache placement | the deeper run: `rp22` serves 4.129 requests/s, 0.258 per chip-second (1P:1D: 0.245 to 0.250) at 132.8K tokens per request; 1,848 conversations, 66% of requests from ones the 1P:1D run never reached (86.2K per request) |
 | More priority for long prompts | idea | bounded at +2.7% reachable (24.2); no run |
 | Decode expert kernels | at the floor (paired arm) | at most 16% of the step above the floor, about 4% with a mechanism |
 | Against VR200 | TPU aggregated 0.71x to 0.83x per dollar at p90 about 125 | unchanged as scored; the 4-chip TPU points draw 165K to 172K tokens per request against VR200's 139K to 150K, so at equal depth the ratio would be lower, not higher (inferred) |
 
-Not measured and still needed: `ag2c64` (two aggregated engines, 8 chips, 64 lanes) for the equal-size
-comparison, and tokens per request of the 2P:2D runs.
+Submitted 2026-12-19 05:49 UTC on nap and waiting for quota: `ag2c64` (two aggregated engines, 8 chips, 64
+lanes), `ag1c32`, and 1P:1D at cap 16 with 56, 52 and 48 lanes.
 

@@ -7437,3 +7437,13 @@ Wave (nap ubench, 2,700 s):
 - Why the lane sweep: at 56 lanes the decode is at cap 54% of the time and requests under 50K wait 17.6 s on
   average. If the engines limit, fewer lanes give the same requests/s with less waiting and a shallower run.
   With longest-prompt-first and the draft kernels only 56 lanes and more were measured at cap 16.
+
+### 2026-12-19 05:52 UTC: wave queued, no quota yet
+
+- Created 05:48 to 05:50 UTC in `ubench-regression-tests`: `ag2c64`, `ag1c32`, `p56c16`, `p48c16`, `p52c16`. None
+  admitted: the queue's TPU quota is 0 while reservation `r-8bc7a` (512 chips, another team's, created 03:45 UTC)
+  is active. gsc: every queue on HoldAndDrain. Default cdk cluster: 0 free chips (spot pool only).
+- The 120-minute limit counts from admission. Guard for the midnight rule: anything not admitted by 20:45 UTC is
+  removed.
+- 2P:2D re-read with the per-request export (`rp22`): 0.258 requests per chip-second, 132.8K tokens per request,
+  1,848 conversations; 66% of its requests come from conversations the 1P:1D run never reached.
