@@ -8329,3 +8329,21 @@ the medium requests do not behave as the prefill's sharing rule says.
   keyed on kernel sources, stack versions, flags and topology, none of which a scheduler change touches, but it
   sits on the per-job disk. If it is small enough to keep in the bucket, a run drops from two hours to about
   eighty minutes. Measured from `ov96c24` on.
+
+### 2026-12-19 15:41 UTC: stress `kvps8` submitted: the accuracy check on the path of outlasted transfers
+
+- The standing stress (`kvps6`, `kvps7`: limit 3, long limit 1) fills both kinds of slot, but a short transfer
+  there is rarely passed three times, so it barely runs the new code. `kvps8` =
+  `j-43061866-caa7-4066-905c` (`fea0f99a9f`) sets `SGLANG_DECODE_SHORT_TRANSFER_TOKENS=1000000`: every prompt is
+  taken for a short transfer, the cold 128K prompts hold the three short slots through sixteen prefill passes
+  each, and the fresh short prompts of the same round arrive before them. Pass criterion as before: no failed
+  request, right answers of 144 per round inside the unchanged tree's band (110 to 120), cached rounds level with
+  the fresh one; plus `#outlasted-transfer-req` above 0 in the decode's log, or the run did not test what it
+  is for.
+- `repro/kvslots_nap.sh` takes extra decode settings as a fifth argument; `dc_run.sh` takes `DC_RX` for extra
+  recipe arguments.
+- Recipe (mine, `recipes/experimental/alisachen/musespark-pd-agentx.jsonnet`): `COMPILE_CACHE_SAVE=true`
+  archives an engine's compile cache to the job outputs once it answers `/health` (before the warm-up, so never
+  beside a timed phase); `COMPILE_CACHE_FROM=<job id>` restores it in the weight-fetch step. Both off by
+  default; a render with both off differs from before only by an inert block in the server script. Not used
+  until the cache's size is known (reported by `ov96c24` and `kvps8`).
