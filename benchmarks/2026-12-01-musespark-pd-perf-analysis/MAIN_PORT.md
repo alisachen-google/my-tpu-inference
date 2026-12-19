@@ -7530,3 +7530,19 @@ Wave (nap ubench, 2,700 s):
   a half) should now fail: expected fall about 10%.
 - Lesson: before dividing bytes by a region's time, read where the region starts in the code. Two wrong readings
   of one table cost an hour; the 4-minute trace settled it.
+
+### 2026-12-19 06:16 UTC: `mkreg16e` result (no expert arithmetic): the fp4 expert loop is 8% above its copy-only time; `mkreg16f` prediction
+
+- `mkreg16e`, 16 sequences at 16K, device 0: kernel 2.83 ms per step against 2.92 with the arithmetic. Per fp4
+  layer the experts region is 0.196 ms against 0.212 (a fall of 8%); the fp8 layers are unchanged (0.389, 0.390:
+  the switch only covers the fp4 arms).
+- My 06:07 UTC prediction (a fall of a quarter to a half) failed, as the 06:11 entry expected after the level-2
+  trace. Reading by the rule set then: a fall under 15% means the weight copies set the step.
+- Copy-only rate: 0.93 us per fp4 expert visit, 3.37 TB/s per device; with arithmetic 1.01 us. Ceiling for
+  arithmetic work in the fp4 arms: 0.016 ms per layer, about 1.0 ms of a 62-layer step at 16 sequences (5%).
+- Open question this leaves: is 3.4 TB/s the memory's limit or the ring's (5 experts in flight)? `mkreg16f` runs
+  the same case with expert ring depth 7 (`SGLANG_TPU_MUSE_MK_DEV_EXPERT_DEPTH=7`), once without and once with
+  arithmetic. Upstream swept depth on its own hardware before choosing 5, so I expect no gain.
+- Prediction: copy-only fp4 layer time within 3% of 0.196 ms (memory limit). If it falls by 8% or more, the ring
+  limits the copies and depth becomes a lever for the decode step; the with-arithmetic case then says how much
+  survives. A plan change (fewer KV ring slots to make room) would show as a slower attention region.
