@@ -1194,7 +1194,33 @@ generation.
 - The bench's "scaled to 62 layers" figure counts the two fp8 layers 2 of 8 times; the model has 2 of 62. Scaled
   by layer kind (level-1 trace): about 20.4 ms at 16 sequences and 16K context, against 22.6 ms from the plain
   62 / 8 scaling.
-- No floor is computed for attention here: which part of the context a step reads was not established.
+- Attention against its read (06:42 UTC). A full-attention layer must read every sequence's K and V once per
+  step: 256 bytes per token, layer and device (2 KV heads of 64, K and V, 1 byte each; pages of 256 tokens). At
+  150K and 16 sequences that is 0.60 GB per layer and device, 0.176 ms at the copy rate measured above. The
+  bench's two full-attention layers: 0.35 ms of reads against a measured context cost of 0.45 ms (0.40 ms per
+  134K): 1.27x. The part of attention that does not depend on context is 0.49 ms per 8 layers at 16 sequences.
+
+**The decode step as reads and the rest** (16 sequences, 150K context; bench regions scaled by layer kind to the
+model's 60 fp4 + 2 fp8 expert layers and 16 full-attention layers; the split of the context-independent
+attention between layer kinds is assumed equal):
+
+| Part of a 62-layer step | ms | Share | What it is bound by |
+|---|---|---|---|
+| Expert weight copies | 12.5 | 53% | device read rate, 3.4 TB/s (measured: ring depth does not raise it) |
+| KV copies, full-attention layers | 2.8 | 12% | the same read rate |
+| Attention, context-independent part | 3.8 | 16% | per-sequence loop in every layer; no floor computed |
+| Rest of the MoE (pooler, router, gathers) | 2.3 | 10% | not analysed |
+| Expert arithmetic above the copies | 1.0 | 4% | |
+| Attention above its KV copies | 0.8 | 3% | |
+| Other | 0.5 | 2% | |
+| Total | about 23.6 | | serving median at 13 to 16 running: 19.4 ms at the run's own context mix |
+
+- Two thirds of a decode step is memory reads at the rate the device delivers. A kernel with no other cost
+  would be 1.5 times faster; the identified pieces are far smaller (expert arithmetic 4%, attention excess 3%).
+- What moves the first two rows is bytes: packed 4.5-bit KV would cut the KV row by 44% (1.2 ms, 5% of the step,
+  if unpacking costs nothing); the expert weights are already 4-bit.
+- What raises tokens per read is sequences per step and accepted tokens per sequence. The first needs prefill
+  supply above 2.0 to 2.2 requests/s (the prefill's limit at 1P:1D); the second is the draft model.
 
 ### 24.5 KV storage: 8 bits per element here, a packed 4.5-bit form on the GPU path (code read, 05:56 UTC)
 

@@ -7589,3 +7589,16 @@ Wave (nap ubench, 2,700 s):
 - Prediction for `p64c16`: 36.0K to 38.0K tok/s per chip at p90 139 to 146, 1.85 to 1.98 requests/s, 155K to 165K
   tokens per request (between 56 and 72 lanes in table 24.6). Falsifier: above 38.5K (then 64 lanes is the better
   setting at cap 16) or below 35.5K.
+
+### 2026-12-19 06:42 UTC: decode step split into reads and the rest (report 24.3)
+
+- From today's three microbenches and the 2026-12-18 region bench, scaled by layer kind to the model: of a decode
+  step of about 23.6 ms at 16 sequences and 150K context, expert weight copies are 12.5 ms (53%) and KV copies
+  2.8 ms (12%), both at the device's measured read rate. The rest: context-independent attention 3.8 ms, rest of
+  the MoE 2.3 ms, expert arithmetic 1.0 ms, attention above its copies 0.8 ms, other 0.5 ms.
+- Check against serving: `fw16c` reads 19.4 ms median at 13 to 16 running; the bench case is 16 sequences all at
+  150K, heavier than the run's mix. Same order, not a validation to better than 20%.
+- Assumptions stated in the report: 16 full-attention layers of 62; the context-independent attention cost split
+  equally between layer kinds; every K and V page of a sequence read once per step and layer.
+- Consequence for the plan: no kernel item on the decode is worth more than about 5% of the step. The decode
+  gains by tokens per pass (sequences per step, accepted tokens), which at 1P:1D is limited by prefill supply.
