@@ -8112,3 +8112,71 @@ all in what the estimate of the prefill's work assumes:
   this cluster a P/D run should not ask for 2 TiB of SSD when it needs 1.
 - The timed phase of `ps72c16` / `ct72c16`: engines took 51 minutes from pod start to the first request (weights 7,
   cold compile 44: no compile cache on this cluster); warm-up began 13:52.
+
+### 2026-12-19 14:52 UTC: `ps72c16` is behind its control at 35 minutes; why, the fix (`60cfb40a8e`), and the next runs
+
+Interim, same cluster, same hour (final numbers and the full tables follow when both runs end):
+
+| Minutes into the timed phase | `ps72c16` change (tok/s per chip) | `ct72c16` control | Gain |
+|---|---|---|---|
+| 5 | 21,186 | 20,774 | +2.0% |
+| 10 | 22,782 | 25,201 | -9.6% |
+| 15 | 29,659 | 32,953 | -10.0% |
+| 25 | 31,826 | 34,982 | -9.0% |
+| 35 | 33,386 | 36,453 | -8.4% |
+
+Trace cache hit 97.2% against 97.3%. The falsifier (under 38.0K, blocked share above 15%) is met: the second
+version of the slots is worse than no slots.
+
+Why, from the two engines' logs (`perreq/decmin.py`, `pfpass.py`, `pfmin.py`, `recompute.py`, `slotsec.py`,
+`lostwin.py`, all new, in `repro/`):
+
+1. **Both runs stall in waves, and the change does not shorten them.** Every 8 to 10 minutes the decode falls to
+   3 to 6 running rows for 2 to 4 minutes with 40 to 50 requests waiting for a slot (control: minutes 6-8 and
+   18-20; change: 6-10 and 16-20). In a wave the prefill runs passes that hold one cold sequence only (116 to 168
+   of about 200 passes per two minutes) while about ten requests sit in its own waiting queue.
+2. **A wave is one or two very long recomputes.** Control, minute 18: a 686,363-token prompt whose full KV was
+   cached for 652,544 tokens but whose usable prefix was 2,304 (no sliding-window boundary left to end the match
+   at), so the prefill computed 684,059 tokens: 84 passes, 55 s in which nothing else above 4,096 tokens was
+   admitted. Behind it waited two more cold prompts (232K, 200K) and five requests with 7,214 to 16,689 new
+   tokens for 93 to 120 s each.
+3. **Two kinds of request the decode calls short are not short on the prefill.**
+   - Requests the record calls served but the prefill no longer holds (or holds without a usable window): the
+     record remembers 64M tokens, the prefill's device and host hold about 25M. At the first wave eight cold
+     prompts waited in the prefill's queue at once against three long slots. Prompts with cached full KV and no
+     usable prefix are 16% of the logged prefill work in both runs (2.4M to 2.5M tokens in 25 minutes).
+   - Medium requests, 7,168 to 16,384 new tokens: under the 16,384 bound they are short, but chunk sharing admits
+     beside a chunked prompt only what fits in 8,192 less the 1,024 the chunked prompt keeps. So a medium request
+     waits for the whole chunked prompt. They are 6.5 a minute and hold 36% of the slot-seconds spent waiting in
+     the prefill's queue (the long ones 52%).
+   Together they fill the twelve short slots (11.5 to 11.8 in use in every wave), so the short lane stops like
+   the single lane did, with three more requests on a prefill that is short of memory (its `evict_for_alloc`
+   time: 16.9 s a minute against 12.9 s).
+4. `prefill_complete` (allocate on the decode once the prefill has finished) would remove the guess, but it
+   needs Mooncake, attention TP 1, a full-attention or DSA pool and no decode host buffering: none holds here.
+   Closed as a lever for this stack.
+
+The fix, `60cfb40a8e` on `muse-main-pd-slots` (local): **a short transfer that later ones keep passing counts as
+a long one.** The decode cannot see the prefill's cache, but it sees the result: transfers that took their slot
+later arrive earlier. Once as many have as there are short slots, the request is counted as long and its short
+slot is free. No clock (the ranks of the decode must decide alike, and arrival order is the same on every rank).
+Long transfers can then exceed their slots, so the sum of both limits is a limit of its own. Known gap: if every
+short slot holds a stuck request nothing passes anything; the lane waits for one of them, as today. Unit tests:
+97 pass in the three touched modules, the same three failures as on the base.
+
+Next runs, default cdk cluster, 72 lanes, cap 16, limit 12, long limit 3, 2,700 s, `DC_STORAGE=dynamic-rwo:640Gi`:
+
+| Run | Tree | Decode setting | Question |
+|---|---|---|---|
+| `ov72b7` | `60cfb40a8e` | short bound 7,168 (what fits beside a chunk) | the full fix |
+| `ov72b16` | `60cfb40a8e` | short bound 16,384 (default) | is the passing rule enough without the bound |
+| `ct72c16b` | `c6c6f97cbe` | none | second control, same hour: the spread of the control on this cluster |
+
+Prediction for `ov72b7` against the controls (`ct72c16` is at 36,453 at 35 minutes): in a wave the short lane
+keeps turning over, so the decode stays above 12 rows; output 2,150 to 2,300 tok/s over the phase against about
+1,970; 39.0K to 42.0K tok/s per chip at 45 minutes (+6% to +14%). The long count shows above 3 in waves
+(re-counted requests). First-token wait of cold and medium requests rises (they share the prefill with the warm
+turns they no longer block). `ov72b16`: between the control and `ov72b7`. Falsifiers: `ov72b7` under 37.5K; or
+the short lane still full in waves with the long count at 3 (nothing gets re-counted: the stuck requests are not
+being passed); or the prefill's `evict_for_alloc` time rising past 20 s a minute (warm turns thrash the pool
+while a long prompt is computed, the cause the 2026-12-17 runs named).
