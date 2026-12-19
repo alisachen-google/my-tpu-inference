@@ -7801,20 +7801,27 @@ Wave (nap ubench, 2,700 s):
   the fix's base only by a test-only commit).
 - A reservation of a teammate (`r-8ffe4`, 8 chips, unused) lets me create jobs through a team group binding. It
   is not ours; not used.
-- Prefill by decode state (`repro/pfdec.py`, `p56c16`):
+- Prefill by decode state (`repro/pfdec.py` for the batches, `repro/devbusy.py` for device time, `p56c16`):
 
-  | Decode state | Share of the phase | Prefill busy | Sequences per batch | New tokens per batch | Batches that are one full chunk of one prompt | Prefill queue | Prefill bootstrap queue | Transfers in flight |
-  |---|---|---|---|---|---|---|---|---|
-  | at cap | 58.1% | 78% | 1.59 | 5,365 | 22% | 1.1 | 0.8 | 3.7 |
-  | below cap, requests waiting for pre-allocation | 13.1% | 81% | 1.86 | 8,057 | 52% | 7.7 | 14.4 | 12.0 |
-  | below cap, transfers in flight, none waiting | 25.7% | 85% | 1.43 | 5,170 | 26% | 1.0 | 0.4 | 3.7 |
-  | below cap, nothing on the way | 3.1% | 52% | 1.08 | 2,383 | 1% | 0.0 | 0.1 | 0.0 |
+  | Decode state | Share of the phase | Prefill device busy | Decode device busy | Sequences per prefill batch | New tokens per batch | Batches that are one full chunk of one prompt | Prefill queue | Prefill bootstrap queue | Transfers in flight |
+  |---|---|---|---|---|---|---|---|---|---|
+  | at cap | 58.1% | 61.8% | 98.2% | 1.59 | 5,365 | 22% | 1.1 | 0.8 | 3.7 |
+  | below cap, requests waiting for pre-allocation | 13.1% | 79.4% | 85.6% | 1.86 | 8,057 | 52% | 7.7 | 14.4 | 12.0 |
+  | below cap, transfers in flight, none waiting | 25.7% | 66.5% | 97.1% | 1.43 | 5,170 | 26% | 1.0 | 0.4 | 3.7 |
+  | below cap, nothing on the way | 3.1% | 18.2% | 98.0% | 1.08 | 2,383 | 1% | 0.0 | 0.1 | 0.0 |
+  | whole phase | 100% | 64.0% | 96.2% | | | | | | |
 
-  The prefill is busy 79% of the phase (same at 64 lanes). When the decode is below cap with nothing waiting, the
-  prefill is 85% busy on 3.7 requests: those seconds are bound by prefill speed, not by scheduling. So 1P:1D at
-  cap 16 is close to balanced: decode at cap 58% to 70%, prefill busy 79%. Filling the decode completely (+17%
-  output) would need the prefill at about 93%; the reachable part without a faster prefill is the slot-blocked
-  time (+6%) plus what more lanes add.
+  Correction of my first version of this table (written 09:22, never cited elsewhere): its "prefill busy 79%"
+  column divided new tokens by the log's input rate, and that rate already includes the idle time between
+  batches, so the column measured nothing. Device events give 64.0% (device 0, core 0).
+- The prefill's scheduler thread is idle 1.7% of the phase (`repro/cachewait.py`): 40% waiting for forwards,
+  25% forming the next batch, of which 16.1% of the phase in `evict_for_alloc` (15.1% in `ack_wait`) and 6.3%
+  loading prefixes back from host. These waits are known (entries of 2026-12-12 to 2026-12-17): cutting
+  `ack_wait` from 30% to 11% did not move the request rate then, and the lever stays closed while the decode is
+  the limit. If the slot fix moves the limit to the prefill, they are the first place to look again.
+- Reading: with the decode below cap and nothing waiting (25.7% of the phase), the prefill's device is busy
+  66.5% on 3.7 requests in flight. Those seconds are bound by the prefill's whole pipeline (forward, eviction
+  waits, loads from host, transfer), not by its forward alone.
 - Ready for when chips allow: `repro/kvslots_nap.sh <tree> <name>`, the static accuracy stress test (128K
   conversations with known answers, 8 at a time, fresh short prompts mixed in) with the transfer limit at 3 so
   that slots of both kinds fill. Control first, then the fixed tree, before the fix is called landed.
