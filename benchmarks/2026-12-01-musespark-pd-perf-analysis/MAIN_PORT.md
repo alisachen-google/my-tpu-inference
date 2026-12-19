@@ -8046,3 +8046,16 @@ Two more single-host spot nodes came free, so the stress run did not have to wai
 rounds, 8 at a time, 48 fresh short prompts a round, known answers, temperature 0, real acceptance). Pass: every
 answer right and no request lost; if any is wrong the unchanged tree runs the same settings to say whether the
 change is the cause. It is also the first time the prompt record runs on eight TP ranks.
+
+### 2026-12-19 13:03 UTC: `kvps3` (`j-251ebea2-eceb-4cfd-9e70`) deleted unstarted: assigned a node nothing schedules on
+
+- The two "free" single-host spot nodes were `gke-tpu-f224f2db-02sl` and `gke-tpu-f224f2db-t50q`. The queue
+  pinned one server pod to each; the pod on `t50q` stayed unschedulable ("insufficient cpu, tpu, memory" on a
+  node that runs only daemon pods), and the cluster's own slice health probe (`j-439c33c2-28e8-414d-9863`,
+  `cron-job-service`) has been pending on the same node since 12:00 UTC. Not mine to fix.
+- Deleted my job after 6 minutes so its admitted quota (8 chips, 4 of them on a good node) is not held for the
+  hour of its pending timeout. The stress run goes in again when two nodes other than `t50q` are free, or on nap.
+- Reading free capacity on this cluster: a node with no requests is not always usable; check for a pending
+  health-probe pod pinned to it before counting it.
+- `ps72c16` (`j-93c55310-b54e-4b02-b174`) and `ct72c16` (`j-63ab51db-227a-4a0d-b481`): servers up after 9 minutes
+  (weights fetched in 7), now loading.

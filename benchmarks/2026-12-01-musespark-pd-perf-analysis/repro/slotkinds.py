@@ -1,9 +1,10 @@
-"""slotkinds.py <diag-decode.txt.gz> <HH:MM:SS start> <HH:MM:SS end> <cap> <transfer limit>: for a decode whose
+"""slotkinds.py <diag-decode.txt.gz> <HH:MM:SS start> <HH:MM:SS end> <cap> <transfer limit> [long transfer limit]: for a decode whose
 transfer limit counts short and long transfers apart (log field #long-transfer-req). Time with requests waiting for
 pre-allocation while the decode runs below its cap, split by which kind's slots were all held; and the running
 slots left empty in that time. On a log without the field every transfer counts as long (the old single limit)."""
 import gzip, re, sys
 f, a, b, cap, lim = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+long_lim = int(sys.argv[6]) if len(sys.argv) > 6 else lim
 sec = lambda s: int(s[:2]) * 3600 + int(s[3:5]) * 60 + int(s[6:8])
 A, B = sec(a), sec(b)
 rx = re.compile(r'^\[\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d)[^\]]*\] Decode batch, #running-req: (\d+).*?#prealloc-req: (\d+), #transfer-req: (\d+)(?:, #long-transfer-req: (\d+))?')
@@ -28,7 +29,7 @@ for t in range(A, B + 1):
     tot += 1; empty_all += cap - min(r, cap)
     sums["run"] += min(r, cap); sums["pre"] += p; sums["xfer"] += x; sums["long"] += lg
     if p > 0 and r < cap:
-        lf, sf = lg >= lim, (x - lg) >= lim
+        lf, sf = lg >= long_lim, (x - lg) >= lim
         k = "both full" if lf and sf else "long slots full, short free" if lf else "short slots full, long free" if sf else "neither full"
         cases[k][0] += 1; cases[k][1] += cap - r
 print(f"window {tot} s; decode running mean {sums['run']/tot:.1f} of {cap}; waiting for pre-allocation mean {sums['pre']/tot:.1f}; "
