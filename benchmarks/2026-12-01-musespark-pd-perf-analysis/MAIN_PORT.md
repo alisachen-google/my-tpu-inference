@@ -8059,3 +8059,36 @@ change is the cause. It is also the first time the prompt record runs on eight T
   health-probe pod pinned to it before counting it.
 - `ps72c16` (`j-93c55310-b54e-4b02-b174`) and `ct72c16` (`j-63ab51db-227a-4a0d-b481`): servers up after 9 minutes
   (weights fetched in 7), now loading.
+
+### 2026-12-19 13:30 UTC: independent review of the transfer kinds; fixes in `6d5ce44c18` (branch `muse-main-pd-slots`, not pushed)
+
+A second reader went through the branch against base `c6c6f97cbe` with the lockstep requirement of the TP ranks
+in mind. Found nothing in slot accounting, determinism or starvation (one successful exit from the transfer queue,
+both admission paths take a slot, the chain is identical for list, `array('q')` and numpy input). The defects were
+all in what the estimate of the prefill's work assumes:
+
+| Finding | Scenario | Fix |
+|---|---|---|
+| A prompt counted as served from pre-allocation | four identical uncached prompts in one pass: the second and third were short and held short slots through the whole prefill | recorded when the KV has arrived (the transfer queue's success branch, reached in the same pass on every rank because the poll is all-reduced) |
+| Record keyed by tokens only | two prefill servers, prefill DP above 1, or LoRA: a turn computed elsewhere is cold but counted short | keyed by prefill address, DP rank and the request's extra key; the name is hashed with crc32 since a string's own hash differs per process |
+| Priority order | with priority scheduling a low-priority turn passed a higher-priority cold request waiting for a long slot | a waiting request is passed only by requests of its own priority |
+| `prefill_complete` allocation policy | the decode allocates after the prefill has finished, so every transfer is a copy and a smaller long limit only delays | kinds off there, as under PP and host receive |
+| Rebootstrap | recomputed whole under the current weights, yet the served prefix was subtracted | always long; a cache flush empties the record |
+| Short bound set below 16 tokens | one-token blocks: 0.5 s to hash a 1M-token prompt | a block is at least 64 tokens |
+
+- Accepted as design, now stated in the class: the number in transfer can reach the short limit plus the long limit
+  (12 + 3 in the run), where the old limit was one count.
+- Not fixable from the decode: with several decode engines a turn whose previous turn another decode received
+  counts as long. That is the old behaviour for that turn, not a regression.
+- Tests: 49 in the touched classes pass (36 before). Wide run (`managers`, `disaggregation`, the offload recall
+  module; 2,119 tests) on the changed tree and on the unchanged base side by side: the failing sets are identical
+  after one stub in an unrelated flush test was given the attribute the real scheduler always has
+  (127 failures and 25 collection errors on both, all from this container's missing native pieces).
+- The runs in flight (`j-93c55310-b54e-4b02-b174`) use `0afe990760`. For turn-by-turn conversations on one prefill
+  the two commits classify alike; the accuracy stress will run `6d5ce44c18`.
+- Seen while reading: the tree has an allocation policy `prefill_complete` ("retain KV on the prefill until it
+  finishes, then admit on the decode"), which removes the held slot altogether, but it refuses peers with
+  attention TP above 1. For TP8 it is a larger piece of work; noted as a later lever, with the cost that the
+  prefill pool, already the tight one, holds finished prompts longer.
+- `fw16l72t` (open item): its decode was still in the warm-up compile 50 minutes after the pods started and never
+  became reachable; no crash in either engine log. Not a result about limit 20.
