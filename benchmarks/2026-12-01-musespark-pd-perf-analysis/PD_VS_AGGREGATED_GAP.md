@@ -20,9 +20,12 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > A second version that counts by the prefill's work, guessed on the decode from the prompts it has received,
 > lost 8.7% against a same-hour control (33,438 against 36,614, no errors, cache read 96.2% against 96.4%; 25.6):
 > the guess is wrong for prompts the prefill has to recompute and for requests too long to share a prefill pass,
-> and those fill the short slots. A third version re-counts a short transfer as long once later transfers keep
-> arriving before it; four runs and a second control are in flight (25.7). The control puts the prize at +13.9%
-> output. Engine work left: prefill forward 1.2x to
+> and those fill the short slots. **A third version reads the outcome instead: a short transfer that later transfers keep
+> arriving before gives its slot back. Measured against a same-hour control at 72 lanes, cap 16: 37,735 against
+> 34,276 tok/s per chip, +10.1%, requests +13.8%, cache read 96.31% against 96.07%, no failed request, p90
+> interactivity 139.7 against 141.8, first-token wait p90 45 s against 83 s (25.8).** A fourth version that lets
+> short transfers keep going beside a backlog of stuck ones, and cap 20 and cap 12 points, are in flight. With
+> the decode fed its own ceiling shows: about 2,400 to 2,500 output tok/s from 14 rows up. Engine work left: prefill forward 1.2x to
 > 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run 8% above their copy-only
 > time, at most 5% of the step (24.3); packed 4.5-bit KV storage would give a pool 1.78 times larger (24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
 
@@ -1587,3 +1590,64 @@ Prediction for `ov72b7`: 39.0K to 42.0K tok/s per chip (+6% to +14%), decode abo
 long count above 3 in waves, first-token wait of cold and medium requests up. Falsifiers: under 37.5K; the
 short lane still full in waves with the long count at 3; or the prefill's `evict_for_alloc` past 20 s a minute.
 
+### 25.8 The third change is a gain: +10.1% against the same-hour control (2026-12-19, 17:07 UTC)
+
+`ov72b7` (`j-5ec865ed-2eff-4ca1-9bf2`, commit `60cfb40a8e`, short bound 7,168, 12 short and 3 long slots) against
+`ct72c16b` (`j-94c8e012-e70f-40f2-8e39`, unchanged tree), default cdk cluster, same pool, same hour (timed phases
+16:12 to 16:58 UTC), 1P:1D on 8 chips, 72 lanes, cap 16, 45 minutes:
+
+| Metric | `ct72c16b` (control) | `ov72b7` | Gain |
+|---|---|---|---|
+| tok/s per chip (result file) | 34,276 | 37,735 | +10.1% |
+| Requests completed | 4,527 | 5,150 | +13.8% |
+| Tokens per request (K) | 165.4 | 160.0 | -3.3% |
+| Interactivity p90 (tok/s) | 141.8 | 139.7 | -1.5% |
+| Interactivity p50 (tok/s) | 158.4 | 154.4 | -2.5% |
+| First-token wait, mean (s) | 27.1 | 19.5 | -28.0% |
+| First-token wait, p90 (s) | 82.6 | 45.2 | -45.3% |
+| Short requests: p90 (s) | 75.4 | 33.9 | -55.0% |
+| Long requests: p90 (s) | 124.0 | 144.8 | +16.8% |
+| Decode at cap (share of the phase) | 55.3% | 74.3% | +19.0 pt |
+| Decode below cap with requests waiting for a slot | 33.4% | 15.9% | -17.5 pt |
+| Decode rows running (mean) | 11.3 | 13.7 | +21.2% |
+| Completion gaps of 10 s or more (s) | 236 | 92 | -61.0% |
+| Measured cache read | 96.07% | 96.31% | +0.24 pt |
+| Uncached prompt tokens per request | 6,452 | 5,859 | -9.2% |
+| Failed requests | 1 | 0 | |
+| Prefill time in `evict_for_alloc`, s per minute | 13.9 | 12.4 | -10.8% |
+
+The gain is in requests (+13.8%); tokens per request fall 3.3% because the requests let through are turns and
+the giant recomputes complete later. Cache read is up, not down, and the prefill computes 9% fewer new tokens
+per request. First-token wait fell although it had been offered up: short requests no longer wait behind a
+giant (their p90 fell from 75 s to 34 s), and the long ones pay 17% to 31%.
+
+Per 2 minutes, the decode's rows running (status lines):
+
+| Minutes | 0-8 (cold first turns) | 8-10 | 10-18 | 18-20 | 20-24 | 24-28 |
+|---|---|---|---|---|---|---|
+| `ov72b7` | 3.1 to 4.9 | 15.9 | 15.9 to 16.0 | 16.0 | 14.6 to 15.9 | 15.3 to 15.7 |
+| `ct72c16b` | 2.6 to 5.5 | 9.6 | 12.9 to 16.0 | 5.1 | 13.3 to 14.5 | 8.0 to 9.5 |
+
+The same hour's control of 13:00 UTC read 36,614 and this one 34,276 (6.8% apart on equal settings), so the
+earlier absolute prediction (39.0K to 42.0K) was against the wrong base; the predicted gain (+6% to +14%) held.
+
+**What is left, and what is in flight.** In `ov72b7` the decode is below cap with requests waiting for a slot
+15.9% of the phase (worth +7.4% output). One fifth of those empty slots is with the sum of both limits reached:
+in the first wave the log reads `#transfer-req: 15, #long-transfer-req: 11`, the prefill runs one prompt alone
+at 8,192 tokens a pass (1.01 sequences a pass) and 50 requests wait in its bootstrap queue for the decode. The
+fourth change (`10e3767612`) gives the transfers that outlasted their slots a bound of their own (as many as
+there are short slots), so short transfers keep going beside the backlog: `ov72d7` (`j-4c3d9289-a155-4209-b899`)
+with its control `ct72c16c` (`j-a57020c8-a106-47a7-b44f`).
+
+**The next limit is the decode itself.** Its output by rows running: 8 rows 1,942 tok/s, 12 rows 2,190, 14 rows
+2,376, 16 rows 2,414. Above about 14 rows the step time grows with the batch, so the decode tops out near 2,400
+to 2,500 output tok/s whatever the cap: 2.2 requests a second, about 45K tok/s per chip on 8 chips, against
+37.7K measured over a phase that begins with eight minutes of cold first turns. Cap 20 and cap 24 runs on the
+fixed tree are in flight (`ov72d20` `j-081980d7-c907-461d-b517`, `ov96c24` `j-d1a1de70-43a3-42e3-ac83`) to place
+the P/D line against the target's highest point (41,528 at p90 113.1; the P/D point there was 35,838 at 115.2),
+and cap 12 (`ov64d12` `j-4a0f77d5-b046-4168-90de`) for the middle of the curve.
+
+Accuracy: four stress runs over the three commits, the last forcing every prompt through the new path, have no
+failed request and no run whose cached rounds stay under its fresh round (right of 144: fresh 107 to 116, cached
+107 to 125). One benchmark run of the hour (`ov72b16`) was lost to a native segmentation fault on the decode
+(`std::thread::detach` in the image's binaries); nothing ties it to the change, and it is a watch item.

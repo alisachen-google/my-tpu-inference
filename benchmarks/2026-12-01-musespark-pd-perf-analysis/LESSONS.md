@@ -2005,3 +2005,35 @@ Decode step microbench, 16 sequences x 4 tokens, 16K context, 8 layers (2 fp8 + 
   have passed it; the sum of the limits is a limit), bound 7,168 (`ov72b7`) and 16,384 (`ov72b16`), and a
   second control (`ct72c16b`). Prediction for `ov72b7`: 39.0K to 42.0K.
 *A guess made before the fact needs a correction made after it.*
+
+## V. 2026-12-19: reading the outcome instead of guessing: +10.1% tok/s per chip, cache read up, first-token wait down
+
+- Run: `ov72b7` (`60cfb40a8e`: a short transfer that as many later transfers as there are short slots have
+  passed is re-counted, and its short slot is free; short bound 7,168, the room beside a chunked prompt; 12
+  short and 3 long slots) **37,735 tok/s per chip against the same-hour control `ct72c16b` 34,276: +10.1%**.
+  Requests +13.8%, tokens per request -3.3%, cache read 96.31% against 96.07%, no failed request (control 1),
+  p90 interactivity 139.7 against 141.8, first-token wait mean 19.5 s against 27.1 s and p90 45 s against 83 s.
+  The decode is at its cap 74.3% of the phase against 55.3%.
+- Why it works, from the per-2-minute decode tables: after the cold first turns (minute 8) the change holds 14.6
+  to 16.0 rows in every interval; the control falls to 5.1, 8.0, 9.5, 12.9 and 13.3 rows in five of them. The
+  short turns pass the stuck transfers and free their slots.
+- Lesson on controls: the control of 13:00 UTC read 36,614 and the one of 16:00 UTC 34,276, on the same pool,
+  tree and settings: 6.8% apart, as much as the effect. A gain or a loss on this cluster is a same-hour pair or
+  it is nothing. (The -8.7% of section U was a same-hour pair too.)
+- Lesson on what a first result hides: the run still had one two-minute stall, in the first wave, and the log
+  named its cause in one line (`#transfer-req: 15, #long-transfer-req: 11`): the re-counted transfers used up
+  the sum of both limits, and the four short transfers left were stuck as well, with nothing to pass them. The
+  prefill ran one prompt alone at 8,192 tokens a pass with 50 requests waiting for the decode. The fourth change
+  (`10e3767612`: transfers that outlasted their slots have a bound of their own) was written from that line and
+  submitted 20 minutes into the run.
+- Lesson on the next limit: with the decode fed, its own curve shows. Output by rows running: 8 rows 1,942
+  tok/s, 12 rows 2,190, 14 rows 2,376, 16 rows 2,414. Above about 14 rows a row more adds almost nothing, so a
+  higher cap buys little and the ceiling of this decode is about 2,400 to 2,500 output tok/s (about 45K tok/s
+  per chip on 8 chips). After a queueing fix, look at the server's own rate curve before adding load.
+- Lesson on the metric: +13.8% requests became +10.1% tok/s because the requests let through are turns and the
+  giant prompts complete later (tokens per request -3.3%). A scheduling change moves the mix as well as the rate.
+- A run was lost to a native segmentation fault on the decode (`ov72b16`, `std::thread::detach`, core file
+  filled the pod's storage and the pod was evicted). Read the pod's events and Cloud Logging before calling a
+  failed job a spot loss; and keep the watch item: a second such fault on a changed tree only would be a finding.
+*Measure the server's rate against its load before and after: the first tells what the fix is worth, the second
+what is worth doing next.*
