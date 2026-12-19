@@ -7975,3 +7975,50 @@ the timed phase (11:19:39 to 12:03:47); decode log to 12:00:00. Control `fw16l72
   2. Few long slots. The prefill chunks one cold prompt at a time, so 12 cold prompts admitted at once only
      pre-allocate decode memory early (half the pool in the stall above), which is what evicts the warm
      conversations. Two or three in flight keep the prefill fed.
+
+### 2026-12-19 12:50 UTC: the kind of a transfer is the prefill's work (`0afe990760`); prediction for `ps72c16`
+
+Change (branch `muse-main-pd-slots`, `0afe990760`, on top of `2aeb9e67ff`; not pushed):
+
+- A request is a short transfer when the prefill computes at most 16,384 tokens for it. The decode estimates
+  that without a new message between the engines: every prompt it took a transfer of is one the prefill computed
+  and keeps, so it records those prompts (chained hashes of 2,048-token blocks, the last 67M tokens) and a
+  request's prefill work is its length less the longest prefix recorded. What the decode itself still holds no
+  longer matters.
+- Nothing is matched or locked in the decode's cache to classify a waiting request, so the look-ahead match of
+  `3378af5d4f`, its unlock, the budget restore and the Mamba exception are gone: the diff against the base is
+  85 changed lines in `decode.py` and touches no KV path. Kinds stay off under pipeline parallelism and with
+  host receive (one count there, as before).
+- `SGLANG_DECODE_MAX_LONG_TRANSFER_REQS`: a separate limit for long transfers (default: the limit). The
+  prefill chunks one long prompt at a time, so 12 admitted at once only hold decode memory early: 2.2M tokens, a
+  third of the pool, in the stall above. With 3 the 12 short slots have the room to take 137K-token turns.
+- Rank agreement: the TP ranks of the decode are processes that classify the same requests and must agree. The
+  chain is a hash of tuples of integers, which does not depend on the process (a test runs it under three hash
+  seeds). This is the one new way the change could fail on a real engine, and the stress run below would show it.
+- Unit tests: 41 in the three affected classes pass (the prompt record, the slot counts, the pre-allocation
+  loop: a turn the decode no longer holds is short, a prompt the decode holds but the prefill never computed is
+  long, long limit, no match for a waiting request, a retracted request's output counts as work). Wide decode
+  and disaggregation suites: 660 passed, 21 failed, 12 collection errors, the failing set identical to
+  `2aeb9e67ff` and to the unchanged tree.
+
+Runs (default cdk cluster: nap has 3 chips free of 56 lendable, gsc is on hold, two single-host spot pairs are
+free; `dc_run.sh` sends the same recipe arguments there, spot loss is the risk):
+
+- `ps72c16`: 72 lanes, cap 16, limit 12, long limit 3, prefill bootstrap timeout 3600 s (cold prompts now wait
+  for a long slot at the prefill's bootstrap, where the default 300 s would abort them), 2,700 s.
+- `kvps3`: the static accuracy stress of `repro/kvslots_nap.sh` on the same tree, limit 3, long limit 1.
+
+Prediction for `ps72c16` against `fw16l72` (37,501 at 40.5 min) and `sl72c16` (37,144):
+
+- Decode below cap with requests waiting for pre-allocation: under 10% of the phase (19.5% and 20.9%), with 11
+  or more rows running in that state (7.1 and 8.0).
+- Decode output 2,150 tok/s or more (2,036 and 2,062); throughput **38.6K to 40.1K** tok/s per chip at 40.5 min
+  (+3% to +7%), which would also pass `p64c16` (38,177), the best P/D point.
+- First-token wait: short turns lower at p90; cold prompts higher (median 40 s or more against 17.8 s and
+  22.0 s). No failed request in the timed phase. Cache hit rate unchanged (97%).
+- Falsifiers: under 38.0K (no gain); or the blocked share stays above 15% (then the kind is still not what
+  holds the warm turns, and the prefill's batch lines in a stall say what does); or the prefill's
+  `evict_for_alloc` share rises enough to cancel the gain (warm turns now interleave with cold chunks and each
+  needs its prefix on the prefill's device).
+- Caveat on the comparison: the controls ran on nap. A gain of 3% or more gets a same-cluster control before it
+  is called a gain.

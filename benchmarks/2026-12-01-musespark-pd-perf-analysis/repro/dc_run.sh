@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# dc_run.sh <name> <repro submit script> <its args...>: like ub_run.sh, but sends the run to the default cdk cluster
+# (cloud-devkit-gke) as a cdk job: the gsc-only recipe arguments of the submit script are dropped and the cluster
+# selection is reset. DC_TOPOLOGY picks the nodes: 2x2x1 (default: two single-host 4-chip nodes, the tpu7x-singlehost-*
+# pools) or 2x2x2 (one two-host slice of a tpu7x-multihost-spot-* pool, one engine per host).
+# DC_DRY=1 renders the recipe to <name>.dc.rendered.yaml and submits nothing.
+export DC_NAME=$1 DC_HERE=$(cd "$(dirname "$0")" && pwd); S=$2; shift 2
+cdkx() {
+  local real="$HOME/bin/cdkx"
+  if [ "$1" != job ] || [ "$2" != create ]; then env -u CDK_CLUSTER KUBECONFIG="$HOME/.config/cdk/kubeconfig" "$real" "$@"; return; fi
+  local recipe=$3; shift 3
+  local a=() kv=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --log-mode) shift 2;;
+      -t|--pending-timeout-seconds|--map-dir) a+=("$1" "$2"); shift 2;;
+      MODEL_STORAGE_CLASS=*|EPHEMERAL_STORAGE=*) shift;;
+      TPU_TOPOLOGY=*) kv+=("TPU_TOPOLOGY=${DC_TOPOLOGY:-2x2x1}"); shift;;
+      *) kv+=("$1"); shift;;
+    esac
+  done
+  if [ "${DC_DRY:-0}" = 1 ]; then
+    env -u CDK_CLUSTER KUBECONFIG="$HOME/.config/cdk/kubeconfig" "$real" recipe render "$recipe" "${kv[@]}" --no-color > "$DC_HERE/$DC_NAME.dc.rendered.yaml" 2> "$DC_HERE/$DC_NAME.dc.render.err"
+    echo "dry: $DC_HERE/$DC_NAME.dc.rendered.yaml ($(wc -l < "$DC_HERE/$DC_NAME.dc.rendered.yaml") lines)" 1>&2; echo "dry:$DC_NAME"; return
+  fi
+  env -u CDK_CLUSTER KUBECONFIG="$HOME/.config/cdk/kubeconfig" "$real" job create "$recipe" "${a[@]}" "${kv[@]}"
+}
+export -f cdkx
+bash "$S" "$@"
