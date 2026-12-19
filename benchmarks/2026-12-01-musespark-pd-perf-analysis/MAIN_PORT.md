@@ -7447,3 +7447,20 @@ Wave (nap ubench, 2,700 s):
   removed.
 - 2P:2D re-read with the per-request export (`rp22`): 0.258 requests per chip-second, 132.8K tokens per request,
   1,848 conversations; 66% of its requests come from conversations the 1P:1D run never reached.
+
+### 2026-12-19 05:56 UTC: KV storage precision (code read); queue state
+
+- TPU serving stores K/V at 8 bits per element (`kv_cache_dtype fp8_e4m3`); the GPU path in the same code base
+  has a packed 4-bit pool with block scales (4.5 bits per element). The same memory would hold 1.78 times the
+  tokens (prefill full-attention pool 6.18M to about 11.0M, above the 8.4M working set at 56 lanes), exactly.
+  Bounded value from existing measurements: about 8% at cap 24 with 56 lanes, nothing at cap 16. Needs pool,
+  kernel, transfer and host-tier work; not started. Report 24.5.
+- Correction of my own first reading while doing this: I took the pool for bf16 (a 3.6x factor) from a code
+  comment; the serving configs set fp8, and the page sizes confirm one byte per element.
+- Queue at 05:56 UTC: `ag2c64` has quota and waits on node provisioning ("capacity is not found"); the other four
+  have no quota yet. A watcher wakes me on the first admission.
+- Revised expectation for `p48c16`, written before any result: a lane's cycle is at least about 27 s (gap 20.7 s,
+  generation 6.5 s), so 48 lanes can offer at most about 1.8 requests/s (as `fw24c48` showed: 1.806). That is 8%
+  under the control, not "within 5%". With 3% to 4% more tokens per request the run should land at 34.5K to
+  36K tok/s per chip with TTFT near 2 s. The logged falsifier (under 35K) may fire; the question the run answers
+  is what TTFT costs in throughput at cap 16.

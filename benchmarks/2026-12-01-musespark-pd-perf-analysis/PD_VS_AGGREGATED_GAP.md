@@ -1177,6 +1177,28 @@ generation.
   5-to-8-row experts) is about 4%, unbuilt and unmeasured. The paired arm itself is at 1.04x of the floor.
 - No floor is computed for attention here: which part of the context a step reads was not established.
 
+### 24.5 KV storage: 8 bits per element here, a packed 4.5-bit form on the GPU path (code read, 05:56 UTC)
+
+- The TPU serving configs store K/V as `fp8_e4m3` (`configs/muse_spark/agentx.py`, `agentic.py`). That matches the
+  transport's page sizes: 1.00 MiB per 256-token page per rank for the 16 full-attention layers, 32.8 KB per
+  token over 8 ranks (one byte per element).
+- The model rounds K/V through 4-bit values with an E4M3 block scale before the cache write
+  (`sglang_tpu/qsa_dense.py`). The same code base has a pool for GPUs that stores exactly that: packed 4-bit
+  payload plus block scales (`--kv-cache-dtype nvfp4`, `mem_cache/minimax_m3_nvfp4_pool.py`). With one 8-bit
+  scale per 16 elements that is 4.5 bits per element. Whether the GPU submissions use it was not checked.
+- Stored that way the same memory holds 1.78 times the tokens: the 4-chip prefill's full-attention pool would go
+  from 6.18M to about 11.0M tokens, above the 8.4M working set of 56 lanes (and of 64; 72 lanes is at the edge).
+  It is also exact, where fp8 rounds the 4-bit product a second time.
+- What it would be worth, from measurements already made: nothing at cap 16 (the decode limits; the +22.8% pool
+  changed nothing there). At cap 24 with 56 lanes the prefill is held by eviction and load-back with a request
+  waiting 7.0% to 8.5% of the time (section 20), so removing all of it bounds the gain at about 8% there:
+  35.8K toward 38.5K at p90 about 103. The decode's own pool and the transfer would shrink by the same factor;
+  their effect is not sized.
+- What it needs: a packed pool layout, attention kernels in the prefill and decode megakernels that take the
+  packed operand, and the transfer and host tier in the same format. Not started; larger than any change made in
+  this work so far. Listed because it is the one remaining route to a prefill pool that covers the working set
+  without more chips (the 8-chip prefill of 2026-12-17 was the other).
+
 ### 24.4 What this changes
 
 | Statement | Before | Now |
