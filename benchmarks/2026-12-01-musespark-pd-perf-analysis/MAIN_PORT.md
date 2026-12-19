@@ -9103,8 +9103,9 @@ jobs: `ct72c16e` = `j-196e5eff-fc2b-45c2-ae35`, `rc72e12` = `j-9eb58892-309a-4a0
   | `ov64f24` `j-f8aa37ae-1efa-4a7e-8a7a` | 24 | 23.6 to 24.0 | 17 to 21 | 2,508 to 2,550 | 105 | 35,175 |
   | `ct64c20` `j-97dfd3df-07cc-428e-9c41` (control) | 20 | 17.9 to 19.9 | 8 to 33 | 2,340 to 2,475 | 122 | 33,647 |
 
-  With 20 rows the decode gives what it gives with 16 (2,400 tok/s), with 24 rows 5% more: a step costs about
-  0.4 ms a row and almost nothing fixed, so more rows share one output. **My prediction (2,600 to 2,750 tok/s at
+  With 20 rows the decode gives what it gives with 16 (2,400 tok/s), with 24 rows 5% more: a step's time
+  is proportional to its rows with almost nothing fixed (report 24.3 fits 0.87 ms a row), so more rows share one
+  output. **My prediction (2,600 to 2,750 tok/s at
   20 rows, 40K to 43.5K tok/s per chip) is wrong**; final numbers at about 21:05 UTC. It rested on one table of
   `ov96c24` (2,632 tok/s at 20 rows), a run whose rows were mostly young conversations in a wave: short
   contexts, cheap steps. And "cap above 16" was already a closed lever in my notes (2026-12-10: every 1P:1D run
@@ -9209,7 +9210,7 @@ jobs: `ct64c20` = `j-97dfd3df-07cc-428e-9c41`, `ov64f20` = `j-ce39b4b6-7fa1-4362
   at p90 141 to 143 with cap 16. Output while at cap is 2,331 to 2,465 tok/s at 20 and 24 rows against 2,388 at
   16. **Predictions wrong** (40K to 43.5K and 40.5K to 45K); the cap-20 falsifier (under the cap-16 run) fired.
   A larger cap sells 22% to 30% of the interactivity for nothing. Closed again, with the reason: the decode's
-  step time is proportional to the rows (about 0.4 ms a row), so its output is one number, about 2,400 tok/s,
+  step time is proportional to the rows (report 24.3 fits 0.87 ms a row), so its output is one number, about 2,400 tok/s,
   from 14 rows up.
 - **Best point of the evening: 38,308 tok/s per chip at p90 142.8** (`ov64f16b`), +0.1% against the aggregated
   line at that p90; the three changed runs at 64 lanes and cap 16 read 37,228, 38,083 and 38,308 (mean 37,873,

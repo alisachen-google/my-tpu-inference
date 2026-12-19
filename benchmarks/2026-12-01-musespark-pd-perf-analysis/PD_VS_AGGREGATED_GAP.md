@@ -24,7 +24,7 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > arriving before gives its slot back; a fourth gives those stuck transfers a bound of their own. Seven same-hour
 > pairs against the unchanged tree (five at 72 lanes, two at 64; default cluster): +10.1%, +10.7%, +2.4%, +7.5%,
 > +0.3%, +4.8%, +7.0% tok/s per chip: mean +6.1%, standard error 1.5 points. First-token wait falls 12% to 28%,
-> cache read is level (-0.04 point on average), no failed request on the changed tree (25.8, 25.10).** The best
+> cache read is level (-0.01 point on average), no failed request on the changed tree (25.8, 25.10).** The best
 > point of that evening is 64 lanes, cap 16: 37,228 to 38,308 at p90 141 to 143, on the aggregated line (-3.3% to
 > +0.1%). Cap 20 and 24 add no throughput and cost 22% to 30% of the interactivity (25.10). With
 > the decode fed its own ceiling shows: about 2,400 to 2,500 output tok/s from 14 rows up. Engine work left: prefill forward 1.2x to
@@ -1721,7 +1721,7 @@ follow-up `21ab5ea3bb` (same behavior at these settings), two of them with a sma
 | 19:05 `ct72c16e` / `rc72e16` | 72, 16 | 35,073 | 35,168 | +0.3% | 24.5 to 20.9 s | 96.29% to 96.04% |
 | 20:20 `ct64c16` / `ov64f16b` | 64, 16 | 36,556 | 38,308 | +4.8% | 15.2 to 13.4 s | 96.51% to 96.53% |
 | 20:18 `ct64c20` / `ov64f20` | 64, 20 | 34,395 | 36,809 | +7.0% | 14.8 to 12.4 s | 96.28% to 96.40% |
-| **Mean of seven** | | | | **+6.1%** (standard error 1.5) | -12% to -28% | -0.04 pt |
+| **Mean of seven** | | | | **+6.1%** (standard error 1.5) | -12% to -28% | -0.01 pt |
 
 A single run has a standard deviation of about 3%, so single pairs read between 0% and +11%. Section 25.8 called
 the first pair "+10.1%, a gain"; the sign was right and the size was a third too high. Completion gaps of 10 s or
@@ -1745,8 +1745,9 @@ deep that hour's waves are.
   first-token wait is 13 to 14 s against 20 to 22 s. At 56 lanes the decode starves 22% of the phase (37,375).
   This morning's unchanged tree on nap already had 64 lanes ahead of 56 (25.1); tonight adds the cause.
 - A larger cap does not raise throughput: output while the decode is at its cap is 2,388 tok/s at 16 rows, 2,331
-  at 20 and 2,465 at 24. A decode step costs about 0.4 ms a row with almost no fixed part, so from 14 rows up
-  the engine has one output, about 2,400 tok/s. Cap 20 and 24 give 36.8K and 37.0K at p90 111.5 and 99.8: 11%
+  at 20 and 2,465 at 24. A decode step's time is proportional to its rows (24.3 fits 0.87 ms a row: 49% experts,
+  39% attention, 12% other) with almost no fixed part, so from 14 rows up the engine has one output, about
+  2,400 tok/s. Cap 20 and 24 give 36.8K and 37.0K at p90 111.5 and 99.8: 11%
   under the line. (The 2,632 tok/s at 20 rows that sent me there came from a run whose rows were young
   conversations; and "cap above 16" had been closed on 2026-12-10.)
 - The line is made of one-hour runs; a 45-minute window of the same engine reads about 5% lower (25.1). So "on
@@ -1775,8 +1776,8 @@ deep that hour's waves are.
    conversations twice over, which the replay says ends the recomputes (13% to 20% of the prefill's work at 64 to
    72 lanes) and would let lanes rise without the eviction penalty. This is the largest lever and it is
    engine work: weeks, and an accuracy check of the packed format.
-4. **The decode step** (24.3): 0.4 ms a row is the ceiling of every curve in this report. The fp4 expert loop is
-   within 8% of its copy time; the rest of the step is attention over 150K-token contexts. Nothing found today.
+4. **The decode step** (24.3): its cost per row (0.87 ms: 49% experts, 39% attention, 12% other) is the ceiling
+   of every curve in this report. The fp4 expert loop is within 8% of its copy time. Nothing found today.
 5. **The prefill forward** (section 21): 1.2x to 1.33x identified, worth 2% to 4% at 1P:1D.
 6. **A "conversation over" signal from the client**: the replay says it removes nearly all recomputes at today's
    cache size. Not ours to add to the benchmark; worth raising for production serving.
