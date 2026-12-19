@@ -2098,3 +2098,19 @@ What happened after section V, in the order it was learned:
 
 *The size of an effect is a property of several runs; the cause of an effect is a property of the trace. Today
 I had the cause right and the size wrong for four hours.*
+
+### 2026-12-19 23:28 UTC: three lessons from the evening
+
+- **Read the guard, not the docstring.** "The model rounds K/V through FP4" was a function whose first line tests
+  for another model family. I built a lever on it (a host pool 1.78 times larger) and told the user twice. A
+  ten-minute offline test (do the stored bytes survive the pack bit for bit: 0.00%) would have stopped it. Before
+  a storage or numerics claim about this model: find the line on this model's path that does it, then test one
+  page.
+- **A smaller cap moves along the aggregated line.** Three predictions of "above the line" at cap 14 and 12, three
+  results within 1% of it. The P/D engine and the aggregated engine lose the same throughput per point of
+  interactivity here, because both are bound by the same decode step. Use the cap to choose the interactivity and
+  lower the lanes with it (56 lanes at cap 12).
+- **Flow counters do not give a stock.** "Pulled 52M, landed 27M" says how much moved, not how much is held twice.
+  The question "is the cache full of duplicates" needs a count of what is where at one moment. Next idea, being
+  run: the page-hash sample on both engines.
+

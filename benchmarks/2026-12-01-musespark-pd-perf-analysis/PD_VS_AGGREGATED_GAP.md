@@ -31,7 +31,7 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > +0.1%). Cap 20 and 24 add no throughput and cost 22% to 30% of the interactivity (25.10). With
 > the decode fed its own ceiling shows: about 2,400 to 2,500 output tok/s from 14 rows up. Engine work left: prefill forward 1.2x to
 > 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run 8% above their copy-only
-> time, at most 5% of the step (24.3); packed 4.5-bit KV storage would give a pool 1.78 times larger (24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
+> time, at most 5% of the step (24.3); ~~packed 4.5-bit KV storage would give a pool 1.78 times larger~~ (withdrawn 2026-12-19: lossy on this model, see the correction in 24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
 
 <!-- BEST-LINE-START -->
 ## Current state (updated 22:59 UTC, 2026-12-13): three TPU lines
@@ -1256,12 +1256,40 @@ attention between layer kinds is assumed equal):
   of the step.
 - Two thirds of a decode step is memory reads at the rate the device delivers. A kernel with no other cost
   would be 1.5 times faster; the identified pieces are far smaller (expert arithmetic 4%, attention excess 3%).
-- What moves the first two rows is bytes: packed 4.5-bit KV would cut the KV row by 44% (1.2 ms, 5% of the step,
-  if unpacking costs nothing); the expert weights are already 4-bit.
+- What moves the first two rows is bytes. The expert weights are already 4-bit. (A packed 4.5-bit KV, which
+  this bullet named, is lossy on this model: correction in 24.5.)
 - What raises tokens per read is sequences per step and accepted tokens per sequence. The first needs prefill
   supply above 2.0 to 2.2 requests/s (the prefill's limit at 1P:1D); the second is the draft model.
 
 ### 24.5 KV storage: 8 bits per element here, a packed 4.5-bit form on the GPU path (code read, 05:56 UTC)
+
+> **Correction (2026-12-19 22:50 UTC): this section's premise is wrong for Muse Spark, and the lever is
+> withdrawn.** I wrote below that "the model rounds K/V through 4-bit values with an E4M3 block scale before the
+> cache write" and cited `sglang_tpu/qsa_dense.py`. That function (`round_trips_kv_through_fp4`) is true only for
+> the Qwen4 model types; Muse Spark's config is `MuseSparkTextConfig`, a different class. Muse Spark's prefill
+> writes K (per-head RMS norm, then RoPE) and V (the raw projection) with a plain cast from bf16 to `fp8_e4m3`
+> (`megakernels/muse_megakernel/prefill/sptp/program.py:167-168`, `models/muse_spark.py:314-330`): there is no
+> 4-bit step. Checked by reading the code and by an offline test on synthetic K/V in the real page layout
+> (`tmp/packkv/packkv_exp.py`, 524,288 blocks of 16 elements):
+>
+> | Stored bytes | Distinct byte values per block (mean) | Blocks bit-identical after a 4-bit + scale pack |
+> |---|---|---|
+> | Muse Spark as served: fp8 of bf16 | 14.9 | 0.00% |
+> | A model that rounds through FP4 first, then fp8 (what I assumed) | 9.2 | 100.00% |
+>
+> So a packed 4.5-bit KV on this model is a **lossy requantization**: relative RMS error 9.4% on K and 8.6% on V
+> against the stored bytes (the fp8 cast itself: 2.7%), and a prefix loaded back from host would differ from
+> one that never left the device. Lossless compression of the fp8 bytes gives at most about 1.15 times (order-0
+> entropy 6.95 bits per byte on synthetic data; real pages not measured). Other facts found: the host pages live
+> in the transfer library's pinned pool (no Python buffer to hook a codec on), and a numpy pack runs at 105 MB/s
+> against 75 to 525 MB/s of backups per rank.
+> **Submissions:** every Muse Spark recipe in the InferenceX repo (`SemiAnalysisAI/InferenceX` at `29e71af`)
+> stores KV in FP8: SGLang on GB300, GB200, B300, B200, H200, H100, MI355X (`kv-cache-dtype: fp8_e4m3`),
+> TensorRT-LLM on VR200 and GB300 (`kv_cache_config.dtype: fp8`). NVFP4 KV appears only for MiniMax M3.1 Flash
+> ("the checkpoint is QAT-trained for an NVFP4 KV cache") and one DeepSeek V4.1 Flash recipe. The Kimi K3.1 Pro
+> precision policy says "KV cache: FP8 allowed. FP4 only if the native checkpoint ships an FP4 KV cache". So the
+> GPU reference has no 4-bit KV advantage on this model, and we should not plan on one.
+> *Lesson: I read a function's docstring and not its guard. The guard named another model family.*
 
 - The TPU serving configs store K/V as `fp8_e4m3` (`configs/muse_spark/agentx.py`, `agentic.py`). That matches the
   transport's page sizes: 1.00 MiB per 256-token page per rank for the 16 full-attention layers, 32.8 KB per
@@ -1684,7 +1712,9 @@ sub-agents: gap between own turns p90 182 s, p99 959 s). No order the server can
 better in the replay (idle time weighed by size or by turns seen; recency of the root conversation is three
 times worse, `repro/evictorder.py`). Knowing that a conversation is over would be worth nearly the whole loss;
 the replay does not say. **So on this hardware the giants come back cold a few times an hour whatever the cache
-does, and the lever is twice the tokens per GB on host (a packed 4.5-bit KV), or fewer lanes.**
+does, and the lever is more distinct tokens in the memory there is, or fewer lanes.** (This sentence named a
+packed 4.5-bit KV; that is lossy on this model, correction in 24.5. What is open instead: how much of the three
+pools holds the same tokens twice, 25.11.)
 
 **More room for wrong guesses moves the wall to the decode's memory.** The fourth change (`10e3767612`) lets up
 to 27 transfers be in flight. In its first wave all 27 are long work, each holding its whole room on the decode
@@ -1777,18 +1807,67 @@ deep that hour's waves are.
 
 **What is left, in the order I would do it.**
 
-1. **Smaller caps at 64 and 56 lanes** (running: cap 14 and 12). The output at 14 rows is 98% of that at 16 and
-   at 12 rows 91%, and the line falls 110 tok/s per chip for every point of p90, so the same engine should sit
-   above the line at p90 155 to 175. Cost: first-token wait (more ready requests queue for a row).
+1. ~~Smaller caps at 64 and 56 lanes.~~ **Done, no gain**: cap 14 reads 36,986 at p90 152.8 (-0.5% against the
+   line), cap 12 35,452 at p90 166.8 (-0.5%) with 64 lanes and 35,852 at p90 167.4 (+0.8%) with 56 lanes. From
+   p90 143 to 167 the P/D curve lies on the aggregated line with the line's own slope. A smaller cap picks the
+   interactivity; with it the better load is fewer lanes (56 at cap 12: 42% less first-token wait, cache read
+   96.96%).
 2. **A one-hour run of the best point** on a reserved pool, to compare with the line at its own length.
-3. **Twice the KV per GB on host** (packed 4.5-bit KV, 24.5): the prefill's cache is the cause of every wave and
-   has no memory to grow into (796 of 900 GiB). A pool 1.78 times larger holds the 15.5M-token live set of 96
-   conversations twice over, which the replay says ends the recomputes (13% to 20% of the prefill's work at 64 to
-   72 lanes) and would let lanes rise without the eviction penalty. This is the largest lever and it is
-   engine work: weeks, and an accuracy check of the packed format.
+3. ~~Twice the KV per GB on host (packed 4.5-bit KV).~~ **Withdrawn**: lossy on this model (correction in 24.5).
+   In its place: **the tokens the pools hold twice** (25.11). The three pools add up to 31.7M tokens and the
+   measured recomputes are those of one cache of 18M to 20M.
 4. **The decode step** (24.3): its cost per row (0.87 ms: 49% experts, 39% attention, 12% other) is the ceiling
    of every curve in this report. The fp4 expert loop is within 8% of its copy time. Nothing found today.
 5. **The prefill forward** (section 21): 1.2x to 1.33x identified, worth 2% to 4% at 1P:1D.
 6. **A "conversation over" signal from the client**: the replay says it removes nearly all recomputes at today's
    cache size. Not ours to add to the benchmark; worth raising for production serving.
 
+### 25.11 Do the pools hold the same KV twice? (2026-12-19, 23:28 UTC; code read and counters, the measurement is next)
+
+The three caches of full KV are the prefill's chips (6.18M tokens), the prefill's host (12.30M) and the decode's
+host (13.23M): 31.7M tokens. If each token were held once, the replay of 25.9 says recomputes after an eviction
+would nearly vanish at 64 lanes (0.2M tokens in 45 minutes at 31M). We measure 3.8M, which is what one cache of
+about 18M distinct tokens gives: the size of the prefill's own two pools.
+
+The offload avoids duplicates in seven places:
+
+| # | Where (file under `sglang_tpu/disaggregation/decode_dram_offload/` unless named) | What it avoids |
+|---|---|---|
+| 1 | write-back policy on both engines (`unified_tree_core.py`, `evict_device_leaf`) | KV gets a host copy only when it leaves the chips; copy-ahead is 32,768 tokens on the prefill, 16,384 on the decode |
+| 2 | `drive_host_eviction` (`unified_tree_core.py:2416`) | under host pressure, host copies of KV still on the chips are freed before any sole copy |
+| 3 | `_under_host_pressure`, `_pick_coldest_host_leaf`, `_pushed_len` (`prefill_dram_victim_pusher.py`) | a push starts only with under 65,536 free host tokens, takes the coldest host-held session, at most 4 at once, never the same length twice, never a session that is on the chips only |
+| 4 | `_held_by`, `_held_prefix_pages` (tail push) | the prefill remembers what each decode holds and sends only the part beyond it |
+| 5 | `mark_next_victim` (`radix_host_ops.py:393`) | after a stored push the prefill's own copy is first in every eviction order |
+| 6 | `_drop_covered_offer`, `host_backed_prefix`, the free branch of `adopt_received_backups` (`prefill_dram_prefix_puller.py`, `radix_host_ops.py`) | an offer no longer than the prefill's own chips-plus-host match is dropped; a pull starts after the prefill's host-held prefix; pages for nodes already backed are freed at insert |
+| 7 | `reused` in `decode_dram_victim_receiver.py` | the decode lands only the tail of a tail push and reuses the pages it holds |
+
+and leaves four open:
+
+| # | Where | What happens | Known size | Cost I expect |
+|---|---|---|---|---|
+| G1 | `_propose_pull` (`prefill_dram_prefix_puller.py:286`) | a pull starts at the end of the *host-held* prefix; a prefix that is on the chips only (the normal state under write-back) is read from the decode again and adopted as a second, host copy (`adopt_received_backups`: a host-only branch may not hang under a chips-only node) | 47% to 61% of pulled tokens: 18M to 34M per 45 minutes | transfer time of a recall (first-token wait) and host room for a moment; rule 2 frees these copies first, so probably little capacity |
+| G2 | `offer_host_prefix` (`decode_dram_prefix_offerer.py:47`) and the decode's `_make_host_room` | the decode keeps a session after the prefill took it back, and the offer's prefix match refreshes its recency (`_match_prefix_helper` stamps the whole path); the decode evicts by recency alone | not known | the decode keeps the sessions the prefill just recovered and evicts older ones that only it holds |
+| G3 | `_under_host_pressure` | at steady state the host pool is always nearly full, so pushes run all the time and the prefill keeps its copy until it is evicted | not known | tokens in both hosts at once |
+| G4 | the decode's own write-back | the decode's host pool also takes the decode's own evicted KV (its cache of served conversations, which keeps transfers short) | not known | room the pushed sessions do not get |
+
+Flows over the timed phase (45 minutes, `repro/offloadflow.py`):
+
+| Run (lanes, cap) | Pulled back by the prefill (M tokens) | of which still on its chips | Recovered (M) | Offers dropped as covered / considered | Pushes stored | New tokens landed on the decode (M) | Left out of pushes, the decode held them (M) |
+|---|---|---|---|---|---|---|---|
+| `ov64f16b` (64, 16) | 52.0 | 29.6 (57%) | 22.4 | 1,155 / 258 | 804 | 27.0 | 21.8 |
+| `ov64b7r` (64, 16) | 52.7 | 32.1 (61%) | 20.6 | 1,031 / 255 | 754 | 27.7 | 25.7 |
+| `ct64c16` (64, 16, control) | 52.9 | 31.0 (59%) | 21.9 | 1,301 / 312 | 810 | 27.5 | 30.0 |
+| `ov64f14` (64, 14) | 46.9 | 26.7 (57%) | 20.2 | 1,249 / 235 | 771 | 27.7 | 30.1 |
+| `ov64f12` (64, 12) | 44.8 | 26.0 (58%) | 18.8 | 1,206 / 258 | 811 | 26.3 | 33.4 |
+| `ov56f12` (56, 12) | 33.3 | 19.7 (59%) | 13.6 | 1,550 / 234 | 795 | 25.2 | 32.4 |
+| `ov72b7r` (72, 16) | 59.5 | 33.5 (56%) | 26.0 | 1,397 / 302 | 694 | 30.7 | 28.8 |
+| `ct72c16d` (72, 16, control) | 37.9 | 17.9 (47%) | 20.0 | 1,186 / 242 | 801 | 34.9 | 40.0 |
+
+A recall recovers 14M to 26M tokens per run that the prefill no longer had, so the decode's pool is not idle. But
+half of what it sends back is already on the prefill's chips, the same tokens leave it several times, and nothing
+on the decode prefers a copy the prefill also holds when it must evict. How many tokens that is at any moment is
+not in these counters. A log-only counter now prints, per engine and minute, the tokens on chips only, host only
+and both, and every fifth minute a one-in-128 sample of page hashes that are equal on both engines, so that the
+overlap of prefill and decode is measured page by page (branch `muse-main-pd-stockdiag`). The predictions are in
+the log (`MAIN_PORT.md`, same time): 50% to 70% of the decode's host pages are also held by the prefill; under
+25% would refute it.
