@@ -1060,3 +1060,19 @@ Median gap: tok/s per chip -10.7%, requests per chip-second -4.3%, tokens per re
   8 chips, 64 lanes, one client. Prediction: 36.5K to 39.5K tok/s per chip at p90 125 to 140 with 145K to 152K
   tokens per request. Falsifier: 41K or more per chip, or 160K or more tokens per request (the long prompts would
   then belong to the aggregated engine, not to the lane count).
+
+### 23.4 Against the designated aggregated target (the four `devjain-tp-best` jobs), measured point against measured point
+
+| Target job (lanes) | Target: tok/s per chip at p90; requests per chip-second; tokens per request | Nearest P/D run | P/D | tok/s gap | Request-rate gap |
+|---|---|---|---|---|---|
+| `j-c4ff0378-70df-4de9-9a9c` (32) | 41,528 at 113.1; 0.2525; 164.5K | `fw20c56` (cap 20, 56 lanes) | 35,838 at 115.2; 0.2437; 147.0K | -13.7% | -3.5% |
+| `j-70831c76-1413-4fe6-9bb7` (22) | 29,601 at 221.9; 0.1913; 154.8K | `df8on` (cap 8, 42 lanes) | 30,358 at 220.3; 0.1981; 153.2K | +2.6% | +3.6% |
+| `j-a9854b16-951f-4748-8d6c` (16) | 25,462 at 252.8; 0.1693; 150.4K | `df6on` (cap 6, 36 lanes) | 27,338 at 257.0; 0.1711; 159.8K | +7.4% | +1.1% |
+
+- With the draft kernels on, P/D is ahead of the target's own points at p90 222 and 253 (TTFT mean 6.0 and 5.5 s
+  against 10.0 and 5.4 s) and 13.7% behind at p90 113, where 3.5 points are request rate and the rest prompt
+  size.
+- The target has no measured point between p90 113 and 222. P/D's points there (37.1K to 37.9K at 144 to 147,
+  35.4K to 35.6K at 169 to 172, 33.7K at 186) lie on the straight line between the two target points (-2.6% to
+  +1.3%), but that line understates the aggregated engine: my capped aggregated runs at 32 lanes measured 42,140
+  at 129.9 and 39,511 at 167.0 (the table at the top of this section is against those).

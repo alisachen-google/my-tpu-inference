@@ -7394,3 +7394,12 @@ tries: `mkreg16` failed on a stale call in the bench script (fixed in the workin
 
 - P/D reference for the wave: the three existing runs of cap 16 at 56 lanes (`fw16c` 37,122, `df16on` 37,890,
   `ct8c16` 36,669; 0.242 to 0.250 requests per chip-second, 151.5K tokens per request).
+
+### 2026-12-19 05:33 UTC: the same split against the designated target (`devjain-tp-best`)
+
+- Measured point against measured point (report 23.4): P/D `df8on` 30,358 at p90 220.3 against the target's
+  29,601 at 221.9 (+2.6%; request rate +3.6%); `df6on` 27,338 at 257.0 against 25,462 at 252.8 (+7.4%; +1.1%);
+  `fw20c56` 35,838 at 115.2 against 41,528 at 113.1 (-13.7%; request rate -3.5%, the rest prompt size at 32
+  lanes). Section 19 had compared the kernels-on line only with our own earlier points.
+- The two prepared aggregated runs (`ag2c64`, `ag1c32`) are controls of the aggregated side. The user asked on
+  2026-12-13 not to run many of those, so they wait for a go-ahead as well as for credentials.

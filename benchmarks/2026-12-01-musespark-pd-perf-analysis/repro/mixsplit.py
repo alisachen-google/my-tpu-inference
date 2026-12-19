@@ -47,3 +47,17 @@ for n, cap, lanes, p90, tok, rps in PD:
 s = lambda v: sorted(v)[len(v) // 2]
 print(f"\nmedian gap: tok/s {s(gt)*100:+.1f}%, requests per chip-second {s(gr)*100:+.1f}%, tokens per request {s(gm)*100:+.1f}%")
 print(f"range: tok/s {min(gt)*100:+.1f}% to {max(gt)*100:+.1f}%, requests {min(gr)*100:+.1f}% to {max(gr)*100:+.1f}%, mix {min(gm)*100:+.1f}% to {max(gm)*100:+.1f}%")
+
+# The designated aggregated target: the four `devjain-tp-best` jobs (4 chips each), measured points only.
+# (lanes, job, p90, tok/s per chip, requests per s)
+TARGET = [
+    (32, "j-c4ff0378-70df-4de9-9a9c", 113.1, 41528, 1.010),
+    (22, "j-70831c76-1413-4fe6-9bb7", 221.9, 29601, 0.765),
+    (16, "j-a9854b16-951f-4748-8d6c", 252.8, 25462, 0.677),
+]
+print("\n| Target job (lanes) | Target: tok/s per chip at p90; requests per chip-second; tokens per request | Nearest P/D run | P/D | tok/s gap | Request-rate gap |")
+print("|---|---|---|---|---|---|")
+for lanes, job, p90, tok, rps in TARGET:
+    n, cap, pl, pp, ptok, prps = min(PD, key=lambda r: abs(r[3] - p90))
+    r, pr = rps / 4, prps / 8
+    print(f"| `{job}` ({lanes}) | {tok:,} at {p90}; {r:.4f}; {tok/r/1e3:.1f}K | `{n}` (cap {cap}, {pl} lanes) | {ptok:,} at {pp}; {pr:.4f}; {ptok/pr/1e3:.1f}K | {(ptok/tok-1)*100:+.1f}% | {(pr/r-1)*100:+.1f}% |")
