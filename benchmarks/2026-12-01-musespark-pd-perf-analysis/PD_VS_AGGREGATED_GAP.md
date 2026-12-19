@@ -1000,3 +1000,63 @@ cap 24 the prefill limits (decode at cap 61% or less). Both engines saturate nea
 | 1P:2D (about 48K per chip if the prefill could feed two decodes) | needs about 2x prefill capacity including cache traffic | out of reach of the identified steps |
 
 No scheduling or layout setting is left that closes the gap; the remaining items are engine changes.
+
+Section 23 splits this gap: at cap 16 the request rate per chip already equals the aggregated engine's; the
+rest is prompt size at 32 lanes against 56.
+
+## 23. The gap at equal interactivity, split into request rate and prompt size (2026-12-19, 05:25 UTC)
+
+No new runs (cluster credentials expired); this re-reads the summaries of the runs already made
+(`repro/mixsplit.py`). tok/s per chip = requests per chip-second x tokens per request. The aggregated line is the
+capped engine at 32 lanes on 4 chips (gsc, one hour), interpolated linearly in p90 between its measured runs; the
+P/D runs are 1P:1D on 8 chips with the draft kernels on (nap, 2,700 s).
+
+| P/D run | Cap, lanes | p90 | tok/s per chip, P/D / aggregated | Gap | Requests per chip-second, P/D / aggregated | Gap | Tokens per request, P/D / aggregated | Gap |
+|---|---|---|---|---|---|---|---|---|
+| `fw24c56` | 24, 56 | 102.8 | 35,751 / 43,598 | -18.0% | 0.2526 / 0.2666 | -5.2% | 141.5K / 163.5K | -13.5% |
+| `fw20c56` | 20, 56 | 115.2 | 35,838 / 43,351 | -17.3% | 0.2437 / 0.2632 | -7.4% | 147.0K / 164.7K | -10.7% |
+| `fw16c` | 16, 56 | 144.1 | 37,122 / 41,134 | -9.8% | 0.2451 / 0.2487 | -1.4% | 151.4K / 165.4K | -8.4% |
+| `df16on` | 16, 56 | 146.5 | 37,890 / 40,964 | -7.5% | 0.2495 / 0.2476 | +0.8% | 151.9K / 165.4K | -8.2% |
+| `fw12c` | 12, 50 | 169.4 | 35,354 / 39,281 | -10.0% | 0.2265 / 0.2368 | -4.3% | 156.1K / 165.9K | -5.9% |
+| `df12on` | 12, 50 | 171.6 | 35,571 / 39,070 | -9.0% | 0.2284 / 0.2352 | -2.9% | 155.8K / 166.1K | -6.2% |
+| `df10on` | 10, 46 | 186.0 | 33,671 / 37,688 | -10.7% | 0.2091 / 0.2249 | -7.0% | 161.0K / 167.5K | -3.9% |
+| `df8on` | 8, 42 | 220.3 | 30,358 / 34,398 | -11.7% | 0.1981 / 0.2005 | -1.2% | 153.2K / 171.6K | -10.7% |
+| `df6on` | 6, 36 | 257.0 | 27,338 / 31,954 | -14.4% | 0.1711 / 0.1855 | -7.8% | 159.8K / 172.3K | -7.3% |
+
+Median gap: tok/s per chip -10.7%, requests per chip-second -4.3%, tokens per request -8.2%.
+
+### 23.1 What it shows
+
+- **At its best point (cap 16, p90 144 to 147) P/D serves as many requests per chip-second as the aggregated
+  engine: -1.4% and +0.8%**, inside the 3.5% run-to-run spread, at a similar TTFT (mean 7.0 to 7.5 s against 7.9
+  to 13.3 s for the two aggregated runs on either side). The 7.5% to 9.8% it is behind in tok/s per chip there is
+  prompt size: 151K tokens per request against 165K.
+- Over the whole curve the engines account for 1% to 8% (median 4%); the prompt mix for 4% to 14% (median 8%).
+- The gap in request rate is largest where one P/D engine is the limit: caps 20 and 24 (the prefill, -5% to -7%)
+  and caps 6 and 10 (-7% to -8%).
+
+### 23.2 Why the prompts differ: the lane count, not the engine
+
+- Measured at equal lanes (section 16): at 32 lanes P/D carried 174.6K tokens per request and aggregated 171.9K.
+  The aggregated engine at 16 lanes carried 146K to 151K. The mix follows the lane count: a fixed handful of very
+  long sessions come early in the benchmark's seeded order and are a fifth of the requests at 32 lanes, an eighth
+  at 48 and more.
+- A 4-chip engine is full at 32 lanes, where requests are longest. An 8-chip pair needs 50 to 56. Any 8-chip
+  deployment shares the same few long sessions over twice the chips.
+- Within P/D the mix also moves with the queue under longest-prompt-first: 141.5K, 147.0K and 151.4K at caps 24,
+  20 and 16 on the same 56 lanes.
+
+### 23.3 What follows (inferred, not measured)
+
+- Two aggregated engines on 8 chips would need about 64 lanes and would draw the 56-to-64-lane mix (142K to 152K
+  per request). At their measured 0.249 to 0.262 requests per chip-second that is about 35.4K to 39.8K tok/s per
+  chip at p90 120 to 145, against P/D's 37.1K to 37.9K at p90 144 to 147. At equal deployment size the two modes
+  would be level at this end.
+- The scored number still favours the 4-chip aggregated deployment: 43,247 at p90 120.4 stands as measured.
+- Against VR200 the same caution applies in the other direction: its runs carry 139K to 150K tokens per request
+  (240 lanes and more), so the 4-chip aggregated TPU points (165K to 174K) are flattered by 10% to 20% in tok/s
+  and the P/D points (151K) by a few percent. Requests per accelerator-second is the fair column (README 9).
+- Confirmation run to make when access is back: two aggregated engines (12, 4, 64) behind session-affine routing,
+  8 chips, 64 lanes, one client. Prediction: 36.5K to 39.5K tok/s per chip at p90 125 to 140 with 145K to 152K
+  tokens per request. Falsifier: 41K or more per chip, or 160K or more tokens per request (the long prompts would
+  then belong to the aggregated engine, not to the lane count).

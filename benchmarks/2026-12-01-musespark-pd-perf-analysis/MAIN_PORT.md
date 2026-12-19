@@ -7347,3 +7347,30 @@ tries: `mkreg16` failed on a stale call in the bench script (fixed in the workin
   more rows per step (a larger cap), which the prefill cannot feed at 1P:1D. Caveat: random weights route
   uniformly; serving touches fewer distinct experts (serving verify forward 17.5 ms at 16 requests against
   26 ms scaled from this bench).
+
+## 2026-12-19
+
+### 2026-12-19 05:25 UTC: no cluster access; the gap to aggregated split into request rate and prompt size
+
+- State: nothing has run since 08:48 UTC on 2026-12-18. The nap reservations `r-41799` (18:30 to 00:30 UTC) and
+  `r-e965b` (00:30 to 03:30 UTC) passed without a submission from me: I had no run with an expected gain and no
+  target from the user. Since at least 05:12 UTC kubectl and cdk fail with `invalid_rapt` (ADC expired); bucket
+  reads with the VM service account still work.
+- Offline check of the open item "0.75 ms of the decode microbench step is outside the kernel" (`mkreg16c`
+  trace, device 0 timeline): in a steady step the program is 3.49 ms and the kernel 3.35 ms, so 0.14 ms is inside
+  the program (0.08 ms before the kernel, 0.05 ms KV write). The rest of the 0.75 ms is the bench's own sync
+  barrier and dispatch between programs, plus a slow first traced step (4.53 ms) in the three-step average. Not a
+  serving cost. Per expert, the paired 4-row arm takes 0.92 us against a 0.9 us read floor (3.1 MB per device at
+  3.5 TB/s) and the 8-row arm 1.23 us. Closed: nothing to take there.
+- New reading of existing summaries (`repro/mixsplit.py`, report section 23): at equal p90 the current P/D line is
+  7.5% to 18.0% under the capped aggregated line in tok/s per chip (median 10.7%), but 1% to 8% under in requests
+  per chip-second (median 4.3%), and level at cap 16 (-1.4% for `fw16c`, +0.8% for `df16on`). The remainder is
+  tokens per request: 141K to 161K in the P/D runs at 36 to 56 lanes against 163K to 172K in the aggregated runs at
+  32 lanes. At 32 lanes both systems carried the same prompt size (174.6K and 171.9K, 2026-12-13), so the mix
+  belongs to the lane count.
+- Lesson: the headline "14% behind aggregated" compared an 8-chip pair at 56 lanes with a 4-chip engine at 32
+  lanes. The request rate per chip was in the summaries all along; I reported tok/s per chip alone after
+  2026-12-13. Report both columns for every comparison from here on.
+- Next (needs credentials): the confirmation run of section 23.3, two aggregated engines on 8 chips at 64 lanes
+  behind session-affine routing. Prediction: 36.5K to 39.5K tok/s per chip at p90 125 to 140 with 145K to 152K
+  tokens per request. Falsifier: 41K or more per chip, or 160K or more tokens per request.
