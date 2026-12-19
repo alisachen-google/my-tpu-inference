@@ -9224,3 +9224,77 @@ jobs: `ct64c20` = `j-97dfd3df-07cc-428e-9c41`, `ov64f20` = `j-ce39b4b6-7fa1-4362
   cap 20 and cap 24 stay in the first and last of these jobs' outputs).
 - Still running: replicates `ov64f20b`, `ct64c20b`, `ov64f24b`, `ct64c16b` (timed from about 20:50 UTC) and the
   smaller caps `ov64f14`, `ov64f12`, `ov56f12` (timed from about 21:55 UTC).
+
+### 2026-12-19 21:52 UTC: replicates at 64 lanes: the eighth pair is -0.5%; the slot change is +5.3% over eight pairs, about +6% at 72 lanes and +3% at 64
+
+| Run | tok/s per chip | p90 interactivity | p50 | First-token wait mean / p90 (s) | Requests | Decode at cap | Rows running | Aggregated line at this p90 | Against the line |
+|---|---|---|---|---|---|---|---|---|---|
+| cap 16, head (19:53) `j-b904b56f-8400-4da8-a9eb` | 37,228 | 140.8 | 157.5 | 13.9 / 28.8 | 5,302 | 68.3% | 13.3 of 16 | 38,491 | -3.3% |
+| cap 16, head (20:17) `j-6f5fbd8b-ec5a-4390-b360` | 38,308 | 142.8 | 158.3 | 13.4 / 29.4 | 5,469 | 70.1% | 13.6 of 16 | 38,272 | +0.1% |
+| cap 16, third change (18:40) `j-08ce4226-53f3-4839-ac43` | 38,083 | 142.5 | 157.7 | 13.8 / 29.2 | 5,449 | 73.7% | 13.7 of 16 | 38,305 | -0.6% |
+| cap 16, control (20:22) `j-519149b6-7fd6-41e4-82c3` | 36,556 | 145.2 | 159.3 | 15.2 / 33.3 | 5,144 | 66.3% | 12.8 of 16 | 38,009 | -3.8% |
+| cap 16, control (21:02) `j-3397a2ab-3b07-4f0a-a6da` | 37,301 | 144.4 | 159.5 | 14.8 / 33.9 | 5,269 | 64.8% | 13.0 of 16 | 38,097 | -2.1% |
+| cap 20, head (20:17) `j-ce39b4b6-7fa1-4362-a897` | 36,809 | 111.5 | 124.2 | 12.4 / 25.6 | 5,373 | 61.4% | 16.5 of 20 | 41,528 (last point) | -11.4% |
+| cap 20, head (20:51) `j-d11cd9cb-736f-4683-b2c3` | 35,432 | 113.1 | 124.5 | 12.4 / 26.8 | 5,301 | 61.7% | 16.3 of 20 | 41,528 | -14.7% |
+| cap 20, control (20:18) `j-97dfd3df-07cc-428e-9c41` | 34,395 | 113.2 | 125.0 | 14.8 / 42.1 | 5,085 | 60.5% | 15.5 of 20 | 41,517 | -17.2% |
+| cap 20, control (20:52) `j-ea9e6058-6367-4677-8529` | 35,601 | 114.3 | 126.4 | 14.0 / 31.3 | 5,121 | 57.8% | 15.5 of 20 | 41,396 | -14.0% |
+| cap 24, head (20:17) `j-f8aa37ae-1efa-4a7e-8a7a` | 36,971 | 99.8 | 112.1 | 9.5 / 19.2 | 5,665 | 48.1% | 18.9 of 24 | 41,528 (last point) | -11.0% |
+| cap 24, head (20:52) `j-d1db8af4-ab1d-4d2c-be5b` | 37,383 | 99.4 | 110.6 | 9.8 / 22.4 | 5,833 | 54.3% | 19.6 of 24 | 41,528 (last point) | -10.0% |
+
+**Second pair at cap 20** (`ct64c20b` `j-ea9e6058-6367-4677-8529`, timed 20:52 to 21:37 UTC, against `ov64f20b`
+`j-d11cd9cb-736f-4683-b2c3`, 20:51 to 21:37):
+
+| Metric | `ct64c20b` (control) | `ov64f20b` | Gain |
+|---|---|---|---|
+| tok/s per chip (result file) | 35,601 | 35,432 | -0.5% |
+| Requests completed | 5,121 | 5,301 | +3.5% |
+| Requests per second | 1.877 | 1.944 | +3.6% |
+| Tokens per request (K) | 151.7 | 145.8 | -3.9% |
+| Interactivity p90 (tok/s) | 114.3 | 113.1 | -1.0% |
+| Interactivity p50 (tok/s) | 126.4 | 124.5 | -1.5% |
+| First-token wait, mean (s) | 14.0 | 12.4 | -11.4% |
+| First-token wait, p90 (s) | 31.3 | 26.8 | -14.4% |
+| Short requests: first-token wait median (s) | 3.5 | 3.4 | -2.9% |
+| Short requests: p90 (s) | 28.7 | 22.3 | -22.3% |
+| Long requests: first-token wait median (s) | 9.9 | 13.5 | +36.4% |
+| Long requests: p90 (s) | 76.1 | 137.3 | +80.4% |
+| Decode at cap (share of the phase) | 57.8% | 61.7% | +3.9 pt |
+| Decode below cap with requests waiting for a slot | 23.0% | 24.2% | +1.2 pt |
+| Decode below cap, transfers in flight, none waiting | 15.7% | 11.2% | -4.5 pt |
+| Decode rows running (mean) | 15.5 | 16.3 | +5.2% |
+| Waiting for pre-allocation (mean) | 7.6 | 5.5 | -27.6% |
+| In transfer (mean) | 6.0 | 7.5 | +25.0% |
+|   of which outlasted their slot | 0.0 | 2.0 | +2.0 |
+| Completion gaps of 10 s or more (s) | 60 | 0 | -100.0% |
+jobs: `ct64c20b` = `j-ea9e6058-6367-4677-8529`, `ov64f20b` = `j-d11cd9cb-736f-4683-b2c3`
+
+| Also | `ct64c20b` (control) | `ov64f20b` | Gain | `ct64c16b` (control, cap 16) | `ov64f24b` (cap 24) |
+|---|---|---|---|---|---|
+| Cache read, measured | 96.48% | 96.20% | -0.28 pt | 96.60% | 96.49% |
+| Uncached tokens per request | 5,296 | 5,500 | +3.9% | 5,215 | 4,880 |
+| Requests failed | 0 | 1 | +1 | 0 | 0 |
+
+- **The eighth pair is -0.5%** (35,432 against 35,601): more requests (+3.5%) of fewer tokens (-3.9%). So the
+  21:13 entry's "every pair positive" no longer holds. **Eight pairs: +10.1%, +10.7%, +2.4%, +7.5%, +0.3%, +4.8%,
+  +7.0%, -0.5%: mean +5.3%, standard error 1.5 points.** By load: five pairs at 72 lanes mean +6.2%; three at 64
+  lanes mean +3.8%, and the unpaired means at 64 lanes say +2.6% at cap 16 (37,873 of three changed runs against
+  36,929 of two controls) and +3.2% at cap 20 (36,121 against 34,998). The change is worth more where the
+  engine is overloaded, which is what it was written for. What is the same in all eight: first-token wait down
+  11% to 28%, completion gaps of 10 s or more down 85% to 100%.
+- **Cache read over the eight pairs**: +0.24, +0.14, +0.02, -0.35, -0.25, +0.02, +0.12, -0.28 point: mean -0.04
+  point, within the controls' own spread (95.97% to 96.60%). No decrease to report.
+- **The one failed request** of `ov64f20b` is the same request that fails in five of the eight controls: turn 92
+  of one sub-agent conversation, sent at minute 32.5 of the timed phase, answered after about 605 s with no
+  content. It is a property of that prompt on this engine, not of the change (the changed runs usually finish
+  the phase before it returns).
+- **Cap 24 again**: 37,383 at p90 99.4 (first run 36,971 at 99.8): level with cap 16 in tok/s per chip, 30% lower
+  interactivity. Cap 20: 36,809 and 35,432 at p90 111 to 113. Confirmed closed.
+- **Unit tests on the head** (`21ab5ea3bb`): the selection of the earlier wide runs (`test/registered/unit/managers`,
+  `.../disaggregation`, the decode offload recall file) reads 1,973 passed, 127 failed, 25 errors; the failing
+  set is the same 107 ids as on `60cfb40a8e` (which equals the base's). The one id that differs from the
+  `10e3767612` run (`TestRankCoordination::test_delayed_offers_cancelled_reads_and_idle_retirement_on_two_ranks`)
+  is in a file that run did not include; alone it passes 3 of 3 on the head and on the base (a timing test that
+  fails under the full run's load). A comment-only commit followed (`7d3c65d378`: the transfer limit's comment
+  states what is in transfer at most). Branch `muse-main-pd-slots`, not pushed.
+- Jobs deleted after collection: `j-d11cd9cb-736f-4683-b2c3`, `j-ea9e6058-6367-4677-8529`,
+  `j-d1db8af4-ab1d-4d2c-be5b`, `j-3397a2ab-3b07-4f0a-a6da`. Still running: `ov64f14`, `ov64f12`, `ov56f12`.

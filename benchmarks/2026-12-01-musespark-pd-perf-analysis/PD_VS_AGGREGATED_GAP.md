@@ -21,10 +21,11 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > lost 8.7% against a same-hour control (33,438 against 36,614, no errors, cache read 96.2% against 96.4%; 25.6):
 > the guess is wrong for prompts the prefill has to recompute and for requests too long to share a prefill pass,
 > and those fill the short slots. **A third version reads the outcome instead: a short transfer that later transfers keep
-> arriving before gives its slot back; a fourth gives those stuck transfers a bound of their own. Seven same-hour
-> pairs against the unchanged tree (five at 72 lanes, two at 64; default cluster): +10.1%, +10.7%, +2.4%, +7.5%,
-> +0.3%, +4.8%, +7.0% tok/s per chip: mean +6.1%, standard error 1.5 points. First-token wait falls 12% to 28%,
-> cache read is level (-0.01 point on average), no failed request on the changed tree (25.8, 25.10).** The best
+> arriving before gives its slot back; a fourth gives those stuck transfers a bound of their own. Eight same-hour
+> pairs against the unchanged tree (five at 72 lanes, three at 64; default cluster): +10.1%, +10.7%, +2.4%, +7.5%,
+> +0.3%, +4.8%, +7.0%, -0.5% tok/s per chip: mean +5.3%, standard error 1.5 points (+6.2% at 72 lanes, +3.8% at
+> 64). First-token wait falls 11% to 28%, cache read is level (-0.04 point on average), and the one request
+> that fails is the one that fails on the unchanged tree (25.8, 25.10).** The best
 > point of that evening is 64 lanes, cap 16: 37,228 to 38,308 at p90 141 to 143, on the aggregated line (-3.3% to
 > +0.1%). Cap 20 and 24 add no throughput and cost 22% to 30% of the interactivity (25.10). With
 > the decode fed its own ceiling shows: about 2,400 to 2,500 output tok/s from 14 rows up. Engine work left: prefill forward 1.2x to
@@ -1706,7 +1707,7 @@ same-hour control, are in flight (`rc72e12` `j-9eb58892-309a-4a04-9c41`, `rc72e1
 `ct72c16e` `j-196e5eff-fc2b-45c2-ae35`), beside a second same-hour pair of the third change and the third
 change at 64 and 56 lanes.
 
-### 25.10 The slot change is worth 6%; the best point is 64 lanes at cap 16, on the aggregated line; what is left (2026-12-19, 21:14 UTC)
+### 25.10 The slot change is worth 5%; the best point is 64 lanes at cap 16, on the aggregated line; what is left (2026-12-19, 21:14 UTC)
 
 **The size of the change.** One pair is one control and one changed run on the same pool in the same hour, 45
 minutes timed, 8 chips. Changed runs are the third change (`60cfb40a8e`), the fourth (`10e3767612`) and its
@@ -1721,14 +1722,18 @@ follow-up `21ab5ea3bb` (same behavior at these settings), two of them with a sma
 | 19:05 `ct72c16e` / `rc72e16` | 72, 16 | 35,073 | 35,168 | +0.3% | 24.5 to 20.9 s | 96.29% to 96.04% |
 | 20:20 `ct64c16` / `ov64f16b` | 64, 16 | 36,556 | 38,308 | +4.8% | 15.2 to 13.4 s | 96.51% to 96.53% |
 | 20:18 `ct64c20` / `ov64f20` | 64, 20 | 34,395 | 36,809 | +7.0% | 14.8 to 12.4 s | 96.28% to 96.40% |
-| **Mean of seven** | | | | **+6.1%** (standard error 1.5) | -12% to -28% | -0.01 pt |
+| 20:52 `ct64c20b` / `ov64f20b` | 64, 20 | 35,601 | 35,432 | -0.5% | 14.0 to 12.4 s | 96.48% to 96.20% |
+| **Mean of eight** | | | | **+5.3%** (standard error 1.5) | -11% to -28% | -0.04 pt |
 
-A single run has a standard deviation of about 3%, so single pairs read between 0% and +11%. Section 25.8 called
+By load: +6.2% over the five pairs at 72 lanes, +3.8% over the three at 64 lanes (unpaired means at 64 lanes:
++2.6% at cap 16 from three changed runs and two controls, +3.2% at cap 20 from two and two). The change is worth
+more where the engine is overloaded. A single run has a standard deviation of about 3%, so single pairs read
+between -1% and +11%. Section 25.8 called
 the first pair "+10.1%, a gain"; the sign was right and the size was a third too high. Completion gaps of 10 s or
 more fall by 85% to 100% in every pair: the change removes the stalls, and what a stall costs depends on how
 deep that hour's waves are.
 
-**The operating point.** 64 lanes, cap 16, same evening and pool (the line is the four `devjain-tp-best` jobs):
+**The operating point.** 64 lanes, same evening and pool (the line is the four `devjain-tp-best` jobs):
 
 | Run | tok/s per chip | p90 interactivity | p50 | First-token wait mean / p90 (s) | Requests | Decode at cap | Rows running | Aggregated line at this p90 | Against the line |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1736,9 +1741,13 @@ deep that hour's waves are.
 | cap 16, head (20:17) `j-6f5fbd8b-ec5a-4390-b360` | 38,308 | 142.8 | 158.3 | 13.4 / 29.4 | 5,469 | 70.1% | 13.6 of 16 | 38,272 | +0.1% |
 | cap 16, third change (18:40) `j-08ce4226-53f3-4839-ac43` | 38,083 | 142.5 | 157.7 | 13.8 / 29.2 | 5,449 | 73.7% | 13.7 of 16 | 38,305 | -0.6% |
 | cap 16, control (20:22) `j-519149b6-7fd6-41e4-82c3` | 36,556 | 145.2 | 159.3 | 15.2 / 33.3 | 5,144 | 66.3% | 12.8 of 16 | 38,009 | -3.8% |
+| cap 16, control (21:02) `j-3397a2ab-3b07-4f0a-a6da` | 37,301 | 144.4 | 159.5 | 14.8 / 33.9 | 5,269 | 64.8% | 13.0 of 16 | 38,097 | -2.1% |
 | cap 20, head (20:17) `j-ce39b4b6-7fa1-4362-a897` | 36,809 | 111.5 | 124.2 | 12.4 / 25.6 | 5,373 | 61.4% | 16.5 of 20 | 41,528 (last point) | -11.4% |
+| cap 20, head (20:51) `j-d11cd9cb-736f-4683-b2c3` | 35,432 | 113.1 | 124.5 | 12.4 / 26.8 | 5,301 | 61.7% | 16.3 of 20 | 41,528 | -14.7% |
 | cap 20, control (20:18) `j-97dfd3df-07cc-428e-9c41` | 34,395 | 113.2 | 125.0 | 14.8 / 42.1 | 5,085 | 60.5% | 15.5 of 20 | 41,517 | -17.2% |
+| cap 20, control (20:52) `j-ea9e6058-6367-4677-8529` | 35,601 | 114.3 | 126.4 | 14.0 / 31.3 | 5,121 | 57.8% | 15.5 of 20 | 41,396 | -14.0% |
 | cap 24, head (20:17) `j-f8aa37ae-1efa-4a7e-8a7a` | 36,971 | 99.8 | 112.1 | 9.5 / 19.2 | 5,665 | 48.1% | 18.9 of 24 | 41,528 (last point) | -11.0% |
+| cap 24, head (20:52) `j-d1db8af4-ab1d-4d2c-be5b` | 37,383 | 99.4 | 110.6 | 9.8 / 22.4 | 5,833 | 54.3% | 19.6 of 24 | 41,528 (last point) | -10.0% |
 
 - With 72 lanes the same commits read 35.2K to 37.7K. At 64 lanes the tokens recomputed after an eviction are
   2.9M to 3.8M in 45 minutes against 6.0M to 7.4M, cache read is 96.4% to 96.65% against 95.9% to 96.3%, and
@@ -1747,8 +1756,8 @@ deep that hour's waves are.
 - A larger cap does not raise throughput: output while the decode is at its cap is 2,388 tok/s at 16 rows, 2,331
   at 20 and 2,465 at 24. A decode step's time is proportional to its rows (24.3 fits 0.87 ms a row: 49% experts,
   39% attention, 12% other) with almost no fixed part, so from 14 rows up the engine has one output, about
-  2,400 tok/s. Cap 20 and 24 give 36.8K and 37.0K at p90 111.5 and 99.8: 11%
-  under the line. (The 2,632 tok/s at 20 rows that sent me there came from a run whose rows were young
+  2,400 tok/s. Cap 20 gives 35.4K and 36.8K at p90 111 to 113 and cap 24 37.0K and 37.4K at p90 99 to 100: 10%
+  to 15% under the line. (The 2,632 tok/s at 20 rows that sent me there came from a run whose rows were young
   conversations; and "cap above 16" had been closed on 2026-12-10.)
 - The line is made of one-hour runs; a 45-minute window of the same engine reads about 5% lower (25.1). So "on
   the line" at 45 minutes is a few percent above it at equal run length. I do not claim that margin until a
