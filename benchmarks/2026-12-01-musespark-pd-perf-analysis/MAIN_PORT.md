@@ -7791,3 +7791,30 @@ Wave (nap ubench, 2,700 s):
   blocked): the largest predicted effect and so the strongest test. Prediction for `sl72c16`: no timed-phase
   error, request rate 1.9 per second or more (control 1.75), 39.5K to 42K tok/s per chip, TTFT mean under 20 s
   (control 21.9 s). Falsifier: under 38K, or 5 or more timed-phase errors. The cap (20) is re-opened after that.
+
+### 2026-12-19 09:21 UTC: queue swap (`sl56c16` out, `sl72c16` in); the prefill in each decode state
+
+- `sl56c16` waited 14 minutes without admission (the cohort is full: 596 of 595 nominal chips used, every admitted
+  borrower at priority 500, so nothing is displaced and nothing is free). With one run at a time the first slot
+  goes to the strongest test: I deleted the pending `sl56c16` and submitted `sl72c16` at 09:19:05 (fixed tree
+  `3378af5d4f`, 72 lanes, cap 16, limit 12, 2,700 s). Control `fw16l72` (tree `06d43e0513`, which differs from
+  the fix's base only by a test-only commit).
+- A reservation of a teammate (`r-8ffe4`, 8 chips, unused) lets me create jobs through a team group binding. It
+  is not ours; not used.
+- Prefill by decode state (`repro/pfdec.py`, `p56c16`):
+
+  | Decode state | Share of the phase | Prefill busy | Sequences per batch | New tokens per batch | Batches that are one full chunk of one prompt | Prefill queue | Prefill bootstrap queue | Transfers in flight |
+  |---|---|---|---|---|---|---|---|---|
+  | at cap | 58.1% | 78% | 1.59 | 5,365 | 22% | 1.1 | 0.8 | 3.7 |
+  | below cap, requests waiting for pre-allocation | 13.1% | 81% | 1.86 | 8,057 | 52% | 7.7 | 14.4 | 12.0 |
+  | below cap, transfers in flight, none waiting | 25.7% | 85% | 1.43 | 5,170 | 26% | 1.0 | 0.4 | 3.7 |
+  | below cap, nothing on the way | 3.1% | 52% | 1.08 | 2,383 | 1% | 0.0 | 0.1 | 0.0 |
+
+  The prefill is busy 79% of the phase (same at 64 lanes). When the decode is below cap with nothing waiting, the
+  prefill is 85% busy on 3.7 requests: those seconds are bound by prefill speed, not by scheduling. So 1P:1D at
+  cap 16 is close to balanced: decode at cap 58% to 70%, prefill busy 79%. Filling the decode completely (+17%
+  output) would need the prefill at about 93%; the reachable part without a faster prefill is the slot-blocked
+  time (+6%) plus what more lanes add.
+- Ready for when chips allow: `repro/kvslots_nap.sh <tree> <name>`, the static accuracy stress test (128K
+  conversations with known answers, 8 at a time, fresh short prompts mixed in) with the transfer limit at 3 so
+  that slots of both kinds fill. Control first, then the fixed tree, before the fix is called landed.
