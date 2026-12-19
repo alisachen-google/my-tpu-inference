@@ -1935,7 +1935,7 @@ Decode step microbench, 16 sequences x 4 tokens, 16K context, 8 layers (2 fp8 + 
   longest prompt first and a request holds its slot through its whole prefill. A wave of new conversations takes
   all 12 for tens of seconds; short turns cannot be pre-allocated, the prefill never sees them, and the running
   batch drains. All slots held with requests waiting and the decode below cap: 13% of the phase at 56 and 64
-  lanes, 24% at 72; 6% to 7% of decode capacity empty in that time (17% at 72 lanes).
+  lanes, 18% at 72; 6% to 7% of decode capacity empty in that time (11% at 72 lanes).
 - Lesson on method: the gap showed in the per-request export as 10 to 40 s without a completion, not in any
   average. I first blamed the prefill's batch budget; the log line `#bootstrap-req` showed the short requests had
   never reached the prefill. And I nearly proposed chunk sharing again: it is already on, and could not help,

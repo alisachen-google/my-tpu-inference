@@ -7716,7 +7716,7 @@ Wave (nap ubench, 2,700 s):
   | `fw16c` | 56 | 12.8% | 7.1% | 35% | 12.7 |
   | `p56c16` | 56 | 13.1% | 7.4% | 38% | 12.9 |
   | `p64c16` | 64 | 12.8% | 6.2% | 37% | 13.3 |
-  | `fw16l72` | 72 | 24.3% | 17.3% | 67% | |
+  | `fw16l72` | 72 | 18.1% | 10.6% | 54% | 12.8 |
   | `fw24c56` (cap 24) | 56 | 13.2% | 9.0% | | |
 
 - Who holds the slots: 4.4% of requests have more than 16,384 uncached tokens and carry 49% of all uncached
@@ -7783,11 +7783,12 @@ Wave (nap ubench, 2,700 s):
   1,479 at 4 to 5, 1,040 at 2 to 3; mean of the phase 2,045. The slot-blocked seconds run at 1,408 tok/s; at the
   at-cap rate they would add 6.4% to the phase's output (5.8% at 64 lanes). An always-full decode would add 17%.
 - This corrects the 2026-12-18 reading of `fw16l72` ("output did not rise with occupancy, so the decode is bound
-  by its step"): the decode was at cap 75.6% of the time and slot-blocked 24.3% of it. 0.756 x 2,400 + 0.244 x
-  1,400 = 2,156 tok/s, the rate the log showed. More lanes filled the at-cap time and lengthened the blocked time.
+  by its step"): the decode was at cap 68% of the time (window trimmed to the decode log) and below cap with
+  requests waiting for a slot 19.5% of it, at 1,278 tok/s against 2,375 at cap. More lanes filled the at-cap
+  time and lengthened the blocked time; the mean output stayed where it was.
 - Arithmetic of the target: one aggregated engine gives about 1,090 output tok/s on 4 chips. A 1P:1D pair needs
   2,180 from its decode to equal that per chip; it gives 2,045 (94%) and would give 2,399 (110%) always at cap.
-- Plan: `sl56c16` (queued) is the clean A/B. Next `sl72c16` against `fw16l72` (36,931, 25 timed errors, 24.3%
+- Plan: `sl56c16` (queued) is the clean A/B. Next `sl72c16` against `fw16l72` (36,931, 25 timed errors, 18.1%
   blocked): the largest predicted effect and so the strongest test. Prediction for `sl72c16`: no timed-phase
   error, request rate 1.9 per second or more (control 1.75), 39.5K to 42K tok/s per chip, TTFT mean under 20 s
   (control 21.9 s). Falsifier: under 38K, or 5 or more timed-phase errors. The cap (20) is re-opened after that.
@@ -7825,3 +7826,26 @@ Wave (nap ubench, 2,700 s):
 - Ready for when chips allow: `repro/kvslots_nap.sh <tree> <name>`, the static accuracy stress test (128K
   conversations with known answers, 8 at a time, fresh short prompts mixed in) with the transfer limit at 3 so
   that slots of both kinds fill. Control first, then the fixed tree, before the fix is called landed.
+
+### 2026-12-19 09:30 UTC: correction of the 72-lane baseline, one method for the decode's output, prediction revised before the run
+
+- `fw16l72`'s decode log ends 3.6 minutes before its timed phase does. My first slot table counted that tail as
+  blocked time: 24.3% of the phase and 17.3% of capacity. With the window cut where the log ends
+  (06:06:51 to 06:48:30): **18.1% of the phase, 10.6% of decode capacity, 54% of all empty running slots.** The
+  tables above and in report 25.3 are corrected; the 56- and 64-lane rows were computed on trimmed windows
+  already and stand.
+- One method for the decode's output (`repro/decout.py`: the log's generation rate averaged per second; my
+  earlier figure weighted lines by the gap between them and over-counted seconds with several lines):
+
+  | Run | Lanes | Output mean | At cap: share, rate | Below cap, waiting for a slot: share, rate, gain if at cap | Below cap, transfers in flight: share, rate, gain if at cap | Always at cap |
+  |---|---|---|---|---|---|---|
+  | `p56c16` | 56 | 2,117 tok/s | 58.1%, 2,397 | 13.1%, 1,386, +6.3% | 25.7%, 1,877, +6.3% | +13.2% |
+  | `p64c16` | 64 | 2,151 | 70.3%, 2,407 | 13.5%, 1,595, +5.1% | 13.0%, 1,520, +5.4% | +11.9% |
+  | `fw16l72` | 72 | 2,036 | 68.0%, 2,375 | 19.5%, 1,278, +10.5% | 10.5%, 1,369, +5.2% | +16.7% |
+
+  This replaces "an always-full decode would add 17%" for `p56c16` (it is 13.2%) and "6.4% / 5.8%" (6.3% / 5.1%).
+- Prediction for `sl72c16`, revised at 09:30 while the run is still waiting for quota (reason: the baseline's
+  blocked share is 18.1%, not 24.3%; the most the slot fix can return is +10.5% of output): **38.8K to 40.8K
+  tok/s per chip** (control 36,931), request rate 1.84 to 1.93 per second (control 1.75), no timed-phase error,
+  share of the phase below cap with requests waiting for a slot under 8% (control 19.5%). Falsifier unchanged:
+  under 38K, or 5 or more timed-phase errors.

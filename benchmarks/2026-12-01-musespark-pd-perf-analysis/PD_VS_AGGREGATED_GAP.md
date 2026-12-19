@@ -1386,7 +1386,7 @@ All runs in this section: nap, 2,700 s timed phase, image `main-1f9d9f683c`, tre
   | `fw16c` | 56 | 12.8% | 7.1% | 35% |
   | `p56c16` | 56 | 13.1% | 7.4% | 38% |
   | `p64c16` | 64 | 12.8% | 6.2% | 37% |
-  | `fw16l72` | 72 | 24.3% | 17.3% | 67% |
+  | `fw16l72` | 72 | 18.1% | 10.6% | 54% |
   | `fw24c56` (cap 24) | 56 | 13.2% | 9.0% | n/a |
 
 - The slot holders are few: 4.4% of requests have more than 16,384 uncached tokens and carry 49% of all uncached
