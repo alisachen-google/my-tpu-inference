@@ -1974,3 +1974,34 @@ Decode step microbench, 16 sequences x 4 tokens, 16K context, 8 layers (2 fp8 + 
 - Next, in flight: kind by the prefill's work, estimated on the decode from the prompts it has taken transfers of
   (`0afe990760`), with 3 long slots. `ps72c16` against `ct72c16`; prediction 38.6K to 40.1K.
 *Ask who is waiting before changing who goes first.*
+
+## U. 2026-12-19: slots by the prefill's work, guessed on the decode, lost 8.7%; the guess fails where it matters
+
+- Run: `ps72c16` (`0afe990760`: a request is short when its prompt less the longest prefix the decode has
+  received is at most 16,384 tokens; 12 short and 3 long slots) 33,438 tok/s per chip against the same-hour
+  control `ct72c16` 36,614: -8.7%, no errors, cache read 96.2% against 96.4%. Prediction 38.6K to 40.1K.
+- Why, from the traces: the stalls are waves set off by one or two recomputes of 200K to 684K tokens. In a wave
+  the short lane fills (11.5 to 11.8 of 12) with requests that are not short on the prefill:
+  prompts the record calls served that the prefill must recompute (61 requests, 26% of the prefill's work; most
+  leave a cached prompt part-way where no sliding window was kept, 23 were served under 5 minutes before), and
+  requests with 7,168 to 16,384 new tokens, which cannot share a pass with a chunked prompt (chunk 8,192 less
+  the 1,024 the chunked prompt keeps) and so wait for all of it. Three more requests in flight also cost the
+  prefill 31% more time in `evict_for_alloc`.
+- Lesson on design: I replaced one proxy (the decode's cache) by a better one (what the decode received) and
+  still decided before the fact. Where an engine cannot see the state that sets a cost, let it read the outcome:
+  here, a transfer that later transfers keep arriving ahead of is long whatever the guess said. Arrival order is
+  the same on every rank, so the rule needs no clock.
+- Lesson on thresholds: 16,384 was "two passes", my own reasoning. The bound that exists in the system is what
+  fits beside a chunked prompt, 7,168. Take a threshold from the mechanism it interacts with, not from a round
+  figure.
+- Lesson on method: the tables that showed this (requests per kind and the slot-seconds they hold, long requests
+  waiting at once in the prefill's queue against the long limit) took twenty minutes from the partial logs at
+  minute 10 of the run. Read a run while it runs; the next version was written and submitted before this one
+  ended.
+- Lesson on tooling: `cdk job list -A` lists active jobs only, so a watcher on it never sees `Succeeded`.
+- What the control says is on the table: decode below cap with requests waiting 24.5% of the phase, +13.9%
+  output if fed.
+- Next, in flight: `60cfb40a8e` (re-count a short transfer once as many later ones as there are short slots
+  have passed it; the sum of the limits is a limit), bound 7,168 (`ov72b7`) and 16,384 (`ov72b16`), and a
+  second control (`ct72c16b`). Prediction for `ov72b7`: 39.0K to 42.0K.
+*A guess made before the fact needs a correction made after it.*

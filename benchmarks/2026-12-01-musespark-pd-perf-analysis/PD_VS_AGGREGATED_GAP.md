@@ -16,8 +16,13 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > decode's transfer slots are held by cold prompts through their whole prefill, which leaves 7% to 10% of decode
 > capacity empty (25.3). Separate slots for short and long transfers, counted by what the decode still holds,
 > returned no throughput at 72 lanes (37,144 against 37,501; it did end the timed-phase timeouts, 0 against 25;
-> 25.4). The turns that wait are cached on the prefill but evicted from the decode, so they still counted as long;
-> a second version that counts by the prefill's work is in a same-cluster A/B (25.6). Engine work left: prefill forward 1.2x to
+> 25.4). The turns that wait are cached on the prefill but evicted from the decode, so they still counted as long.
+> A second version that counts by the prefill's work, guessed on the decode from the prompts it has received,
+> lost 8.7% against a same-hour control (33,438 against 36,614, no errors, cache read 96.2% against 96.4%; 25.6):
+> the guess is wrong for prompts the prefill has to recompute and for requests too long to share a prefill pass,
+> and those fill the short slots. A third version re-counts a short transfer as long once later transfers keep
+> arriving before it; two runs and a second control are in flight (25.7). The control puts the prize at +13.9%
+> output. Engine work left: prefill forward 1.2x to
 > 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run 8% above their copy-only
 > time, at most 5% of the step (24.3); packed 4.5-bit KV storage would give a pool 1.78 times larger (24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
 
@@ -1498,8 +1503,75 @@ pre-allocation, split by the prefill work they need (uncached prompt tokens as t
 - In a closed loop this is a reordering, and total prefill work per request is unchanged. It pays because the
   two engines alternate as the limit: the prefill is busy 79% of the blocked seconds and 62% of the at-cap
   seconds, so cold chunks pushed back by warm turns are computed while the decode is full anyway.
-- A/B in flight on the default cdk cluster, same hour, same node type: `ps72c16`
-  (`j-93c55310-b54e-4b02-b174`) against `ct72c16` (`j-63ab51db-227a-4a0d-b481`), 72 lanes, cap 16. Prediction
-  38.6K to 40.1K tok/s per chip with the blocked share under 10%; falsifier under 38.0K or a blocked share above
-  15%.
+- A/B on the default cdk cluster, same hour, same node type: `ps72c16` (`j-93c55310-b54e-4b02-b174`) against
+  `ct72c16` (`j-63ab51db-227a-4a0d-b481`), 72 lanes, cap 16. Prediction 38.6K to 40.1K tok/s per chip with the
+  blocked share under 10%; falsifier under 38.0K or a blocked share above 15%. **Result: falsified, 25.7.**
+
+### 25.7 The second change lost 8.7%: what fills the short lane, and the third change (2026-12-19, 15:10 UTC)
+
+| Metric (45-minute timed phase, 72 lanes, cap 16) | `ps72c16` second change | `ct72c16` control | Gain |
+|---|---|---|---|
+| tok/s per chip | 33,438 | 36,614 | -8.7% |
+| Requests completed (failed) | 4,426 (0) | 4,858 (0) | -8.9% |
+| Interactivity p90 / p50 (tok/s) | 145.3 / 163.7 | 143.8 / 157.6 | +1.0% / +3.9% |
+| First-token wait mean / p90 (s) | 24.9 / 61.7 | 23.7 / 60.3 | +5.1% / +2.3% |
+| Cache read, measured | 96.2% | 96.4% | -0.2 pt |
+| Decode at cap | 48.6% | 64.0% | -15.4 pt |
+| Decode below cap, requests waiting for a slot | 41.1% | 24.5% | +16.6 pt |
+| In transfer, mean (long, short) | 9.7 (1.8, 7.9) | 6.2 | +56% |
+| Prefill time in `evict_for_alloc`, s per minute | 16.9 | 12.9 | +31% |
+
+In the change the decode is short of requests with both lanes full for 30.4% of the phase. The control's own
+numbers give the size of the prize: below cap with requests waiting for 24.5% of the phase at 1,258 output tok/s
+against 2,392 at cap, which is +13.9% output if that time ran at the at-cap rate.
+
+**The stalls come in waves, and a wave is one or two very long recomputes.** Every 8 to 10 minutes the decode
+falls to 3 to 6 rows for 2 to 4 minutes, in both runs. In the control's wave at minute 18 the prefill computed
+684,059 tokens of a 686,363-token prompt whose full KV was cached for 652,544 tokens: the prompt leaves a cached
+prompt part-way, and a match can only end where a sliding window was kept (the fork-point loss of README section
+14, still there after the two fixes that are on). 84 passes, 55 s with one cold sequence per pass. Behind it in
+the prefill's queue, each holding a decode slot: two more cold prompts (232K, 200K) and five requests with 7,214
+to 16,689 new tokens that waited 93 to 120 s.
+
+**Three kinds of request hold a slot through someone else's prefill** (first 25 minutes, `repro/slotsec.py`,
+`repro/lostwin.py`, `repro/recordfit.py`):
+
+| Kind | Requests a minute | Share of the slot-seconds spent waiting in the prefill's queue | What the decode's guess says |
+|---|---|---|---|
+| Long: nothing cached, or a long new part | 5.0 to 5.6 | 41% to 43% | long (right) |
+| Long: full KV cached, no usable window (16% of the prefill's logged work) | 0.5 to 0.6 | 9% to 12% | **short** (the prompt was served before) |
+| Medium: 7,168 to 16,384 new tokens. Chunk sharing admits beside a chunked prompt only what fits in 8,192 less the 1,024 the chunked prompt keeps | 6.4 to 6.7 | 36% | **short** (under the 16,384 bound) |
+| Fits beside a chunk: 4,096 to 7,168 | 9.8 to 10.1 | 11% to 12% | short (right) |
+
+Over the whole phase 61 requests (1.4%) were called short by the record and computed long by the prefill: 7.3M
+tokens, 26% of the prefill's work, 36 of them a whole prompt. 23 had been served under 5 minutes earlier, so no
+size or age limit on the record separates them. With those and the medium requests in it, the short lane fills
+(11.5 to 11.8 of 12 in every wave) and stops like the single lane did, with three more requests on a prefill
+that is short of memory.
+
+**Third change (`60cfb40a8e`, same branch, local).** The decode cannot see the prefill's cache, but it sees the
+outcome: transfers that took their slot later arrive earlier. A short transfer that as many later transfers have
+passed as there are short slots is counted as long from then on, and its short slot is free. The rule needs no
+clock, so every rank of the decode decides alike. Long transfers can then be more than their slots, so the sum
+of both limits is also a limit. Known gap: if every short slot holds a stuck request, nothing passes anything.
+Unit tests 97 of 100 in the touched modules (the three failures are the base's); wide run 1,960 pass, the base's
+127 failures and 25 collection errors. The accuracy stress of the commit before it (`6d5ce44c18`, limit 3, long
+limit 1) passes: no failed request, 114 right of 144 fresh and 115 / 116 / 114 from cache, the unchanged tree's
+band being 110 to 120.
+
+`prefill_complete` (the decode allocates once the prefill has finished) would remove the guess altogether. It
+needs Mooncake, attention TP 1, a full-attention or DSA pool and no decode host buffering; none holds on this
+stack, so it is closed as a lever here.
+
+Runs in flight (default cdk cluster, same hour, 72 lanes, cap 16, limit 12, long limit 3, 45 minutes):
+
+| Run | Job | Setting | Question |
+|---|---|---|---|
+| `ov72b7` | `j-5ec865ed-2eff-4ca1-9bf2` | third change, short bound 7,168 | the full fix |
+| `ov72b16` | `j-cb353c5f-7dad-4f63-afac` | third change, short bound 16,384 | the passing rule alone |
+| `ct72c16b` | `j-94c8e012-e70f-40f2-8e39` | unchanged tree | the control's spread on this cluster |
+
+Prediction for `ov72b7`: 39.0K to 42.0K tok/s per chip (+6% to +14%), decode above 12 rows through a wave, the
+long count above 3 in waves, first-token wait of cold and medium requests up. Falsifiers: under 37.5K; the
+short lane still full in waves with the long count at 3; or the prefill's `evict_for_alloc` past 20 s a minute.
 
