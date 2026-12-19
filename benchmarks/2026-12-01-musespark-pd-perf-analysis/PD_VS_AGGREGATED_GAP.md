@@ -28,7 +28,10 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > that times out (after 600 s, the same turn every time) does so in 5 of 8 unchanged runs and 1 of 12 changed
 > ones (25.8, 25.10).** The best
 > point of that evening is 64 lanes, cap 16: 37,228 to 38,308 at p90 141 to 143, on the aggregated line (-3.3% to
-> +0.1%). Cap 20 and 24 add no throughput and cost 22% to 30% of the interactivity (25.10). With
+> +0.1%). Cap 20 and 24 add no throughput and cost 22% to 30% of the interactivity; cap 14 and 12 move along the
+> aggregated line (36,986 at p90 153, 35,452 and 35,852 at p90 167: -0.5%, -0.5%, +0.8%) and at cap 12 the better
+> load is 56 lanes (25.10). Open: the three KV pools add up to 31.7M tokens and behave like 18M; where the offload
+> avoids duplicate KV and where it does not is in 25.11, the measurement is running. With
 > the decode fed its own ceiling shows: about 2,400 to 2,500 output tok/s from 14 rows up. Engine work left: prefill forward 1.2x to
 > 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run 8% above their copy-only
 > time, at most 5% of the step (24.3); ~~packed 4.5-bit KV storage would give a pool 1.78 times larger~~ (withdrawn 2026-12-19: lossy on this model, see the correction in 24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
