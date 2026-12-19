@@ -8646,3 +8646,77 @@ the entry above (so the gain column against `ct72c16b` is not a same-hour figure
   **Predictions.** Boot to a healthy engine in under 20 minutes against 51 (falsifier: over 35: the cache did
   not apply). `ov72b7r` against `ct72c16d`: +6% to +13% tok/s per chip, decode at cap at least 12 points above
   the control, cache read within 0.3 point (falsifier: under +4%: then the +10.1% was in part the hour).
+
+### 2026-12-19 17:53 UTC: FINDING: the giant recomputes that set off the waves are the prefill's cache running out; least-recently-used cannot tell a parent that waits from a conversation that is over
+
+**What the stuck transfers are on the prefill** (`repro/wrongkinds.py`: requests the record calls short at the
+7,168 bound and the prefill computed long, joined to the prefill's `Recompute diag` lines):
+
+| What the prefill had | `ov72b7`: requests / M tokens computed | whole prompt computed | `ct72c16b`: requests / M tokens | whole prompt |
+|---|---|---|---|---|
+| full KV gone for part or all of the served prefix | 99 / 4.91 | 55 | 83 / 5.98 | 44 |
+| full KV cached, no usable sliding window | 8 / 0.60 | 6 | 7 / 0.45 | 4 |
+| other (prefix near the served one) | 22 / 0.17 | 6 | 19 / 0.15 | 7 |
+
+- So the mis-guessed work is not the window loss (0.5M to 0.6M): it is **eviction**, 4.9M to 6.0M tokens in 45
+  minutes, 16% to 20% of everything the prefill computes. The first wave of every run is the same three or four
+  prompts: at minute 5.0 the prompts of 543,493, 561,157 and 603,644 tokens (and 694,337 in the control) come
+  back with `full_kv_hit=0` and are computed from token 0: 1.7M to 2.4M tokens, two to three minutes of the
+  prefill at 8,192 tokens a pass.
+- **Capacity** (prefill log): device pool 6,179,584 tokens; host pool for full-attention KV 12,304,896 tokens
+  per rank (50.4 GB), sliding-window host pool 1,834,240 tokens (21.6 GB), draft 4.7 GB: 76.7 GB a rank, and
+  `evict_host` runs 100 to 800 times a minute. The pod uses 796 GiB of its 900 GiB limit on a node of 945 GiB:
+  **there is no memory to add** (the earlier "144 GB per rank does not fit" stands).
+- **What the replay needs** (`repro/reuse.py`: a cache of N tokens replayed over the export's requests in the
+  order sent, one prefix per conversation; the model does not share prefixes between conversations as the tree
+  does, so its sizes run about a quarter high: the measured 4.9M sits at its 24M row):
+
+| Cache (M tokens, model units) | Least recently used: requests / M tokens recomputed (prompts of 200K+) | Conversations that never return dropped at once (oracle) |
+|---|---|---|
+| 16 | 243 / 43.6 (74) | 18 / 3.1 (6) |
+| 18.5 | 97 / 17.1 (29) | 4 / 0.7 (2) |
+| 22 | 40 / 6.7 (12) | 0 |
+| 25 | 24 / 4.3 (8) | 0 |
+| 31 | 14 / 2.8 (4) | 0 |
+
+  The live set (prefixes that are used again) is 15.5M tokens at the median and 17.5M at most, 96 conversations.
+  Least-recently-used needs twice the live set because a conversation that is over is the youngest thing in the
+  cache, and a live one can be idle for minutes: the gap between a conversation's own turns has p90 54 s for
+  sub-agents, 103 s without sub-agents and **182 s for a parent with sub-agents (p99 959 s)**; 422 turns of the
+  phase come after more than 120 s, with 76M prompt tokens behind them.
+- **No order the server can compute beats least-recently-used** (`repro/evictorder.py`, same replay): idle time
+  weighed by prefix size (two exponents), by turns seen (two), single-turn conversations first: all recompute
+  more at every size. Recency of the root conversation (a sub-agent's request refreshes its parent) is worse by
+  a factor of 3: it keeps every finished sub-agent of a live parent. The export does carry
+  `root_correlation_id`, so the link exists on the client; what the server lacks is not the link but the fact
+  that a conversation is over.
+- **What follows.** (1) The slot changes are the right kind of fix for this workload: the giants will come back
+  cold a few times an hour whatever the cache does, and the short turns must not wait for them. (2) More cache
+  per GB is the only way to keep them: the host pool holds 4.1 KB a token and rank; a packed KV on host (4.5
+  bits) would double it, which in the table is the step from 17M to under 3M recomputed. (3) Fewer lanes shrink
+  the live set in proportion: tested next. (4) A signal from the client that a conversation is over would be
+  worth the whole loss (oracle column) and is not ours to add to the replay.
+
+### 2026-12-19 17:53 UTC: RESULTS `ov96c24`, `kvps9`; the compile cache restores; lanes test submitted
+
+- **`ov96c24`** = `j-d1a1de70-43a3-42e3-ac83` (`fea0f99a9f`, 96 lanes, cap 24; timed 16:59 to 17:45 UTC): 32,577
+  tok/s per chip at p90 interactivity 98.4, first-token wait mean 36.3 s, 1.500 requests/s. Prediction (41K to
+  45K if slots were the limit) **falsified**, and its falsifier names the cause: the decode is below cap with
+  requests waiting for a slot 63.9% of the phase, the sum of both limits reached 32.3%. It is this commit's
+  flaw at 96 lanes, not a verdict on cap 24 with a fed decode (its rate by rows: 2,632 tok/s at 20 rows).
+  Deleted (mine).
+- **`kvps9`** = `j-a88fe12c-3d6d-4fca-90fb` (accuracy stress of `10e3767612`, limit 3, long 1, short bound
+  1,000,000): no failed request; right of 144: fresh 116, cached 106, 117, 125. In transfer up to 6 (3 short + 3
+  outlasted, more than the 4 the old total allowed), outlasted 3 on 74 of 241 status lines, `#retracted-req` 0.
+  Pass by the criterion that holds (no failed request; cached rounds not staying under the fresh one). Deleted
+  (mine); its compile cache stays in its outputs.
+- **The compile cache restores**: `ov72b7r` unpacked the prefill's cache (4.0 GB, 1,664 files) and the decode's
+  (14 GB, 2,294 files) in its weight-fetch step by 17:47 UTC, 8 minutes after submission. Whether the engines
+  use it shows in the time to a healthy engine.
+- **Submitted 17:48 UTC** (`60cfb40a8e`, cap 16, limit 12, long 3, bound 7,168, cache restored), in the hour of
+  `ov72b7r` / `ct72c16d`: `ov64b7r` = `j-08ce4226-53f3-4839-ac43` (64 lanes) and `ov56b7r` =
+  `j-8d2dfe21-3fc5-41eb-8e8a` (56 lanes). **Predictions** against `ov72b7r`: tokens the prefill recomputes with
+  the full KV gone -20% to -35% at 64 lanes and -35% to -50% at 56 (live set in proportion to lanes); tok/s per
+  chip -3% to +3% at 64 and -6% to +1% at 56 (the decode needs about 50 lanes in the server to stay at cap);
+  first-token wait mean -15% and -30%. Falsifiers: the recomputed tokens do not fall (the capacity model is
+  wrong), or tok/s per chip falls more than 5% at 64 lanes (the lanes feed the decode).
