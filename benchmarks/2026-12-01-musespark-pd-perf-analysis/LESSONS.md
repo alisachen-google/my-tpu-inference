@@ -1917,3 +1917,36 @@ Decode step microbench, 16 sequences x 4 tokens, 16K context, 8 layers (2 fp8 + 
 - Next idea: compare engines at equal chips and lanes (`ag2c64` against `p64c16`, running), and report requests per
   chip-second and tokens per request beside tok/s per chip.
 *tok/s per chip is requests per chip-second times tokens per request, and the client decides the second factor; never compare it across deployment sizes or lane counts without splitting it.*
+
+## S. Equal size, equal run length, and the transfer slots (nap `ag1c32`, `ag2c64`, `p56c16`, `p64c16`; 2026-12-19)
+
+`repro/window.py`, `repro/intv.py`, `repro/agbal.py`, `repro/stalls.py`, `repro/slotblock.py`, `repro/slotkinds.py`,
+`repro/shortwait.py`; tables in `PD_VS_AGGREGATED_GAP.md` 25.
+
+- Result: on the same 8 chips two aggregated engines read 35,079 tok/s per chip at p90 129.5; 1P:1D P/D reads
+  37,432 at 143.7 (56 lanes) and 38,177 at 142.4 (64 lanes, 40.5 minutes). P/D is +6.7% and +9.4%. One aggregated
+  engine on 4 chips reads 39,900 at 45 minutes (41,036 for the one-hour target run cut to 45 minutes).
+- Why the aggregated pair is lower than one engine: the session-sticky proxy balances session counts, not work.
+  One engine drew the heavier sessions and ran at 33.5K per chip with a queue of 14; the other ran at 37.4K.
+- Why 64 lanes beat 56 on P/D: the request rate is the same (0.249 and 0.248 per chip-second); tokens per request
+  are 3.4% higher. The extra lanes wait: short requests' waits above their 2.1 s median take 17% of lane time at
+  56 lanes, 31% at 64, 41% at 72.
+- Why the decode runs short of requests (trace: engine logs of five runs): the decode grants its 12 transfer slots
+  longest prompt first and a request holds its slot through its whole prefill. A wave of new conversations takes
+  all 12 for tens of seconds; short turns cannot be pre-allocated, the prefill never sees them, and the running
+  batch drains. All slots held with requests waiting and the decode below cap: 13% of the phase at 56 and 64
+  lanes, 24% at 72; 6% to 7% of decode capacity empty in that time (17% at 72 lanes).
+- Lesson on method: the gap showed in the per-request export as 10 to 40 s without a completion, not in any
+  average. I first blamed the prefill's batch budget; the log line `#bootstrap-req` showed the short requests had
+  never reached the prefill. And I nearly proposed chunk sharing again: it is already on, and could not help,
+  because sharing only sees requests that hold a slot.
+- Lesson on runs: a run cut by the queue's limit is not lost. The client's per-request export is synced to the
+  bucket every minute; `window.py` and `intv.py` give the figures at the cut, and `intv.py` reproduces the official
+  p90, p50 and TTFT of a complete run exactly.
+- Queue etiquette learned the hard way: the ubench queue borrows; a re-admitted run of mine preempted another
+  user's lower-priority job. Read the cohort before submitting, one run at a time when there is no unused quota,
+  no fillers.
+- Next idea, in work: short and long transfers get the limit's slots each (branch `muse-main-pd-slots`,
+  `3378af5d4f`, 14 CPU tests). Prediction for 56 lanes: +2.5% to +6.5%, decode running mean above 13.8 of 16.
+  After that: the same at 64 lanes, then whether the cap can rise once the decode is fed evenly.
+*A limit that counts requests treats a 2-second transfer and a 60-second one alike; when the long ones arrive together the short ones pay.*
