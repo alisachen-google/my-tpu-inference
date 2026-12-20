@@ -9774,7 +9774,7 @@ those of the 72-lane run within a third:
   tokens. The decode's own copies of the conversations it serves and the prefill's hold the same recent
   conversations. A sweep of the two sizes shows the recomputes depend on the decode's pool and hardly on the
   prefill's once the decode's is the larger (decode 22M: 3.2M recomputed for any prefill pool from 8M to 16M;
-  decode 18M: 7.2M). **The system's capacity is the decode's pool; the prefill's pools repeat it.** This is the
+  decode 18M: 7.2M for a prefill pool up to 12M, 4.6M at 16M). **The system's capacity is the decode's pool; the prefill's pools repeat it.** This is the
   user's hypothesis in numbers (a model fitted to four measured flows; the stock runs measure the overlap itself).
 - It also says where the capacity is cheapest to add: the decode's host pool, where 195 GiB are unused.
 
