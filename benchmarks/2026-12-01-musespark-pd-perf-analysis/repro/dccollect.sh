@@ -14,7 +14,9 @@ print('RESULT $n $id','ok=%d'%c['num_requests_successful'],'dur=%.0f'%r['through
 exp=$(echo "$files" | grep "conc_$L/aiperf_artifacts/profile_export.jsonl" | tail -1)
 [ -z "$exp" ] && { echo "no export yet"; echo "$files" | head -20; exit 1; }
 timeout 600 gsutil -q cp "$exp" $P/$n.jsonl
-for r in prefill decode; do f=$(echo "$files" | grep "diag-$r.txt.gz" | tail -1); [ -n "$f" ] && timeout 600 gsutil -q cp "$f" $S/$n.$r.gz; done
+# The newest file of each role: a job re-queued after a spot preemption keeps the lost attempt's logs under the
+# old pod names, and the last by name can be the lost attempt's (2026-12-20: a prefill log that ended before the run).
+for r in prefill decode; do f=$(timeout 300 gsutil ls -l "$B/**/diag-$r.txt.gz" 2>/dev/null | grep -v '^TOTAL' | sort -k2,2 | tail -1 | awk '{print $3}'); [ -n "$f" ] && timeout 600 gsutil -q cp "$f" $S/$n.$r.gz; done
 cd $P
 read a b mins <<< $(python3 - $n.jsonl <<'PY'
 import json, sys, datetime

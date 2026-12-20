@@ -32,7 +32,8 @@ for spec in "$@"; do read -r n l r d mt dx <<< "$spec"; dea=${DEA/MAX_TRANSFER_R
   if [ $((np + nd)) -gt 2 ]; then
     idle=""; [ $(( (np + nd) % 2 )) = 1 ] && [ -z "${NOIDLE:-}" ] && idle="IDLE_PODS=1 "  # NOIDLE=1: single-host nodes need no filler pod
     # SLACK=<n>: the proxy's balance knob (STICKY_PREFIX_BALANCE_SLACK; recipe default 4).
+    # SPOL=<policy>: the schedule policy of both engines (default lpf, longest prompt first; fcfs for a control).
     rx="${idle}${SLACK:+STICKY_PREFIX_BALANCE_SLACK=$SLACK }ROUTER_KIND=stickyproxy ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=manual ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn CLIENT_ENV={\"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID\":\"1\"}"
   fi
-  env NP=$np ND=$nd ${VERQ:+VQ=$VERQ} ${rx:+RX="$rx"} ${DTREE:+DTREE=$DTREE} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":'"${PFRUN:-16}"',\"schedule_policy\":\"lpf\"'"${PAXX:+,$PAXX}" DAX='\"schedule_policy\":\"lpf\"'"${DAXX:+,$DAXX}" DEX="$dea" PX="$PXA" PEX="$PEA" bash $U $n repro/submkep.sh $l $r ${d:-2700} $n 2>&1 | tail -6 | cut -c1-220
+  env NP=$np ND=$nd ${VERQ:+VQ=$VERQ} ${rx:+RX="$rx"} ${DTREE:+DTREE=$DTREE} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":'"${PFRUN:-16}"',\"schedule_policy\":\"'"${SPOL:-lpf}"'\"'"${PAXX:+,$PAXX}" DAX='\"schedule_policy\":\"'"${SPOL:-lpf}"'\"'"${DAXX:+,$DAXX}" DEX="$dea" PX="$PXA" PEX="$PEA" bash $U $n repro/submkep.sh $l $r ${d:-2700} $n 2>&1 | tail -6 | cut -c1-220
 done

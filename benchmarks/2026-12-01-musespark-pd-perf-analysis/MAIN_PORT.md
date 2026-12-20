@@ -11944,3 +11944,99 @@ of the phase, as intended. Requests/s rose 4.1%, not the 8% to 16% I predicted: 
 a step more of the time, so each request is 3.6% slower at the median and the extra rows are not free. The other
 half of the +8.9% in tok/s per chip is the replay's token mix at 84 lanes (4.6% more input tokens a request), not
 the engine: in requests per chip-second the gain is +4.1%. The price is the first-token wait, which doubles.
+
+### 2026-12-20 20:17 UTC: cap 1 at 56 lanes and cap 12 measured; more lanes mostly park: strict longest prompt first holds short prompts back for up to 39 minutes; bound written, tested, first run submitted
+
+**Two results** (measured, one run each, 0 failed; both deleted after the owner check, tagged after the delete and read back from the tag listing):
+
+| Run | Layout | tok/s per chip | Requests/s | p90 / p50 | TTFT mean / median / p90 (s) | Cache read | Prediction | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| `hi3d1v8p56` `j-e66f45be-26ba-46f3-978f` | 1P:3D, cap 1, 8-token verify, 56 lanes, tree `17aba80adb` with no kernel switch passed | 16,688 | 1.532 | 534.0 / 620.1 | 23.7 / 4.6 / 30.0 | 97.35% | 15.7K to 16.6K, req/s 1.58 to 1.66, p90 560 to 575 | tok/s 0.5% over the range; req/s 3% under it; p90 5% under it. Falsifier (under 15.2K, or the fused draft program missing) not tripped |
+| `c12l56q` `j-f7b06a85-9268-40e8-bfaa` | 1P:1D, cap 12, 56 lanes, decode pool 84 | 36,576 | 1.813 | 164.9 / 183.6 | 10.9 / 3.0 / 19.8 | 96.9% | 37.0K to 38.2K at p90 163 to 170 | 1.1% under the range; falsifier (under 36.3K) not tripped |
+
+- The profile change works as shipped: with no switch passed the cap 1 decode ran `dflash_draft_worker` on every
+  step (341,747 launches, 0.69 ms; megakernel 5.53 ms).
+- Cap 12 against the `exos-muse-spark-agg-knobs` sheet at p90 164.9 (interpolated 38,112): **-4.0%**; against my
+  capped aggregated runs (39,660): -7.8%. Its compile archive is saved (35 GB): `COMPILE_CACHE_FROM=j-f7b06a85-9268-40e8-bfaa`.
+- Cap 1, 56 against 40 lanes (`j-448607f7-235c-43ab-8d63`, not the same hour): tok/s per chip +11.8%, **requests/s
+  +2.2%**, input tokens a request 158.3K -> 173.2K (+9.4%), output tokens a decode-second 533 -> 535 (0%), no decode
+  step for 0.2 s or more 15.3% -> 15.6% and 17.5% on two of the three decodes. So the lanes bought no decode time at
+  cap 1; the tok/s gain is the size of the requests served. My "lanes are the lever at caps 1 and 2" holds at
+  cap 2 only in part (+4.1% requests/s) and not at cap 1.
+- `dccollect.sh` took the lost attempt's prefill log for this re-queued job (last by name; it ended at 17:48, before
+  the run): first reading showed "pushes 0, prefill busy 0%". It now takes the newest file of each role.
+
+**Why the lanes did not help: they park.** The first-token wait at 56 lanes has median 4.6 s and mean 23.7 s: 137
+requests (3.3%) waited over 120 s and hold 59% of all waiting; 93 of them are the first turn of a conversation,
+mean input 31.6K. The longest: 603 tokens in, 23 out, 1,973 s. Both engines run `schedule_policy lpf`, my longest
+prompt first of 2026-12-14 (`48d4fb3ec7`), which orders the prefill's queue and the decode's pre-allocation and
+slot queues by prompt length with nothing that ages a waiting request. The decode's log confirms where they sit:
+before 87 of 92 empty spans of over a second its slot queue was empty, and it reports a request waiting for a slot
+in 69% to 89% of seconds (`repro/decbal.py`): the queue is either long prompts or nothing.
+
+Lanes held on average by requests that wait over 60 s for a first token (per-request export, timed phase):
+
+| Run | Layout | Lanes | Requests over 60 s | Their mean input | Lanes they hold | Share of lanes | Longest wait (s) |
+|---|---|---|---|---|---|---|---|
+| `plc64c` | 1P:1D cap 16 | 64 | 261 (4.9%) | 33K | 14.9 | 23% | 586 |
+| `c12l56q` | 1P:1D cap 12 | 56 | 206 (4.2%) | 29K | 9.8 | 18% | 331 |
+| `hi2d6k80` | 1P:2D cap 6 | 80 | 451 (6.4%) | 37K | 30.2 | 38% | 1,663 |
+| `hi3d3v8k` | 1P:3D cap 3 | 88 | 443 (6.3%) | 52K | 39.8 | 45% | 2,302 |
+| `hi3d2v8k` | 1P:3D cap 2 | 64 | 225 (3.7%) | 36K | 12.9 | 20% | 754 |
+| `hi3d2v8k84` | 1P:3D cap 2 | 84 | 373 (5.9%) | 30K | 42.7 | 51% | 2,320 |
+| `hi3d1v8k` | 1P:3D cap 1 | 40 | 97 (2.4%) | 74K | 4.5 | 11% | 629 |
+| `hi3d1v8p56` | 1P:3D cap 1 | 56 | 249 (6.0%) | 58K | 25.0 | 45% | 1,973 |
+| `hi5d1v8k` | 1P:5D cap 1 | 68 | 241 (3.9%) | 51K | 17.8 | 26% | 1,686 |
+
+Of the 20 lanes added at cap 2, 30 parked; of the 16 added at cap 1, 20 parked. At cap 16 the parked group drains
+every few minutes (0 to 25 lanes); at caps 1 to 3 with 80 lanes or more it stays at 30 to 54 for most of the phase.
+
+**This was owed and I let it lapse.** On 2026-12-15 I wrote "the whole gain is the size of the requests served",
+"the policy needs aging before any further use" (the under-30K class waited 132 s at p90 against my limit of
+120 s), then "aging is still owed", and then ran every point since on the strict policy. Today's far-end points
+were measured with a third to a half of their lanes parked, and their tok/s per chip carries the selection of long
+prompts (input a request rises with lanes: 158K -> 173K at cap 1, 159K -> 166K at cap 2).
+
+**The sheet, read again with requests** (its six stored results; all aggregated on 4 chips, one hour):
+
+| Sheet run | Lanes | tok/s per chip | p90 | Requests per chip-second | Input a request | TTFT mean |
+|---|---|---|---|---|---|---|
+| `j-b74eb8f5-2721-4bda-a7ac` | 32 | 42,507 | 106.6 | 0.2581 | 163.7K | 6.4 s |
+| `j-6b763906-cc40-40b4-aa48` | 32 | 39,173 | 155.9 | 0.2363 | 164.8K | 13.7 s |
+| `j-61f293c0-bccb-4dcd-b3eb` | 16 | 26,791 | 260.9 | 0.1743 | 152.7K | 3.3 s |
+| `j-c6252b0d-9f82-4e97-8d0b` | 8 | 15,213 | 451.9 | 0.0957 | 157.8K | 1.9 s |
+| `j-0eaae7c2-789f-4045-95c0` | 4 | 9,140 | 554.9 | 0.0480 | 189.2K | 1.5 s |
+| `j-6e2c9b9f-04b6-4f3f-9335` | 1 | 7,366 | 561.0 | 0.0226 | 324.5K | 0.8 s |
+
+- Its points above p90 260 are light-load points (1 to 8 lanes on 4 chips, first token in under 2 s), not the most
+  an aggregated engine does at that interactivity. P/D beating them by 41% to 103% says little; the bar there is my
+  capped aggregated line, against which P/D is -8.8% to +3.7%.
+- At the high-throughput end, in requests per chip-second (sheet interpolated): cap 16, 64 lanes 0.2460 at p90
+  139.3 against 0.2436 (**+1.0%**); cap 12, 56 lanes 0.2266 at 164.9 against 0.2310 (-1.9%). The 4% to 6% deficit
+  in tok/s per chip is request size (ours 153K to 161K a request, the sheet's 164K: 32 lanes replay longer
+  conversations than 64).
+
+**Bound.** Branch `muse-main-pd-lpf-yield`, commit `162ba5de31` on `bc26eb8cae`, local. A prompt runs ahead of an
+earlier arrival only if it is longer by more than `lpf_yield_tokens_per_arrival` tokens (server argument, default
+4096) for each request that arrived in between; 0 is the strict order. A prompt of n tokens is then passed only by
+requests among the next (longest - n) / yield arrivals. The rank is `arrival_seq * yield - prompt length`: the
+scheduler stamps `arrival_seq` once at intake (all three engine roles) and a retracted request keeps it, so the
+rank reads no clock and no cache state and is the same on every rank of a TP group (they receive one broadcast
+request list). It sits in `python/sglang/srt`, outside the compile key.
+
+Checks: the two scheduler test files 117 passed and 3 failed, the same 3 that fail on the unchanged tree (112
+passed there); six new tests (overtaking window, a stream of longer prompts against one slot at yield 0, 16 and 64,
+zero yield, a rank that does not change between reads, the stamp on each role and after a retraction) and they
+fail on the unchanged source (throwaway worktree, removed). Server-argument and docs-coverage tests: 412 passed, 7
+failed on both trees. `ruff format` touches only a line that was already off.
+
+**Submitted.** Storage decides the order tonight: the Hyperdisk quota is full again and SSD had room for two volumes.
+
+| Run | Setting | Prediction | Falsifier |
+|---|---|---|---|
+| `c16l64y` `j-b28a2421-90d8-4838-84de` (20:14) | 1P:1D, cap 16, 64 lanes, bound at its default 4096; `cmp-recipe` against `j-6796fd31-43e0-463e-99cc`: tree, the counter switch, volume class | longest first-token wait under 150 s (586); lanes held by waits over 60 s under 4 (14.9); requests/s 2.03 to 2.13 (1.968: +3% to +8%); input a request 138K to 144K (153K); tok/s per chip 36.3K to 38.6K (controls 38,618: -6% to 0%); p90 131 to 137 | longest wait over 300 s or more than 8 lanes held (something else parks them); or under 35.5K |
+| `hi3d2v8k84fc` `j-814766f0-1204-4561-af11` (20:00) | 1P:3D, cap 2, 84 lanes, first come first served on both engines; `cmp-recipe` against `j-88286878-250a-4f97-a919`: name and policy | requests/s 2.30 to 2.42 (2.303); input a request 140K to 150K (165.9K); tok/s per chip 21.0K to 22.6K (24,038: -6% to -13%); TTFT median 12 to 20 s, longest under 150 s; p90 415 to 435 | at or above 24,038 (the strict order is no gain even in tok/s here), or requests/s under 2.2 |
+
+The first-come run lost a spot node at 20:14 and with it its three bound volumes; it waits for Hyperdisk quota.
+The same-hour strict control for the cap 16 pair (same tree, yield 0) goes in when the cap 3 run releases its SSD
+volumes (about 20:30).
