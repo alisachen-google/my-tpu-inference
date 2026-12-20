@@ -10838,3 +10838,70 @@ filler, 84 lanes, cap 8, same settings): the prefill binds (two cap-8 decodes wo
 prefill's chips are full near 3.3), 2.7 to 3.0 requests/s, 36K to 40K tok/s per chip at p90 205 to 225, first-token
 wait mean 15 to 35 s. Falsifier: under 34.5K or p90 under 198. My capped aggregated runs read 34.8K at p90 215
 (between 39,511 at 167 and 33.1K at 233).
+
+### 2026-12-20 11:20 UTC: AgentX pair of the eviction-order change: rejected. The stock rose, pushes doubled, requests/s -5.8%, p90 -7.5%
+
+Same-hour pair, 1P:1D, 64 lanes, cap 16, limits 12 / 3, pools 80 / 88, 2,700 s: control `vfa64c` =
+`j-2667de84-3381-466e-8c5c` (tree `dd9cc92483`, timed 10:18 to 11:03 UTC), change `vfa64f` =
+`j-24916d20-5216-4bad-8d79` (tree `cbc76940d6`, timed 10:23 to 11:08). One pair: signs, not sizes.
+
+| Metric | Control `vfa64c` | Change `vfa64f` | Gain | Prediction | Verdict |
+|---|---|---|---|---|---|
+| tok/s per chip | 38,103 | 37,656 | -1.2% | | |
+| Requests per second | 1.997 | 1.882 | -5.8% | +0% to +4% | **misses** |
+| Tokens per request (K) | 152.6 | 160.0 | +4.8% | | |
+| Interactivity p90 / p50 | 141.5 / 156.0 | 130.9 / 152.0 | -7.5% / -2.6% | p90 within 3% | **misses** |
+| First-token wait mean / p90 (s) | 13.7 / 26.5 | 14.4 / 19.4 | +5.1% / -26.8% | | |
+| Long requests, first-token wait p90 (s) | 103.0 | 166.5 | +61.7% | | |
+| Cache read | 96.79% | 96.92% | +0.13 pt | | |
+| Recomputed, full KV gone (M tokens) | 2.10 | 2.51 | +19.5% | within 15% | **misses** (falsifier at +20%) |
+| Recalled from the decode (M tokens) | 48.5 | 66.2 | +36.5% | +0% to +25% | **misses** |
+| Recalls (count) / mean time | 191 / 2.01 s | 471 / 0.81 s | +146.6% / -59.9% | | |
+| Pushes stored / mean time offered to settled | 1,052 / 9.02 s | 2,091 / 1.72 s | +98.8% / -80.9% | | |
+| Pushed, already on the decode (M tokens) | 25.3 | 258.7 | +922.5% | | |
+| Stamped next-victim stock on the prefill host (last 8 samples) | 1.52M (10.4% of host pages) | 3.38M (24.7%) | +122% | under 3% of the pool | **falsifier tripped** |
+| Host copies of chip KV on the prefill (mean, last 36 min) | 1.00M | 5.31M | +431% | 2.5M to 4.5M | above |
+| Host-only sessions on the prefill | 12.58M | 8.18M | -35.0% | | |
+| Distinct KV on the prefill (chips + host) | 18.65M | 13.97M | -25.1% | | |
+| Tokens written to the prefill's host (M) | 264.1 | 32.5 | -87.7% | -15% to -45% | beyond |
+| Prefill waits: evict for allocation + ack + sync + load-back | 51.0% | 23.2% | -27.8 pt | -5 to -15 pt | beyond |
+| Prefill chip busy | 64.4% | 67.8% | +3.4 pt | | |
+| Prefill host evictions, a decode held the path (M tokens, whole job) | 25.8 | 98.2 | +281% | | |
+| Prefill host evictions, no decode held the path (M tokens, whole job) | 1.44 | 0.00 | -100% | | |
+| Decode host evictions (M tokens, whole job) | 20.2 | 24.7 | +22.3% | | |
+| Decode at cap | 72.6% | 69.4% | -3.2 pt | | |
+| Failed requests | 0 | 0 | | | |
+
+**Verdict: rejected.** The falsifier named three things; the stock did not fall (it doubled), requests per second
+fell 5.8%, and recomputes rose 19.5% (the line was 20%). Tokens per second are level (-1.2%, inside the noise of a
+pair) only because the change's requests were 4.8% larger. The cache hit rate did not fall.
+
+**What happened (from the counters).** With stored sessions taken first, the old first step (reclaim host copies of
+chip KV) is never reached: the pusher refills the stock whenever the host is short, so there is always a stored
+session to take. The copies then stay (1.0M to 5.3M: nearly all chip KV has one), which is the "keep copies"
+setting by another route: host writes -88%, prefill waits -28 points, and 4.7M fewer distinct tokens on the prefill.
+Sessions then shuttle: evicted from the prefill host, recalled from the decode at their next turn (recalls 191 to
+471), pushed again (2,091 pushes, 259M tokens of them already on the decode), stamped, evicted. The stock I wanted
+gone is larger because sessions are stamped twice as often. The decode pays for the traffic (landings 1,050 to
+2,091, its own evictions +22%) and its p90 interactivity falls 7.5%. This is the mirror test of 2026-12-19
+(`kd64`: writes -88%, distinct KV 18.5M to 12.5M, pushes and recalls doubled, throughput -1.6%) reached from the
+other side; I should have seen it before spending two static pairs and an AgentX pair. My prediction of the copies
+(2.5M to 4.5M) assumed the stock would run out between pushes; it does not.
+
+**What the new counter says about the control (the current default).**
+
+- Of the 27.2M tokens the prefill evicted from host, 1.44M (5.3%) were sessions no decode held: those are lost for
+  good, and they are up to two thirds of the 2.10M recomputed tokens. The rest of the recomputes are sessions a
+  decode stored and evicted later (the decode evicted 20.2M tokens from its host).
+- So recomputes have two sources with two levers: the prefill evicting what it has not managed to push in time (a
+  push takes 9 s; the stock reads zero at some samples), and the decode evicting the prefill's only copies.
+
+**Request A, closed for this duplicate:** (1) where: stored sessions wait on the prefill host behind copies of
+chip KV, 1.2M to 2.2M tokens; (2) removable in code: yes; (3) static check: functionality and transfer time pass;
+(4) e2e: no gain, worse on requests/s and p90. The stock is the pusher's lead over eviction, and with a 9 s push it
+is not even always enough. The change stays on its local branches and is not adopted.
+
+**Next idea (not run):** shorten the push itself. The decode acts on offers every 16 iterations (`_CADENCE`, marked
+"arbitrary"), about 7 s at cap 16. A shorter cadence lets the same protection hold with a smaller stock and should
+cut the 1.44M tokens evicted before any decode held them. It is an edit under `sglang_tpu`, so the first run of it
+compiles cold (about 50 minutes of boot), and it needs CPU unit tests first.
