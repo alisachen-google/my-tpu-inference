@@ -9920,3 +9920,27 @@ Read from the jobs' GCS folders (credentials still expired): `sd72b` = `j-f0650e
 02:10:40 UTC, `dh72` = `j-53b0f4b6-b6f7-4086-b4e4` at 02:10:58 UTC. Both timed phases should run from about 02:58
 to 03:44 UTC: a same-hour pair. The other five are queued. `repro/dcearly.sh <job id>` reads the decode's rolled
 log for an early look (pool size on an empty tree for `dh72`: expect about 16.0M tokens against 13.23M).
+
+### 2026-12-20 02:45 UTC: the pair serves; the counter works from its new place; the decode's pool is +25.2%, not +21%
+
+Both runs reached warm-up at about 02:44 UTC (pods started 02:10:40 and 02:10:58; engines up at 02:34: a 24-minute
+boot, so the compile archive was reused with the counter in `python/sglang/srt`). The jobs' diagnostic files in
+GCS are refreshed every four minutes during a run, so the stock lines can be read live without `kubectl`.
+
+Empty-tree stock lines (rank 0):
+
+| Run | Engine | `host_free` (tokens) | Against the control |
+|---|---|---|---|
+| `sd72b` | prefill | 12,304,896 | |
+| `sd72b` | decode | 13,229,824 | |
+| `dh72` | prefill | 12,304,896 | 0% |
+| `dh72` | decode | 16,565,760 | **+25.2%** |
+
+- The decode's default pool (twice its chip pool) is therefore 63.9 GB per rank, not the 66 I wrote; 80 GB per
+  rank is +25.2% (I predicted about 16.0M tokens, +21%). 88 GB per rank will be 18.22M tokens, +37.7%.
+- Corrected memory arithmetic for the runs with the decode at 88 GB per rank (`bp72`, `bp64`, `kd64`): 689 GiB
+  plus (88 - 63.9) GB times 8 ranks = 869 GiB non-evictable against the 900 GiB limit (I had written 853). The
+  margin is 31 GiB, not 47. Still expected to fit; if not, it fails at engine start. `dh72` should sit at about
+  809 GiB. I cannot read pod memory until the credentials return.
+- The counter prints the new in-flight fields (`pull_s`, `pull_read_s`, `push_s` on the prefill; `landing_s`,
+  `offer_s` on the decode) and the walk takes 0 ms on an empty tree.
