@@ -11914,3 +11914,33 @@ deleted them in the same command, and the record was rewritten while the job fin
 can be tagged); the listing now holds all of today's points (50 jobs on the sheet). So the dash did not show the
 cap 1 and cap 2 points for up to five hours after I said they were on it. From now on: delete, then tag, then
 read the listing.
+
+### 2026-12-20 19:17 UTC: cap 2 on three decodes with 84 lanes: 24,038 at p90 422.3, level with my capped aggregated line; half of the tok/s gain is the token mix
+
+`hi3d2v8k84` = `j-88286878-250a-4f97-a919`: 1P:3D, 16 chips, cap 2, 8-token verify, kernels on, 84 lanes,
+timed 18:21 to 19:07, one run, measured; 0 failed of 7,214 records. Against the same setting at 64 lanes
+(`j-d5f5d189-46f0-41ec-ac3e`, 14:06 to 14:51, not the same hour):
+
+| Metric | 64 lanes | 84 lanes | Gain | Predicted for 84 lanes |
+|---|---|---|---|---|
+| tok/s per chip | 22,079 | 24,038 | +8.9% | 23,900 to 25,700: held |
+| Requests/s | 2.212 | 2.303 | +4.1% | 2.40 to 2.58: missed by 4% |
+| Input tokens a request | 158.6K | 165.9K | +4.6% | |
+| Interactivity p90 / p50 | 433.1 / 512.9 | 422.3 / 494.2 | -2.5% / -3.6% | p90 425 to 440: 0.6% under |
+| First-token wait mean / p90 (s) | 13.0 / 24.5 | 26.3 / 32.7 | +102% / +33% | 18 to 32: held |
+| Cache read | 96.92% | 97.20% | +0.28 pt | |
+| Recomputed (M tokens) | 2.54 | 2.99 | +17.7% | |
+| No decode step for 0.2 s or more | 14.5% of the window | 6.8% | -7.7 pt | under 9%: held |
+| of it, nothing waiting or in transfer | 8.9% | 1.8% | -7.1 pt | |
+| Prefill chips busy | 67.2% | 71.6% | +4.4 pt | 72% to 80%: 0.4 under |
+
+Falsifier (under 23.0K or p90 under 415) not tripped. Against the references at p90 422.3 (interpolated): my
+capped aggregated runs 23,744 (**+1.2%**; the 64-lane run was -5.4% at its own p90); the
+`exos-muse-spark-agg-knobs` sheet 17,007 (+41.3%). Tagged for the dash after the delete, and read back from the
+tag listing.
+
+What the lanes did, and what they did not: the decode's empty time for lack of requests fell from 8.9% to 1.8%
+of the phase, as intended. Requests/s rose 4.1%, not the 8% to 16% I predicted: a fuller decode runs two requests
+a step more of the time, so each request is 3.6% slower at the median and the extra rows are not free. The other
+half of the +8.9% in tok/s per chip is the replay's token mix at 84 lanes (4.6% more input tokens a request), not
+the engine: in requests per chip-second the gain is +4.1%. The price is the first-token wait, which doubles.
