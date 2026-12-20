@@ -11884,3 +11884,23 @@ decode pool of 84 against 88 is inside the noise of this comparison (80 against 
 
 Also at 17:47: `hi3d1v8p56` (`j-e66f45be-26ba-46f3-978f`) lost a spot node while starting and was re-queued by
 the job manager (1 of 30); it restarts from the beginning.
+
+### 2026-12-20 18:52 UTC: both 1P:2D runs never started: the region's Hyperdisk quota is full; one resubmitted on SSD-class volumes
+
+`hi2d3k60` = `j-366940af-fb1b-4ea8-ad25` and `hi2d6k80b` = `j-c5f9f934-ab9e-4115-b9cd` (submitted 17:43) were
+failed by the job manager at 18:43: `PendingTimeoutExceeded ... FailedScheduling: running PreBind plugin
+"VolumeBinding": binding volumes: context deadline exceeded`. The claim's events give the cause:
+`QUOTA_EXCEEDED: Quota 'HDB_TOTAL_GB' exceeded. Limit: 219902.0 in region us-central1`. Each engine pod takes a
+640 GiB Hyperdisk for the weights; the region's Hyperdisk total is used up by the whole project (my ten bound
+volumes are 6.4 TB of the 220 TB; another user's pods wait on the same error). 24 chips of my share sat an hour
+behind it. A shared quota, not mine to change.
+
+Region quotas read at 18:50 (Compute API): `SSD_TOTAL_GB` 495,214 of 500,000 GB (4.8 TB free),
+`DISKS_TOTAL_GB` 729,925 of 800,000. So `hi2d3k60` is resubmitted as `j-9fe87ed9-805d-42a7-a277` with
+`DC_STORAGE=premium-rwo:640Gi` (four volumes, 2.6 TB, bound within a minute); prediction as written at 17:45
+(25.2K to 27.2K at p90 340 to 362; falsifier under 24.5K or p90 under 330). The cap 6 replicate waits for the
+Hyperdisk volumes the cap 2 run releases at about 19:07.
+
+*Before a round of several multi-pod runs, read the claim events of the first pending pod after a minute
+(`kubectl get events --field-selector reason=ProvisioningFailed`, read-only): a pod that cannot bind its volume
+says so at once, and I watched "boot(1)" for an hour.*
