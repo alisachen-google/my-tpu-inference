@@ -1945,7 +1945,8 @@ transfer time to cut is the wait for room and for a slot (25.3 to 25.10), not th
 
 **6. Host memory that is free.** Both pods have a 900 GiB limit. Over `ov64f16b` the decode pod used 681 to 689
 GiB and the prefill pod 795 to 798 GiB, flat from engine start (Cloud Monitoring). The decode's host pool can go
-from 66 to 88 GB per rank (13.23M to 17.6M tokens, +33%), the prefill's from 72 to 80 (12.30M to 13.7M, +11%).
+from its default of 63.9 GB per rank to 80 (13.23M to 16.57M tokens, +25.2%, read from the empty tree of `dh72`)
+or 88 (18.22M, +37.7%, about 869 GiB in the pod), the prefill's from 72 to 80 (12.30M to 13.7M, +11%).
 
 **7. A two-engine model** (`repro/pdsim.py`: the prefill's LRU pushes to the decode's LRU; fitted to the four
 flows of `ov64f16b` with pools of 16M and 20M). Checked on the runs it was not fitted on, it overstates the
