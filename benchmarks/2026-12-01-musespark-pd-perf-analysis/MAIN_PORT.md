@@ -10987,3 +10987,55 @@ offer to answer 9.0 s to 2.5 to 4.5 s; prefill host evictions of sessions no dec
 recomputed tokens -10% to -40%; pushes declined 77 to under 40; requests/s -1% to +3%; p90 interactivity within
 2%; cache read +0.0 to +0.2 points. Falsifier: p90 interactivity -3% or worse, the not-held evictions not halved,
 or recomputes up 15% or more.
+
+### 2026-12-20 11:40 UTC: the target named `exos-muse-spark-agg-knobs` found: it is a recipe; its sheet is already on our dash
+
+The user's target of this morning ("exceed exos-muse-spark-agg-knobs' agg perf") is not a dash, a sheet or a tag,
+which is where I had looked: it is the **recipe** name of kaimaeda's aggregated runs
+(`cdk job list -a -H -r exos-muse-spark-agg-knobs`; the recipe is not in my checkout of the recipes repo). The dash
+shows the recipe in a column. Its Pareto sheet `kaimaeda-muse-dflash2-pallas-pareto-aa4b57268c` is on dash
+`d-98daa381-510e-4d1f-8641`. Its six points (measured, read from the published results; 4 chips, 3,600 s):
+
+| Job | Lanes | tok/s per chip | p90 interactivity | First-token wait mean (s) |
+|---|---|---|---|---|
+| `j-b74eb8f5-2721-4bda-a7ac` | 32 | 42,507 | 106.6 | 6.4 |
+| `j-6b763906-cc40-40b4-aa48` | 32 | 39,173 | 155.9 | 13.7 |
+| `j-61f293c0-bccb-4dcd-b3eb` | 16 | 26,791 | 260.9 | 3.3 |
+| `j-c6252b0d-9f82-4e97-8d0b` | 8 | 15,213 | 451.9 | 1.9 |
+| `j-0eaae7c2-789f-4045-95c0` | 4 | 9,140 | 554.9 | 1.5 |
+| `j-6e2c9b9f-04b6-4f3f-9335` | 1 | 7,366 | 561.0 | 0.8 |
+
+Today's P/D points against it (P/D measured, one run each, default cluster, 2,700 s; the sheet's value at each p90
+is a straight line between its two measured neighbours; `curve.py` now prints this column):
+
+| P/D point | tok/s per chip | p90 | First-token wait mean (s) | Sheet at this p90 (interpolated) | Against it | My capped aggregated runs (interpolated) | Against them |
+|---|---|---|---|---|---|---|---|
+| 1P:2D, cap 4, 80 lanes `j-c30d9782-2a89-4f4a-921f` | 30,283 | 304.8 | 27.1 | 24,130 | **+25.5%** | 29,199 | +3.7% |
+| 1P:2D, cap 5, 68 lanes `j-efbe1744-493d-43c3-8fad` | 31,598 | 270.0 | 11.5 | 26,239 | **+20.4%** | 31,454 | +0.5% |
+| 1P:2D, cap 5, 56 lanes `j-a16e2f56-6012-44c8-8b97` | 29,124 | 274.4 | 6.5 | 25,973 | +12.1% | 31,285 | -6.9% |
+| 1P:1D, cap 4, 32 lanes `j-9a0cb3b9-60da-4f1d-a214` | 24,036 | 324.4 | 8.3 | 22,942 | +4.8% | 28,007 | -14.2% |
+| 1P:1D, cap 6, 48 lanes `j-1251ba59-1ab8-44bc-9686` (5 failed requests) | 30,187 | 242.2 | 15.0 | 28,996 | +4.1% | 32,625 | -7.5% |
+| 1P:1D, cap 16, 64 lanes `j-e0c28f94-4c66-4f74-8562` | 38,731 | 140.4 | 13.7 | 40,221 | -3.7% | 41,396 | -6.4% |
+
+Reading:
+
+- From p90 270 to 305 the 1P:2D points are 20% to 25% above the sheet, well outside run noise (3%). The price is the
+  first-token wait: 11.5 to 27 s against the sheet's 3.3 s at 16 lanes.
+- The sheet has three points above p90 450 (8, 4 and 1 lanes: 15,213 / 9,140 / 7,366). P/D has no point there:
+  its fastest decode setting so far is cap 2 with 8-token verify, p90 391 to 412 (2026-12-13, gsc, 18.6K to 18.8K,
+  flat in lanes and no better with three decodes at 48 lanes).
+- At p90 140 the cap-16 point is 3.7% under the sheet.
+
+Run submitted for the far end: `hi3d2v8` = `j-a59565c8-ea03-4aa8-ab5c` (1P:3D, 64 lanes, cap 2, 8-token verify,
+host copies kept, 16 chips, all counted; the launcher takes the verify width as `VERQ`). Three decodes hold the
+same 16 chips as two decodes and the filler pod. The 2026-12-13 run with three decodes had 48 lanes and gave 0.635
+requests/s a decode against 0.69 to 0.74 with two, so it was short of lanes. Prediction: 2.05 to 2.25 requests/s,
+20.5K to 23K tok/s per chip at p90 395 to 415, first-token wait mean 8 to 25 s, decodes at cap 80% or more.
+Falsifier: under 19.5K or p90 under 385. At p90 405 the sheet reads 18,056 and my capped aggregated runs 24,397
+(both interpolated).
+
+What a point above p90 450 needs (arithmetic from measured steps, not run): the decode step is about 10.0 ms at 16
+rows, 12.5 at 24, 13.9 at 32, 21.7 at 64 (p90 interactivity over 3.06 accepted tokens a step with 4-token verify),
+so about 6.3 ms plus 0.24 ms a row. Cap 2 with 8-token verify is 16 rows: 4.05 tokens over 10.0 ms = 405, which is
+what was measured. An 8-row program (cap 1 with 8-token verify) would be near 8.2 ms: about 490. The smallest
+program the decode compiles today is 16 rows. That is the next thing to look at for the far end.

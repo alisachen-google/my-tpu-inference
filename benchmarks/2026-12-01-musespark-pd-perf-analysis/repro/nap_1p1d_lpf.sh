@@ -2,6 +2,7 @@
 # nap_1p1d_lpf.sh "<name> <lanes> <cap> [seconds [transfer limit [decode env K=V,K=V]]]" ...: 1P:1D longest-prompt-first points on the nap ubench queue
 # (45-minute timed phase by default). TREE=<serving tree>. PFRUN=<prefill running requests, default 16>. PAXX=<more prefill server arguments, escaped JSON members>.
 # PEAX=<more prefill environment, K=V,K=V>. DAXX=<more decode server arguments, escaped JSON members>. HC=<prefill host KV pool, GB per rank, default 80>. Refuses to start at or after 21:00 UTC.
+# VERQ=<n>: verify (draft) tokens of the decode profile (default 4; 8 pays at caps 2 and 3 only).
 # Host pools default to 80 GB a rank on the prefill and 88 on the decode since 2026-12-20 (+4.6% and +5.4% on same-hour pairs at 64 and 72 lanes;
 # 88 is the ceiling of a 900 GiB pod). The earlier sizes: HC=72 DAXX= (an empty DAXX leaves the decode at its own default).
 set -u
@@ -33,5 +34,5 @@ for spec in "$@"; do read -r n l r d mt dx <<< "$spec"; dea=${DEA/MAX_TRANSFER_R
     # SLACK=<n>: the proxy's balance knob (STICKY_PREFIX_BALANCE_SLACK; recipe default 4).
     rx="${idle}${SLACK:+STICKY_PREFIX_BALANCE_SLACK=$SLACK }ROUTER_KIND=stickyproxy ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=manual ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn CLIENT_ENV={\"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID\":\"1\"}"
   fi
-  env NP=$np ND=$nd ${rx:+RX="$rx"} ${DTREE:+DTREE=$DTREE} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":'"${PFRUN:-16}"',\"schedule_policy\":\"lpf\"'"${PAXX:+,$PAXX}" DAX='\"schedule_policy\":\"lpf\"'"${DAXX:+,$DAXX}" DEX="$dea" PX="$PXA" PEX="$PEA" bash $U $n repro/submkep.sh $l $r ${d:-2700} $n 2>&1 | tail -6 | cut -c1-220
+  env NP=$np ND=$nd ${VERQ:+VQ=$VERQ} ${rx:+RX="$rx"} ${DTREE:+DTREE=$DTREE} MKTREE=$T PAX='\"hicache_swa_fraction\":0.3,\"max_running_requests\":'"${PFRUN:-16}"',\"schedule_policy\":\"lpf\"'"${PAXX:+,$PAXX}" DAX='\"schedule_policy\":\"lpf\"'"${DAXX:+,$DAXX}" DEX="$dea" PX="$PXA" PEX="$PEA" bash $U $n repro/submkep.sh $l $r ${d:-2700} $n 2>&1 | tail -6 | cut -c1-220
 done
