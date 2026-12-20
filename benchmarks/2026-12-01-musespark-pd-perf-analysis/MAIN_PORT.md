@@ -12100,3 +12100,26 @@ Deleted after the owner check; tagged after the delete and read back (both runs 
 - Requests differ by 4.5% between two runs of one recipe while tok/s per chip differs by 2.5%: under the strict
   order a run that parks more lanes (43% against 38%) serves fewer, longer requests, which hides part of the
   difference in tok/s per chip. Another reason to read requests with it.
+
+### 2026-12-20 23:52 UTC: the bound on overtaking: same throughput at cap 16 with the longest wait 395 -> 93 s; at cap 2 on three decodes it costs requests; first come first served is far worse
+
+All measured, one run each, 0 failed; all four deleted after the owner check.
+
+| Run | Setting | tok/s per chip | p90 | Requests per chip-second | Input a request | Wait median / mean / longest (s) | Lanes held by waits over 60 s |
+|---|---|---|---|---|---|---|---|
+| `c16l64s` `j-2de5070e-3d7e-48ad-a919` | 1P:1D cap 16, 64 lanes, strict (yield 0), tree `162ba5de31` | 37,991 | 139.6 | 0.2498 | 151.0K | 3.5 / 13.8 / 395 | 15.0 (23%) |
+| `c16l64y` `j-b28a2421-90d8-4838-84de` | the same, yield 4096 | 37,602 (-1.0%) | 139.2 | 0.2518 (+0.8%) | 148.3K | 8.9 / 13.4 / 93 | 1.5 (2%) |
+| `hi3d2v8k84` `j-88286878-250a-4f97-a919` | 1P:3D cap 2, 84 lanes, strict (18:21) | 24,038 | 422.3 | 0.1439 | 165.9K | 4.8 / 26.3 / 2,320 | 42.7 (51%) |
+| `hi3d2v8k84y` `j-66054d4c-d011-4f38-8c25` | the same, yield 4096 (21:56) | 22,146 (-7.9%) | 427.1 | 0.1357 (-5.7%) | 162.1K | 18.4 / 30.8 / 175 | 35.9 (43%) |
+| `hi3d2v8k84fc` `j-814766f0-1204-4561-af11` | the same, first come first served (21:23) | 17,520 (-27.1%) | 442.1 | 0.1427 (-0.8%) | 121.8K | 25.5 / 29.8 / 140 | 20.4 (24%) |
+
+- Cap 16 (same-hour pair, same tree): predictions on the wait held (longest under 150 s: 93; lanes held under 4:
+  1.5); requests +0.8% against my +3% to +8% (missed); tok/s -1.0% inside my -6% to 0%. Inside run noise: the bound
+  removes the starvation at no measured throughput cost. Tagged for the dash after the delete.
+- Cap 2 on three decodes, 84 lanes (not the same hour): the bound caps the longest wait (2,320 -> 175 s) but
+  requests fall 5.7% and the median wait rises 4.8 -> 18.4 s: at one or two slots a decode, 84 lanes are more than
+  the engines serve, and a fair order spreads the queue over everyone. Falsifier (over 25 lanes held) tripped: the
+  lanes still wait, now evenly. 84 lanes is past this layout's capacity; the strict order hid it by serving long
+  prompts. Not tagged.
+- First come first served at the same point: tok/s -27% on requests 27% shorter; requests level. Prediction
+  (21.0K to 22.6K) missed low: input a request fell to 121.8K, not 140K to 150K.
