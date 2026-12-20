@@ -10771,3 +10771,13 @@ cap in a run where the rows were rarely full; saturated it serves 1.27, the same
 Prediction for `hi2d6k80` = `j-ce73e1b8-752f-4ef4-803c` (1P:2D + filler, 80 lanes, cap 6, the settings of `hi2d5k`, 12 chips counted): 2.6 to 2.8
 requests/s, 35K to 38K tok/s per chip at p90 238 to 250, first-token wait mean 12 to 30 s. Falsifier: under 33.5K
 or p90 under 232. My capped aggregated runs read 32.6K at p90 242 (between 33.1K at 233 and 32,222 at 250).
+
+### 2026-12-20 10:08 UTC: why cap 5 is poor: it runs the cap-6 program (already in this log; I had not looked)
+
+The decode's step is compiled for 16 / 24 / 32 / 48 / 64 rows, a row being one verified token of one request (the
+2026-12-07 entry on per-size plans, and `SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS=24,48`). With a 4-token verify, cap 4 is
+16 rows, cap 5 is 20 rows padded to the 24-row program, cap 6 is 24 rows exactly. So five requests pay the step of
+six: that is the 0.51 against 0.32 above, and the reason a full cap-5 decode serves the requests of a full cap-4
+one. The caps that fill a program are 4, 6, 8, 12 and 16. `hi2d5k68` (cap 5) is in flight and will be read as a
+lanes and prefill measurement, not as a frontier point; the frontier runs are `hi2d4k80` (cap 4) and `hi2d6k80`
+(cap 6), and cap 8 next. I wrote "not looked at yet" in the entry above when a grep of this file answers it.
