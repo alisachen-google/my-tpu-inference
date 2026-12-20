@@ -10737,3 +10737,37 @@ seven jobs of other people were waiting in the queue at 09:38, so nothing more u
 Prediction for `hi2d4k80` = `j-c30d9782-2a89-4f4a-921f` (1P:2D + filler, 80 lanes, cap 4, the settings of `hi2d5k`: prefill pool 80 GB, host
 copies kept, 12 chips counted): 2.35 to 2.55 requests/s, 30.5K to 34K tok/s per chip at p90 312 to 322, first-token
 wait mean 10 to 25 s, decode at cap 85% or more. Falsifier: under 29.5K, or p90 under 305.
+
+### 2026-12-20 10:07 UTC: 1P:1D at caps 5 and 6: a full decode serves 1.27 and 1.41 requests/s; cap 5 buys no requests over cap 4
+
+Both on tree `bc26eb8cae`, pools 72 / default, limits 12 / 3, 2,700 s, 8 chips, without the 3,600 s prefill
+timeout (failed requests listed). Measured; each reference value is a straight line between that line's two
+measured neighbours at the run's p90.
+
+| Run | Lanes, cap | tok/s per chip | p90 / p50 | First-token wait mean / p90 (s) | Requests/s | Decode at cap | Rows | Failed (ran 300 s or more) | `devjain-tp-best` | Other aggregated sheets | Capped aggregated runs |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `hi1d4` `j-9a0cb3b9-60da-4f1d-a214` | 32, 4 | 24,036 | 324.4 / 360.2 | 8.3 / 13.5 | 1.197 | 72.6% | 3.5 of 4 | 0 | +23.6% | +19.4% | -14.2% |
+| `hi1d4b` `j-e9af3b02-0b50-4ad2-9a9a` | 40, 4 | 25,857 | 317.3 / 349.1 | 12.5 / 23.2 | 1.260 | 92.4% | 3.9 of 4 | 18 | +29.0% | +23.1% | -8.8% |
+| `hi1d5` `j-7553851f-c06d-4288-8df3` | 44, 5 | 27,129 | 266.6 / 295.7 | 13.7 / 25.0 | 1.266 | 88.2% | 4.7 of 5 | 21 | +11.6% | -0.2% | -14.1% |
+| `hi1d6` `j-1251ba59-1ab8-44bc-9686` | 48, 6 | 30,187 | 242.2 / 270.1 | 15.0 / 27.2 | 1.407 | 87.5% | 5.6 of 6 | 5 | +12.3% | +5.7% | -7.5% |
+
+Prediction check. `hi1d5`: 28.5K to 31K: **misses**, and the falsifier (under 27.5K) **trips** (27,129); p90 258 to
+275 holds; decode at cap 85% or more holds. `hi1d6`: 31K to 34K: **just under** (30,187), falsifier (under 30K) not
+tripped; p90 235 to 255 holds. Why I was high: I took a cap-5 decode for 1.42 requests/s from its output rate at
+cap in a run where the rows were rarely full; saturated it serves 1.27, the same as cap 4 (1.26).
+
+- **Cap 5 is a poor cap.** From cap 4 to cap 5 the decode gains 0.5% in requests/s and loses 16% of p90
+  interactivity (317 to 267). Per row and step (1 / p50): 2.87, 3.38, 3.70 at caps 4, 5, 6, so the fifth row costs
+  0.51 and the sixth 0.32, the same 0.30 a row that holds up to cap 16. Something steps between four and five rows
+  (not looked at yet: verify width is 4, and the exact-row programs are compiled for 24 and 48). Use cap 4 or cap 6
+  and above.
+- **1P:1D at small caps stays 7% to 14% under my capped aggregated runs** even with the decode full, because the
+  prefill's four chips are 40% to 45% busy. Lanes in the server: 26 of 44 and 28 of 48, so these runs had more lanes
+  than the decode could take (first-token wait 14 to 15 s) and more lanes add nothing.
+- **Decode capacities for the 1P:2D runs:** two cap-4 decodes 2.52 requests/s, two cap-5 decodes 2.54, two cap-6
+  decodes 2.82 (prefill chips 76%, 77%, 85% busy at those rates). So `hi2d5k68` (cap 5, 68 lanes, in flight) will
+  land near 2.5 requests/s, the low end of its predicted range, and cap 6 is the 1P:2D point that loads the prefill.
+
+Prediction for `hi2d6k80` = `j-ce73e1b8-752f-4ef4-803c` (1P:2D + filler, 80 lanes, cap 6, the settings of `hi2d5k`, 12 chips counted): 2.6 to 2.8
+requests/s, 35K to 38K tok/s per chip at p90 238 to 250, first-token wait mean 12 to 30 s. Falsifier: under 33.5K
+or p90 under 232. My capped aggregated runs read 32.6K at p90 242 (between 33.1K at 233 and 32,222 at 250).
