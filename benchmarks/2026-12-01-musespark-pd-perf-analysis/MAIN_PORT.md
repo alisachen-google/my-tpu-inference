@@ -11178,7 +11178,7 @@ in those three switches only. One pair.
 | Second program launched every step (ms) | 1.32 / 0.95 / 0.95 | none | |
 | Draft step (ms) | 0.14 + four small programs | 0.81 fused | |
 | Verify and commit (ms) | in the small programs | 0.09 | |
-| Device launches a step | 7 | 3 | |
+| Device launches a step | 6 to 7 | 3 | |
 | Push, offer to answer (s) | 0.299 | 0.168 | -43.8% |
 | Landing, granted to finished (s) | 0.175 | 0.151 | -13.4% |
 
