@@ -10604,3 +10604,29 @@ moment: `host_evicted_held_by_decode` (free to lose) and `host_evicted_not_held`
   tree, the diagnostic's and the push tests 89 passed on the change tree; `ruff format` clean on the files that
   are mine, lint count of the touched files 99 before and after.
 - The pair is not submitted: the static replicate of the change decides first.
+
+### 2026-12-20 09:11 UTC: the prefill's chips are busy 0.29 to 0.31 s a request at every point; its capacity is about 3.3 requests/s (logs; no run)
+
+`perreq/devbusy.py` over the timed phase of five runs (busy = a computation in flight on the prefill's first chip):
+
+| Run | Layout, lanes, cap | Requests/s | Prefill chip busy | Chip-seconds a request |
+|---|---|---|---|---|
+| `hi1d4` | 1P:1D, 32, 4 | 1.197 | 36.2% | 0.302 |
+| `sd64c` | 1P:1D, 64, 16, pools 72 / default | 1.911 | 69.6% | 0.364 |
+| `bp64c` | 1P:1D, 64, 16, pools 80 / 88 | 2.036 | 59.9% | 0.294 |
+| `hi2d5` | 1P:2D, 56, 5 | 2.198 | 67.5% | 0.307 |
+| `hi2d5k` | 1P:2D, 56, 5, host copies kept | 2.285 | 66.3% | 0.290 |
+
+- A request costs the prefill's chips 0.29 to 0.31 s when recomputes are few (0.36 s in `sd64c`, which recomputed
+  3.6M tokens against 2.2M in `bp64c`). So one prefill's chips could serve about 3.3 requests/s; the best points
+  run at 2.0 to 2.3 with the chips idle a third of the time.
+- What the prefill does in that idle third at 64 lanes cap 16 is in the scheduler's wait table of `bp64c`: waits
+  for host-memory work (evict for allocation 20.7%, ack 19.1%, sync 14.8%, load-back 10.1% of the phase). With host
+  copies kept (`hi2d5k`) those fall by 27 points, and the chips still do not get busier, because at 56 lanes the
+  lanes do not send more.
+- Consequence for layouts. A decode serves 1.37 requests/s at cap 4, about 1.42 at cap 5 (1,483 tok/s at cap, 1,047
+  output tokens a request), about 2.1 at cap 16. One prefill can feed two decodes up to about cap 6 to 8; 1P:1D
+  at small caps leaves the prefill's chips two thirds idle (36% busy at cap 4).
+- Next after `hi2d5k68`: 1P:2D at cap 6 with about 80 lanes, which should load both sides (decodes about 3.3
+  requests/s at cap, the prefill's chips above 90% at that rate): expected 2.9 to 3.0 requests/s, 36K to 37.5K
+  tok/s per chip at p90 about 250, against 32.2K at 250 on my capped aggregated runs.
