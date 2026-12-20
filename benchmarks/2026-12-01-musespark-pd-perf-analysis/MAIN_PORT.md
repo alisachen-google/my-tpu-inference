@@ -10114,3 +10114,76 @@ rank in tenths, resident memory per rank): `sd64c` = `j-03ff5554-03a3-49ee-bfbc`
 three had their pods up by 06:04 UTC. Predictions as logged for `dh64` and `bp64`: recomputes -10% to -30% and
 -20% to -45%; throughput within noise to +4%; and the control within 36.5K to 38.5K (under 36.0K would mean the
 counter disturbs the run).
+
+### 2026-12-20 06:32 UTC: where each duplicate comes from (code), the mirror test on the prefill, and the high-interactivity target
+
+**Where the copies are made** (tree `bc26eb8cae`; control `sd72b`, M tokens, whole-run means; one row per group of
+tokens, with how many copies of it exist):
+
+| Tokens | Copies | Where | Why the copy exists (code) |
+|---|---|---|---|
+| 7.08 | 2 | prefill host + decode host | A conversation between turns: the prefill keeps the prefix for the next turn; the decode keeps it so only the new tail crosses (`insert_host_prefix` reuses what the tree holds). |
+| 2.74 | 3 | prefill chips + decode chips + decode host | A conversation in flight on both engines. The third copy is the decode's host copy of what is on its chips. |
+| 1.06 | 3 | prefill host + decode chips + decode host | Being decoded; the prefill has already moved it to host. |
+| 0.77 | 4 | prefill chips + prefill host + decode chips + decode host | As above, plus the prefill's copy-ahead backup. |
+| 1.06 | 2 | prefill chips + decode host | Next turn in prefill; the decode's chips have let it go. |
+| 0.31 | 2 | prefill chips + prefill host | Copy-ahead backup (32,768 tokens ahead of eviction) and load-backs not yet reclaimed. |
+| 1.79 / 3.84 / 1.53 | 1 | prefill chips / prefill host / decode host | Held once: 7.16M of the 20.2M distinct tokens. |
+
+- **Decode, chips and host (4.2M to 4.5M, every token on its chips):** a transfer lands in the decode's host pool
+  and is loaded to the chips from there, and `sglang_tpu/pd_decode_swa_hicache.py:514` sets
+  `keeps_full_host_duplicates = True`, which switches off `_reclaim_full_host_duplicates`
+  (`unified_tree_core.py`). Stated reason: a recall reads the decode's host pool only. What it buys: a chip
+  eviction on the decode writes nothing (204M tokens a run leave its chips).
+- **Prefill, chips and host (1.1M):** the prefill runs write-back with the reclaim on, so host copies of
+  chip-held KV are the first thing its host pool gives up; 1.1M is what is in flight.
+- **Both engines (12M to 12.7M):** the lanes in flight (72 x 165K = 11.9M). The decode's host pool is the active
+  set plus a remainder, and only the remainder stores what the prefill has dropped: 13.2M - 11.9M = 1.3M
+  (measured sole copies 1.53M); at 80 GB 16.6M - 12M = 4.6M (measured 3.83M); at 88 GB 6.2M (measured 5.19M).
+  That is why a larger decode pool goes entirely to sole copies and why recomputes follow it.
+
+**Mirror test: the prefill keeps its host copies** (`kd64` = `j-0e2ae69b-25e4-45b7-b7c9`,
+`SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1` on the prefill, 64 lanes, pools 80 / 88, timed 05:35 to 06:20
+UTC) against `bp64` = `j-efbb8264-3472-4edf-9cc8` (same pools, reclaim on, 04:46 to 05:31 UTC; another hour):
+
+| Timed phase | `bp64` reclaim on | `kd64` copies kept | Gain |
+|---|---|---|---|
+| Tokens/s per chip | 38,690 | 38,070 | -1.6% |
+| Requests per second | 2.005 | 1.917 | -4.4% |
+| Interactivity p90 (tok/s) | 140.7 | 129.5 | -8.0% |
+| First-token wait, mean (s) | 12.4 | 14.7 | +18.5% |
+| Prefill: chips only / chips and host / host only (M) | 4.99 / 1.03 / 12.47 | 0.31 / 5.50 / 6.72 | distinct 18.5 to 12.5 (-32%) |
+| Prefill tokens written to host (M) | 254.1 | 30.7 | -87.9% |
+| Prefill scheduler in `evict_for_alloc` / `sync_wait` / `load_back` / `ack_wait` | 18.5% / 13.1% / 8.8% / 17.2% | 10.2% / 0.5% / 1.9% / 9.9% | -8.3 / -12.6 / -6.9 / -7.3 pt |
+| Pushes started | 1,006 | 1,992 | +98.0% |
+| Pushed, already on the decode (M) | 42.7 | 260.2 | +509% |
+| Recalled, not on the prefill's chips (M) | 24.7 | 52.4 | +112% |
+| Recomputed because the KV was gone (M) | 2.20 | 2.75 | +25.0% |
+| Cache read | 96.86% | 96.89% | +0.03 pt |
+| Decode at cap | 75.1% | 72.2% | -2.9 pt |
+
+Prediction check: host writes "275M to under 120M" yes (31M); `evict_for_alloc` "20% to under 10%" nearly (10.2%);
+cache read "0.2 to 0.6 pt lower" no (level). Reading: keeping the copies saves 223M tokens of host writes and
+about 35 points of prefill scheduler time, costs 6.0M tokens of distinct KV, doubles the pushes and recalls, and
+ends level or slightly worse (-1.6% throughput is inside run noise; p90 interactivity -8% is not). So on the
+prefill the duplicates are already removed and that is the right side of the trade. One pair, other hour: sign only.
+
+**Aggregated lines to beat at high interactivity** (I could not find a sheet, tag, recipe or dash named
+`exos-muse-spark-agg-knobs` on any cluster's records; these are the aggregated sheets I can read, 4 chips each):
+
+| p90 interactivity | `devjain-tp-best` | wjess submission TP sweep (12-17) | wjess 32 lanes, running cap 4 / 8 | my aggregated capped line (12-13) | P/D best so far |
+|---|---|---|---|---|---|
+| 230 to 255 | 25,462 @ 252.8; 29,601 @ 221.9 | 24,867 @ 242.6 | | 33.1K @ 233; 32,222 @ 250 | |
+| 260 to 285 | | | 27,441 @ 264.4 (first-token wait 33.7 s) | 30,955 @ 283 | 25.6K to 26.0K @ 263 to 270 (1P:2D cap 5) |
+| 295 to 345 | 17,915 @ 342.6 | | | 28,538 @ 313 | 24.4K to 25.1K @ 298 to 303 (cap 4); 22,031 @ 327 |
+| 380 to 430 | | 14,623 @ 380.7; 8,259 @ 429.5 | | 25,020 @ 388.5 | 18.7K @ 400 |
+| 180 | | | 36,984 @ 180.1 | | |
+
+P/D is above the uncapped aggregated sheets from p90 295 up, 5% to 7% under the capped aggregated run at 264, and
+15% to 24% under my own capped aggregated line. Submitted 06:27 UTC on the current best tree (slot change,
+longest-prompt-first): `hi2d5` = `j-b6d3f53c-082d-4e5a-aa0d` (1P:2D, 56 lanes, cap 5; the recipe needs an even pod
+count, so a filler pod rides along) and `hi1d4` = `j-9a0cb3b9-60da-4f1d-a214` (1P:1D, 32 lanes, cap 4).
+Predictions: `hi2d5` 26.0K to 27.5K at p90 258 to 270 (falsifier: under 25.0K, the slot change or the order hurts
+small caps); `hi1d4` 21K to 24K at p90 290 to 310. Replicate pair at 72 lanes submitted 06:07 UTC: `sd72c` =
+`j-c41e2bff-127f-40f5-b7c1` (control) and `bp72c` = `j-06a90958-5d70-43d1-ad5e` (pools 80 / 88); prediction +3% to
++8% throughput, recomputes -35% to -60%.
