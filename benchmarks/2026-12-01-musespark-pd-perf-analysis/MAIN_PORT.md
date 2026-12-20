@@ -9944,3 +9944,35 @@ Empty-tree stock lines (rank 0):
   809 GiB. I cannot read pod memory until the credentials return.
 - The counter prints the new in-flight fields (`pull_s`, `pull_read_s`, `push_s` on the prefill; `landing_s`,
   `offer_s` on the decode) and the walk takes 0 ms on an empty tree.
+
+### 2026-12-20 03:17 UTC: first measurement of the duplicates (early: two page samples per run, minutes 1 and 6 of the timed phase)
+
+Timed phases: `sd72b` 03:04:09, `dh72` 03:04:49 UTC. Read at 03:15 UTC from the live diagnostic files
+(`repro/dcstocklive.sh`); the full tables come when the runs end. Logged now in case a reclaim takes the runs.
+
+| Full-KV tokens (M), rank 0 | `sd72b` 03:05 | `sd72b` 03:10 | `dh72` 03:05 | `dh72` 03:10 |
+|---|---|---|---|---|
+| Prefill: chips only / both / host only | 5.88 / 0.04 / 12.26 | 5.23 / 0.85 / 11.32 | 6.02 / 0.03 / 12.27 | 4.71 / 1.46 / 10.84 |
+| Decode: chips only / both / host only | 0.00 / 4.56 / 8.55 | 0.00 / 3.10 / 9.96 | 0.00 / 4.31 / 12.18 | 0.00 / 4.93 / 11.61 |
+| Decode host tokens (page sample) | 13.47 | 13.43 | 16.19 | 15.93 |
+| of which the prefill also holds | 10.03 (74%) | 10.22 (76%) | 12.88 (80%) | 10.19 (64%) |
+| Decode host tokens only the decode holds | 3.44 | 3.21 | 3.31 | 5.73 |
+| Prefill tokens only the prefill holds | 8.09 | 7.01 | 5.01 | 6.36 |
+
+- **The user's hypothesis holds: three quarters of the decode's host pool repeats what the prefill holds** (74% and
+  76% in the control; I predicted 50% to 70%, falsifier under 25%). The decode's chips hold nothing that is not
+  also on its host (chips only 0.00: the duplicates it keeps on purpose, 3M to 5M tokens).
+- Distinct tokens in the system: the prefill's 18.2M plus 3.2M to 3.4M that only the decode holds, about 21.5M of
+  the 38.3M pooled. The single-cache replay had put the 72-lane run at 21.7M.
+- With the decode's pool 25% larger the tokens only the decode holds went from 3.3M to 5.7M within six minutes.
+- Transfer times of the offload so far: a recall 1.4 s (control) and 1.9 s from asked to inserted, of which 0.9 s
+  and 1.1 s reading (I predicted 3 to 8 s with under half reading: faster than predicted, and reading is the
+  larger half); a push 8.4 s and 6.6 s with 3.0 and 1.6 in flight at once; a landing 0.3 s. Recalls are too short
+  and too few (34 and 51 in ten minutes) to matter for the first-token wait.
+- A reading to test on the full tables: the 10M shared tokens are about the active set (72 lanes times about
+  150K tokens of context), which both engines need (the prefill for the prefix, the decode to keep its transfers
+  to the new tail). If so, in 1P:1D the active set is always held twice and the room for idle conversations is
+  what is left on each engine (about 8M on the prefill, 3.3M on the decode), and every added lane takes its
+  context out of both. The age columns of the page samples (how long ago each engine last used the shared pages)
+  test this: shared pages should be young on both engines; falsifier: a third or more of the shared tokens last
+  used over 15 minutes ago on both engines.
