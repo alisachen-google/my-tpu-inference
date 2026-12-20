@@ -2189,6 +2189,7 @@ reference's two nearest measured points, except where a row says "measured point
 | `j-ce73e1b8-752f-4ef4-803c` | 1P:2D, 80, cap 6, 4-token | 33,275 | 246.2 / 278.9 | 18.6 | +16.7% | +2.6% | +26.3% |
 | `j-efbe1744-493d-43c3-8fad` | 1P:2D, 68, cap 5, 4-token | 31,598 | 270.0 / 306.6 | 11.5 | +20.4% | +0.5% | +31.6% |
 | `j-c30d9782-2a89-4f4a-921f` | 1P:2D, 80, cap 4, 4-token | 30,283 | 304.8 / 352.1 | 27.1 | +25.5% | +3.7% | +43.6% |
+| `j-49625bd5-7d71-4245-8c93` | 1P:3D, 88, cap 3, 8-token, kernels on | 24,950 | 338.1 / 394.6 | 22.7 | +12.8% | -8.8% | +36.4% |
 | `j-a59565c8-ea03-4aa8-ab5c` | 1P:3D, 64, cap 2, 8-token, kernels off | 20,678 | 392.0 / 453.7 | 17.1 | +9.7% | -16.9% | no point there |
 | `j-d5f5d189-46f0-41ec-ac3e` | 1P:3D, 64, cap 2, 8-token, kernels on | 22,079 | 433.1 / 512.9 | 13.0 | +35.0% | -5.4% | no point there |
 | `j-448607f7-235c-43ab-8d63` | 1P:3D, 40, cap 1, 8-token, kernels on | 14,930 | 567.9 / 677.9 | 9.3 | +63.3% and +102.7% (measured points, see below) | -1.2% | no point there |
@@ -2230,7 +2231,12 @@ rule on them alone. The profile is unchanged: 8-token verify keeps the unfused p
 90.4% at cap 8 (there the decodes run 5.7 of 8 rows and a second decode adds 2.4% tokens over cap 6: the prefill
 binds); 1P:3D 63.0% to 67.2% at cap 2 and 45.9% at cap 1, where the decodes are at cap 97.5% of the phase. So
 the far end wants more decodes per prefill: 1P:5D at cap 1 is running (`j-e687af02-7be9-4b45-a886`, 24 chips;
-estimate +11% per chip), and 1P:3D at cap 3 (`j-49625bd5-7d71-4245-8c93`) fills p90 330 to 355.
+estimate +11% per chip). 1P:3D at cap 3 (`j-49625bd5-7d71-4245-8c93`, added to the table after this section was
+written) gave 24,950 at p90 338.1, 4% under my predicted range: the megakernel step follows rows (requests times
+verify width: 5.5 ms at 8 rows, 7.8 at 16, 10.3 at 24), so cap 3 at 8-token verify pays the step of cap 6 at
+4-token verify, and with three such decodes the prefill is at its limit (2.58 requests/s, 94% busy while the
+decodes wait). It lies 11% under a line between its measured neighbours (30,283 at 304.8 and 22,079 at 433.1):
+8-token verify is the tool above p90 400, where the rows are few.
 
 **5. The push cadence is neutral; refused pushes hold the prefill's push places.** Acting on pushed sessions
 every 4 decode iterations instead of 16 (`713c9a8fdf`) passed its static check and did nothing in the replay

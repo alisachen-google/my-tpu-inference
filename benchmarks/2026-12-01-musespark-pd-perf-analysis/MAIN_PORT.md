@@ -11599,3 +11599,82 @@ tokens a step within 5%, output tok/s a request +5% to +20%. Falsifier: a failed
 by more than 6 points. The profile change will cover the caps where every batch fits the kernels (cap times
 verify width at most 64 rows), so that no step falls back to the unfused path mid-request, which no run has
 tested at 8-token verify.
+
+### 2026-12-20 16:03 UTC: push-places fix passes its static check, replay pair and 256K pair submitted; cap 3 on three decodes lands under its falsifier
+
+**1. Static stress check of the push-places fix (`c9be7577fb`): passes.** Change `kv128k-plc` =
+`j-47decee3-cb40-462c-84ff`; controls of this morning `j-8982af22-fe86-4a88-aaf0`, `j-59d4eec0-0206-4a7b-a418`
+(same settings: `cmp-recipe` shows id, tree and name only). Measured, default cluster.
+
+| Metric | Controls (2 runs) | Change (1 run) | Gain |
+|---|---|---|---|
+| Failed requests | 0 | 0 | |
+| Right answers, cached rounds | 641 of 864 (74.2%) | 330 of 432 (76.4%) | +2.2 pt |
+| Wrong among stated | 13.4% | 10.8% | -2.6 pt |
+| Cached tokens, round 2 (of 135,271) | 130,293 | 130,293 | 0 |
+| Pushes started / declined | 251 / 0 (one control) | 227 / 0 | -9.6% |
+| Push, offered to settled (s) | 0.394 | 0.388 | -1.7% |
+| Recall, asked to inserted (s) | 0.671 | 0.718 | +7.0% |
+| Recall read (s) | 0.486 | 0.479 | -1.4% |
+| Landing, granted to finished (s) | 0.139 | 0.141 | +1.1% |
+
+Prediction held (0 failed, cached rounds from cache, right answers at least 70%, times within 15%). What the check
+does not show: no push was declined in it, so the refused path ran only in the eight unit tests. It shows the
+change does no harm where every push is stored; the replay, where 7% of pushes are declined, is its test.
+
+**2. Replay pair submitted at 15:57**, 1P:1D, 64 lanes, cap 16, 2,700 s, counters on: control `plc64c` =
+`j-6796fd31-43e0-463e-99cc` (tree `dd9cc92483`), change `plc64f` = `j-cc60e5ec-2dd9-446d-83d7` (tree
+`c9be7577fb`, compile archive of the static job). `cmp-recipe`: id, name and compile archive only. Prediction and
+falsifier as written at 14:20 (live pushes in flight 1.0 to 1.5-3.0; samples with no place free under 5%;
+recomputed -5% to -30%; requests/s -1% to +3%; p90 within 2%; falsifier: p90 -3% or worse, recomputed +15% or
+more, a failed request, or no-place-free samples still above 40%).
+
+**3. 256K two-round check of the same fix submitted**, 24 prompts: control `kv256k-plcc` =
+`j-2a4641f0-bdbc-4859-8635` (tree `dd9cc92483`), change `kv256k-plcf` = `j-38136408-ce36-4fa1-9eb1`. Rule: 0
+failed requests, round 2 served from cache on both sides, right answers of the change within 6 points of the
+control over both rounds (288 answers a side). Falsifier: a failed request, a round 2 not from cache, or right
+answers lower by more than 6 points.
+
+**4. Cap 3 on three decodes, 8-token verify, kernels on: 24,950 at p90 338.1; the falsifier (under 25K) is
+tripped by 0.2%.** `hi3d3v8k` = `j-49625bd5-7d71-4245-8c93`, 1P:3D, 88 lanes, 16 chips, timed 15:06 to 15:52,
+one run, measured; 0 failed of 7,990 records.
+
+| Metric | Predicted | Measured | |
+|---|---|---|---|
+| tok/s per chip | 26,000 to 29,500 | 24,950 | missed, 4.0% under the range |
+| Requests/s | 2.6 to 2.9 | 2.582 | missed by 0.7% |
+| Interactivity p90 / p50 | 325 to 355 / - | 338.1 / 394.6 | held |
+| First-token wait mean / p90 (s) | 15 to 35 / - | 22.7 / 34.3 | held |
+| Prefill chips busy | 80% to 92% | 80.1% | held |
+| Cache read | - | 96.79% | -0.13 pt against cap 2 |
+| Decode at cap / rows | - | 79.9% / 2.6 of 3 | |
+
+Against the references at p90 338.1 (each read off a line between that reference's two nearest points): sheet of
+`exos-muse-spark-agg-knobs` 22,111 (+12.8%); my capped aggregated runs 27,368 (-8.8%); `devjain-tp-best` 18,293
+(+36.4%). Tagged for the dash.
+
+Why it fell short, from the logs:
+
+- **The megakernel step follows rows, not requests.** Rows are requests times verify width. Device log: 8 rows 5.50
+  ms (one request, 8-token), 16 rows 7.81 ms (two), 24 rows 10.26 ms (three; 81% of launches). With 4-token
+  verify the same row counts are 5.5 ms (two requests), 7.7 (four) and 10.0 (six). So cap 3 at 8-token verify pays
+  the step of cap 6 at 4-token verify and carries half the requests at 4.05 against 3.06 tokens a step: 0.66 of
+  the output for 1.32 times the per-request rate. I had sized the step from the cap 2 run (7.5 ms) plus one
+  request, not from the row count.
+- **One prefill is at its limit with three decodes at cap 3.** 2.58 requests/s against the 2.67 at which the
+  1P:2D prefill saturated (cap 8). The decodes are below cap with requests waiting for pre-allocation 14.9% to
+  17.6% of the phase, and the prefill chips are 93.8% busy in that time; 42% of the empty decode capacity falls
+  where the three long transfer slots are full.
+- **The point is under the line of its measured neighbours.** Cap 4 at 4-token verify on 1P:2D is 30,283 at p90
+  304.8 and cap 2 at 8-token verify on 1P:3D is 22,079 at 433.1: a line between them reads 28,154 at 338.1, and
+  this point is 11.4% under it. So 8-token verify is the tool for p90 above about 400 (caps 1 and 2, where the
+  rows are few); at p90 330 to 350 a third decode buys less than its four chips.
+
+Estimates for p90 330 to 350 on 12 chips (not run): cap 3 at 8-token verify on 1P:2D about 26.4K (the decodes
+would stay at cap, the prefill near 55% busy); cap 3 at 4-token verify on 1P:2D about 26.2K at p90 about 350
+(step 6.6 + 0.6 ms). Either is within 4% of the capped aggregated line there.
+
+**5. Cap 8 static pair for the kernels at 8-token verify**: the control `j-da194691-977a-4d6d-a335` is in (0
+failed, right answers in cached rounds 320 of 432, 74.1%); the change `j-0c080321-6bdf-4dc6-bbd6` is still
+compiling the fused kernels at 64 rows. 1P:5D at cap 1 (`j-e687af02-7be9-4b45-a886`) entered its timed phase at
+about 16:00.
