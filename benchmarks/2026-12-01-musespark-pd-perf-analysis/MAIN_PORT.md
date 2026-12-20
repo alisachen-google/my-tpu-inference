@@ -11209,3 +11209,33 @@ switches on the decode, host copies kept, 16 chips). This replaces the kernels-o
 Prediction: 1.30 to 1.55 requests/s, 13.5K to 16K tok/s per chip at p90 480 to 530, p50 540 to 600, first-token
 wait mean 5 to 20 s. Falsifier: p90 under 460 or under 12.5K. The sheet of `exos-muse-spark-agg-knobs` reads
 12,377 at p90 500 and 10,608 at 530 (interpolated between 15,213 at 451.9 and 9,140 at 554.9).
+
+### 2026-12-20 12:36 UTC: push cadence: static check passes; AgentX pair submitted
+
+Static stress check of `713c9a8fdf` (decode agreement round 16 to 4 iterations): `kv128k-cad` =
+`j-dabd9fba-a141-4a2f-9bf7`, against today's two controls `j-8982af22-fe86-4a88-aaf0` and
+`j-59d4eec0-0206-4a7b-a418` (same settings; the controls ran three hours earlier).
+
+| Metric | Controls (two runs) | Change | Gain |
+|---|---|---|---|
+| Failed requests | 0, 0 | 0 | |
+| Cached rounds served from cache | yes | yes (130K to 140K cached of 135K to 145K) | |
+| Right answers, cached rounds | 641 of 864 (74.2%) | 331 of 432 (76.6%) | +2.4 pt |
+| Wrong of stated | 99 of 740 (13.4%) | 41 of 372 (11.0%) | -2.4 pt |
+| Pushes stored | 252, 251 | 275 | +9.3% |
+| Push, offer to answer (s) | 0.385, 0.394 | 0.269 | -30.9% |
+| Landing, granted to finished (s) | 0.131, 0.139 | 0.073 | -46.2% |
+| Recalls / recall read (s) | 70, 70 / 0.486, 0.486 | 70 / 0.471 | -3.1% |
+
+Prediction check: 0 failed requests, cached rounds from cache, right answers 70% or more: hold. Push time 0.20 to
+0.38 s: holds (0.269). Landing and recall within 10%: recall holds; the landing time fell 46% (it includes the wait
+for the next round, which I had not thought of). Falsifier not tripped. Cold boot with the compile: 60 minutes from
+submission to the end of the check.
+
+AgentX pair, 1P:1D, 64 lanes, cap 16, pools 80 / 88, eviction counter on both engines, 2,700 s (the settings of the
+10:15 pair): control `cda64c` = `j-fc71c2a2-4221-47f7-b110` (tree `dd9cc92483`), change `cda64f` =
+`j-ccc33f81-9bb8-4bd5-8dbe` (tree `713c9a8fdf`, compile archive of the static job). Predictions as logged at
+11:3x: push from offer to answer 9.0 s to 2.5 to 4.5 s; prefill host evictions of sessions no decode holds 1.44M to
+under 0.6M; recomputed tokens -10% to -40%; pushes declined 77 to under 40; requests/s -1% to +3%; p90 within 2%;
+cache read +0.0 to +0.2 points. Falsifier: p90 -3% or worse, the not-held evictions not halved, or recomputes up
+15% or more.
