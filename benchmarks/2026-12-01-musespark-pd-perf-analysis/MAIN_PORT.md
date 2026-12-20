@@ -11317,3 +11317,32 @@ Same layout with the three kernel switches on the decode: `hi3d2v8k` = `j-d5f5d1
 logged at 11:4x: p90 +6% to +14%, requests/s +4% to +12%; falsifier p90 under +3%. The device saving alone is
 small here (1.23 ms to 0.90 ms of 10.14); the static check gained more than its device saving, so the rest has to
 come from fewer launches on the host.
+
+### 2026-12-20 13:27 UTC: 256K accuracy pair for the draft kernels at 8-token verify: inside the bound, too small to decide; replicate submitted
+
+Control `kv256k-dk8c` = `j-0bb101ac-1641-40fd-a4d8` (kernels off), change `kv256k-dk8f` =
+`j-44ded700-a00e-4c8e-a9db` (kernels on, decode only). Two rounds of six 256K prompts, 36 answers a round, real
+acceptance, decode cap 3. Measured, one pair.
+
+| Metric | Kernels off | Kernels on | Difference |
+|---|---|---|---|
+| Failed requests | 0 | 0 | |
+| Round 2 served from cache | 261,376 of 261,554 | 261,376 of 261,554 | |
+| Right answers, round 1 (no cache) | 26 of 36 (72.2%) | 26 of 36 (72.2%) | 0 pt |
+| Right answers, round 2 (cached) | 24 of 36 (66.7%) | 19 of 36 (52.8%) | -13.9 pt |
+| Right answers, both rounds | 50 of 72 (69.4%) | 45 of 72 (62.5%) | -6.9 pt |
+| Wrong of stated, round 2 | 7 of 31 (22.6%) | 6 of 25 (24.0%) | +1.4 pt |
+| Not stated, round 2 | 5 | 11 | +6 |
+| Accepted tokens a step | 3.77 | 3.70 | -1.8% |
+| Output tok/s a request | 419 | 457 | +9.0% |
+
+Prediction check: 0 failed requests, round 2 from cache, accepted tokens within 5%: hold. Right answers within 15
+points: holds on the number (-13.9), and the falsifier is not tripped, but five answers of 36 is one standard
+deviation of such a pair (about 11 points), so this pair cannot tell a loss from noise. The share of wrong answers
+among stated ones is level; the difference is answers the model did not state. With the 128K pair (343 against 308
+of 432, +8.1 points) the pooled cached rounds read 362 against 332 of 468.
+
+Replicate of the 256K pair: control `kv256k-dk8c2` = `j-63e1100a-6d48-44cf-a9a3`, change `kv256k-dk8f2` =
+`j-c80fed04-ebc7-45f4-ae15`. Rule set before the result: the kernels pass at 256K when the two pairs pooled
+(144 answers a side, both rounds) are within 8 points; they fail when the change is lower by more than 8 points
+pooled, or lower in round 2 of both pairs by 10 points or more.
