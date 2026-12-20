@@ -10949,3 +10949,41 @@ One run; the reference runs are from 2026-12-13 on gsc. The cache hit rate moved
 | cap 4, 80 lanes `j-c30d9782-2a89-4f4a-921f` | 30,283 | 304.8 | 27.1 | +3.7% |
 | cap 5, 68 lanes `j-efbe1744-493d-43c3-8fad` | 31,598 | 270.0 | 11.5 | +0.5% |
 | cap 5, 56 lanes `j-a16e2f56-6012-44c8-8b97` | 29,124 | 274.4 | 6.5 | -6.9% |
+
+### 2026-12-20 11:32 UTC: next change: the decode acts on pushed sessions every 4 iterations, not 16 (unit tests done; static check submitted)
+
+Why this one. The AgentX control of the last entry says the prefill evicted 1.44M tokens of sessions no decode held
+(5.3% of its host evictions, up to two thirds of the 2.10M recomputed tokens), and a push took 9.02 s from offer to
+answer for a read of 0.35 s. The decode admits a push in the first agreement round after every rank received it and
+answers in the first round after the read settled; a round was 16 scheduler iterations (`_CADENCE`, commented
+"arbitrary"), which with 16 running requests is several seconds. The prefill allows 4 pushes in flight, so 9 s a
+push caps it near 0.44 pushes a second.
+
+Change: branch `muse-main-pd-push-cadence` @ `713c9a8fdf` (on `dd9cc92483`, the control tree with the eviction
+counter; local only). `_CADENCE` 16 to 4; the drop of a push not every rank received stays at 128 iterations (the
+budget is now stated in iterations and the round count derived from it). An idle round is one collective of a few
+keys across the eight ranks. No switch: it is the default of the offload mode.
+
+CPU checks: five new tests (`TestDecodeReceiverRounds`: admitted in the first round after arrival, answered in the
+first round after the read settled, in flight at most two rounds of a few iterations, dropped after the budget and
+not before, budget in iterations). Offload test files on the changed tree: push 61 passed (56 + 5), recall 56
+passed, stock diag 26 passed; the validate file fails to import `parameterized` on the base too. Format clean, lint
+count of the two touched files 17 before and after.
+
+The edit is under `sglang_tpu`, so the compile archive misses: the static check runs first (rule for a KV cache
+change), compiles cold (about 50 minutes) and saves its archive for the AgentX pair.
+
+Static check job: `kv128k-cad` = `j-dabd9fba-a141-4a2f-9bf7` (saves its compile archive).
+
+Prediction, static check (10 GB prefill host pool, 24 conversations, 4 rounds; against today's two controls
+`j-8982af22-fe86-4a88-aaf0` and `j-59d4eec0-0206-4a7b-a418`): 0 failed requests; cached rounds served from cache;
+right answers over the cached rounds within two standard errors of the controls' 74.2% (70% or more of 432); push
+from offer to answer 0.39 s to 0.20 to 0.38 s (a push is already fast here: few requests decode, so a round is
+short); landing and recall times within 10%. Falsifier: a failed request, a cached round recomputed, right answers
+under 70%, or push time above 0.45 s.
+
+Prediction, AgentX pair (1P:1D, 64 lanes, cap 16, pools 80 / 88, same-hour control on `dd9cc92483`): push from
+offer to answer 9.0 s to 2.5 to 4.5 s; prefill host evictions of sessions no decode holds 1.44M to under 0.6M;
+recomputed tokens -10% to -40%; pushes declined 77 to under 40; requests/s -1% to +3%; p90 interactivity within
+2%; cache read +0.0 to +0.2 points. Falsifier: p90 interactivity -3% or worse, the not-held evictions not halved,
+or recomputes up 15% or more.

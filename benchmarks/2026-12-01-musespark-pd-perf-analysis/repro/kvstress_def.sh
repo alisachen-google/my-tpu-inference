@@ -13,6 +13,8 @@ export DEX='\"MUSE_DIAG_LOG\":\"1\",\"SGLANG_SCHED_STAGE_LOG\":\"1\",\"SGLANG_DE
 for kv in $(echo "$penv" | tr ',' ' '); do x=',\"'"${kv%%=*}"'\":\"'"${kv#*=}"'\"'; PEX="$PEX$x"; DEX="$DEX$x"; done; export PEX DEX
 export PAX='\"hicache_swa_fraction\":0.3'
 # KVCC=<job id>: restore the compile archive of that job if its key matches (default: the AgentX runs' source).
-export KVCONC=8 KVROUNDS=4 KVFRESH=48 KVFRESHPAIRS=150 KVGROW=700 KVN=24 RXPRE="COMPILE_CACHE_FROM=${KVCC:-j-a88fe12c-3d6d-4fca-90fb}"
+# KVSAVE=1: archive this job's compile cache to its outputs (for a tree with an edit under sglang_tpu, whose key misses).
+# Runs through dc_run.sh (model volume on a Hyperdisk by default).
+export KVCONC=8 KVROUNDS=4 KVFRESH=48 KVFRESHPAIRS=150 KVGROW=700 KVN=24 DC_RX="COMPILE_CACHE_FROM=${KVCC:-j-a88fe12c-3d6d-4fca-90fb}${KVSAVE:+ COMPILE_CACHE_SAVE=true}"
 [ -z "$(git -C $T status --short)" ] || { echo "tree $T is not clean"; exit 1; }
-KVRUN="bash /mnt/disks/scratch/alisachen/ubench-muse/def_run.sh" bash repro/kvfast.sh $T 128k $sfx 2>&1 | tail -2 | cut -c1-140
+KVRUN="bash /mnt/disks/scratch/alisachen/ubench-muse/dc_run.sh kv128k-$sfx" bash repro/kvfast.sh $T 128k $sfx 2>&1 | tail -2 | cut -c1-140
