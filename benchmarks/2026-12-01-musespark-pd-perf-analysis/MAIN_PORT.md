@@ -11904,3 +11904,13 @@ Hyperdisk volumes the cap 2 run releases at about 19:07.
 *Before a round of several multi-pod runs, read the claim events of the first pending pod after a minute
 (`kubectl get events --field-selector reason=ProvisioningFailed`, read-only): a pod that cannot bind its volume
 says so at once, and I watched "boot(1)" for an hour.*
+
+### 2026-12-20 18:54 UTC: four of today's far-end points had lost their dash tag; restored
+
+A check of the tag listing found `j-a59565c8-ea03-4aa8-ab5c`, `j-448607f7-235c-43ab-8d63`,
+`j-d5f5d189-46f0-41ec-ac3e` and `j-e687af02-7be9-4b45-a886` without `alisachen-muse-tpu7x-pd-best-frontier`,
+although each tag call had printed "tagged successfully": I had tagged them right after the timed phase and
+deleted them in the same command, and the record was rewritten while the job finalized. Re-tagged (a deleted job
+can be tagged); the listing now holds all of today's points (50 jobs on the sheet). So the dash did not show the
+cap 1 and cap 2 points for up to five hours after I said they were on it. From now on: delete, then tag, then
+read the listing.
