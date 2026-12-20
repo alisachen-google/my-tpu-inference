@@ -9695,6 +9695,7 @@ Scheduler loop time by stage (share of wall, rank 0):
 
 - The wire is not where time goes: 0.67 s per request against 5.1 s waiting for the decode to pre-allocate, and
   that wait is the decode at its cap (70% of the phase), not a transfer. The decode's `process_queue` share runs
-  while its device steps (device busy 96% when it has work, closed on 2026-12-15).
+  while its device steps (device busy 96% when it has work; closed in the entry "15:45 UTC: the unexplained
+  stalls on a saturated decode are worth 2% at most").
 - On the prefill a third of the loop is admission (making room and loading back); this is the 271M-token rewrite
   traffic of the last entries, and `kd64` tests removing it.
