@@ -47,9 +47,11 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > **2026-12-20 (25.15).** The far end is measured. Three decodes per prefill with 8-token verify: 20,678 at p90
 > 392.0 at cap 2 (+9.7% against the `exos-muse-spark-agg-knobs` sheet), and with the fused draft kernels 22,079
 > at p90 433.1 (+35.0%) and 14,930 at p90 567.9 at cap 1, above the sheet's two last points (9,140 at 554.9, 7,366
-> at 561.0) on both axes. One run each; the kernels' accuracy at 256K with 8-token verify is not settled, so they
-> are not the profile's setting. Cap 8 on two decodes: 34,071 at p90 214.1 (+5.5%), prefill-bound. Against my
-> capped aggregated runs these are -17% to -1%. The push-cadence change was neutral; the push path's real fault is
+> at 561.0) on both axes. One run each. The kernels' accuracy at 8-token verify then passed its checks (128K: 678
+> right against 628 of 864; 256K: 382 against 402 of 576, inside the rule written before the run), and the profile
+> change is committed locally for caps 1 to 5. Cap 3 on three decodes: 24,950 at p90 338.1 (+12.8%), 4% under my
+> prediction. Cap 8 on two decodes: 34,071 at p90 214.1 (+5.5%), prefill-bound. Against my capped aggregated runs
+> these are -17% to -1%. The push-cadence change was neutral; the push path's real fault is
 > that pushes the decode refused hold 2.5 of the prefill's 4 push places for 100 s each (fix written, under test).
 
 <!-- BEST-LINE-START -->
@@ -2226,6 +2228,17 @@ cached round alone is 1.6 standard deviations low. The two draft paths lead the 
 draft decides which tokens are verified together); neither is shown better, and the 256K cached round is not
 shown safe. A further 24 prompts are running (`j-0e5e2131-c1d2-4e0f-a423`, `j-bd5bab66-842f-45db-9202`) with a
 rule on them alone. The profile is unchanged: 8-token verify keeps the unfused path.
+
+*Update, 16:25 UTC.* The 24 new prompts are in: right answers 193 against 201 of 288 over both rounds (-2.8
+points) and 94 against 97 of 144 in the cached round (-2.1 points), inside the rule written before the run (6
+and 8 points). Over all 48 prompts at 256K: 382 against 402 of 576 (-3.5 points, 1.3 standard deviations). The
+same data hold a control for the method: with the kernels off and nothing changed, two runs differ in 2 of 24
+cached-round texts (99 right against 102), so a gap of a few answers is inside what the check resolves. A 128K
+stress pair at cap 8 (`j-da194691-977a-4d6d-a335`, `j-0c080321-6bdf-4dc6-bbd6`): 335 against 320 right of 432,
+output per request +19.0%; it ran at most five requests at once, so 40 rows of 8-token blocks is the largest
+batch validated. All answers measured at 8-token verify, kernels on against off: 1,060 against 1,030 of 1,440.
+No loss is shown. The profile change is committed locally (`17aba80adb`, branch `muse-main-pd-draft-q8`): the
+kernels are on at 8-token verify for caps 1 to 5, and a larger cap keeps the unfused path.
 
 **4. Decodes per prefill, by cap.** Prefill chip busy: 1P:2D 76.7% at cap 4, 75.8% at cap 5, 85.1% at cap 6,
 90.4% at cap 8 (there the decodes run 5.7 of 8 rows and a second decode adds 2.4% tokens over cap 6: the prefill
