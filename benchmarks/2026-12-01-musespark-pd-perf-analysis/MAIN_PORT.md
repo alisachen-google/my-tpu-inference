@@ -10583,3 +10583,24 @@ aggregated runs 32,222 at p90 250 and 30,955 at 283; the `devjain-tp-best` sheet
 bucket-mount driver, and the JobSet reached its restart limit. Not a fault of the run; resubmitted unchanged as
 `j-a6a5a168-8f58-45bf-bcde`. My state reader printed "boot" for the dead job for 25 minutes; it now prints
 "stopped" when every started pod has finished without a result.
+
+### 2026-12-20 09:06 UTC: a counter for what the remaining recomputes come from (log-only; unit tests; no run yet)
+
+The recompute lines do not say why a session's KV was gone: lost by the prefill before a decode stored it (the push
+was late, declined or never offered), or stored and then evicted by the decode. The two need different levers (push
+time and offer order against decode pool size and the separation of the extension), so the stock line now carries
+the Full-KV tokens evicted from the host since start, split on a prefill by whether a decode held the path at that
+moment: `host_evicted_held_by_decode` (free to lose) and `host_evicted_not_held` (recomputed if asked for again).
+
+- Code: the tree core gets an optional `host_eviction_observer`, called with a host leaf just before it is evicted
+  (one `is not None` check when unset); the diagnostic sets it when its switch is on. Nothing under `sglang_tpu`
+  changes, so the compile archive still matches.
+- Trees for the AgentX pair of the eviction-order change: control `wt-pd-rec2`, branch
+  `muse-main-pd-stockdiag-evc` at `f3b5c12a29` (= `bc26eb8cae` + counter); change `wt-pd-vf2`, branch
+  `muse-main-pd-victims-first-evc` at `9de533df5f` (= `9f7ee51b9d` + counter). The two differ by the change's
+  four files only.
+- Checks: two new unit tests (evictions counted by whether a decode holds the path and printed on the stock line;
+  a tree is observed once, and not at all without the switch); the diagnostic's file 25 passed on the control
+  tree, the diagnostic's and the push tests 89 passed on the change tree; `ruff format` clean on the files that
+  are mine, lint count of the touched files 99 before and after.
+- The pair is not submitted: the static replicate of the change decides first.
