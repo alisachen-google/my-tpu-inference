@@ -25,7 +25,7 @@ for a in sys.argv[1:]:
     t = open(os.path.join(S, name + ".collect.txt"), errors="replace").read()
     g = lambda rx: re.search(rx, t, re.M)
     r = g(r"^RESULT (\S+) (\S+) ok=(\d+) dur=\d+ tok/s/chip=(\d+)"); i = g(r"interactivity p90/p50 ([\d.]+)/([\d.]+); TTFT mean/p90 ([\d.]+)/([\d.]+) s")
-    c = g(r"^\| at cap, requests waiting \| ([\d.]+)%"); rows = g(r"decode running mean ([\d.]+) of (\d+)")
+    c = g(r"^\| at cap, requests waiting \| ([\d.]+)%"); c2 = g(r"^\| at cap, none waiting \| ([\d.]+)%"); rows = g(r"decode running mean ([\d.]+) of (\d+)")
     if not (r and i): print(f"| {label} | not collected |"); continue
     tok, p90 = int(r.group(4)), float(i.group(1)); ln = line(p90)
-    print(f"| {label} `{r.group(2)}` | {tok:,} | {p90:.1f} | {float(i.group(2)):.1f} | {i.group(3)} / {i.group(4)} | {int(r.group(3)):,} | {c.group(1) if c else '?'}% | {rows.group(1) if rows else '?'} of {rows.group(2) if rows else '?'} | {ln:,.0f}{' (last point)' if p90 < AGG[0][0] else ''} | {100*(tok/ln-1):+.1f}% | {line(p90, AGG3):,.0f} | {100*(tok/line(p90, AGG3)-1):+.1f}% | {line(p90, AGG2):,.0f} | {100*(tok/line(p90, AGG2)-1):+.1f}% | {line(p90, AGGK):,.0f} | {100*(tok/line(p90, AGGK)-1):+.1f}% |")
+    print(f"| {label} `{r.group(2)}` | {tok:,} | {p90:.1f} | {float(i.group(2)):.1f} | {i.group(3)} / {i.group(4)} | {int(r.group(3)):,} | {(float(c.group(1)) + (float(c2.group(1)) if c2 else 0.0)) if c else float('nan'):.1f}% | {rows.group(1) if rows else '?'} of {rows.group(2) if rows else '?'} | {ln:,.0f}{' (last point)' if p90 < AGG[0][0] else ''} | {100*(tok/ln-1):+.1f}% | {line(p90, AGG3):,.0f} | {100*(tok/line(p90, AGG3)-1):+.1f}% | {line(p90, AGG2):,.0f} | {100*(tok/line(p90, AGG2)-1):+.1f}% | {line(p90, AGGK):,.0f} | {100*(tok/line(p90, AGGK)-1):+.1f}% |")

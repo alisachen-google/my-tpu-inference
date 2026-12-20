@@ -11346,3 +11346,70 @@ Replicate of the 256K pair: control `kv256k-dk8c2` = `j-63e1100a-6d48-44cf-a9a3`
 `j-c80fed04-ebc7-45f4-ae15`. Rule set before the result: the kernels pass at 256K when the two pairs pooled
 (144 answers a side, both rounds) are within 8 points; they fail when the change is lower by more than 8 points
 pooled, or lower in round 2 of both pairs by 10 points or more.
+
+### 2026-12-20 14:09 UTC: 1P:3D cap 1, 8-token verify, draft kernels on: 14,930 at p90 568; the 256K replicate is identical (the check is deterministic)
+
+**Cap 1.** `hi3d1v8k` = `j-448607f7-235c-43ab-8d63` (1P:3D, 40 lanes, cap 1, 8-token verify, the three draft
+kernel switches on the decodes, prefill pool 80 GB with host copies kept, 16 chips, all counted; timed 13:09 to
+13:54 UTC). Measured, one run.
+
+| Metric | Value | Prediction | Verdict |
+|---|---|---|---|
+| tok/s per chip | 14,930 | 13.5K to 16K | holds |
+| Requests per second | 1.499 | 1.30 to 1.55 | holds |
+| Interactivity p90 / p50 | 567.9 / 677.9 | p90 480 to 530, p50 540 to 600 | misses, 7% and 13% above |
+| First-token wait mean / p90 (s) | 9.3 / 19.1 | mean 5 to 20 | holds |
+| Cache read | 97.16% | | |
+| Recomputed, full KV gone (M tokens) | 0.89 | | |
+| Decode at cap | 97.5% of the phase | | |
+| Prefill chip busy | 45.9% | | |
+| Failed requests in the timed phase | 0 | | |
+
+Falsifier (p90 under 460 or under 12.5K) not tripped.
+
+Against the `exos-muse-spark-agg-knobs` sheet (its two far points, measured 2026-12-16, aggregated, 4 chips; no
+interpolation): `j-0eaae7c2-789f-4045-95c0` 9,140 at p90 554.9 (4 lanes, first-token wait 1.5 s) and
+`j-6e2c9b9f-04b6-4f3f-9335` 7,366 at p90 561.0 (1 lane, 0.8 s). The P/D point is above both on both axes:
+**+63.3% and +102.7% tok/s per chip at a higher p90**, with a first-token wait of 9.3 s. Against my capped
+aggregated runs at p90 567.9 (interpolated between 488 and 575): 15,112, **-1.2%**. `devjain-tp-best` has no point
+above p90 342.6.
+
+Decode device time a step (`repro/progtime.py`): megakernel with one request 5.46 ms, fused draft 0.61 ms, verify
+0.08 ms; 359,601 steps; wall 6.34 ms a step while at cap = 639 tok/s at 4.05 tokens a step (p90 567.9, median
+677.9; the "arithmetic reads the p90" note of 13:2x does not hold at one request, it sits between the two).
+The same decode with 4-token verify would take about 5.4 to 5.6 ms a step for 3.06 tokens (megakernel 4.5 to 4.7
+ms measured at one request), about 550 to 565 tok/s: 8-token verify with the kernels is worth about 13% to 16% at
+cap 1 on both axes (estimate from measured step times, not run).
+
+What binds: nothing in the feed (decode at cap 97.5%). The prefill is 45.9% busy with three decodes, so the
+layout is the lever: tokens per chip go with n / (n + 1) for 1P:nD, +11% at 1P:5D (prefill near 77%), estimate.
+
+Correction to my tables of today: the column "decode at cap" printed by `repro/curve.py` counted only the time at
+cap with requests waiting. The time at cap is that plus "at cap, none waiting": 97.5% here (not 84.8%), 86.6% for
+`hi3d2v8`, 53.6% for the cap-8 run; for the other 1P:2D runs the two differ by 0.4 to 2.3 points. The tool now
+prints the sum.
+
+**256K replicate.** `kv256k-dk8c2` = `j-63e1100a-6d48-44cf-a9a3` and `kv256k-dk8f2` = `j-c80fed04-ebc7-45f4-ae15`
+returned exactly the first pair's answers (26 / 24 right with the kernels off, 26 / 19 with them on): the check
+is deterministic (same six prompts, temperature 0), so a replicate adds no sample. By the rule I wrote before it,
+the arm "lower in round 2 of both pairs by 10 points or more" is met (-13.9 points twice), and the pooled arm is
+not (-6.9 points over both rounds). **The kernels are not validated at 256K with 8-token verify.** The rule assumed
+independent pairs, which they are not.
+
+What the answers show (bench logs, not in this repo): the output is the model's reasoning, cut at 500 tokens; an
+answer counts when the text states `itemN=value`. With the kernels on, the text of four of the six round-2
+prompts differs from the control's (the draft changes which tokens are verified together, and that changes the
+numerics the target sees), and in two prompts the 500 tokens run out while the model is still "searching". Wrong
+among stated answers is level (22.6% against 24.0%). Six prompts cannot separate that from a loss.
+
+New pair with 24 prompts a side (144 answers a round, 18 prompts not seen before): control `kv256k-dk8c24` =
+`j-dd062942-0d06-48b0-b918`, change `kv256k-dk8f24` = `j-5fe4165a-a764-40c8-8b55`. Rule, before the result: pass
+when right answers over both rounds (288 a side) are within 6 points and wrong among stated within 5 points;
+fail when right answers are lower by more than 8 points or wrong among stated higher by more than 8 points;
+otherwise undecided and more prompts are needed. Until a pass, every point measured with the kernels at 8-token
+verify is marked "accuracy at 256K open".
+
+Also submitted: `hi3d3v8k` = `j-49625bd5-7d71-4245-8c93` (1P:3D, 88 lanes, cap 3, 8-token verify, kernels on).
+Prediction: 2.6 to 2.9 requests/s, 26K to 29.5K tok/s per chip at p90 325 to 355, first-token wait mean 15 to 35
+s, prefill chip busy 80% to 92%. Falsifier: under 25K or p90 under 315. References at p90 340 (interpolated):
+the sheet 21,996, my capped aggregated runs 27,280.
