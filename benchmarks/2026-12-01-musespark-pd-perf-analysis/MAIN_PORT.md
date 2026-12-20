@@ -11858,3 +11858,29 @@ Cap 16 at 64 lanes has now three controls today on unchanged code: 38,731 (10:15
 - `hi2d6k80b` = `j-c5f9f934-ab9e-4115-b9cd`: a replicate of cap 6 at 80 lanes (`j-ce73e1b8-752f-4ef4-803c`:
   33,275 at p90 246.2, the largest margin over the sheet at 4-token verify, one run). `cmp-recipe` against it: the
   name only. Expectation: within 3% (32.3K to 34.3K, p90 240 to 252); outside that, the +16.7% is not a size.
+
+### 2026-12-20 17:55 UTC: the cap 12 run was killed for memory 8 minutes into its timed phase; cause found; resubmitted with room for the compile
+
+`c12l56p` = `j-545b6e53-9440-47d3-bff9`: the decode pod was OOM-killed at 17:51 (exit 137), 8.3 minutes into
+the timed phase (859 requests, no usable result). Pod memory from Cloud Monitoring, non-evictable, limit 900 GiB:
+
+| Decode pod | At engine start | Peak |
+|---|---|---|
+| cap 16, compile archive restored (`j-6796fd31-43e0-463e-99cc`) | 868 GiB | 876 GiB |
+| cap 12, this run | 891 GiB | 900 GiB, killed |
+
+The decode's log shows why it started 23 GiB higher: it built every megakernel variant at start (`Muse megakernel
+built: ... requests=1` to 12, about 65 s each). The archive I restore was saved at cap 16, and the megakernel
+programs are keyed on the profile's row limit (48 rows at cap 12, 64 at cap 16), so nothing matched; the compile
+left about 2.9 GiB a rank in the process, and the decode pool of 88 GB a rank leaves a 24 GiB margin only when
+nothing is compiled. That also explains this run's 50-minute boot. The earlier small-cap runs today were on
+two- and three-decode layouts whose decodes keep the default pool (about 190 GiB of room), so they compiled
+without harm.
+
+Resubmitted as `c12l56q` = `j-f7b06a85-9268-40e8-bfaa`: same run with the decode pool at 84 GB a rank (32 GiB
+more room) and its compile cache archived at exit, so a later cap 12 run can restore it and use 88. Prediction
+unchanged apart from the pool (37.0K to 38.2K at p90 163 to 170; falsifier under 36.3K or p90 under 160); a
+decode pool of 84 against 88 is inside the noise of this comparison (80 against 88 measured about 1%).
+
+Also at 17:47: `hi3d1v8p56` (`j-e66f45be-26ba-46f3-978f`) lost a spot node while starting and was re-queued by
+the job manager (1 of 30); it restarts from the beginning.
