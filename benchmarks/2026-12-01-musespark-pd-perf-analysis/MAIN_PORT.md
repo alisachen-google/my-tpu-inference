@@ -10781,3 +10781,19 @@ six: that is the 0.51 against 0.32 above, and the reason a full cap-5 decode ser
 one. The caps that fill a program are 4, 6, 8, 12 and 16. `hi2d5k68` (cap 5) is in flight and will be read as a
 lanes and prefill measurement, not as a frontier point; the frontier runs are `hi2d4k80` (cap 4) and `hi2d6k80`
 (cap 6), and cap 8 next. I wrote "not looked at yet" in the entry above when a grep of this file answers it.
+
+### 2026-12-20 10:39 UTC: wide unit comparison of the eviction-order change: same results in 238 of 239 files, 8 more passing in the 239th
+
+`tmp/utout/run_both.sh`: the offload, decode-host-cache and `test/registered/unit/mem_cache` test files, one pytest
+process a file (one process for all was killed for memory three times), first on the change (`9f7ee51b9d`), then
+on its base (`bc26eb8cae`).
+
+| Tree | Files | Files with a non-zero exit | Passed | Failed | Errors | Skipped |
+|---|---|---|---|---|---|---|
+| Base `bc26eb8cae` | 239 | 44 | 2,376 | 330 | 8 | 192 |
+| Change `9f7ee51b9d` | 239 | 44 | 2,384 | 330 | 8 | 192 |
+
+The per-file result lines are identical in 238 files; the one that differs is the push test file (56 passed on the
+base, 64 on the change: the eight new tests). The 330 failures and 8 errors are there on both trees (this
+container has no TPU runtime and the host's numpy is broken for some native wheels); the change adds none and
+removes none.
