@@ -35,10 +35,15 @@ def read(side):
             stock[minute] = {k: int(v) for k, v in (kv.split("=") for kv in body[2:])}
         else:
             one_in = int(body[2].split("=")[1]); walk.append(int(body[3].split("=")[1]))
+            ranked = "rank=tenths" in body[4:6]
+            RANKED[side] = RANKED[side] or ranked
             for fp in body[4:]:
+                if "=" in fp: continue
                 pages[minute][fp[:8]] = fp[8]
-                AGE[side][minute][fp[:8]] = fp[9] if len(fp) > 9 else "-"
+                # Before "rank=tenths" the tenth character compared a clock with the tree's logical stamps: unusable.
+                AGE[side][minute][fp[:8]] = fp[9] if ranked and len(fp) > 9 else "-"
     return stock, pages, one_in, walk, day
+RANKED = {"prefill": False, "decode": False}
 COUNTERS = {"prefill": [], "decode": []}; AGE = {"prefill": collections.defaultdict(dict), "decode": collections.defaultdict(dict)}
 P, D = read("prefill"), read("decode")
 day = P[4] or D[4]
@@ -99,7 +104,11 @@ if one_in:
         held_twice = sum(v for (r, c), v in mat.items() if r != "-" and c != "-") * scale / k
         print(f"distinct tokens in the two trees: {M(sum(tots))}M; held by both engines: {M(held_twice)}M")
     # 3. Age classes.
-    agename = {"0": "under 1 min", "1": "1 to 5 min", "2": "5 to 15 min", "3": "15 to 45 min", "4": "over 45 min", "v": "marked next victim"}
+    agename = {str(i): f"tenth {i + 1}" for i in range(10)}
+    agename.update({"0": "tenth 1 (most recently used)", "9": "tenth 10 (evicted first)", "v": "marked next victim"})
+    group = lambda a: "v" if a == "v" else ("young (tenths 1-3)" if a in "012" else ("middle (tenths 4-7)" if a in "3456" else "old (tenths 8-10)"))
+    if not (RANKED["prefill"] and RANKED["decode"]):
+        print("\n(no rank column in these runs: the page lines predate rank=tenths, and their age character is not usable)")
     for side, mine, other, oname in (("decode", D[1], P[1], "prefill"), ("prefill", P[1], D[1], "decode")):
         tab = collections.defaultdict(collections.Counter); k = 0
         for m in sorted(set(P[1]) & set(D[1])):
@@ -113,10 +122,10 @@ if one_in:
                 if o in ("d",): tab[a]["chips"] += 1
                 if o in ("h", "b"): tab[a]["host"] += 1
         if k and any(a != "-" for a in tab):
-            print(f"\nThe {side}'s host pages by how long ago the {side} last used them, and how many the {oname} also holds; tokens in M, mean of {k} samples from minute 10 on")
-            print(f"| Last used | {side} host tokens | the {oname} also holds | share | of which on its chips only | on its host |")
+            print(f"\nThe {side}'s host pages by their place in the {side}'s order of last use (tenths of its tree's tokens), and how many the {oname} also holds; tokens in M, mean of {k} samples from minute 10 on")
+            print(f"| Place in the order of last use | {side} host tokens | the {oname} also holds | share | of which on its chips only | on its host |")
             print("|---|---|---|---|---|---|")
-            for a in ("0", "1", "2", "3", "4", "v"):
+            for a in [str(i) for i in range(10)] + ["v"]:
                 t = tab.get(a)
                 if not t: continue
                 print(f"| {agename[a]} | {M(t['n']*scale/k)} | {M(t['held']*scale/k)} | {100*t['held']/t['n']:.0f}% | {M(t['chips']*scale/k)} | {M(t['host']*scale/k)} |")
@@ -130,18 +139,21 @@ if one_in:
         for fp in set(P[1][m]) & set(D[1][m]):
             joint[(AGE["prefill"][m].get(fp, "-"), AGE["decode"][m].get(fp, "-"))] += 1
     if k and any(a != "-" and b != "-" for a, b in joint):
-        cls = [a for a in ("0", "1", "2", "3", "4", "v") if any(a in key for key in joint)]
-        print(f"\nTokens (M) both engines hold, by how long ago the prefill (rows) and the decode (columns) last used them; mean of {k} samples from minute 10 on")
-        print("| Prefill \\ decode | " + " | ".join(agename[c] for c in cls) + " | row total |")
+        g = collections.Counter()
+        for (a, b), v in joint.items():
+            if a != "-" and b != "-": g[(group(a), group(b))] += v
+        cls = [c for c in ("young (tenths 1-3)", "middle (tenths 4-7)", "old (tenths 8-10)", "v") if any(c in key for key in g)]
+        lab = lambda c: "marked next victim" if c == "v" else c
+        print(f"\nTokens (M) both engines hold, by their place in the prefill's (rows) and the decode's (columns) order of last use; mean of {k} samples from minute 10 on")
+        print("| Prefill \\ decode | " + " | ".join(lab(c) for c in cls) + " | row total |")
         print("|---|" + "---|" * (len(cls) + 1))
         for r in cls:
-            vals = [joint[(r, c)] * scale / k for c in cls]
-            print(f"| {agename[r]} | " + " | ".join(M(v) for v in vals) + f" | {M(sum(vals))} |")
-        tots = [sum(joint[(r, c)] for r in cls) * scale / k for c in cls]
+            vals = [g[(r, c)] * scale / k for c in cls]
+            print(f"| {lab(r)} | " + " | ".join(M(v) for v in vals) + f" | {M(sum(vals))} |")
+        tots = [sum(g[(r, c)] for r in cls) * scale / k for c in cls]
         print("| column total | " + " | ".join(M(v) for v in tots) + f" | {M(sum(tots))} |")
-        allv = sum(joint.values()); young = sum(v for (a, b), v in joint.items() if a in "01" or b in "01")
-        old_both = sum(v for (a, b), v in joint.items() if a in "34v" and b in "34")
-        print(f"shared tokens used in the last 5 minutes by at least one engine: {100*young/allv:.0f}%; not used for 15 minutes by either (or marked as next victim on the prefill): {100*old_both/allv:.0f}%")
+        allv = sum(g.values()); old_both = sum(v for (a, b), v in g.items() if a in ("old (tenths 8-10)", "v") and b == "old (tenths 8-10)")
+        print(f"shared tokens that are old on the decode and old or marked on the prefill (neither engine is using them): {100*old_both/max(allv,1):.0f}%")
 else:
     print("no pages lines")
 # 4. Mean time in flight.
