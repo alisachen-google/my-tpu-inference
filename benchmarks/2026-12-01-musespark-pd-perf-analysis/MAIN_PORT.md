@@ -9976,3 +9976,18 @@ Timed phases: `sd72b` 03:04:09, `dh72` 03:04:49 UTC. Read at 03:15 UTC from the 
   context out of both. The age columns of the page samples (how long ago each engine last used the shared pages)
   test this: shared pages should be young on both engines; falsifier: a third or more of the shared tokens last
   used over 15 minutes ago on both engines.
+
+### 2026-12-20 03:19 UTC: the ceiling of "more host pool" on these nodes
+
+- TPU7x nodes have 918 GiB allocatable (cluster dump of 2026-11-09, every tpu7x pool); the recipe asks for 900 GiB
+  per pod. There is no memory beyond what the queued runs use: decode 88 GB per rank (869 GiB), prefill 80 GB per
+  rank (858 GiB). That is +5.0M tokens on the decode and +1.4M on the prefill, +30% on the 21.5M distinct tokens
+  measured at 72 lanes.
+- What is not pool: the decode pod holds 689 GiB with a pool of 63.9 GB times 8 ranks (476 GiB), so 213 GiB (27
+  GiB per rank) is something else; the prefill 798 GiB with 72 GB times 8 (536 GiB), so 262 GiB (33 GiB per
+  rank). If part of that is a host copy of weights that are already on the chips, freeing it is more pool. Not
+  measured (it needs a look inside a running pod, which I cannot do while the credentials are expired). A lead,
+  not a finding.
+- A larger restructuring (the decode as the only store and the prefill recalling every turn's prefix) would
+  remove the second copy of the active set, but buys the same few million tokens as the free RAM does, for one
+  recall of 1.4 to 1.9 s on every request. Not pursued.
