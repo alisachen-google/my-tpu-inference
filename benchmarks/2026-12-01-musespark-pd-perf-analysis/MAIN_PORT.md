@@ -10456,3 +10456,20 @@ the prefill computes), not gone: at 80 lanes the working set is 13.2M. A floor f
 of the working set; a conversation evicted from there needs its whole context sent again (1 to 2 s for 165K
 tokens at today's transfer rate, against about 13 s of prefill time to recompute it), so a floor can pay only
 where the prefill still holds the conversation.
+
+### 2026-12-20 08:26 UTC: two more high-interactivity points on 8 chips (predictions before the runs)
+
+Requests per chip-second by layout, from today's two runs (a decode at cap 4 serves 1.37 requests/s with its rows
+full, at cap 5 about 1.57; a prefill 2.0 to 2.2): cap 4: 1P:1D 0.171, 1P:2D 0.183, 2P:3D 0.205; cap 5: 1P:2D
+0.183 (measured, prefill-bound), 1P:1D 0.196, 2P:3D 0.22. So at cap 5 and above 1P:1D with enough lanes should
+beat the 12-chip layout per chip, and 2P:3D both. Requests carry fewer tokens at more lanes (175K to 182K at 32
+lanes, 150K to 155K at 44 to 48: 2026-12-13 entries), which takes back part of it.
+
+- `hi1d5` = `j-7553851f-c06d-4288-8df3`: 1P:1D, 44 lanes, cap 5. Prediction 28.5K to 31K at p90 258 to 275, decode at cap 85% or more.
+  Falsifier: under 27.5K.
+- `hi1d6` = `j-1251ba59-1ab8-44bc-9686`: 1P:1D, 48 lanes, cap 6. Prediction 31K to 34K at p90 235 to 255. Falsifier: under 30K.
+
+Same tree and settings as `hi1d4` (`bc26eb8cae`, pools 72 / default, limits 12 / 3, 2,700 s). Capacity at
+submission: 80 chips free on the default cluster (56 on single-host spot nodes); gsc queues all `HoldAndDrain`.
+With these two I hold 80 chips, 16 above the fair-share line; they run at a lower priority class and are the
+first to be preempted if someone needs the chips.
