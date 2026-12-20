@@ -1874,3 +1874,100 @@ and both, and every fifth minute a one-in-128 sample of page hashes that are equ
 overlap of prefill and decode is measured page by page (branch `muse-main-pd-stockdiag`). The predictions are in
 the log (`MAIN_PORT.md`, same time): 50% to 70% of the decode's host pages are also held by the prefill; under
 25% would refute it.
+
+### 25.12 What cache capacity and KV traffic are worth, from the runs we have (2026-12-20, 01:52 UTC; the measurement runs are queued)
+
+Everything here is read from finished runs of 2026-12-19 unless marked as a model. The page-by-page overlap of
+25.11 is still not measured: a spot reclaim at 00:55 UTC took the first four runs before their timed phase.
+
+**1. The ceiling of any capacity gain.** The client's own bound for the trace at 64 lanes is a 96.9% cache read.
+Measured: 96.53% (`ov64f16b`), 96.64% (`ov64f12`), 96.96% (`ov56f12`, 56 lanes), 95.99% (`ov72b7r`, 72 lanes). The
+prompt tokens that were recomputed because their full KV was gone from every pool (`repro/wrongkinds.py`):
+
+| Run | Lanes | Uncached prompt tokens (M) | Recomputed, KV gone (M) | Share of the uncached |
+|---|---|---|---|---|
+| `ov56f12` | 56 | 23.6 | 1.62 | 6.9% |
+| `ov64f16b` | 64 | 28.8 | 3.83 | 13.3% |
+| `ov72b7r` | 72 | 31.1 | 6.35 | 20.4% |
+| `ov80c7` | 80 | 31.9 | 5.70 | 17.9% |
+| `ov96c24` | 96 | 30.8 | 8.51 | 27.6% |
+
+At 64 lanes a perfect cache returns at most 13% of the prefill's compute; at 72 lanes and above about a fifth to
+a quarter. Capacity pays by carrying more lanes, not at the best point of today.
+
+**2. How large the cache behaves** (`repro/capsim.py`: the request stream replayed through one LRU cache of whole
+conversations; a model). Tokens recomputed after an eviction, by cache size:
+
+| Cache (M conversation tokens) | 14 | 16 | 18 | 20 | 22 | 24 | 28 | 32 |
+|---|---|---|---|---|---|---|---|---|
+| 56 lanes | 21.8 | 6.2 | 3.7 | 3.0 | 2.2 | 1.7 | 0.02 | |
+| 64 lanes | 43.9 | 25.9 | 7.2 | 4.5 | 3.2 | 2.6 | 2.0 | 0.2 |
+| 72 lanes | 64.9 | 36.6 | 20.2 | 10.0 | 5.6 | 4.5 | 2.3 | 2.3 |
+
+The measured 3.83M (64 lanes) and 6.35M (72 lanes) sit at 20.2M and 21.7M. The four pools add up to 38.3M tokens
+(prefill chips 6.18M and host 12.30M, decode chips 6.61M and host 13.23M), so they behave like about one engine's
+worth. The knee moves with the lanes: 15M to 16M at 56, 17M to 18M at 64, 20M to 21M at 72. **The cache decides
+how many lanes fit**, and we sit just past the knee at 64 and on it at 72.
+
+**3. Eviction order of each pool, and the duplicates kept on purpose** (code read; worktree at `7d3c65d378`):
+
+| Pool | What leaves first | Where it goes | Duplicate kept? |
+|---|---|---|---|
+| Prefill chips (6.18M) | least recently used leaf | written to the prefill's host (write-back, 32,768 tokens ahead) | no: the host copy is dropped first under host pressure (25.11 rule 2) |
+| Prefill host (12.30M) | copies of KV still on the chips, then sessions already pushed (`mark_next_victim`), then least recently used | pushed to the decode's host when under 65,536 free tokens (coldest session, 4 at once, only the tail the decode lacks) | until evicted |
+| Decode chips (6.61M) | least recently used | written to the decode's host (16,384 ahead) | **yes, on purpose**: `keeps_full_host_duplicates = True` (`sglang_tpu/pd_decode_swa_hicache.py:514`), because the prefill can recall host pages only |
+| Decode host (13.23M) | least recently used, own conversations and pushed ones alike | dropped | |
+
+Two things I checked because they would have been holes and are not: a push that lands, or that finds its
+prefix already on the decode, refreshes the path's stamp (`match_prefix`), so a pushed session is the most recent
+on the decode when the prefill lets go of it; and every tail push is verified by the decode (the prefill always
+sends at least one page; a missing prefix makes the next push a whole one). What is open is G2 of 25.11: the
+decode's order does not know which of its pages the prefill still holds.
+
+**4. KV traffic at 64 lanes** (`ov64f16b`, timed phase 2,724 s, rank 0 of each engine):
+
+| Flow | M tokens | Against the 32.4M the prefill computed |
+|---|---|---|
+| Prefill chips to host (write-back) | 274.8 (+31.6 sliding window) | 8.5 times |
+| Prefill host to chips (load-back) | 244.1 | 7.5 times |
+| Decode host to chips | 201.4 | 6.2 times |
+| Decode chips to host or dropped | 203.9 | 6.3 times |
+| Recalled from the decode | 52.0 (22.4 not on the prefill's chips) | 1.6 times |
+| Pushed to the decode, new there | 27.0 | 0.8 times |
+
+The prefill moves eight times more KV between its chips and its host than it computes. In its scheduler loop
+that is `evict_for_alloc` 20.5%, `ack_wait` 18.8%, `sync_wait` 12.7% and `load_back` 8.8% of the time at 64 lanes
+(log, 2026-12-19).
+
+**5. Where a request waits** (same run, mean per request): prefill queue 1.66 s; decode queue 6.5 s, of which
+waiting for the decode to pre-allocate 5.1 s; KV on the wire 0.67 s. The wire is a tenth of the decode wait: the
+transfer time to cut is the wait for room and for a slot (25.3 to 25.10), not the copy.
+
+**6. Host memory that is free.** Both pods have a 900 GiB limit. Over `ov64f16b` the decode pod used 681 to 689
+GiB and the prefill pod 795 to 798 GiB, flat from engine start (Cloud Monitoring). The decode's host pool can go
+from 66 to 88 GB per rank (13.23M to 17.6M tokens, +33%), the prefill's from 72 to 80 (12.30M to 13.7M, +11%).
+
+**7. A two-engine model** (`repro/pdsim.py`: the prefill's LRU pushes to the decode's LRU; fitted to the four
+flows of `ov64f16b` with pools of 16M and 20M). Checked on the runs it was not fitted on, it overstates the
+recomputes by 35% (72 lanes) to 73% (96 lanes) and misses the recall traffic at 56 lanes by a factor of four, so
+only its directions are used: the decode's pool sets what is recomputed, the prefill's pool sets the push and
+recall traffic, and a decode that evicts first what the prefill still holds trades recomputes for whole-context
+transfers (300 to 500 of 5,469 requests in the model, against 265 long transfers measured), which hold the three
+long slots.
+
+**8. Queued (default cluster, spot nodes; cap 16, limits 12 and 3, 2,700 s; counter on):**
+
+| Order | Run | Job | Lanes | Change | Predicted against its same-hour control |
+|---|---|---|---|---|---|
+| 1 | `sd72b` | `j-f0650ee1-1401-450b-883e` | 72 | none (control and the overlap measurement) | 50% to 70% of the decode's host pages also on the prefill |
+| 2 | `dh72` | `j-53b0f4b6-b6f7-4086-b4e4` | 72 | decode pool 80 GB per rank | recomputes -25% to -45%, cache read +0.2 to +0.4 points, throughput 0% to +4% |
+| 3 | `sd64b` | `j-5b749122-08fa-4483-8122` | 64 | none | as `sd72b` |
+| 4 | `dh64` | `j-33eb34ec-f2d9-426e-810a` | 64 | decode pool 80 GB per rank | recomputes -10% to -30%, throughput within noise |
+| 5 | `bp72` | `j-dcc89803-2743-469b-baa7` | 72 | prefill pool 80, decode pool 88 GB per rank | recomputes -35% to -60%, pushes -5% to -20%, throughput +1% to +6% |
+| 6 | `bp64` | `j-efbb8264-3472-4edf-9cc8` | 64 | prefill pool 80, decode pool 88 GB per rank | recomputes -20% to -45%, recalled tokens -30% to -55% |
+| 7 | `kd64` | `j-0e2ae69b-25e4-45b7-b7c9` | 64 | prefill keeps its host copies (`SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`), decode pool 88 | prefill host writes 271M to under 120M, `evict_for_alloc` 20% to under 10%, cache read 0.2 to 0.6 points lower |
+
+Falsifier of "the decode's pool is the capacity": recomputes within 10% of the control at both lane counts. If
+the pools pay, the next runs are 80 lanes with both pools larger; if the page samples show the decode's host
+mostly repeating the prefill's, the decode's eviction order is the next change (unit tests and the synthetic
+128K/256K check first). One pair gives a sign; a size needs four.
