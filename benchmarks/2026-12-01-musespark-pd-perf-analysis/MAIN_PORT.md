@@ -11059,3 +11059,51 @@ decode refuses the setting or fails a request, or right answers fall by more tha
 
 Prediction, AgentX (1P:3D, 64 lanes, cap 2, 8-token verify, kernels on, against `j-a59565c8-ea03-4aa8-ab5c`):
 p90 interactivity +6% to +14%, requests/s +4% to +12%. Falsifier: p90 under +3%.
+
+### 2026-12-20 11:58 UTC: 1P:2D cap 6 at 80 lanes: 33,275 at p90 246; the prefill is 85% busy and the cache hit rate is 0.3 points lower
+
+`hi2d6k80` = `j-ce73e1b8-752f-4ef4-803c` (1P:2D + filler, 80 lanes, cap 6, prefill pool 80 GB with host copies
+kept, 12 chips counted, timed 11:05 to 11:50 UTC), next to the cap-5 run `hi2d5k68` = `j-efbe1744-493d-43c3-8fad`
+(68 lanes). Two points of one curve, not a control and a change.
+
+| Metric | `hi2d5k68` (cap 5, 68 lanes) | `hi2d6k80` (cap 6, 80 lanes) | Difference |
+|---|---|---|---|
+| tok/s per chip | 31,598 | 33,275 | +5.3% |
+| Requests per second | 2.367 | 2.572 | +8.7% |
+| Interactivity p90 / p50 | 270.0 / 306.6 | 246.2 / 278.9 | -8.8% / -9.0% |
+| First-token wait mean / p90 (s) | 11.5 / 21.6 | 18.6 / 34.3 | +61.7% / +58.8% |
+| Cache read | 96.90% | 96.60% | **-0.30 pt** |
+| Recomputed, full KV gone (M tokens) | 2.97 | 3.84 | +29.3% |
+| Recalled from the decode (M tokens) | 77.9 | 90.8 | +16.6% |
+| Decode at cap | 74.1% | 70.9% | -3.2 pt |
+| Decode rows running | 4.3 of 5 | 5.1 of 6 | |
+| Lanes with a request in the server (mean) | 18.9 of 68 | 22.0 of 80 | |
+| Prefill chip busy | 75.8% | 85.1% | +9.3 pt |
+| Prefill waits: evict for allocation / ack | 9.2% / 8.8% | 13.3% / 12.7% | +4.1 / +3.9 pt |
+| Failed requests in the timed phase | 0 | 0 | |
+
+Prediction check: p90 238 to 250: holds (246.2). First-token wait mean 12 to 30 s: holds. 2.6 to 2.8 requests/s:
+**misses** by 1% (2.572). 35K to 38K: **misses** (33,275). **Falsifier tripped** on its throughput arm (under
+33.5K) by 0.7%; not on its p90 arm. The estimate took two decodes at 1.41 requests/s each (the 1P:1D run); here
+the prefill is at 85% of its chips and its cache waits grow, so the decodes ran at 71% of cap.
+
+The cache hit rate is 0.30 points lower than at cap 5 (96.60% against 96.90%), with 29% more recomputed tokens:
+more sessions through one prefill.
+
+Against the references at p90 246.2 (each a straight line between its two measured neighbours): the
+`exos-muse-spark-agg-knobs` sheet 28,524 (**+16.7%**), my capped aggregated runs 32,418 (+2.6%),
+`devjain-tp-best` 26,346 (+26.3%). One run.
+
+| 1P:2D point (measured, one run each) | tok/s per chip | p90 | First-token wait mean (s) | Prefill chip busy | Against the `exos-muse-spark-agg-knobs` sheet (interpolated) | Against my capped aggregated runs (interpolated) |
+|---|---|---|---|---|---|---|
+| cap 4, 80 lanes `j-c30d9782-2a89-4f4a-921f` | 30,283 | 304.8 | 27.1 | 76.7% | +25.5% | +3.7% |
+| cap 5, 68 lanes `j-efbe1744-493d-43c3-8fad` | 31,598 | 270.0 | 11.5 | 75.8% | +20.4% | +0.5% |
+| cap 6, 80 lanes `j-ce73e1b8-752f-4ef4-803c` | 33,275 | 246.2 | 18.6 | 85.1% | +16.7% | +2.6% |
+
+At cap 6 one prefill is nearly full with two decodes. The cap-8 run in flight (`j-4770e570-8072-463c-9dac`, 84
+lanes) should therefore be bound by the prefill; I keep its logged prediction (36K to 40K at p90 205 to 225) and
+expect the low edge or a miss.
+
+Static pair for the fused draft kernels at 8-token verify (cap 3, real acceptance, 10 GB prefill host pool):
+control `kv128k-dk8c` = `j-7300fd3a-8c88-4791-8b98` (kernels off, as today), change `kv128k-dk8f` =
+`j-3e2f1d7e-755f-4715-996e` (three switches on, decode only). Predictions in the entry above.
