@@ -2229,7 +2229,7 @@ draft decides which tokens are verified together); neither is shown better, and 
 shown safe. A further 24 prompts are running (`j-0e5e2131-c1d2-4e0f-a423`, `j-bd5bab66-842f-45db-9202`) with a
 rule on them alone. The profile is unchanged: 8-token verify keeps the unfused path.
 
-*Update, 16:25 UTC.* The 24 new prompts are in: right answers 193 against 201 of 288 over both rounds (-2.8
+*Update, 16:19 UTC.* The 24 new prompts are in: right answers 193 against 201 of 288 over both rounds (-2.8
 points) and 94 against 97 of 144 in the cached round (-2.1 points), inside the rule written before the run (6
 and 8 points). Over all 48 prompts at 256K: 382 against 402 of 576 (-3.5 points, 1.3 standard deviations). The
 same data hold a control for the method: with the kernels off and nothing changed, two runs differ in 2 of 24
