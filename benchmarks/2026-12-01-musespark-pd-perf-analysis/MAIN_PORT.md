@@ -10297,3 +10297,78 @@ Two ways to separate them:
 | code | new pool, new index, transfer registration | owner tag on nodes, two budgets, eviction by class |
 
 Plan: the second, after the prefill change above is measured; the first if the user wants the strict split.
+
+### 2026-12-20 07:53 UTC: 64-lane same-hour trio: pools 80 / 88 give +4.6% throughput and -39% recomputed tokens; the stamped stock over whole runs is 1.2M to 1.9M tokens; a push takes 10 s because the decode acts every 16 iterations
+
+**Trio (default cluster spot nodes, 1P:1D, 64 lanes, cap 16, limits 12 / 3, 2,700 s, tree `bc26eb8cae`, stock
+counter on, timed 06:52 to 07:38 UTC).** `sd64c` = `j-03ff5554-03a3-49ee-bfbc` (control, pools 72 / default),
+`dh64c` = `j-605a580d-6b0e-44d6-a781` (decode pool 80), `bp64c` = `j-e0c28f94-4c66-4f74-8562` (prefill 80,
+decode 88). All three mine, collected and deleted.
+
+| Timed phase | `sd64c` | `dh64c` | gain | `bp64c` | gain |
+| --- | --- | --- | --- | --- | --- |
+| Tokens/s per chip | 37,040 | 38,496 | +3.9% | 38,731 | +4.6% |
+| Requests/s | 1.911 | 1.980 | +3.6% | 2.036 | +6.5% |
+| Cache read (%) | 96.62 | 96.75 | +0.13 pt | 96.82 | +0.20 pt |
+| Recomputed, full KV gone (M tokens) | 3.63 | 2.95 | -18.7% | 2.21 | -39.1% |
+| Recalled from the decode (M) | 44.7 | 60.0 | +34.2% | 47.6 | +6.5% |
+| of which not on the prefill's chips (M) | 22.2 | 29.5 | +32.9% | 20.8 | -6.3% |
+| Pushes started | 867 | 993 | +14.5% | 938 | +8.2% |
+| Interactivity p90 (tok/s) | 142.7 | 138.3 | -3.1% | 140.4 | -1.6% |
+| First-token wait, mean (s) | 13.9 | 13.2 | -5.0% | 13.3 | -4.3% |
+| First-token wait, p90 (s) | 31.2 | 22.1 | -29.2% | 24.1 | -22.8% |
+| Long requests: first-token wait p90 (s) | 127.2 | | | 72.7 | -42.8% |
+| Decode at cap (share of the phase) | 60.5% | | | 74.3% | +13.8 pt |
+| Decode below cap with requests waiting for a slot | 22.1% | | | 7.8% | -14.3 pt |
+
+Against the predictions (06:05 entry): recomputes -10% to -30% for the decode pool (measured -18.7%, inside) and
+-20% to -45% for both pools (-39.1%, inside); throughput "within noise to +4%" (+3.9% inside, +4.6% just above);
+control 36.5K to 38.5K (37,040, inside: the counter does not disturb the run). With the 72-lane pair (+3.6% same
+hour, +7.2% other hour) the sign of the pool lever now repeats on three same-condition comparisons; the 72-lane
+replicate pair is still running. Cache hit rate did not fall in any of them (it rose 0.13 to 0.47 points).
+
+**Correction to the entry above: the stamped stock is 1.2M to 1.9M tokens over whole runs, not 2.4M to 4M.**
+Means of 7 or 8 page samples from minute 10 on (`stockdiag.py`):
+
+| Run | prefill host tokens (M) | stamped next victim (M) | share | of it also on the decode |
+| --- | --- | --- | --- | --- |
+| `sd64c` (72 / default) | 12.62 | 1.73 | 14% | 99% |
+| `dh64c` (72 / 80) | 12.11 | 1.87 | 15% | 100% |
+| `bp64c` (80 / 88) | 13.28 | 1.22 | 9% | 100% |
+
+The first sample (2.44M) was one early reading. The change frees 1.2M to 1.9M tokens of the prefill's host pool
+for copies of chip KV, not a fifth to a third of it; the predictions for the AgentX pair stay as written (their
+lower ends are what this size supports).
+
+**Where the prefill scheduler's time goes at 80 / 88 (`bp64c`, `cachewait2.py`).** Cache waits are two thirds
+of the loop: `evict_pool_shortfalls` 20.7%, `ack_wait` 19.1%, `sync_wait` 14.8%, `load_back` 10.1%; 270M
+tokens written to host (88.7M ahead of need, 181.3M synchronous). Recomputed tokens are now 2.2M of 26.6M
+uncached tokens (8% of what the prefill computes), so more capacity buys little more at 64 lanes; the write-back
+churn is the larger cost, and it is what the eviction-order change addresses.
+
+**Push time (user's question on transfer time): 10 s a push, of which the read is 0.4 s.**
+
+| Run | pushes (timed phase) | offered to settled, mean | in flight at once (limit 4) | offers open on the decode at once | landing read, mean |
+| --- | --- | --- | --- | --- | --- |
+| `sd64c` | 872 | 11.1 s | 3.58 | 2.22 | 0.4 s |
+| `dh64c` | 993 | 9.5 s | 3.48 | 2.13 | 0.4 s |
+| `bp64c` | 949 | 9.8 s | 3.43 | 2.04 | 0.4 s |
+| `sd72b` (72 lanes) | 844 | 11.9 s | 3.72 | 3.26 | |
+| `bp72` (72 lanes) | 900 | 10.5 s | 3.50 | 2.85 | |
+
+Cause (code): `DecodeDramVictimReceiver.advance` acts once every `_CADENCE = 16` decode iterations (the
+constant's comment: "Arbitrary"). An offer waits for the next round to be admitted, the read runs in 0.4 s, and
+the landing is published and answered one round later. The pusher holds at most 4 pushes in flight and is at 3.4
+to 3.7 all the time, so it pushes about 0.35 sessions a second whatever the pressure. At 64 lanes that is enough:
+a stamped stock of 1.2M to 1.9M tokens is always waiting, so host eviction finds a stored session first, and no
+push was refused for room (72 declined of 1,148 in `bp64c`, all for a missing prefix). Whether it is enough at
+72 lanes shows in the stamped stock of `sd72c` / `bp72c` (still running): a stock near zero there means sessions
+leave the prefill unpushed and a shorter cadence would cut recomputes. The constant is under `sglang_tpu`, so a
+change costs a cold compile (50 min boot); held until that reading.
+
+**Memory per rank at the end of `bp64c` (anonymous resident memory, new counter fields).** Decode 110.4 GB =
+88.0 GB KV host pools + 12.0 GB transfer staging (`SGLANG_RAIDEN_HOST_POOL_GB` 96 a node) + 10.4 GB other.
+Prefill 106.6 GB = 85.2 GB pools (56.0 full, 24.0 window, 5.2 draft window) + 12.0 GB staging + 9.4 GB other.
+So the 22 GB a rank outside the pools is 12 GB staging and about 10 GB runtime. The staging holds 6 (decode) and
+5 (prefill) full-KV transfer slots of 3,072 pages; halving it would give each pool 6 GB a rank (+7%), at the cost
+of transfer slots. Not tried: at 64 lanes capacity is no longer what binds.
