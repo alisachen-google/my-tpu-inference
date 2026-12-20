@@ -9876,8 +9876,9 @@ Same two numbers (prefill 16M, decode 20M), runs of 2026-12-19 it was not fitted
   96 lanes (21M to 26M recovered, 27M to 37M pushed new), which the model does not reproduce.
 - So the predictions for `dh72`, `bp72`, `dh64`, `bp64` stand as written (ranges were set wide), but the
   "-54%" style model figures next to them are a guide to direction only. The runs decide.
-- Measured, not modelled, and worth keeping: recomputes because the KV was gone are 5% (56 lanes), 12% (64), 18% to
-  20% (72), and 27% (96 lanes: 8.51M of 30.8M uncached) of the uncached prompt tokens.
+- Measured, not modelled, and worth keeping: recomputes because the KV was gone, as a share of the uncached prompt
+  tokens: 6.9% at 56 lanes (1.62M of 23.6M), 13.3% at 64 (3.83M of 28.8M), 20.4% at 72 (6.35M of 31.1M), 17.9% at
+  80 (5.70M of 31.9M), 27.6% at 96 (8.51M of 30.8M).
 
 `repro/pooljudge.py <date> <control> <run> ...` prints the paired table for the pool runs (throughput, cache read,
 recomputes, recall, push, long transfers, each with a gain column).
