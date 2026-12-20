@@ -11286,3 +11286,34 @@ decode cap 3): control `kv256k-dk8c` = `j-0bb101ac-1641-40fd-a4d8` (kernels off)
 `j-44ded700-a00e-4c8e-a9db` (kernels on). Prediction: 0 failed requests in both; round 2 served from cache; right
 answers of the change within the control's by 15 points or better (36 answers a round, so one run is coarse);
 accepted tokens a step within 5%. Falsifier: a failed request or right answers lower by more than 15 points.
+
+### 2026-12-20 13:24 UTC: 1P:3D cap 2 with 8-token verify: 20,678 at p90 392 (kernels off); the same with the kernels on submitted
+
+`hi3d2v8` = `j-a59565c8-ea03-4aa8-ab5c` (1P:3D, 64 lanes, cap 2, 8-token verify, draft kernels off, prefill pool
+80 GB with host copies kept, 16 chips, all counted; timed 12:26 to 13:12 UTC). Measured, one run.
+
+| Metric | Value | Prediction | Verdict |
+|---|---|---|---|
+| tok/s per chip | 20,678 | 20.5K to 23K | holds, low edge |
+| Requests per second | 2.019 | 2.05 to 2.25 | misses by 1.5% |
+| Interactivity p90 / p50 | 392.0 / 453.7 | p90 395 to 415 | misses by 0.8% |
+| First-token wait mean / p90 (s) | 17.1 / 26.2 | mean 8 to 25 | holds |
+| Decodes at cap | 84.8% (1.8 of 2 rows) | 80% or more | holds |
+| Lanes with a request in the server | 18.2 of 64 | | |
+| Failed requests in the timed phase | 0 | | |
+
+Falsifier (under 19.5K or p90 under 385) not tripped. Against the references at p90 392.0 (interpolated): the
+`exos-muse-spark-agg-knobs` sheet 18,844 (**+9.7%**), `devjain-tp-best` 17,915 (its last point; +15.4%), my capped
+aggregated runs 24,888 (-16.9%). Against the 2026-12-13 run of this layout on gsc (48 lanes, 18,649 at p90 411.9):
++10.9% tokens with the decodes fed, on another cluster and tree.
+
+The decode's device time a step (`repro/progtime.py`, `repro/stepvar.py`): megakernel with two requests 8.25 ms,
+the second program of the unfused path 0.91 ms, five small programs 0.32 ms, device empty 0.88 ms: 10.14 ms wall
+over 257,345 steps. 4.05 tokens over 10.14 ms = 399 tok/s. Calibration of that arithmetic: it reads the **p90**
+interactivity (399 against 392.0 here; 308 against 304.8 at cap 4); the median is 14% to 16% above it (453.7,
+352.1). My "tok/s a request" figures of 12:2x are therefore p90 figures.
+
+Same layout with the three kernel switches on the decode: `hi3d2v8k` = `j-d5f5d189-46f0-41ec-ac3e`. Prediction as
+logged at 11:4x: p90 +6% to +14%, requests/s +4% to +12%; falsifier p90 under +3%. The device saving alone is
+small here (1.23 ms to 0.90 ms of 10.14); the static check gained more than its device saving, so the rest has to
+come from fewer launches on the host.
