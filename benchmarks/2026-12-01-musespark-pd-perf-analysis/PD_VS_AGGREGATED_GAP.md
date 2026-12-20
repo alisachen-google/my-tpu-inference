@@ -1972,3 +1972,83 @@ Falsifier of "the decode's pool is the capacity": recomputes within 10% of the c
 the pools pay, the next runs are 80 lanes with both pools larger; if the page samples show the decode's host
 mostly repeating the prefill's, the decode's eviction order is the next change (unit tests and the synthetic
 128K/256K check first). One pair gives a sign; a size needs four.
+
+### 25.13 The duplicates measured: where each comes from, which can go, and what larger pools are worth (2026-12-20, 08:23 UTC)
+
+All runs: default cluster spot nodes, 1P:1D on 8 chips, cap 16, transfer limits 12 and 3, 2,700 s, slot change
+in, stock counter on (branch `muse-main-pd-stockdiag`, `bc26eb8cae`). The questions of 25.11 and 25.12 are
+answered by measurement here.
+
+**1. The same tokens are held up to four times; three of the four kinds are structural.** Control at 72 lanes
+(`j-f0650ee1-1401-450b-883e`), whole-run means, M tokens: 20.2M distinct tokens in the two engines, 13.0M of
+them held more than once.
+
+| Kind of duplicate | Tokens (M) | Where it comes from (code) | Can it go? | Price of removing it |
+| --- | --- | --- | --- | --- |
+| Conversations in flight, on the prefill and on the decode | about 11.9 (72 lanes x 165K) | each engine needs the context it works on | no | sending about 165K tokens a request instead of the tail |
+| Decode chips and decode host | 4.2 to 4.5 | a transfer lands in host memory and is loaded to the chips; `keeps_full_host_duplicates` | not worth it | every chip eviction would need a write: 100M to 204M tokens a run, 13% to 26% of the decode loop, for at most +4% (arithmetic from the mirror test below, not run) |
+| Prefill chips and prefill host | 0.9 to 1.2 | load-back; reclaimed first under host pressure | already minimal | keeping them instead (mirror test `j-0e2ae69b-25e4-45b7-b7c9`): host writes -88%, but distinct prefill KV 18.5M to 12.5M, pushes and recalls doubled, throughput level |
+| Pushed sessions the prefill still holds | 1.2 to 2.2 (9% to 16% of its host pool) | host pressure reclaims copies of chip KV before it reaches the stamped victims | **yes** | a pushed session that returns within 100 s to 166 s needs a recall (1.8 s) |
+
+The last row is the removable one. The change (branch `muse-main-pd-victims-first`, `9f7ee51b9d`, local): under
+host pressure the prefill gives up the sessions a decode stores first, then copies of chip KV, then the oldest
+host-only sessions. 8 unit tests; static stress pair and AgentX pair are running, verdict in 25.14.
+
+**2. Larger host pools are a gain, replicated.** Prefill 72 to 80 GB a rank, decode default (63.9) to 88 (the
+ceiling of a 900 GiB pod: 861 and 876 GiB used).
+
+| Comparison | Control tok/s per chip | Pools 80 / 88 | Gain | Recomputed tokens | Cache read | p90 interactivity | First-token wait p90 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 72 lanes, other hour (`j-f0650ee1-1401-450b-883e` / `j-dcc89803-2743-469b-baa7`) | 35,101 | 37,620 | +7.2% | -52.1% | +0.47 pt | -0.5% | |
+| 64 lanes, same hour (`j-03ff5554-03a3-49ee-bfbc` / `j-e0c28f94-4c66-4f74-8562`) | 37,040 | 38,731 | +4.6% | -39.1% | +0.20 pt | -1.6% | -22.8% |
+| 72 lanes, same hour (`j-c41e2bff-127f-40f5-b7c1` / `j-06a90958-5d70-43d1-ad5e`) | 36,418 | 38,373 | +5.4% | -52.7% | +0.35 pt | -1.8% | -20.4% |
+| decode pool 80 only, 72 lanes, same hour (`j-53b0f4b6-b6f7-4086-b4e4`) | 35,101 | 36,376 | +3.6% | -35.9% | +0.25 pt | -1.3% | |
+| decode pool 80 only, 64 lanes, same hour (`j-605a580d-6b0e-44d6-a781`) | 37,040 | 38,496 | +3.9% | -18.7% | +0.13 pt | -3.1% | -29.2% |
+
+Now the launcher default. The cache hit rate did not fall in any run. With these pools recomputes are 2.0M to
+2.2M tokens a run, 8% of what the prefill computes, so at 64 to 72 lanes capacity is no longer the first limit.
+
+**3. What the decode's host pool holds (the user's question on the extension).** Its working set (lanes x about
+165K tokens) is the young end of its one eviction order; the sessions the prefill pushed are the old end.
+
+| Run | Lanes | Decode pool (M tokens) | Working set and pushed sessions the prefill still holds | Sole copies (the extension) | Sole share of the decode's coldest tenth |
+| --- | --- | --- | --- | --- | --- |
+| `j-03ff5554-03a3-49ee-bfbc` | 64 | 13.2 (default) | 11.34 (83%) | 2.26 | 58% |
+| `j-e0c28f94-4c66-4f74-8562` | 64 | 18.2 (88 GB) | 12.18 (69%) | 5.34 | 83% |
+| `j-c41e2bff-127f-40f5-b7c1` | 72 | 13.2 (default) | 10.68 (85%) | 1.83 | 55% |
+| `j-06a90958-5d70-43d1-ad5e` | 72 | 18.2 (88 GB) | 14.18 (76%) | 4.39 | 85% |
+
+The offload is not a separate pool today: pushes land in the decode's HiCache host pool and tree and leave by
+its order. The working set squeezes the extension at the default size and less at 88 GB. A floor for the
+extension would come out of the working set: an evicted conversation costs a whole-context transfer (1 to 2 s
+for 165K tokens) where the prefill still holds it, against about 13 s of prefill time for a recompute.
+
+**4. Transfer times.** Recall 1.8 s (1.2 s of it the read), landing read 0.4 s, push 9.1 s to 12.3 s from offer
+to settled: the decode acts on offers once every 16 scheduler iterations (`_CADENCE`), so the pusher sits at its
+limit of 4 in flight (3.4 to 3.95 on average, about 0.35 pushes a second). A stamped stock of 1.2M to 2.2M
+tokens is always waiting on the prefill, so pushes still keep ahead of eviction; the cadence costs push time,
+not recomputes. Per request the wire is 0.67 s against 5.1 s of waiting for the decode to pre-allocate (25.12).
+
+**5. Where the prefill's loop goes at 80 / 88 (64 lanes).** `evict_pool_shortfalls` 20.7%, `ack_wait` 19.1%,
+`sync_wait` 14.8%, `load_back` 10.1%; 270M tokens written to host a run (181M of them synchronous), against
+26.6M tokens computed. The write-back churn is now the prefill's largest cost; the change of item 1 lets it keep
+1.2M to 2.2M more copies of chip KV, which is what avoids a write.
+
+**6. Memory per rank.** Decode 110.4 GB = 88.0 pools + 12.0 transfer staging + 10.4 runtime; prefill 106.6 GB =
+85.2 pools + 12.0 staging + 9.4 runtime. Halving the staging would give each pool 6 GB a rank (+7%), at the cost
+of transfer slots; not tried.
+
+**7. High interactivity (pools 72 / default, same tree).**
+
+| Point | Chips | tok/s per chip | p90 interactivity | First-token wait mean (s) | `devjain-tp-best` line | Other aggregated sheets | My capped aggregated line |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1P:1D, 32 lanes, cap 4 (`j-9a0cb3b9-60da-4f1d-a214`) | 8 | 24,036 | 324.4 | 8.3 | +23.6% | +19.4% | -14.2% |
+| 1P:2D, 56 lanes, cap 5 (`j-b6d3f53c-082d-4e5a-aa0d`) | 12 | 28,319 | 275.5 | 7.2 | +20.2% | +8.5% | -9.4% |
+| 1P:1D, 64 lanes, cap 16, pools 80 / 88 (`j-e0c28f94-4c66-4f74-8562`) | 8 | 38,731 | 140.4 | 13.3 | +0.5% | +7.2% | -6.4% |
+
+Above p90 270 the P/D points are above every aggregated sheet on the dashes and 9% to 14% under my own capped
+aggregated runs of 2026-12-13. What limits them: at 1P:1D cap 4 the decode is short of arrivals 26% of the time
+and the prefill is 60% busy; at 1P:2D cap 5 the prefill binds (2.2 requests/s) and the decodes run 3.5 of 5
+rows. A cap-4 decode serves about 1.37 requests/s and a prefill 2.0 to 2.2, so 3 decodes for 2 prefills keeps
+both sides busy: 2P:3D at cap 4 with 112 lanes is running (prediction 28.5K to 31.5K at p90 300 to 320, which
+would be level with or above the capped aggregated line), with 1P:1D at 40 lanes beside it.
