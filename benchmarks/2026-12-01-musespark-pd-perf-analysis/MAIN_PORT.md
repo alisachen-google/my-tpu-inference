@@ -11799,3 +11799,62 @@ predicted +11% from "decodes at cap 97.5%, prefill 46% busy". The decode's devic
 tokens); the kept text is the same for all 24 prompts in both rounds (203 right of 288 on each side); 24 pushes
 stored and none declined on both. With the static stress check (item 1 of the 16:03 entry) the fix has passed its
 accuracy checks; the replay pair is in its timed phase.
+
+### 2026-12-20 17:44 UTC: the push-places fix is neutral in the replay and its falsifier is tripped: not adopted; two 1P:2D runs submitted
+
+**1. Same-hour replay pair, 1P:1D, 64 lanes, cap 16, pools 80 / 88, counters on.** Control `plc64c` =
+`j-6796fd31-43e0-463e-99cc` (tree `dd9cc92483`, timed 16:47 to 17:33), change `plc64f` =
+`j-cc60e5ec-2dd9-446d-83d7` (tree `c9be7577fb`, timed 16:48 to 17:33). Measured, one run each, 0 failed requests
+on both (6,076 and 6,037 records).
+
+| Metric | Control | Change | Gain | Predicted |
+|---|---|---|---|---|
+| tok/s per chip | 37,938 | 37,947 | +0.0% | |
+| Requests/s | 1.968 | 1.957 | -0.6% | -1% to +3%: held |
+| Interactivity p90 / p50 | 139.3 / 155.2 | 136.9 / 154.0 | -1.7% / -0.8% | p90 within 2%: held |
+| First-token wait mean / p90 (s) | 13.9 / 24.3 | 13.9 / 27.8 | 0% / +14% | |
+| Cache read | 96.90% | 96.81% | -0.09 pt | -0.05 to +0.15 pt: missed |
+| Recomputed, full KV gone (M tokens) | 1.77 | 2.08 | +17.5% | -5% to -30%: missed, **falsifier (+15% or more) tripped** |
+| Pushes started / stored / declined | 943 / 871 / 73 | 1,428 / 1,290 / 130 | +51% / +48% / +78% | started +10% to +60%: held |
+| Live pushes in flight, mean | 0.48 | 1.07 | x2.2 | 1.5 to 3.0: missed |
+| Refused pushes draining, mean | 2.98 | 5.21 | +75% | |
+| A refused push drains in (s) | 110 | 108 | -2% | |
+| Pushed, new to the decode (M tokens) | 23.0 | 26.4 | +14.8% | |
+| Pushed, already on the decode (M tokens) | 36.4 | 96.2 | +164% | |
+| Evicted from the prefill's host, held by the decode (M tokens) | 30.2 | 46.2 | +53% | |
+| Evicted from the prefill's host, held by nobody (M tokens) | 0.00 | 0.17 | | under 0.3: held |
+| Recalled from the decode (M tokens) | 46.5 | 69.7 | +50% | |
+| Time in recalls on the prefill (s) | 379 | 582 | +54% | |
+
+**Verdict: not adopted.** The mechanism did what the code says (half again as many pushes, twice the live
+pushes) and bought nothing: throughput is level and the recomputed tokens went up, not down. The recomputed
+counter differs by 15% between today's two controls of this point (2.04M at 13:26, 1.77M here), so +17.5% is one
+run at the edge of its own spread; by the rule I wrote it is a trip, and nothing in the table argues for the
+change.
+
+**Why the blocked places cost nothing.** In the control no token left the prefill's host without a decode
+holding it (0.00M): with one live push at a time the prefill already pushed everything it had to. The freed
+places were spent on sessions the decode already held (96M tokens re-offered against 36M; new tokens +15%), the
+prefill's host then let 53% more go, and it had to recall 50% more of it. The blocked places were an accidental
+throttle on a path that was not short of capacity. My reading of the counters at 14:20 ("no push can start a
+third of the time") was right as a fact and wrong as a cost: I had not checked whether anything was lost while
+no push could start, and the counter that says so (held by nobody) was already in the earlier logs at 0.21M
+and 0.002M.
+
+So the push path is closed as a throughput lever at this point, for the second time today (cadence, places).
+What remains true and is not a perf item: a refused push pins its session for 100 s because the transport cannot
+cancel an unread source registration; branch `muse-main-pd-push-places` stays local as a record.
+
+Cap 16 at 64 lanes has now three controls today on unchanged code: 38,731 (10:15), 39,184 (13:26), 37,938
+(16:47): mean 38,618, spread 3.2% from lowest to highest. Against the sheet at p90 139 (40,296) that is -4.2%.
+
+**2. Two runs on the 24 free chips, 1P:2D, pools as this morning's 1P:2D runs.**
+
+- `hi2d3k60` = `j-366940af-fb1b-4ea8-ad25`: cap 3, 4-token verify, 60 lanes. From the step times, 4-token
+  verify is the faster setting per request at cap 3 (12 rows, about 6.6 ms a step) and p90 330 to 360 has no P/D
+  point on 12 chips. Prediction: 25.2K to 27.2K at p90 340 to 362 (p50 395 to 425), first-token wait mean 10 to
+  25 s, prefill chips 62% to 72% busy, cache read at least 96.8%. References at p90 350 (interpolated): capped
+  aggregated 26,814; sheet 21,390. Falsifier: under 24.5K or p90 under 330.
+- `hi2d6k80b` = `j-c5f9f934-ab9e-4115-b9cd`: a replicate of cap 6 at 80 lanes (`j-ce73e1b8-752f-4ef4-803c`:
+  33,275 at p90 246.2, the largest margin over the sheet at 4-token verify, one run). `cmp-recipe` against it: the
+  name only. Expectation: within 3% (32.3K to 34.3K, p90 240 to 252); outside that, the +16.7% is not a size.
