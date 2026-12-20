@@ -14,5 +14,6 @@ extra=""; [ -n "${KVCONC:-}" ] && extra=",\"KVVAL_CONC\":\"$KVCONC\",\"KVVAL_ROU
 export RX="${RXPRE:+$RXPRE }KV_VALIDATE=true KV_VALIDATE_ONLY=true CLIENT_ENV={\"KVVAL_PAIRS\":\"$pairs\",\"KVVAL_PROMPTS\":\"$n\",\"KVVAL_MAX_TOKENS\":\"500\"$extra}"
 export PAX="${PAX:+$PAX,}"'\"max_total_tokens\":'"$pool"
 export DEX="${DEX:+$DEX,}"'\"SGLANG_SIMULATE_ACC_LEN\":\"-1\"'
-MKTREE=$tree ${KVRUN:-bash} "$here/submkep.sh" ${KVCONC:-8} 16 900 "kv$size-$sfx"
+# KVCAP=<n>: the decode running cap (default 16).
+MKTREE=$tree ${KVRUN:-bash} "$here/submkep.sh" ${KVCONC:-8} ${KVCAP:-16} 900 "kv$size-$sfx"
 echo "pairs=$pairs prompts=$n pool=$pool"

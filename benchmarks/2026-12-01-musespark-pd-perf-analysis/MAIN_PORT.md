@@ -11034,8 +11034,28 @@ requests/s a decode against 0.69 to 0.74 with two, so it was short of lanes. Pre
 Falsifier: under 19.5K or p90 under 385. At p90 405 the sheet reads 18,056 and my capped aggregated runs 24,397
 (both interpolated).
 
-What a point above p90 450 needs (arithmetic from measured steps, not run): the decode step is about 10.0 ms at 16
-rows, 12.5 at 24, 13.9 at 32, 21.7 at 64 (p90 interactivity over 3.06 accepted tokens a step with 4-token verify),
-so about 6.3 ms plus 0.24 ms a row. Cap 2 with 8-token verify is 16 rows: 4.05 tokens over 10.0 ms = 405, which is
-what was measured. An 8-row program (cap 1 with 8-token verify) would be near 8.2 ms: about 490. The smallest
-program the decode compiles today is 16 rows. That is the next thing to look at for the far end.
+**Correction (11:44 UTC) of the paragraph that stood here** ("an 8-row program would be near 8.2 ms, about
+p90 490"): that extended a line fitted from 16 to 64 rows down to 8 rows, and the repo already has the 8-row
+measurement. Cap 2 with 4-token verify is 8 rows and gave p90 294.8 (2026-12-13): 3.06 tokens over 10.4 ms. Cap 4
+with 4-token verify (16 rows) gives 305 to 324: 9.4 to 10.0 ms. Cap 2 with 8-token verify (16 rows) gives 391 to
+412: 9.8 to 10.4 ms. So below 16 rows the P/D decode step does not get shorter: a floor near 10 ms at p90 (8.7 ms
+at the median). The aggregated engine's step, read the same way from my capped runs of 2026-12-13, is 7.0 ms at 8
+rows (cap 1, 8-token verify, p90 575) and 8.3 to 8.8 ms at 24 rows (cap 3, p90 461 to 488). The far end is that 2
+to 3 ms, not the program size.
+
+One known part of it (logged 2026-12-16, not acted on): with 8-token verify the P/D decode does not use the fused
+DFlash2 draft kernels (draft step, fp8 head with exact top-k, draft KV writer). The profile turns them on for
+4-token verify only (`_PD_DRAFT_KERNEL_VERIFY_WIDTHS = (4,)`: the widths they were validated at on the P/D decode);
+the kernel itself supports draft blocks of 4 and 8 (`SUPPORTED_BLOCK_SIZES`, up to 8 requests at 8). At 4-token
+verify they were worth +5.2% p90 at cap 8 and +3.7% at cap 16 (2026-12-17); the draft step is a fixed cost per
+step, so it should weigh more at 16 rows.
+
+Plan: (1) static accuracy pair with real acceptance, 8-token verify, cap 3, kernels off and on (environment only,
+decode only; no code change, same compile key); (2) if it passes, the 1P:3D cap-2 run again with the kernels on.
+
+Prediction, static pair: both start and serve with 0 failed requests; right answers over the cached rounds within
+6 points of each other (432 answers a run); the kernels-on decode generates 5% to 15% faster. Falsifier: the
+decode refuses the setting or fails a request, or right answers fall by more than 6 points.
+
+Prediction, AgentX (1P:3D, 64 lanes, cap 2, 8-token verify, kernels on, against `j-a59565c8-ea03-4aa8-ab5c`):
+p90 interactivity +6% to +14%, requests/s +4% to +12%. Falsifier: p90 under +3%.
