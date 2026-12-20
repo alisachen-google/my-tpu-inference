@@ -9699,3 +9699,55 @@ Scheduler loop time by stage (share of wall, rank 0):
   stalls on a saturated decode are worth 2% at most").
 - On the prefill a third of the loop is admission (making room and loading back); this is the 271M-token rewrite
   traffic of the last entries, and `kd64` tests removing it.
+
+### 2026-12-20 01:33 UTC: what a larger cache returns, by replay of the request stream; the cache sets how many lanes fit; queue reordered
+
+`repro/capsim.py` replays a run's requests (warm-up included) through one LRU cache of whole conversations and
+counts the timed-phase tokens recomputed because the conversation had been evicted. It is a model (no pages, no
+shared prefixes, one cache instead of two engines): read differences between capacities, not levels.
+
+| Cache (M conversation tokens) | 56 lanes (`ov56f12`) | 64 lanes (`ov64f16b`) | 72 lanes (`ov72b7r`) |
+|---|---|---|---|
+| 14 | 21.8M | 43.9M | 64.9M |
+| 16 | 6.2M | 25.9M | 36.6M |
+| 18 | 3.7M | 7.2M | 20.2M |
+| 20 | 3.0M | 4.5M | 10.0M |
+| 22 | 2.2M | 3.2M | 5.6M |
+| 24 | 1.7M | 2.6M | about 3.5M |
+| 28 | | 2.0M | about 2.5M |
+| 32 and more | | 0.2M and less | |
+
+- **The cache we have behaves like one cache of 20M to 22M conversation tokens.** The model reproduces the measured
+  "full KV gone" recomputes (3.83M at 64 lanes, 6.35M at 72) at 20.2M and 21.7M. The four pools hold 38.3M tokens
+  (prefill 6.18M + 12.30M, decode 6.61M + 13.23M): the pools behave like about one engine's worth, which is what
+  the user's hypothesis (the engines hold the same tokens twice) predicts. Still an inference; the stock runs
+  measure it.
+- **There is a knee, and it moves up with the lanes:** about 15M to 16M at 56 lanes, 17M to 18M at 64, 20M to 21M at
+  72. Under the knee recomputes multiply (64 lanes: 7M at 18M, 26M at 16M). We run about 10% to 15% above the knee
+  at 64 lanes and at the knee at 72. That is why 72 lanes recompute two thirds more than 64 and why throughput
+  stops growing with lanes there: **the cache decides how many lanes one prefill and one decode can carry.**
+- **Value of more capacity from where we are** (the model at the equivalent cache): +10% capacity cuts the
+  recomputes by 16% at 64 lanes and 27% at 72; +21% by 36% and 53%; +50% by 60% and 70%; doubling removes them.
+  In tokens: at most 3.8M of the 32.4M the prefill computes at 64 lanes (12%), 6.35M at 72 (about 18%).
+- **Value of losing capacity:** -10% adds 82% at 64 lanes and 68% at 72. A change that spends host room (keeping
+  the prefill's duplicates, `kd64`) is expensive this close to the knee unless the decode's pool makes up for it.
+- So the payoff of capacity is at 72 lanes and above: with the recomputes of 64 lanes at 72 or 80 lanes the decode
+  stays at its cap longer (it is under its cap 30% of the phase at 64 lanes; the three below-cap states bound
+  +9.7% together).
+
+**Queue reordered (01:33 UTC)** so the larger decode pool is tested where it should pay most. Deleted my queued
+`j-eac53b39-f44f-4386-8992` (`kd64`) and resubmitted it last. Order now:
+
+| Run | Job | Lanes | Change |
+|---|---|---|---|
+| `sd64b` | `j-ccfb8f01-7bf0-4243-ac8d` | 64 | none |
+| `dh64` | `j-090e27a4-1903-426a-9290` | 64 | decode pool 80 GB per rank |
+| `sd72b` | `j-f0650ee1-1401-450b-883e` | 72 | none |
+| `dh72` | `j-53b0f4b6-b6f7-4086-b4e4` | 72 | decode pool 80 GB per rank |
+| `kd64` | `j-3212c5e8-33e2-48c9-9154` | 64 | prefill keeps host duplicates, decode pool 80 GB per rank |
+
+Predictions, `dh72` against `sd72b` (the 2.8M tokens added are +13% of the equivalent cache if the decode's pool
+adds to it one for one, and less if it repeats the prefill): cache read +0.15 to +0.35 points (95.99% in
+`ov72b7r`), "full KV gone" recomputes down 20% to 40%, throughput 0% to +4% (one pair: sign only). `dh64` against
+`sd64b`: cache read +0.05 to +0.15 points, recomputes down 15% to 30%, throughput within noise. Falsifier of "the
+decode's pool adds capacity": recomputes within 10% of the control at both lane counts.
