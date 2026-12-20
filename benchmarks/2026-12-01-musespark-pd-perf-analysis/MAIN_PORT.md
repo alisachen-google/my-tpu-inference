@@ -9882,3 +9882,18 @@ Same two numbers (prefill 16M, decode 20M), runs of 2026-12-19 it was not fitted
 
 `repro/pooljudge.py <date> <control> <run> ...` prints the paired table for the pool runs (throughput, cache read,
 recomputes, recall, push, long transfers, each with a gain column).
+
+### 2026-12-20 01:51 UTC: user credentials on the VM expired (01:49 UTC); runs followed from GCS
+
+The VM's user credentials need reauthentication since about 01:49 UTC: `cdk`, `kubectl` and the Cloud Monitoring
+API are blocked until the user hands over a fresh file. The seven queued runs are not affected (the job manager
+admits and runs them), and the job folders in GCS stay readable with the VM's own account: pod start markers,
+`.warmup_started`, `.steady_started`, `.steady_ended`, the per-request export, the engines' diagnostic files, and
+the servers' rolling logs (a new file about every nine minutes, which carry the stock lines). `repro/dcgcs.sh`
+reads each run's state from there; `dccollect.sh` already collects from there.
+
+What I cannot do until the credentials return: read the queue and the cluster's chips, submit or delete jobs,
+read pod memory (the check that `dh72` / `bp72` stay under the 900 GiB limit: a pod that does not fit fails at
+engine start, which the GCS state shows as a run that never reaches warm-up).
+
+State at 01:50 UTC: all seven queued (`sd72b`, `dh72`, `sd64b`, `dh64`, `bp72`, `bp64`, `kd64`).
