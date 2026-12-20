@@ -10473,3 +10473,63 @@ Same tree and settings as `hi1d4` (`bc26eb8cae`, pools 72 / default, limits 12 /
 submission: 80 chips free on the default cluster (56 on single-host spot nodes); gsc queues all `HoldAndDrain`.
 With these two I hold 80 chips, 16 above the fair-share line; they run at a lower priority class and are the
 first to be preempted if someone needs the chips.
+
+### 2026-12-20 08:50 UTC: static pair of the eviction-order change: no failure, transfer times level, the stock is gone; the accuracy criterion I wrote tripped and needs a replicate
+
+Control `vfc` = `j-8982af22-fe86-4a88-aaf0` (tree `bc26eb8cae`), change `vff` = `j-ed47e59f-5f28-41f1-b71e`
+(tree `9f7ee51b9d`); prefill host pool 10 GB a rank, 24 conversations of 130K to 145K tokens over 4 rounds, 8 at a
+time, 48 fresh short prompts a round. Collected with `kvcollect.sh`, tables from `perreq/kvxfer.py vfc vff` and
+`repro/kvfast_score.py`.
+
+| Check | Control `vfc` | Change `vff` | Gain | Prediction | Verdict |
+|---|---|---|---|---|---|
+| Failed requests | 0 | 0 | | none | holds |
+| Cached tokens of rounds 2, 3, 4 (mean a prompt) | 130,293 / 135,168 / 140,032 | 130,293 / 135,168 / 140,032 | 0% | cached rounds served from cache | holds |
+| Round time (mean seconds a prompt, rounds 1 to 4) | 37.6 / 3.4 / 3.2 / 3.3 | 37.6 / 3.4 / 3.2 / 3.0 | 0% / 0% / 0% / -9% | within 10% | holds |
+| Pushes stored (declined) | 252 (0) | 218 (0) | -13.5% | | |
+| Push, offered to settled, mean | 0.385 s | 0.390 s | +1.3% | within 15% | holds |
+| Recalls | 70 (9.38M tokens) | 71 (9.50M tokens) | +1.4% | | |
+| Recall, asked to inserted, mean | 0.70 s | 0.69 s | -1.4% | within 15% | holds |
+| Recall read, mean | 0.486 s | 0.493 s | +1.5% | within 15% | holds |
+| Landing on the decode, granted to finished, mean | 0.131 s | 0.138 s | +5.1% | within 15% | holds |
+| Prefill host tokens in use, mean | 0.805M | 0.419M | -47.9% | | |
+| Sampled prefill host pages stamped next victim | 67% (2 sample lines) | 0% (4 sample lines) | -100% | near zero | holds |
+| Values right of 144, rounds 1 to 4 | 108 / 114 / 106 / 108 | 117 / 106 / 95 / 105 | +9 / -8 / -11 / -3 | cached rounds level with the fresh one | **tripped** |
+| Values wrong, rounds 1 to 4 | 19 / 18 / 21 / 12 | 13 / 10 / 17 / 17 | -6 / -8 / -4 / +5 | | |
+| Values not stated, rounds 1 to 4 | 17 / 12 / 17 / 24 | 14 / 28 / 32 / 22 | -3 / +16 / +15 / -2 | | |
+
+Functionality and transfer time hold: no failed request, every cached round fully served from cache, each transfer
+time within 5% of the control, and the stamped stock on the prefill host is gone (host tokens in use halved, with 13%
+fewer pushes for the same recalls).
+
+**The accuracy falsifier I wrote ("a cached round more than 8 values under the fresh one") tripped: the change's
+cached rounds are 11, 22 and 12 under its own fresh round.** What the data says about it:
+
+- The change's fresh round (117) is the highest of the eight rounds; the control's fresh round is 108. Against the
+  control's rounds (106 to 114) the change's cached rounds are 106, 95, 105: one round, round 3, is outside.
+- Wrong values did not rise: 44 of 350 stated values in the change's cached rounds (12.6%) against 51 of 379 in the
+  control's (13.5%). The loss is values the model did not state in the kept output (the log keeps the last 1,200
+  characters and the reasoning fills the token budget): 82 against 53.
+- A conversation that states few values in one round states them again in the next, in both runs (control
+  conversation 16: 5, 1, 4, 5; change conversation 15: 6, 0, 5, 5; change conversation 16 scored 1 in its fresh
+  round). A damaged prefix would stay damaged, because each round extends the same cached prefix.
+- Both runs recalled the same amount (70 and 71 sessions), so the change did not put more requests through the recall
+  path.
+
+So the evidence points to the spread of this check, not to damaged KV, but one pair cannot settle it: pooled over the
+three cached rounds the change is 22 values of 432 under the control (5.1 points), about 1.5 times the spread I
+estimate from the per-round scatter. The KV accuracy criterion is not met until a replicate says so. **No AgentX run
+of the change before that.**
+
+Replicate pair, same settings (`vfc2` = `j-59d4eec0-0206-4a7b-a418`, `vff2` = `j-53cce270-98cb-4611-921e`). Prediction: over both pairs the change's cached rounds are within
+3 points of 100 of the control's (right of all asked), and its wrong-value rate within 3 points. Falsifier: the
+change again 5 points or more under the control over its cached rounds, or a wrong-value rate 4 points or more above,
+or a failed request. If the falsifier trips, the change is held and the next step is a per-request trace of which
+path served each low-scoring prompt.
+
+Correction to the 2026-12-20 entry on the push cadence: I wrote that the stamped stock "is always present", so pushes
+keep ahead of eviction. Sample by sample (all lines of a sample merged) it reads zero or near zero at some samples:
+`sd64c` 0 of 394 sampled host pages at 07:15, `bp72c` 0 of 425 at 07:40, `bp64c` 2 of 408 at 07:25. The means stand
+(1.2M to 2.2M tokens over the last eight samples of each run), but the stock does run out at moments, and at those
+moments an eviction takes a session the decode does not hold. So the 10 s push time can cost recomputes; how many is
+not measured yet.
