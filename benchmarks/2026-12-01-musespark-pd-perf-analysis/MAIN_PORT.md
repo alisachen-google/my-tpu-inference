@@ -11678,3 +11678,48 @@ would stay at cap, the prefill near 55% busy); cap 3 at 4-token verify on 1P:2D 
 failed, right answers in cached rounds 320 of 432, 74.1%); the change `j-0c080321-6bdf-4dc6-bbd6` is still
 compiling the fused kernels at 64 rows. 1P:5D at cap 1 (`j-e687af02-7be9-4b45-a886`) entered its timed phase at
 about 16:00.
+
+### 2026-12-20 16:18 UTC: the cap 8 static pair passes but never ran 8 requests; profile change committed for up to 40 rows; cap 12 with the larger pools submitted
+
+**1. Static stress pair at decode cap 8, 8-token verify, kernels off against on.** Control `kv128k-dk8c8` =
+`j-da194691-977a-4d6d-a335`, change `kv128k-dk8f8` = `j-0c080321-6bdf-4dc6-bbd6`; `cmp-recipe`: the three kernel
+switches only. Measured.
+
+| Metric | Kernels off | Kernels on | Gain |
+|---|---|---|---|
+| Failed requests | 0 | 0 | |
+| Right answers, cached rounds | 320 of 432 (74.1%) | 335 of 432 (77.5%) | +3.4 pt |
+| Wrong among stated | 10.9% | 10.4% | -0.5 pt |
+| Not stated | 73 | 58 | -20.5% |
+| Accepted tokens a step | 3.92 | 3.89 | -0.6% |
+| Output tok/s a request | 357 | 425 | +19.0% |
+
+Prediction held (within 6 points, accepted tokens within 5%, output +5% to +20%).
+
+**Correction to what this pair covers.** I submitted it to "fill the kernels' 64 rows". It did not: the check's
+load put at most five requests on the decode at once (device log of the change: megakernel launches at one
+request 60.9%, two 21.4%, three 9.8%, four 4.1%, five 2.9%; no larger batch). So the largest batch validated at
+8-token verify is 40 rows, and nothing has run the kernels at 48 to 64 rows of 8-token blocks or a step that
+leaves them.
+
+**2. Profile change committed** on the local branch `muse-main-pd-draft-q8`, `17aba80adb`: the P/D decode
+profile enables the fused draft kernels at 8-token verify where the cap times 8 is at most 40 rows (caps 1 to
+5); a larger cap keeps the unfused path throughout; 4-token verify is unchanged. Test
+`test_agentx_megakernel_pd_modes`: `5:8:64` gets the three switches on the decode and not on the prefill,
+`8:8:128` does not, `24:4:64` keeps them, and the validated rows and widths are inside the kernel's own limits
+(read from its source as text: the module needs the device stack to import). The test file passes (13) and the
+new assertions fail on the unchanged profile. Where it matters, from the step times: 8-token verify with the
+kernels gives per request about 640 tok/s at cap 1 (4-token: 550 to 570), 500 at cap 2 (4-token: 500) and 373 at
+cap 3 (4-token: 425), so it is the setting for cap 1, a tie at cap 2, and the wrong one from cap 3 up.
+
+Evidence at 8-token verify, kernels off against on: 128K stress rounds at cap 3 (308 to 343 right of 432) and
+cap 8 (320 to 335 of 432); 256K, 48 prompts, two rounds (402 to 382 of 576: -3.5 points, inside the rule
+written before the run; cached round alone 196 to 183 of 288); AgentX at caps 1, 2 and 3 with 0 failed requests.
+
+**3. Cap 12 with the larger pools, where P/D trails the sheet.** Between p90 140 and 200 the only P/D points
+with pools 80 / 88 are cap 16 (39,184 at p90 139.3, -2.8% against the sheet) and cap 8 on two decodes (34,071 at
+214.1, +5.5%). Yesterday's cap 12 at 56 lanes read 35,852 at p90 167.4 with the smaller pools. Submitted
+`c12l56p` = `j-507bfc77-d28b-464d-b5a4`: 1P:1D, 56 lanes, cap 12, 2,700 s, pools 80 / 88. Prediction: 37.0K to
+38.2K at p90 163 to 170, cache read at least 96.9%, first-token wait mean 6 to 12 s. Sheet at p90 167
+(interpolated between 39,173 at 155.9 and 26,791 at 260.9): 37,860, so the prediction is -2.3% to +0.9% against
+it. Falsifier: under 36.3K (the pools buy nothing at cap 12) or p90 under 160.
