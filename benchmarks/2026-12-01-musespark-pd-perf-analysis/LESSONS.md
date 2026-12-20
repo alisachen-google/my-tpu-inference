@@ -2220,9 +2220,12 @@ cluster, 1P:1D, cap 16, 2,700 s, stock counter on). Tables in `MAIN_PORT.md`, 20
   (shown as a dash column); I searched dashes, sheets and tags, asked the user for an id and went on with my own
   references. `cdk job list -a -H -r <recipe>` finds it in one call. Against it the 1P:2D points are +17% to
   +25%. *A name read off a dash can be any column of it: recipe, tag, bench name, user.*
-- **I extended a fitted line past its data and the repo already had the point.** "An 8-row decode program would be
-  about p90 490" came from a line through 16 to 64 rows; cap 2 with 4-token verify is 8 rows and was measured at
-  294.8 on 2026-12-13, the same 10 ms step as 16 rows. Corrected within minutes, after grepping.
+- **Two wrong statements about the small-batch step in one hour, both from interactivity instead of the device
+  log.** First "an 8-row program would be about p90 490" from a line through 16 to 64 rows; then the "correction"
+  that the step has a floor near 10 ms below 16 rows, from 2026-12-13 runs on an older tree that were short of
+  lanes. The decode's device log times every step: 4.5 ms with one request, 5.5 with two, 7.7 with four, 18.8 with
+  sixteen (`repro/stepvar.py`). *A step time is read from execution events, not backed out of a percentile of
+  requests; and an old run is evidence about the old tree.*
 - **Next idea.** The P/D decode's step at 16 rows and fewer is 2 to 3 ms longer than the aggregated engine's.
   With 8-token verify it does not use the fused draft kernels (enabled for 4-token verify only); a static accuracy
   pair with them on is running, then 1P:3D at cap 2.

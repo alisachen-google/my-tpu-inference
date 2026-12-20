@@ -11107,3 +11107,51 @@ expect the low edge or a miss.
 Static pair for the fused draft kernels at 8-token verify (cap 3, real acceptance, 10 GB prefill host pool):
 control `kv128k-dk8c` = `j-7300fd3a-8c88-4791-8b98` (kernels off, as today), change `kv128k-dk8f` =
 `j-3e2f1d7e-755f-4715-996e` (three switches on, decode only). Predictions in the entry above.
+
+### 2026-12-20 12:10 UTC: the decode step per request count, read from the device log: my "floor near 10 ms" was wrong
+
+Twice today I wrote about the decode step below 16 rows from p90 interactivity (first "an 8-row program would be
+about p90 490", then the correction "below 16 rows the step does not shorten: a floor near 10 ms"). The second was
+wrong too: it rested on runs of 2026-12-13, an older tree whose decodes were short of lanes. The device log of
+today's runs has the answer directly. `repro/stepvar.py` times each compiled variant of the megakernel step (one
+per request count) as the gap between completions on one device; `repro/progtime.py` gives the share of each
+program. 4-token verify, timed phases of `j-c30d9782-2a89-4f4a-921f` (cap 4), `j-ce73e1b8-752f-4ef4-803c` (cap 6)
+and `j-2667de84-3381-466e-8c5c` (cap 16); device 0 of one decode.
+
+| Requests in the step | Megakernel step, mean (ms): cap-16 decode | cap-6 decode | cap-4 decode |
+|---|---|---|---|
+| 1 | 4.52 | 4.64 | 4.73 |
+| 2 | 5.47 | 5.73 | 5.80 |
+| 3 | 6.88 | 7.04 | 7.34 |
+| 4 | 7.68 | 7.70 | 8.35 |
+| 5 | 9.33 | 9.53 | |
+| 6 | 9.95 | 10.40 | |
+| 8 | 12.08 | | |
+| 12 | 15.51 | | |
+| 16 | 18.82 | | |
+
+| Decode | Megakernel step (share of the window, mean) | Fused draft step | Verify and commit | Device empty | Steps |
+|---|---|---|---|---|---|
+| cap 4 | 81.9%, 8.13 ms | 6.3%, 0.62 ms | 0.7%, 0.07 ms | 10.8% | 272,960 |
+| cap 6 | 86.3%, 9.18 ms | 6.1%, 0.65 ms | 0.7%, 0.08 ms | 6.5% | 256,209 |
+| cap 16 | 89.7%, 15.62 ms | 4.9%, 0.85 ms | 0.5%, 0.09 ms | 4.1% | 156,435 |
+
+Reading:
+
+- The step is about 3.4 ms plus 1.0 ms a request up to 8 requests: 4.5 ms with one request, 5.5 with two, 7.7
+  with four. It does shorten below 16 rows.
+- Cap 5 is 6% to 8% cheaper a step than cap 6 (9.3 to 9.5 against 10.0 to 10.4), not equal as I wrote at 10:05;
+  it still serves like cap 4 because the fifth row buys little.
+- Wall time a step at cap 4: 2,711 s over 272,960 steps = 9.93 ms, of which 8.13 megakernel, 0.62 draft, 0.07
+  verify, 1.07 empty. 3.06 tokens over 9.93 ms = 308 tok/s, which is the measured interactivity (p90 304.8, p50
+  352.1). So the step numbers and the interactivity agree on today's tree.
+- What this says about the far end (arithmetic, not run): with one request and 4-token verify a step would be near
+  4.6 + 0.6 + 0.6 = 5.8 ms: 3.06 tokens, about 525 tok/s at the median. With 8-token verify (4.05 tokens) the
+  megakernel step has 8 rows for one request and the draft does not use the fused kernels today; if the fused
+  draft kernels work at that width, about 4.05 over 6.5 ms = 620. The sheet's far points are p90 451.9, 554.9 and
+  561.0. Cap 1 is therefore worth a run, with and without the kernels; the 1P:3D cap-2 run in flight should land
+  above its logged p90 range (395 to 415) if this arithmetic is right.
+
+Next run when chips free (the cap-8 run ends near 12:40): 1P:3D, 40 lanes, cap 1, 8-token verify. Prediction:
+three decodes at 0.42 to 0.50 requests/s each, 1.25 to 1.50 requests/s, 13K to 15.5K tok/s per chip at p90 440 to
+500, p50 500 to 560. Falsifier: p90 under 430 or under 12K. The sheet reads 12,377 at p90 500 and 15,213 at 451.9.

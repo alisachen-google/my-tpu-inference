@@ -2113,10 +2113,10 @@ scheduler iterations, and the prefill allows four pushes in flight. Next change 
 | One decode at cap 4, alone with a prefill / as one of two | 1.26 / 1.10 requests/s | `j-e9af3b02-0b50-4ad2-9a9a`, `j-c30d9782-2a89-4f4a-921f` |
 | One decode at cap 5, alone | 1.27 requests/s | `j-7553851f-c06d-4288-8df3` |
 | One decode at cap 6, alone / as one of two (prefill 85% busy) | 1.41 / 1.29 requests/s | `j-1251ba59-1ab8-44bc-9686`, `j-ce73e1b8-752f-4ef4-803c` |
-| Decode step by rows (p90 interactivity over 3.06 accepted tokens) | 16 rows 10.0 ms, 24 rows 12.5, 32 rows 13.9, 64 rows 21.7 | caps 4, 6, 8, 16 |
+| Megakernel step by requests in it (device log, mean) | 1: 4.5 ms, 2: 5.5, 4: 7.7, 6: 10.0, 8: 12.1, 16: 18.8 | `repro/stepvar.py`, item 5 |
 
-- Rows are padded to 16, 24, 32, 48 or 64. Cap 5 is 20 rows and runs the 24-row program: it pays for cap 6 and
-  serves like cap 4 (1.27 against 1.26 and 1.41). Use caps 4, 6, 8, 12, 16.
+- Cap 5 serves like cap 4 (1.27 requests/s against 1.26, and 1.41 at cap 6) at nearly the step of cap 6 (9.3 to
+  9.5 ms against 10.0 to 10.4; item 5). Use caps 4, 6, 8, 12, 16.
 - One prefill for one decode leaves the prefill's chips under half busy at caps 4 to 6; one for two brings them to
   76% to 85%. Three decodes hold the same 16 chips as two decodes and the filler pod of an odd layout, but a
   third decode at caps 4 to 6 would only find a full prefill.
@@ -2149,14 +2149,18 @@ interval, first-token wait 24 to 57 s.
 - The cache hit rate: 96.82% to 96.90% at caps 4 and 5, 96.60% at cap 6 (-0.30 point, recomputes +29%: more
   sessions through one prefill).
 
-**5. The far end, above p90 412, where the sheet has three points and P/D none.** Below 16 rows the P/D decode
-step does not shorten: cap 2 with 4-token verify (8 rows) gave p90 294.8, cap 4 (16 rows) 305 to 324, cap 2 with
-8-token verify (16 rows, 4.05 accepted tokens) 391 to 412. That is a floor near 10 ms at p90 and 8.7 ms at the
-median. My capped aggregated runs read 7.0 ms at 8 rows and 8.3 to 8.8 ms at 24 rows the same way. One known part
-of the 2 to 3 ms: with 8-token verify the P/D decode does not use the fused draft kernels (the profile enables
-them for 4-token verify only; the kernel supports blocks of 8 for up to 8 requests). A static accuracy pair with
-them off and on is running (`j-7300fd3a-8c88-4791-8b98`, `j-3e2f1d7e-755f-4715-996e`), and 1P:3D at cap 2 with
-8-token verify and 64 lanes measures today's far end (`j-a59565c8-ea03-4aa8-ab5c`).
+**5. The far end, above p90 412, where the sheet has three points and P/D none.** The megakernel step per
+request count, read from the device log of today's decodes (`repro/stepvar.py`; 4-token verify): 4.5 ms with one
+request, 5.5 with two, 6.9 with three, 7.7 with four, 9.3 with five, 10.0 with six, 12.1 with eight, 15.5 with
+twelve, 18.8 with sixteen; about 3.4 ms plus 1.0 ms a request up to eight. Around it at cap 4: fused draft step
+0.62 ms, verify and commit 0.07 ms, device empty 1.07 ms a step. (An earlier version of this paragraph claimed a
+floor near 10 ms below 16 rows from 2026-12-13 interactivity figures; those runs were on an older tree and short
+of lanes. The device log is the measurement.) So one or two requests a decode should run at p50 450 to 525 with
+4-token verify, more with 8-token verify (4.05 accepted tokens against 3.06). With 8-token verify the P/D decode
+does not use the fused draft kernels (the profile enables them for 4-token verify only; the kernel supports blocks
+of 8 for up to 8 requests), and at a 5 ms step the draft path weighs most. Running: a static accuracy pair with
+the kernels off and on (`j-7300fd3a-8c88-4791-8b98`, `j-3e2f1d7e-755f-4715-996e`) and 1P:3D at cap 2 with 8-token
+verify and 64 lanes (`j-a59565c8-ea03-4aa8-ab5c`); cap 1 is next.
 
 **6. Open.** Replicates of the three 1P:2D points (each is one run); cap 8 (`j-4770e570-8072-463c-9dac`, where
 the prefill should bind); the push-cadence replay pair; the draft kernels at 8-token verify; the separation of
