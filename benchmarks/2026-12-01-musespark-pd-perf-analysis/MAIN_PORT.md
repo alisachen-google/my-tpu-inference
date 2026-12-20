@@ -9649,3 +9649,52 @@ new code. Control `sd64b`; `dh64` separates the pool's effect from the switch's.
   prefill `both` 4M to 6M tokens; cache read 0.2 to 0.6 points under `sd64b`; throughput -1% to +4% (one pair: sign
   only). Falsifier of the idea: cache read more than 0.6 points down (the larger decode pool does not make up for
   the host room the duplicates take), or the host writes do not halve.
+
+### 2026-12-20 01:29 UTC: KV traffic on both engines and where a request waits (engine counters of `ov64f16b`, no new run)
+
+Source: `engine_metrics.txt.gz` of `j-6f5fbd8b-ec5a-4390-b360` (64 lanes, cap 16, head tree), counters differenced
+over the timed phase (2,724 s, 5,631 requests, 840M prompt tokens), first rank. One token of full KV is 32.8 KB
+over the 8 ranks.
+
+| Flow | Tokens in 45 min (M) | Per request (K) | Bytes |
+|---|---|---|---|
+| Prefill, chips to host (`hicache_backup_tokens`, full KV) | 274.8 | 48.8 | 9.0 TB |
+| Prefill, host to chips (`load_back_tokens`, full KV) | 244.1 | 43.4 | 8.0 TB |
+| Decode, host to chips (`load_back_tokens`, full KV) | 201.4 | 35.8 | 6.6 TB |
+| Decode, evicted from chips (`evicted_tokens`; written to host unless a host copy is kept) | 203.9 | 36.2 | up to 6.7 TB |
+| Prefill computes (`prefill_effective_tokens`, input) | 32.4 | 5.8 | |
+| Recall, decode host to prefill host (`offloadflow.py`) | 52.0 | | 1.7 TB |
+| Push, prefill host to decode host, new to the decode | 27.0 | | 0.9 TB |
+
+- Each engine moves 200M to 275M tokens between its chips and its own host in 45 minutes, a quarter to a third of
+  the prompt tokens it serves, in each direction. The traffic between the engines' host pools (push and recall) is
+  a fifth of that, and the new KV the prefill sends to the decode is the 32M it computed plus whole contexts for
+  the conversations the decode no longer holds.
+- The reason is the same on both: 64 lanes of about 150K tokens are a working set of 9.6M tokens against chip
+  pools of 6.18M (prefill) and 6.61M (decode). LESSONS (2026-12-09) already found that the host share of hits is
+  what a pool of that size gives for a cyclic workload under any eviction order. I am not reopening the order.
+
+Where a request waits (same counters, per request, mean):
+
+| | Prefill | Decode |
+|---|---|---|
+| Queue time | 1.66 s | 6.5 s |
+| Wait for the decode's pre-allocation (`kv_transfer_alloc_ms`) | | 5.1 s |
+| KV transfer, first pages handed to the sender to the last read done (includes the prefill's later chunks) | 0.67 s | |
+
+Scheduler loop time by stage (share of wall, rank 0):
+
+| Stage | Prefill | Decode |
+|---|---|---|
+| `process_batch_result` (waits for the forward) | 37.8% | 48.0% |
+| `get_next_batch_to_run` (admission: eviction, load-back) | 30.9% | 4.2% |
+| `run_batch` | 4.1% | 25.6% |
+| `process_queue` (bootstrap, transfers, pre-allocation, the offload's steps) | 10.0% | 22.1% |
+| other | 16.2% | 1.1% |
+| idle | 1.5% | 0.1% |
+
+- The wire is not where time goes: 0.67 s per request against 5.1 s waiting for the decode to pre-allocate, and
+  that wait is the decode at its cap (70% of the phase), not a transfer. The decode's `process_queue` share runs
+  while its device steps (device busy 96% when it has work, closed on 2026-12-15).
+- On the prefill a third of the loop is admission (making room and loading back); this is the 271M-token rewrite
+  traffic of the last entries, and `kd64` tests removing it.
