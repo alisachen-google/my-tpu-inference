@@ -10213,3 +10213,87 @@ host-only room at 80 GB), and the earlier log has 1P:2D at 56 lanes cap 5 bound 
 prefill) to run against `hi2d5`. Prediction: prefill host writes -80% or more, requests per second +5% to +20%,
 27.5K to 31K tokens/s per chip at p90 255 to 270. Falsifier: under +3% against `hi2d5` (then write-back is not
 what limits the prefill at 56 lanes).
+
+### 2026-12-20 07:36 UTC: a removable duplicate on the prefill (pushed sessions wait behind copies of chip KV); code change with unit tests; the decode pool is merged with the extension today
+
+**Finding (mid-run sample of the control `sd64c` = `j-03ff5554-03a3-49ee-bfbc`, minute 10 on, few samples; the
+whole-run table follows when the run is collected).** The page sample marks pages whose stamp is before the
+clock's origin (`v`): sessions the prefill has pushed, the decode has stored, and the prefill has stamped as its
+next victims.
+
+| prefill host pool, 64 lanes, pools 72 / default | tokens |
+| --- | --- |
+| host pool in use | 11.86M |
+| of it stamped next victim (pushed and stored on the decode) | 2.44M (21%; 33% of the host-only pages in the kind by rank table) |
+| of those also on the decode | 97% |
+| copies of chip-held KV on the prefill host ("both") | about 3% of the pool |
+
+So a fifth to a third of the prefill's host pool is a second copy of what the decode holds, and it is waiting to
+be evicted. Of those 2.36M shared tokens the decode ranks 0.52M young, 0.97M middle and 0.87M old in its own
+order: both engines are about to drop part of the same pages.
+
+**Why (code).** `UnifiedTreeCore.drive_host_eviction` under write_back first runs
+`_reclaim_full_host_duplicates` (host copies of nodes the chips hold) and only then the full-KV component's walk
+over host leaves, which is where the stamped sessions come first. As long as copies of chip KV exist, the stamped
+sessions are not reached. The copies taken in front of them are exactly the ones whose loss costs a write at the
+next chip eviction (254M tokens of host writes a run at 64 lanes; 3.5 microseconds of scheduler time per token,
+06:36 entry).
+
+**Change (branch `muse-main-pd-victims-first`, `9f7ee51b9d`, local, on top of the counter branch
+`bc26eb8cae`; nothing under `sglang_tpu` changes, so the compile archive still hits).** The full-KV host walk
+gets a mode that stops at the first leaf that is not a declared victim (`is_declared_victim`: a stamp before the
+clock's origin); the core runs it in front of the duplicate reclaim. Order under host pressure on the prefill is
+now: sessions a decode stores, then copies of chip KV, then the oldest host-only sessions. No switch. A core that
+keeps its host duplicates (the decode) or a run with `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1` is unchanged.
+The walk follows a pushed session up its chain (the existing `on_host_leaf_added` hook feeds the walk's heap).
+A session read again takes fresh stamps and is kept like any other. Python tree core only (the one a TPU
+allocator resolves to).
+
+Unit tests (`test_decode_dram_offload_push.py::TestStoredSessionsLeaveBeforeHostDuplicates`, 8 tests): a stored
+session leaves before a copy of chip KV; demand beyond the stored sessions takes copies, then the oldest; stored
+sessions leave in the order they were stored (unique stamps, the same on every rank); a two-node chain leaves
+whole before any copy; a stored session read again is kept; without a stored session copies still go first; a
+session whose push is in flight stays; a core that keeps its duplicates never gives up a copy. On the unchanged
+tree 3 of the 8 fail (the three that state the new order), 5 pass. Wide run of the offload, decode host cache and
+cache-tree suites on both trees: in progress.
+
+**Cost to expect.** A pushed session that returns to the prefill before its copy would have been evicted (it sat
+100 s to 166 s in the control) now needs a recall from the decode (1.7 s mid-run, 1.0 s of it reading).
+
+**Predictions, written before the runs.**
+
+- Static stress pair (24 conversations of 128K growing over 4 rounds, 8 at a time, 48 fresh short prompts a
+  round, prefill host pool 10 GB a rank so that half the conversations live only on the decode; control
+  `bc26eb8cae` against `9f7ee51b9d`, same hour): no failed request; values right per round inside the control's
+  band and cached rounds level with the fresh round; time per push, per recall and per landing within 15% of the
+  control's; round times within 10%; stamped stock on the prefill near zero in the change. Falsifier: a failed
+  request, a cached round more than 8 values under the fresh one, or transfer times up by more than 15%.
+- AgentX pair at 64 lanes, pools 80 / 88, same hour: stamped stock from 20% to 33% of the prefill host pool to
+  under 3%; copies of chip KV on the prefill host from 1.0M to 2.5M to 4.5M tokens; prefill host writes -15% to
+  -45%; `evict_for_alloc` + `ack_wait` + `sync_wait` down 5 to 15 points of scheduler time; tokens recalled
+  +0% to +25%; recomputed tokens within 15%; requests per second +0% to +4% (one pair gives the sign only); p90
+  interactivity within 3%. Falsifier: recomputed tokens +20% or more, throughput -3% or worse, or the stamped
+  stock not falling.
+
+**User's question: is the decode's DRAM an extension of the prefill's DRAM, separate from the decode's own
+HiCache? Today it is not: the two are merged.** The push receiver takes the decode's HiCache host pool
+(`anchor_host_pool(cache)`), makes room with `cache.evict_host` on the decode's own tree, and publishes the
+push with `insert_host_prefix` into that tree (`pd_decode_swa_hicache.py:511`: "This host pool also holds the
+prefixes the prefill pushed for recall"). There is one `hicache_size` and one eviction order for both. Measured
+consequences: the decode's own cache of the conversations in flight takes about 12M tokens first and the
+extension gets the remainder (1.5M of 13.2M tokens by default, 5.2M at 88 GB); the decode's own landings evict
+the prefill's sole copies, and the prefill has no say in the order. What the merge buys: a push sends only the
+tail the decode lacks (23M to 31M of 65M to 68M pushed tokens a run), and the decode's own copy doubles as the
+prefill's backup.
+
+Two ways to separate them:
+
+| | separate pool and index | one allocation, separate owner, budget and eviction order |
+| --- | --- | --- |
+| extension capacity | fixed, its own | fixed, its own |
+| who evicts extension KV | the extension's order only | the extension's order only |
+| push bytes | whole sessions, 2 to 3 times today's | tails, as today |
+| same tokens twice on the decode host | yes, until the decode's copy ages out | no, a shared page is counted once |
+| code | new pool, new index, transfer registration | owner tag on nodes, two budgets, eviction by class |
+
+Plan: the second, after the prefill change above is measured; the first if the user wants the strict split.
