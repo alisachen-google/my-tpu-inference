@@ -10905,3 +10905,47 @@ is not even always enough. The change stays on its local branches and is not ado
 "arbitrary"), about 7 s at cap 16. A shorter cadence lets the same protection hold with a smaller stock and should
 cut the 1.44M tokens evicted before any decode held them. It is an edit under `sglang_tpu`, so the first run of it
 compiles cold (about 50 minutes of boot), and it needs CPU unit tests first.
+
+### 2026-12-20 11:30 UTC: 1P:2D cap 4 at 80 lanes: 30,283 at p90 304.8; too many lanes for this cap
+
+`hi2d4k80` = `j-c30d9782-2a89-4f4a-921f` (1P:2D + filler, 80 lanes, cap 4, prefill pool 80 GB with host copies
+kept, 12 chips counted, timed 10:35 to 11:20 UTC), next to the cap-5 run `hi2d5k68` = `j-efbe1744-493d-43c3-8fad`
+(68 lanes, timed 09:59 to 10:45). Different cap and lanes: two points of one curve, not a control and a change.
+
+| Metric | `hi2d5k68` (cap 5, 68 lanes) | `hi2d4k80` (cap 4, 80 lanes) | Difference |
+|---|---|---|---|
+| tok/s per chip | 31,598 | 30,283 | -4.2% |
+| Requests per second | 2.367 | 2.197 | -7.2% |
+| Tokens per request (K) | 160.2 | 165.4 | +3.2% |
+| Interactivity p90 / p50 | 270.0 / 306.6 | 304.8 / 352.1 | +12.9% / +14.8% |
+| First-token wait mean / p90 (s) | 11.5 / 21.6 | 27.1 / 29.5 | +135.7% / +36.6% |
+| Cache read | 96.90% | 96.82% | -0.08 pt |
+| Recomputed, full KV gone (M tokens) | 2.97 | 4.09 | +37.7% |
+| Recalled from the decode (M tokens) | 77.9 | 67.2 | -13.7% |
+| Decode at cap | 74.1% | 86.2% | +12.1 pt |
+| Decode rows running | 4.3 of 5 | 3.7 of 4 | |
+| Waiting for a decode slot (mean) | 6.3 | 40.0 | +534.9% |
+| Lanes with a request in the server (mean) | 18.9 of 68 | 51.8 of 80 | |
+| Prefill chip busy | 75.8% | 76.7% | +0.9 pt |
+| Failed requests in the timed phase | 0 | 0 | |
+
+Prediction check: decode at cap 85% or more: holds (86.2%). 2.35 to 2.55 requests/s: **misses** (2.197). 30.5K to
+34K: **misses** by 0.7% (30,283). p90 312 to 322: **misses** (304.8). First-token wait mean 10 to 25 s: misses
+(27.1). **Falsifier tripped** on its p90 arm (under 305) by 0.2; not on its throughput arm (under 29.5K).
+
+Why the capacity estimate was high: I took two decodes as twice the 1P:1D decode of `hi1d4b` (1.26 requests/s at
+p90 317). Here each decode gave 1.10: rows 3.7 of 4 against 3.9, a row 4% slower (p90 304.8 against 317.3; each
+decode also takes half of 2,165 pushes and serves 67M recalled tokens), and requests 3% larger.
+
+Reading: the decodes bind and 40 requests wait for a slot on average, so 80 lanes buys first-token wait (27 s, one
+short request waited 667 s), not tokens. At cap 4 about 60 lanes would give the same tokens per second.
+
+Against the references at p90 304.8 (each a straight line between its two measured neighbours): my capped
+aggregated runs 29,199 (**+3.7%**), `devjain-tp-best` 21,092 (+43.6%), the other aggregated sheets 22,520 (+34.5%).
+One run; the reference runs are from 2026-12-13 on gsc. The cache hit rate moved by 0.08 points.
+
+| 1P:2D point (measured, one run each) | tok/s per chip | p90 | First-token wait mean (s) | Against my capped aggregated runs (interpolated) |
+|---|---|---|---|---|
+| cap 4, 80 lanes `j-c30d9782-2a89-4f4a-921f` | 30,283 | 304.8 | 27.1 | +3.7% |
+| cap 5, 68 lanes `j-efbe1744-493d-43c3-8fad` | 31,598 | 270.0 | 11.5 | +0.5% |
+| cap 5, 56 lanes `j-a16e2f56-6012-44c8-8b97` | 29,124 | 274.4 | 6.5 | -6.9% |
