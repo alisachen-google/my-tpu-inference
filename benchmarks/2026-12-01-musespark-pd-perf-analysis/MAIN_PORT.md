@@ -11413,3 +11413,74 @@ Also submitted: `hi3d3v8k` = `j-49625bd5-7d71-4245-8c93` (1P:3D, 88 lanes, cap 3
 Prediction: 2.6 to 2.9 requests/s, 26K to 29.5K tok/s per chip at p90 325 to 355, first-token wait mean 15 to 35
 s, prefill chip busy 80% to 92%. Falsifier: under 25K or p90 under 315. References at p90 340 (interpolated):
 the sheet 21,996, my capped aggregated runs 27,280.
+
+### 2026-12-20 14:33 UTC: push cadence in the replay: neutral, and its premise was wrong; refused pushes hold the prefill's four push places (fix with unit tests, static check submitted)
+
+**AgentX pair of the cadence change.** Same hour, 1P:1D, 64 lanes, cap 16, pools 80 / 88, eviction counter on, 2,700
+s: control `cda64c` = `j-fc71c2a2-4221-47f7-b110` (tree `dd9cc92483`, timed 13:26 to 14:11 UTC), change `cda64f` =
+`j-ccc33f81-9bb8-4bd5-8dbe` (tree `713c9a8fdf`, timed 13:27 to 14:12). Measured, one pair (a sign, not a size).
+
+| Metric | Control | Cadence 4 | Gain | Prediction |
+|---|---|---|---|---|
+| tok/s per chip | 39,184 | 38,719 | -1.2% | |
+| Requests per second | 2.011 | 2.023 | +0.6% | -1% to +3%: holds |
+| Interactivity p90 / p50 | 139.3 / 154.7 | 139.9 / 154.8 | +0.4% / +0.1% | within 2%: holds |
+| First-token wait mean / p90 (s) | 11.9 / 20.5 | 13.2 / 24.2 | +10.9% / +18.0% | |
+| Cache read | 96.91% | 96.82% | -0.09 pt | +0.0 to +0.2: misses |
+| Recomputed, full KV gone (M tokens) | 2.04 | 2.13 | +4.4% | -10% to -40%: **misses** |
+| Push, offered to settled (s) | 8.23 | 8.11 | -1.4% | 2.5 to 4.5: **misses** |
+| Landing on the decode, granted to finished (s) | 0.349 | 0.164 | -53.0% | |
+| Pushes declined | 71 | 73 | +2.8% | under 40: **misses** |
+| Prefill host evictions of sessions no decode holds (M tokens) | 0.21 | 0.002 | -99% | halved: holds (the control had 1.44M at 10:15) |
+| Failed requests in the timed phase | 0 | 0 | | |
+
+Falsifier (p90 -3% or worse, the not-held evictions not halved, recomputes up 15%) not tripped, but the mechanism
+I predicted did not happen: the push still takes 8 s. The change halves the landing wait and nothing else moves.
+**Not adopted** (no measured gain); the branch stays local. Both jobs deleted.
+
+**Why the push takes 8 to 10 s: it does not. Refused pushes hold the places.** My statement "a push takes 9 s
+because the decode acts every 16 iterations" was wrong: a decode round is 0.3 s at most. From the per-sample
+counters of both engines (`repro/pushdead.py`, `repro/pushphase.py`; 89 to 90 samples a run):
+
+| Measure | `vfa64c` (10:18) | `cda64c` | `cda64f` |
+|---|---|---|---|
+| Pushes in flight on the prefill, mean of 4 | 3.51 | 3.46 | 3.50 |
+| of them refused by the decode, registration not drained | 2.55 | 2.48 | 2.74 |
+| of them live | 0.96 | 0.98 | 0.76 |
+| Time a refused push holds its place (s) | 97 | 96 | 101 |
+| Time a stored push takes (s, from 30 s samples: coarse) | 3.2 | 2.9 | 2.3 |
+| Samples with all 4 places held by refused pushes | 29% | 36% | 36% |
+| Pushes stored / declined in the phase | 804 / 70 | 891 / 69 | 877 / 73 |
+
+Every decline is a tail push whose prefix the decode had dropped (`prefix_missing` equals `declined`). The decode
+reads nothing of it, so the prefill's source registration only ends at a native deadline about 100 s later
+(`poll_host_reads` stays None; `cancel_unposted_sources` is a no-op on Raiden), and
+`retire_settled_pushes` keeps the push in `_pushes` until then. `_start_push_if_agreed` counts it against
+`MAX_INFLIGHT = 4`. So 7% of the pushes take 2.5 of the 4 places, and for a third of the run no push can start
+at all, which is when the prefill evicts sessions no decode holds.
+
+**Fix (unit tests first).** `c9be7577fb` on branch `muse-main-pd-push-places` (worktree `wt-pd-places`, on
+`dd9cc92483`, local): once every rank holds the refusal (an agreed column in the existing reduce), the push is
+marked refused and no longer counts among the pushes in flight. Its host path stays locked and its registration
+tracked until the read drains, exactly as before, and it settles as declined then, so no page the transport may
+still read is released, a session is never registered twice (a tracked push keeps its leaf out of the pick), and a
+flush still waits for it. Refused pushes that drain have a bound of their own (`MAX_REFUSED_DRAINING = 8`), as
+each still pins its session. Eight new tests in `test_decode_dram_offload_push.py`
+(`TestRefusedPushGivesItsPlaceBack`): the next push starts while the refused one drains; the place stays taken
+until the decode answers; a stored push keeps its place; a refusal known to some ranks only keeps the place; the
+drained push settles as declined and unpins; the bound; the engine is not idle while one drains; an unanswered
+push gives its place back at the timeout. They fail on the unchanged source. Push file 64 passed, recall file 56,
+stock diag 26; format clean; lint findings identical before and after (23).
+
+Static stress check: `kv128k-plc` = `j-b9869e6b-fad0-41f1-903a` (prefill host pool 10 GB as in the controls; a
+first submission `j-1c795bde-9847-4144-b2d6` had 16 GB by my mistake, found by `cmp-recipe` while it was queued,
+deleted). Prediction: 0 failed requests, cached rounds from cache, right answers 70% or more of 432 (controls
+74.2%), push, recall and landing times within 15% of the controls. The static run has no declined push, so it only
+shows the normal path is unchanged; the refused path is covered by the unit tests and by the replay. Falsifier: a
+failed request, a cached round recomputed, right answers under 70%.
+
+Prediction for the AgentX pair that follows (control `dd9cc92483`, change `c9be7577fb`, 1P:1D, 64 lanes, cap 16):
+live pushes in flight 1.0 to 1.5 to 3.0; samples with no place free under 5% (from 79% to 83%); pushes started +10%
+to +60%; prefill host evictions of sessions no decode holds stay under 0.3M; recomputed tokens -5% to -30%;
+requests/s -1% to +3%; cache read -0.05 to +0.15 points; p90 within 2%. Falsifier: p90 -3% or worse, recomputed
+tokens +15% or more, a failed request, or samples with no place free still above 40%.
