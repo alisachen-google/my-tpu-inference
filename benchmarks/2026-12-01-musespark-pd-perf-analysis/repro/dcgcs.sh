@@ -7,6 +7,9 @@
 state() {
   f=$(timeout 120 gsutil ls "gs://cloud-devkit/jobs/$1/logs/_markers/**" "gs://cloud-devkit/jobs/$1/outputs/**" 2>/dev/null)
   if echo "$f" | grep -q 'profile_export.jsonl$'; then echo done
+  # Every pod that started has finished and no export exists: the job stopped (failed, lost its nodes, or is a
+  # static check that writes no export). Read `cdkx job desc` for which.
+  elif [ "$(echo "$f" | grep -c '\.finished$')" -gt 0 ] && [ "$(echo "$f" | grep -c '\.finished$')" -ge "$(echo "$f" | grep -c '\.started$')" ]; then echo "stopped($(echo "$f" | grep -c '\.finished$'))"
   elif echo "$f" | grep -q '/\.steady_ended$'; then echo ended
   elif echo "$f" | grep -q '/\.steady_started$'; then echo timed
   elif echo "$f" | grep -q '/\.warmup_started$'; then echo warmup

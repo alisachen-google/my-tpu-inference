@@ -10533,3 +10533,51 @@ keep ahead of eviction. Sample by sample (all lines of a sample merged) it reads
 (1.2M to 2.2M tokens over the last eight samples of each run), but the stock does run out at moments, and at those
 moments an eviction takes a session the decode does not hold. So the 10 s push time can cost recomputes; how many is
 not measured yet.
+
+### 2026-12-20 08:58 UTC: 1P:2D cap 5 with host copies kept: the prefill's waits fall 27 points, throughput +2.8%; the limit is the lanes
+
+`hi2d5k` = `j-a16e2f56-6012-44c8-8b97` (prefill pool 80 GB, `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`) against
+`hi2d5` = `j-b6d3f53c-082d-4e5a-aa0d` (prefill pool 72 GB, reclaim on), both 1P:2D + filler, 56 lanes, cap 5,
+12 chips counted, tree `bc26eb8cae`, 2,700 s; timed 08:04 to 08:50 UTC against about an hour earlier, so the pair
+gives a sign and not a size, and it changes two things (pool 72 to 80, copies kept).
+
+| Metric | `hi2d5` | `hi2d5k` | Gain |
+|---|---|---|---|
+| tok/s per chip | 28,319 | 29,124 | +2.8% |
+| Requests per second | 2.198 | 2.285 | +4.0% |
+| Interactivity p90 / p50 (tok/s) | 275.5 / 327.0 | 274.4 / 317.4 | -0.4% / -2.9% |
+| First-token wait mean / p90 (s) | 7.2 / 15.8 | 6.5 / 11.3 | -9.7% / -28.5% |
+| Long requests, first-token wait p90 (s) | 34.9 | 25.1 | -28.1% |
+| Cache read | 96.96% | 96.98% | +0.02 pt |
+| Recomputed, full KV gone (M tokens) | 2.89 | 2.83 | -2.1% |
+| Tokens written to the prefill's host (M) | 220.0 | 28.6 | -87.0% |
+| Prefill waits: evict for allocation / ack / sync / load-back (share of the phase) | 14.8% / 13.8% / 7.7% / 5.9% | 7.0% / 6.7% / 0.5% / 1.2% | -7.8 / -7.1 / -7.2 / -4.7 pt |
+| Recalled from the decode (M tokens) | 59.5 | 51.3 | -13.8% |
+| Pushes started | 1,250 | 1,955 | +56.4% |
+| Decode at cap (share of the phase) | 40.1% | 47.4% | +7.3 pt |
+| Decode rows running (mean of 5) | 3.5 | 3.6 | +2.9% |
+
+Prediction check: host writes -80% or more: **holds** (-87%). Requests per second +5% to +20%: **misses** (+4.0%).
+27.5K to 31K at p90 255 to 270: throughput inside, p90 above the range (274.4). Falsifier (under +3% in tok/s per
+chip): **tripped by 0.2 points** (+2.8%). The cache hit rate did not fall.
+
+Why 27 points of prefill waits bought 4% more requests: the engines are not the limit at this point. On average
+9.3 of the 56 lanes have a request in the server; the other lanes are between turns. A request spends 6.5 s to its
+first token and the rest decoding at 3.6 rows of 5 a decode. Removing prefill waits shortens the first-token wait
+(it did: -10% mean, -28% p90) and returns each lane a few seconds earlier, which is a few percent of a lane's cycle.
+My reading of `hi2d5` ("the prefill binds") was wrong: the decode rows are empty because requests are not there,
+not because the prefill holds them.
+
+So the lever at this layout is lanes. Decode output at cap is 1,483 tok/s a decode against 1,196 on average, so
+the two decodes have room for 2.83 requests/s (+24%).
+
+Prediction for `hi2d5k68` = `j-78a35f08-a822-455b-90fa`, the same settings at 68 lanes (+21%): 2.55 to 2.85 requests/s, 31.5K to 35.5K tok/s
+per chip at p90 250 to 270, first-token wait mean 8 to 20 s, decode at cap 70% to 90%. Falsifier: under 30.5K
+(then the prefill does bind near 2.3 requests/s) or p90 under 245. For reference at this interactivity: my capped
+aggregated runs 32,222 at p90 250 and 30,955 at 283; the `devjain-tp-best` sheet 25,462 at 252.8.
+
+`hi23d4` = `j-d3fad6d1-ffef-4aef-ac74` failed 14 minutes after creation: two of its spot nodes were lost
+("Workload eviction triggered due to multiple TAS assigned node failures"), a replacement node came up without the
+bucket-mount driver, and the JobSet reached its restart limit. Not a fault of the run; resubmitted unchanged as
+`j-a6a5a168-8f58-45bf-bcde`. My state reader printed "boot" for the dead job for 25 minutes; it now prints
+"stopped" when every started pod has finished without a result.
