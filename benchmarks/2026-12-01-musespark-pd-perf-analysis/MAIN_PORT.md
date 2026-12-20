@@ -10187,3 +10187,29 @@ Predictions: `hi2d5` 26.0K to 27.5K at p90 258 to 270 (falsifier: under 25.0K, t
 small caps); `hi1d4` 21K to 24K at p90 290 to 310. Replicate pair at 72 lanes submitted 06:07 UTC: `sd72c` =
 `j-c41e2bff-127f-40f5-b7c1` (control) and `bp72c` = `j-06a90958-5d70-43d1-ad5e` (pools 80 / 88); prediction +3% to
 +8% throughput, recomputes -35% to -60%.
+
+### 2026-12-20 06:36 UTC: correction to the mirror test, and a high-interactivity run that uses it
+
+**Correction.** `kd64` ran the prefill with a 72 GB host pool (its stored recipe: `hicache_size` 72 on the
+prefill, 88 on the decode), not 80 as the entry above says. So against `bp64` (80 / 88) two things differ: the
+prefill pool (13.67M against 12.30M tokens) and the kept copies. Of the 6.0M tokens of distinct prefill KV lost,
+1.4M is the smaller pool and about 4.6M the kept copies (5.50M tokens held on chips and host). The reading stands
+with that caveat: 223M tokens of host writes saved, pushes and recalls doubled, throughput level, p90
+interactivity lower. The price of write-back on the prefill, from the same two runs: `evict_for_alloc` +230 s,
+`sync_wait` +340 s, `ack_wait` +204 s for 223M tokens, about 3.5 microseconds of scheduler time per token.
+
+**What that price means for the decode's duplicates.** Reclaiming the decode's host copies of chip-held KV
+(`keeps_full_host_duplicates = False`) would free up to 4.4M tokens of its host pool, and every token leaving
+its chips without a host copy would then need a write: between 100M tokens a run (only as much as the host pool
+takes in) and 204M (all chip evictions), which at 3.5 microseconds is 350 s to 714 s of a 2,700 s decode loop
+(13% to 26%), against a gain of at most +4% (what 4M to 5M more tokens bought at 72 lanes, less at the larger
+pools). The decode's host copy costs no write to make: a transfer arrives in host memory and is loaded to the
+chips from there. Not implemented; this arithmetic is the reason.
+
+**Where the same switch should pay: few lanes, where the set fits.** At 48 to 56 lanes the conversations in
+flight are 7.9M to 9.2M tokens, which the prefill holds even with its copies kept (chips 6.2M plus about 8M of
+host-only room at 80 GB), and the earlier log has 1P:2D at 56 lanes cap 5 bound by the prefill. Submitted
+`hi2d5k` (1P:2D, 56 lanes, cap 5, prefill pool 80 GB and `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1` on the
+prefill) to run against `hi2d5`. Prediction: prefill host writes -80% or more, requests per second +5% to +20%,
+27.5K to 31K tokens/s per chip at p90 255 to 270. Falsifier: under +3% against `hi2d5` (then write-back is not
+what limits the prefill at 56 lanes).
