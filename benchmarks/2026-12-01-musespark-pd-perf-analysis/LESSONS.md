@@ -2181,3 +2181,48 @@ cluster, 1P:1D, cap 16, 2,700 s, stock counter on). Tables in `MAIN_PORT.md`, 20
   all rows run. *Two averages over a run do not show that two things happen at the same time; cross-tabulate.*
 - **Next idea.** If 2P:3D at cap 4 lands at 28.5K or more at p90 300 to 320, run it at cap 5 and 6: that is the
   line that can pass the capped aggregated runs above p90 250.
+
+### 2026-12-20 11:59 UTC: the eviction-order change lost in the replay; 1P:2D at caps 4 to 6; a target I could not find for hours
+
+- **A change can pass its unit tests and its static check and still lose end to end.** Evicting pushed sessions
+  before host copies of chip KV did what it said in the static workload (stamped pages 67% to 0%, transfer times
+  level, accuracy level over two pairs) and in the replay doubled the stock it was meant to remove (1.52M to 3.38M),
+  doubled the pushes and cost 5.8% of requests/s and 7.5% of p90. Trace-based why: the pusher refills the stock
+  whenever the host is short, so the reclaim of host copies is never reached; the copies stay and sessions shuttle
+  between the engines. *A static workload has no steady refill; a change to an eviction order has to be judged
+  where the producer of the evicted class keeps producing.*
+- **I had already measured this outcome.** The "keep copies" mirror test of 2026-12-19 gave the same picture
+  (writes -88%, distinct prefill KV down a quarter to a third, pushes and recalls doubled). I predicted host
+  copies of 2.5M to 4.5M and got 5.3M, because I assumed the stock runs out between pushes. *Before predicting a
+  change in an order of eviction, ask what refills each class and how fast.*
+- **A counter written for one question answered another.** The host-eviction counter was meant to show the change
+  working; what it showed is that the default loses 1.44M tokens a run from sessions no decode holds yet (up to two
+  thirds of the recomputes), with a push taking 9 s for a 0.35 s read. That is the next change (decode agreement
+  round 16 to 4 iterations).
+- **A pass criterion of mine was wrong, and the control showed it.** "No cached round more than 8 answers under
+  the fresh one" tripped for the change in the first static pair and for the unchanged control in the second. The
+  right criterion compares change and control over the pooled cached rounds. *Run the criterion on the control
+  before trusting it.*
+- **A launcher default was missing and cost three runs their clean result.** The prefill fails a request that
+  waits 300 s for the decode's pre-allocation; earlier runs had the 3,600 s value only because I typed it. Three
+  1P:1D runs lost 5 to 21 requests in their timed phase. The launcher now sets it. *A setting typed by hand in
+  every run is a default that has not been written down yet.*
+- **Cap 5 pays for cap 6.** Rows pad to 16 / 24 / 32 / 48 / 64 and cap 5 is 20 rows: 1.27 requests/s a decode
+  against 1.26 at cap 4 and 1.41 at cap 6, at the interactivity of cap 6. I predicted 1.42 from a run whose rows
+  were rarely full, with the padding already in my own log. *Use caps 4, 6, 8, 12, 16.*
+- **At caps 4 to 6 one prefill feeds two decodes.** Prefill chips are 36% busy at 1P:1D cap 4 and 76% to 85% at
+  1P:2D. Measured: 30,283 at p90 304.8, 31,598 at 270.0, 33,275 at 246.2. My estimates of two decodes as twice one
+  were 8% to 13% high each time (each decode also takes pushes and serves recalls; at cap 6 the prefill is the
+  bound at 85% busy). The cache hit rate is 0.3 points lower at cap 6.
+- **More lanes than the decodes can serve buy only first-token wait.** Cap 4 at 80 lanes: 40 requests waiting for
+  a slot, first-token wait 27 s, one short request waited 667 s, and no more tokens than about 60 lanes would give.
+- **I looked for the user's target in the wrong kind of object.** `exos-muse-spark-agg-knobs` is a recipe name
+  (shown as a dash column); I searched dashes, sheets and tags, asked the user for an id and went on with my own
+  references. `cdk job list -a -H -r <recipe>` finds it in one call. Against it the 1P:2D points are +17% to
+  +25%. *A name read off a dash can be any column of it: recipe, tag, bench name, user.*
+- **I extended a fitted line past its data and the repo already had the point.** "An 8-row decode program would be
+  about p90 490" came from a line through 16 to 64 rows; cap 2 with 4-token verify is 8 rows and was measured at
+  294.8 on 2026-12-13, the same 10 ms step as 16 rows. Corrected within minutes, after grepping.
+- **Next idea.** The P/D decode's step at 16 rows and fewer is 2 to 3 ms longer than the aggregated engine's.
+  With 8-token verify it does not use the fused draft kernels (enabled for 4-token verify only); a static accuracy
+  pair with them on is running, then 1P:3D at cap 2.
