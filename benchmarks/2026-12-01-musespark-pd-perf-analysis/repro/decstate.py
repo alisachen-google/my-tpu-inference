@@ -19,7 +19,10 @@ for t in range(A, B + 1):
         v = by[t]; n = len(v); last = (sum(q[0] for q in v) / n, max(q[1] for q in v), max(q[2] for q in v), max(q[3] for q in v)); last_t = t
     if last is None: continue
     r, p, x, q = last
-    if t - last_t > 5: r = 0
+    # The decode logs a line every few steps (3 a second at cap 1, 1.3 at cap 16): a second with no line after a
+    # second with no line is a decode that ran no step, whatever its last line said. (Was 5 s: at cap 1 the idle
+    # spans, 2.8 s on average, counted as 'at cap'.)
+    if t - last_t > 1: r = 0
     tot += 1; inserver += min(r, cap) + p + x + q; e = cap - min(r, cap); empty_all += e
     if r >= cap - 0.5: k = "at cap, requests waiting" if (p + q) > 0 else "at cap, none waiting"
     elif p > 0: k = "below cap, requests waiting for pre-allocation"

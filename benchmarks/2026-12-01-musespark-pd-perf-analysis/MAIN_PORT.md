@@ -11733,3 +11733,69 @@ tree. Resubmitted as `c12l56p` = `j-545b6e53-9440-47d3-bff9` (tree `bc26eb8cae`)
 cap 16 control `j-6796fd31-43e0-463e-99cc`: profile `12:4:64` for `16:4:64`, 56 lanes for 64, the tree, and the
 counter switch absent. Prediction and falsifier unchanged (37.0K to 38.2K at p90 163 to 170; falsifier under
 36.3K or p90 under 160).
+
+### 2026-12-20 17:22 UTC: 1P:5D at cap 1 gains 1%, not 11%: the decodes run out of requests; "decode at cap" hid it; two runs with more lanes submitted; 256K pair of the push-places fix identical
+
+**1. 1P:5D, cap 1, 8-token verify, kernels on: 15,078 at p90 554.6. The falsifier (under 15.3K) is tripped.**
+`hi5d1v8k` = `j-e687af02-7be9-4b45-a886`, 24 chips, 68 lanes, timed 15:59 to 16:45, one run, measured; 0
+failed of 6,943 records. Against the same cap on three decodes (`j-448607f7-235c-43ab-8d63`, 16 chips, 40 lanes):
+
+| Metric | 1P:3D | 1P:5D | Gain | Predicted for 1P:5D |
+|---|---|---|---|---|
+| tok/s per chip | 14,930 | 15,078 | +1.0% | 15,800 to 17,000: missed |
+| Requests/s | 1.499 | 2.268 | +51.3% (chips +50%) | 2.35 to 2.55: missed by 3.5% |
+| Requests/s a decode | 0.500 | 0.454 | -9.3% | |
+| Output tok/s a decode | 533 | 493 | -7.5% | |
+| Interactivity p90 / p50 | 567.9 / 677.9 | 554.6 / 660.8 | -2.3% / -2.5% | 555 to 575 / 665 to 685: just under |
+| First-token wait mean / p90 (s) | 9.3 / 19.1 | 15.0 / 25.0 | +61% / +31% | 8 to 20: held |
+| Cache read | 97.16% | 97.04% | -0.12 pt | |
+| Recomputed (M tokens) | 0.89 | 3.22 | +262% | |
+| Megakernel step, one request (ms) | 5.46 | 5.32 | -2.6% | |
+
+Against the references at p90 554.6 (interpolated): my capped aggregated runs 16,136 (-6.6%); the
+`exos-muse-spark-agg-knobs` sheet 9,158 (+64.6%). Tagged for the dash.
+
+**2. Why: at caps 1 and 2 the decodes sit with no request, and my "decode at cap" column could not show it.** I
+predicted +11% from "decodes at cap 97.5%, prefill 46% busy". The decode's device log says otherwise
+(`repro/stepgaps.py`, new: empty spans of one decode chip by length and by what the decode last reported):
+
+| Run | Layout, lanes, cap | No decode step for 0.2 s or more | Nothing waiting or in transfer | Requests waiting for pre-allocation | Transfer in flight | Of it in the first 5 minutes |
+|---|---|---|---|---|---|---|
+| `j-448607f7-235c-43ab-8d63` | 1P:3D, 40, cap 1 | 15.3% of the window | 11.0% | 3.7% | 0.5% | 168 of 412 s |
+| `j-e687af02-7be9-4b45-a886` | 1P:5D, 68, cap 1 | 18.4% | 10.9% | 6.1% | 1.4% | 157 of 501 s |
+| `j-d5f5d189-46f0-41ec-ac3e` | 1P:3D, 64, cap 2 | 14.5% | 8.9% | 1.9% | 3.7% | 180 of 397 s |
+| `j-49625bd5-7d71-4245-8c93` | 1P:3D, 88, cap 3 | 7.8% | 0.7% | 6.7% | 0.3% | 25 of 211 s |
+| `j-c30d9782-2a89-4f4a-921f` | 1P:2D, 80, cap 4 | 5.1% | 0.3% | 4.4% | 0.3% | 16 of 137 s |
+| `j-fc71c2a2-4221-47f7-b110` | 1P:1D, 64, cap 16 | 0.9% | 0.4% | 0.2% | 0.3% | 21 of 23 s |
+
+- At caps 1 and 2 a decode has **no request anywhere near it for 9% to 11% of the phase** (spans of 2.8 s on
+  average): the lanes are in the replay's pauses (7.3 of 40 and 10.1 of 68 lanes are in the server on average).
+  Two to three minutes of it fall in the first five minutes of the timed phase.
+- With five decodes the prefill is also late more often (6.1% against 3.7%) and the cache does worse
+  (recomputed 3.6 times more, 71M tokens recalled against 5.5M): one prefill's cache now carries 2.27
+  requests/s. So a fourth and fifth decode bought nothing per chip.
+- At caps 3 and 4 the empty time is the prefill being late (4.4% to 6.7%), as the state tables already said.
+- **The tool error.** `decstate.py` reads whole-second stamps and carried a decode's last line forward for up to
+  5 s, so an idle decode kept its last state: "at cap 97.5%" at cap 1 was that. It now carries 1 s (cap 1: 94.7%
+  at cap), which still cannot see spans under 2 s; the device log is the measure of an empty decode, and
+  `stepgaps.py` is run beside it from now on. At cap 3 and above the two tools agree.
+
+**3. So the lever at caps 1 and 2 is lanes, and both runs are submitted (16 chips each).**
+
+- `hi3d2v8k84` = `j-88286878-250a-4f97-a919`: 1P:3D, cap 2, 8-token verify, kernels on, **84 lanes** (was 64:
+  22,079 at p90 433.1, requests/s 2.212). Prediction: requests/s 2.40 to 2.58, 23.9K to 25.7K at p90 425 to 440,
+  first-token wait mean 18 to 32 s, prefill chips 72% to 80% busy, no decode step for 0.2 s or more under 9% of
+  the window. Capped aggregated line at p90 433: 23,336, so +2.4% to +10%. Falsifier: under 23.0K or p90 under
+  415.
+- `hi3d1v8p56` = `j-e66f45be-26ba-46f3-978f`: 1P:3D, cap 1, 8-token verify, **56 lanes** (was 40: 14,930 at
+  p90 567.9, requests/s 1.499), on the profile-change tree `17aba80adb` with no kernel switch passed: the
+  profile must turn the kernels on by itself. Prediction: requests/s 1.58 to 1.66, 15.7K to 16.6K at p90 560 to
+  575, first-token wait mean 12 to 25 s, prefill chips 48% to 55% busy. Capped aggregated line at p90 568:
+  15,112, so +4% to +10%. Falsifier: under 15.2K, or the fused draft program missing from the decode's device log
+  (the profile change did not take effect).
+
+**4. 256K two-round check of the push-places fix: identical.** Control `j-2a4641f0-bdbc-4859-8635`, change
+`j-38136408-ce36-4fa1-9eb1`, 24 prompts: 0 failed requests; round 2 from cache on both (261,376 of 261,557
+tokens); the kept text is the same for all 24 prompts in both rounds (203 right of 288 on each side); 24 pushes
+stored and none declined on both. With the static stress check (item 1 of the 16:03 entry) the fix has passed its
+accuracy checks; the replay pair is in its timed phase.
