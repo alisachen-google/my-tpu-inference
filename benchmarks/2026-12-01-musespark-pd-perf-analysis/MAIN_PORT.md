@@ -10797,3 +10797,44 @@ The per-file result lines are identical in 238 files; the one that differs is th
 base, 64 on the change: the eight new tests). The 330 failures and 8 errors are there on both trees (this
 container has no TPU runtime and the host's numpy is broken for some native wheels); the change adds none and
 removes none.
+
+### 2026-12-20 10:52 UTC: 1P:2D cap 5 at 68 lanes: 31,598 at p90 270, level with my capped aggregated runs at a quarter of their first-token wait
+
+`hi2d5k68` = `j-efbe1744-493d-43c3-8fad` (1P:2D + filler, 68 lanes, cap 5, prefill pool 80 GB with host copies
+kept, 12 chips counted, timed 09:59 to 10:45 UTC) against `hi2d5k` = `j-a16e2f56-6012-44c8-8b97` (56 lanes, timed
+08:04 to 08:50). Stored recipes differ in the lanes only. Other hour: a sign, not a size.
+
+| Metric | `hi2d5k` (56 lanes) | `hi2d5k68` (68 lanes) | Gain |
+|---|---|---|---|
+| tok/s per chip | 29,124 | 31,598 | +8.5% |
+| Requests per second | 2.285 | 2.367 | +3.6% |
+| Tokens per request (K) | 153.0 | 160.2 | +4.7% |
+| Interactivity p90 / p50 | 274.4 / 317.4 | 270.0 / 306.6 | -1.6% / -3.4% |
+| First-token wait mean / p90 (s) | 6.5 / 11.3 | 11.5 / 21.6 | +76.9% / +91.2% |
+| Long requests, first-token wait p90 (s) | 25.1 | 54.0 | +115.1% |
+| Cache read | 96.98% | 96.90% | -0.08 pt |
+| Recomputed, full KV gone (M tokens) | 2.83 | 2.97 | +4.9% |
+| Recalled from the decode (M tokens) | 51.3 | 77.9 | +51.9% |
+| Decode at cap | 47.4% | 74.1% | +26.7 pt |
+| Decode rows running (of 5) | 3.6 | 4.3 | +19.4% |
+| Lanes with a request in the server (mean) | 9.3 of 56 | 18.9 of 68 | |
+| Prefill chip busy | 66.3% | 75.8% | +9.5 pt |
+| Prefill waits: evict for allocation / ack | 7.0% / 6.7% | 9.2% / 8.8% | +2.2 / +2.1 pt |
+| Failed requests in the timed phase | 0 | 0 | |
+
+Prediction check: 31.5K to 35.5K: **holds at the low edge**; p90 250 to 270: holds (270.0); first-token wait 8 to
+20 s: holds; decode at cap 70% to 90%: holds; 2.55 to 2.85 requests/s: **misses** (2.367; the range came from my
+overestimate of a cap-5 decode, corrected at 10:05 to "near 2.5"). Falsifier not tripped. The cache hit rate moved
+by 0.08 points.
+
+Against the references at p90 270.0 (each a straight line between its two measured neighbours): my capped
+aggregated runs 31,454 (**+0.5%**; their first-token wait is 24 to 57 s on average, this run's 11.5 s),
+`devjain-tp-best` 24,016 (+31.6%), the other aggregated sheets 26,759 (+18.1%). This is the first P/D point that is
+not under my capped aggregated runs above p90 250, and it is at cap 5, the cap that pays for six rows and uses
+five. One run; the reference runs are from 2026-12-13 on gsc.
+
+Next: `hi2d4k80` (cap 4) and `hi2d6k80` (cap 6) are in flight. Added cap 8: prediction for `hi2d8k84` = `j-4770e570-8072-463c-9dac` (1P:2D +
+filler, 84 lanes, cap 8, same settings): the prefill binds (two cap-8 decodes would take about 3.2 requests/s, the
+prefill's chips are full near 3.3), 2.7 to 3.0 requests/s, 36K to 40K tok/s per chip at p90 205 to 225, first-token
+wait mean 15 to 35 s. Falsifier: under 34.5K or p90 under 198. My capped aggregated runs read 34.8K at p90 215
+(between 39,511 at 167 and 33.1K at 233).
