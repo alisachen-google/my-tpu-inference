@@ -47,3 +47,21 @@ if len(labels) >= 2:
         same = sum(1 for i in range(N) if a.get((rnd, i)) and b.get((rnd, i)) and a[(rnd, i)][3] == b[(rnd, i)][3])
         both = sum(1 for i in range(N) if a.get((rnd, i)) and b.get((rnd, i)))
         print(f"{labels[0]} vs {labels[1]} {rnd}: identical answers {same} of {both}")
+# Pooled over the rounds served from cache (every round but round1), a label may be given more than once
+# (label=log label=log2 pools the runs under one label would overwrite, so name them a1, a2 and pass POOL below).
+# POOL: labels sharing a prefix up to the first digit are pooled ("control1", "control2" -> "control").
+def pooled(labels_):
+    R = W = M = F = 0; low = 0; n = 0
+    for lb in labels_:
+        for (rnd, i), r in res[lb].items():
+            if rnd == "round1" or i >= N: continue
+            if r is None: F += 1; continue
+            a, b, c, _ = score(r[3], truth(i)); R += a; W += b; M += c; n += 1; low += (a <= 2)
+    return R, W, M, F, n, low
+groups = {}
+for lb in labels: groups.setdefault(lb.rstrip("0123456789"), []).append(lb)
+print("\n| Cached rounds, pooled | Runs | Prompts | Failed | Right of asked | Wrong of stated | Not stated of asked | Prompts with 2 or fewer right |")
+print("|---|---|---|---|---|---|---|---|")
+for g, ls in groups.items():
+    R, W, M, F, n, low = pooled(ls); asked = max(R + W + M, 1)
+    print(f"| {g} | {len(ls)} | {n} | {F} | {R} of {asked} ({100*R/asked:.1f}%) | {W} of {R+W} ({100*W/max(R+W,1):.1f}%) | {M} ({100*M/asked:.1f}%) | {low} ({100*low/max(n,1):.1f}%) |")

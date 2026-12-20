@@ -10630,3 +10630,65 @@ moment: `host_evicted_held_by_decode` (free to lose) and `host_evicted_not_held`
 - Next after `hi2d5k68`: 1P:2D at cap 6 with about 80 lanes, which should load both sides (decodes about 3.3
   requests/s at cap, the prefill's chips above 90% at that rate): expected 2.9 to 3.0 requests/s, 36K to 37.5K
   tok/s per chip at p90 about 250, against 32.2K at 250 on my capped aggregated runs.
+
+### 2026-12-20 09:27 UTC: static replicate of the eviction-order change: accuracy holds over two pairs; AgentX pair submitted
+
+Replicate `vfc2` = `j-59d4eec0-0206-4a7b-a418` (control), `vff2` = `j-53cce270-98cb-4611-921e` (change), same
+settings as the first pair. Values right of 144 by round (round 1 is the fresh compute):
+
+| Run | Round 1 | Round 2 | Round 3 | Round 4 | Failed requests |
+|---|---|---|---|---|---|
+| Control, pair 1 (`vfc`) | 108 | 114 | 106 | 108 | 0 |
+| Change, pair 1 (`vff`) | 117 | 106 | 95 | 105 | 0 |
+| Control, pair 2 (`vfc2`) | 123 | 103 | 108 | 102 | 0 |
+| Change, pair 2 (`vff2`) | 117 | 106 | 111 | 111 | 0 |
+
+Pooled over the cached rounds (rounds 2 to 4) of both pairs, `repro/kvfast_score.py` with the pooled table added:
+
+| Cached rounds, both pairs | Control | Change | Gain |
+|---|---|---|---|
+| Right of asked | 641 of 864 (74.2%) | 634 of 864 (73.4%) | -0.8 pt |
+| Wrong of stated | 99 of 740 (13.4%) | 89 of 723 (12.3%) | -1.1 pt |
+| Not stated of asked | 124 (14.4%) | 141 (16.3%) | +1.9 pt |
+| Prompts with 2 or fewer right | 20 of 144 (13.9%) | 19 of 144 (13.2%) | -0.7 pt |
+| Failed requests | 0 | 0 | |
+
+Transfer times of the replicate (`perreq/kvxfer.py vfc2 vff2`): push offered to settled 0.394 s to 0.382 s (-3.2%),
+recall asked to inserted 0.671 s to 0.662 s (-1.4%), recall read 0.486 s to 0.479 s (-1.4%), landing 0.139 s to
+0.133 s (-4.6%); pushes 251 to 233 (-7.2%), recalls 70 and 71.
+
+Verdict against the replicate's written prediction: right of asked within 3 points (**holds**, -0.8), wrong-value
+rate within 3 points (**holds**, 1.1 lower), no failed request (**holds**). In the replicate alone the change is 3.4
+points above the control (328 against 313 of 432), the opposite sign of the first pair (-5.1), so the first pair's
+deficit was the spread of the check. The criterion I wrote for the first pair ("no cached round more than 8 under
+the fresh one") was wrong: the unchanged control fails it in the replicate (123 fresh, then 103, 108, 102), because
+a fresh round states more of the asked values than a cached round does in every run. The criterion that works is
+change against control over the cached rounds.
+
+What the static check does not show: the stamped stock. The page sample of a 6-minute run has two to four lines; the
+change read 0% of sampled host pages in the first pair and 47% in the replicate (control 67% and 62%). Stored
+sessions leave first only when the host is short, and the static load is short only in bursts. The AgentX pair
+measures it.
+
+**Functionality and transfer time: pass (two pairs). The change goes to AgentX.**
+
+AgentX pair, same hour, 1P:1D, 64 lanes, cap 16, limits 12 / 3, pools 80 / 88, counter on both engines, 2,700 s:
+control `vfa64c` = `j-2667de84-3381-466e-8c5c` (tree `dd9cc92483` = `bc26eb8cae` + the host-eviction counter),
+change `vfa64f` = `j-24916d20-5216-4bad-8d79` (tree `cbc76940d6` = `9f7ee51b9d` + the counter; the counter commit
+was amended since the 09:0x entry so that a failing count takes itself off the tree: 26 and 90 unit tests pass).
+The stored recipes differ in tree and name only, and the control's matches `bp64c` = `j-e0c28f94-4c66-4f74-8562`
+except for the tree. Predictions as written at 07:36: stamped stock under 3% of the prefill host pool; copies of
+chip KV on the prefill host 1.0M to 2.5M-4.5M; prefill host writes -15% to -45%; evict-for-allocation + ack + sync
+waits down 5 to 15 points; recalled tokens +0% to +25%; recomputed tokens within 15%; requests/s +0% to +4%; p90
+within 3%. Falsifier: recomputes +20% or more, throughput -3% or worse, or the stock not falling. New with the
+counter: of the tokens the prefill evicts from host, the share a decode holds should rise (prediction: from under
+60% to over 80%).
+
+Launcher: `nap_1p1d_lpf.sh` now always gives the prefill `SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT=3600`. Earlier
+runs today had it because I typed it into each command; a first submission of this pair
+(`j-3f7064ee-4c65-4ec8-887c`, `j-968a6ac3-27fb-42ae-aebf`, deleted two minutes after creation) did not, and neither
+do four runs now in flight: `hi1d4b` = `j-e9af3b02-0b50-4ad2-9a9a`, `hi1d5` = `j-7553851f-c06d-4288-8df3`,
+`hi1d6` = `j-1251ba59-1ab8-44bc-9686`, `hi23d4` = `j-a6a5a168-8f58-45bf-bcde`. With the default of 300 s the
+prefill fails a request that waits longer for the decode's pre-allocation, which in earlier runs cost cold
+first turns in warm-up. I let the four run and read their failed requests on collection; a run with failures in
+its timed phase is rerun.

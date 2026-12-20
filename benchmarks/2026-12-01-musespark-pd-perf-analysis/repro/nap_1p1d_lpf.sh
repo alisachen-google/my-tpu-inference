@@ -15,6 +15,9 @@ PEA='\"SGLANG_TPU_MUSE_MK_SPEP_PR\":\"1\",\"SGLANG_TPU_MUSE_SP_SIDE_EFFECTS\":\"
 DEA='\"MUSE_DIAG_LOG\":\"1\",\"SGLANG_SCHED_STAGE_LOG\":\"1\",\"SGLANG_DECODE_MAX_TRANSFER_REQS\":\"12\",\"SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS\":\"24,48\",\"SGLANG_TIMEOUT_KEEP_ALIVE\":\"900\",\"SGLANG_TPU_SPEC_H2D_NONBLOCKING\":\"1\",\"'$OFF'\":\"1\"'
 # PFPROG=sptp: the prefill runs the SP + TP program (no EP experts, no placement table).
 if [ "${PFPROG:-spep}" = sptp ]; then export PFPROG; PXA="$PXA"',"MUSE_PD_PREFILL":"sptp"'; PEA='\"'$OFF'\":\"1\"'; fi
+# The prefill fails a request that waits 300 s for the decode's pre-allocation unless told otherwise; the decode's
+# environment (submkep.sh) already carries 3600. Runs without it lose long cold prompts in warm-up.
+PEA="$PEA,"'\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\"'
 for kv in $(echo "${PEAX:-}" | tr ',' ' '); do PEA="$PEA,"'\"'"${kv%%=*}"'\":\"'"${kv#*=}"'\"'; done
 # RUNNER=<runner script> sends the run elsewhere (dc_run.sh: the default cdk cluster); the default is the nap ubench queue.
 DAXX=${DAXX-'\"hicache_size\":88'}
