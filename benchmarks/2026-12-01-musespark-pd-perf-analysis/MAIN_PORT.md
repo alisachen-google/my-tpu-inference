@@ -10571,7 +10571,9 @@ not because the prefill holds them.
 So the lever at this layout is lanes. Decode output at cap is 1,483 tok/s a decode against 1,196 on average, so
 the two decodes have room for 2.83 requests/s (+24%).
 
-Prediction for `hi2d5k68` = `j-78a35f08-a822-455b-90fa`, the same settings at 68 lanes (+21%): 2.55 to 2.85 requests/s, 31.5K to 35.5K tok/s
+Prediction for `hi2d5k68` = `j-efbe1744-493d-43c3-8fad` (a first submission, `j-78a35f08-a822-455b-90fa`, lacked the
+3,600 s bootstrap timeout `hi2d5k` had on its prefill; I deleted it two minutes after creation and resubmitted so that
+the stored recipes differ in the lanes only), the same settings at 68 lanes (+21%): 2.55 to 2.85 requests/s, 31.5K to 35.5K tok/s
 per chip at p90 250 to 270, first-token wait mean 8 to 20 s, decode at cap 70% to 90%. Falsifier: under 30.5K
 (then the prefill does bind near 2.3 requests/s) or p90 under 245. For reference at this interactivity: my capped
 aggregated runs 32,222 at p90 250 and 30,955 at 283; the `devjain-tp-best` sheet 25,462 at 252.8.
