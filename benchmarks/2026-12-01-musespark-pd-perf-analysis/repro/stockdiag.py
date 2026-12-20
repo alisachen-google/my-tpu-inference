@@ -3,7 +3,11 @@ SGLANG_DRAM_OFFLOAD_STOCK_DIAG=1 (stall/<name>.prefill.gz, .decode.gz; phase fro
 1. "[dram-offload] stock" lines of the first rank of each engine, one row every five minutes: tokens on chips
    only, on host only, on both, free host tokens; for the prefill also the tokens its pusher believes a decode holds.
 2. "[dram-offload] pages" lines (one page in N, chosen by a hash of the token path, the same on both engines):
-   for every sampled minute the pages both engines hold, by where each holds them, scaled to tokens."""
+   for every sampled minute the pages both engines hold, by where each holds them, scaled to tokens.
+3. With the page-age character (diagnostic from 3089247a11): the decode's host pages by how long ago the decode
+   last used them, and the share of each age class the prefill also holds; the same for the prefill's host pages.
+4. With the "*_s" sums (transfers in flight times seconds): the mean time of a recall, a push and a landing, from
+   the growth of the sum over the growth of the matching counter in the "[dram-offload] recall/push/landing" lines."""
 import gzip, re, sys, collections, calendar, time
 n = sys.argv[1]; page = int(sys.argv[2]) if len(sys.argv) > 2 else 256
 win = None
@@ -14,21 +18,28 @@ def read(side):
     stock, pages, one_in, walk, day = {}, collections.defaultdict(dict), None, [], None
     rank = None
     for raw in gzip.open(f"stall/{n}.{side}.gz", "rt", errors="replace"):
-        if "[dram-offload] stock minute=" not in raw and "[dram-offload] pages minute=" not in raw: continue
+        if "[dram-offload] " not in raw: continue
         head = re.match(r"\[(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) ([^\]]*)\]", raw)
         if not head: continue
         who = head.group(3).split(" PID")[0]
         rank = rank or who
         if who != rank: continue
-        day = head.group(1)
         body = raw.split("[dram-offload] ", 1)[1].split()
+        if body and body[0] in ("recall", "push", "landing"):
+            COUNTERS[side].append((head.group(2), body[0], {k: int(v) for k, v in (kv.split("=") for kv in body[1:] if "=" in kv)}))
+            continue
+        if len(body) < 2 or not body[1].startswith("minute="): continue
+        day = head.group(1)
         minute = int(body[1].split("=")[1])
         if body[0] == "stock":
             stock[minute] = {k: int(v) for k, v in (kv.split("=") for kv in body[2:])}
         else:
             one_in = int(body[2].split("=")[1]); walk.append(int(body[3].split("=")[1]))
-            for fp in body[4:]: pages[minute][fp[:-1]] = fp[-1]
+            for fp in body[4:]:
+                pages[minute][fp[:8]] = fp[8]
+                AGE[side][minute][fp[:8]] = fp[9] if len(fp) > 9 else "-"
     return stock, pages, one_in, walk, day
+COUNTERS = {"prefill": [], "decode": []}; AGE = {"prefill": collections.defaultdict(dict), "decode": collections.defaultdict(dict)}
 P, D = read("prefill"), read("decode")
 day = P[4] or D[4]
 def minute_of(hms): return calendar.timegm(time.strptime(f"{day} {hms}", "%Y-%m-%d %H:%M:%S")) // 60
@@ -87,5 +98,56 @@ if one_in:
         print("| column total | " + " | ".join(M(v) for v in tots) + f" | {M(sum(tots))} |")
         held_twice = sum(v for (r, c), v in mat.items() if r != "-" and c != "-") * scale / k
         print(f"distinct tokens in the two trees: {M(sum(tots))}M; held by both engines: {M(held_twice)}M")
+    # 3. Age classes.
+    agename = {"0": "under 1 min", "1": "1 to 5 min", "2": "5 to 15 min", "3": "15 to 45 min", "4": "over 45 min", "v": "marked next victim"}
+    for side, mine, other, oname in (("decode", D[1], P[1], "prefill"), ("prefill", P[1], D[1], "decode")):
+        tab = collections.defaultdict(collections.Counter); k = 0
+        for m in sorted(set(P[1]) & set(D[1])):
+            if not lo + 10 <= m <= hi: continue
+            k += 1
+            for fp, st in mine[m].items():
+                if st not in "hb": continue
+                a = AGE[side][m].get(fp, "-"); o = other[m].get(fp)
+                tab[a]["n"] += 1
+                if o: tab[a]["held"] += 1
+                if o in ("d",): tab[a]["chips"] += 1
+                if o in ("h", "b"): tab[a]["host"] += 1
+        if k and any(a != "-" for a in tab):
+            print(f"\nThe {side}'s host pages by how long ago the {side} last used them, and how many the {oname} also holds; tokens in M, mean of {k} samples from minute 10 on")
+            print(f"| Last used | {side} host tokens | the {oname} also holds | share | of which on its chips only | on its host |")
+            print("|---|---|---|---|---|---|")
+            for a in ("0", "1", "2", "3", "4", "v"):
+                t = tab.get(a)
+                if not t: continue
+                print(f"| {agename[a]} | {M(t['n']*scale/k)} | {M(t['held']*scale/k)} | {100*t['held']/t['n']:.0f}% | {M(t['chips']*scale/k)} | {M(t['host']*scale/k)} |")
+            tot_n = sum(t["n"] for t in tab.values()); tot_h = sum(t["held"] for t in tab.values())
+            print(f"| all | {M(tot_n*scale/k)} | {M(tot_h*scale/k)} | {100*tot_h/max(tot_n,1):.0f}% | | |")
 else:
     print("no pages lines")
+# 4. Mean time in flight.
+def at(series, hms, key):
+    """The last value of counter ``key`` at or before ``hms``; a day's wrap is not handled (no run crosses 00:00)."""
+    v = 0
+    for t, _, c in series:
+        if t <= hms and key in c: v = c[key]
+    return v
+if win:
+    rows = []
+    for side, stock, pairs in (("prefill", P[0], (("pull_s", "recall", "pulls", "recall, asked to inserted"), ("pull_read_s", "recall", "pulls", "recall, of which reading"), ("push_s", "push", "started", "push, offered to settled"))),
+                               ("decode", D[0], (("landing_s", "landing", "granted", "landing, granted to finished"), ("offer_s", None, None, "offers open")))):
+        ms = [m for m in sorted(stock) if lo <= m <= hi]
+        if len(ms) < 2 or not any(k.endswith("_s") for k in stock[ms[-1]]): continue
+        span = (ms[-1] - ms[0]) * 60
+        for key, tag, counter, label in pairs:
+            secs = stock[ms[-1]].get(key, 0) - stock[ms[0]].get(key, 0)
+            cnt = None
+            if tag:
+                ser = [x for x in COUNTERS[side] if x[1] == tag]
+                cnt = at(ser, hm(ms[-1]) + ":59", counter) - at(ser, hm(ms[0]) + ":00", counter)
+            rows.append((side, label, secs, secs / span if span else 0, cnt))
+    if rows:
+        print("\nThe offload's transfers in flight over the timed phase (first rank)")
+        print("| Engine | Transfer | In flight, transfers x seconds | Mean in flight at once | Count | Mean time of one |")
+        print("|---|---|---|---|---|---|")
+        for side, label, secs, conc, cnt in rows:
+            print(f"| {side} | {label} | {secs:,} | {conc:.2f} | {cnt if cnt is not None else ''} | {(f'{secs/cnt:.1f} s' if cnt else '')} |")

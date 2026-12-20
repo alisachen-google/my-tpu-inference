@@ -9610,3 +9610,42 @@ The one-hour pair is not resubmitted until chips return in number.
   time is worth cutting) or under 1 s.
 - Age: among the decode's host pages used in the last 5 minutes, the share the prefill also holds is higher than
   among those older than 15 minutes (the offer refreshes the whole path). Falsifier: no difference or the reverse.
+
+### 2026-12-20 01:25 UTC: fourth run (prefill keeps its host duplicates, larger decode pool); how much a perfect cache could return; decode memory history
+
+**How much capacity can return at all (existing runs, no new measurement).** The client prints the trace's own
+bound, `theoretical_prefix_cache_hit`: 96.9% at 64 lanes. Measured cache read:
+
+| Run | Lanes, cap | Cache read | Uncached tokens in 45 min | "Full KV gone" recomputes (`wrongkinds.py`) | Share of uncached |
+|---|---|---|---|---|---|
+| `ov56f12` | 56, 12 | 96.96% | 23.6M | | |
+| `ov64f16b` | 64, 16 | 96.53% | 28.8M | 3.83M | 13% |
+| `ov64f12` | 64, 12 | 96.64% | 25.8M | | |
+| `ov72b7r` | 72, 16 | 95.99% | 31.1M | 6.35M | 20% |
+
+At 64 lanes the cache is 0.3 to 0.4 points under what the trace allows; a cache of any size returns at most 13% of
+the prefill's computed tokens there and 20% at 72 lanes. This repeats the README's finding at 48 lanes ("Prefix
+cache: nothing left to gain") with a wider gap at 64 and 72. So more capacity is worth one to a few percent of
+throughput at these points, and more at higher lane counts. The larger cost of the KV tiers is their traffic (last
+entry: 271M tokens written to host and 277M loaded back per 45 minutes on the prefill).
+
+**A place where duplicates are kept on purpose, missed in my list of 2026-12-19.** The decode sets
+`keeps_full_host_duplicates` (`sglang_tpu/pd_decode_swa_hicache.py:514`): the host copy of a conversation that is
+loaded to the decode's chips stays, because the prefill was told the path is in the decode's host pool and can
+only recall host pages. So the decode's chip pool (6.61M) and host pool (13.23M) can hold the same tokens twice.
+The stock line's `both` on the decode will show how many.
+
+**Decode memory over a whole run (Cloud Monitoring, `kubernetes.io/container/memory/used_bytes`, read-only).**
+`ov64f16b` (`j-6f5fbd8b-ec5a-4390-b360`): decode pod 681 to 689 GiB non-evictable from engine start to the end
+(the pool is allocated at start), plus 14 GiB evictable; prefill pod 795 to 798 GiB plus 7. Limit 900 GiB. The
+decode has about 195 GiB of unused room: 80 GB per rank uses 104 GiB of it, and 88 GB per rank would still fit.
+
+**Fourth run submitted 01:24 UTC:** `kd64` = `j-eac53b39-f44f-4386-8992`: 64 lanes, cap 16, 2,700 s, diagnostic
+on, prefill `SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1` (host pressure evicts by age, a loaded conversation
+keeps its host copy), decode `hicache_size` 80. This is the 2026-12-12 switch again, now with a larger decode pool
+to take what the prefill's host no longer holds; it is the cheap first test of the idea of the last entry, with no
+new code. Control `sd64b`; `dh64` separates the pool's effect from the switch's.
+- Prediction: tokens written to host on the prefill 271M to under 120M; `evict_for_alloc` 20% to under 10%;
+  prefill `both` 4M to 6M tokens; cache read 0.2 to 0.6 points under `sd64b`; throughput -1% to +4% (one pair: sign
+  only). Falsifier of the idea: cache read more than 0.6 points down (the larger decode pool does not make up for
+  the host room the duplicates take), or the host writes do not halve.
