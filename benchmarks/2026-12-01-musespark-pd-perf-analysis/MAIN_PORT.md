@@ -11485,3 +11485,37 @@ live pushes in flight 1.0 to 1.5 to 3.0; samples with no place free under 5% (fr
 to +60%; prefill host evictions of sessions no decode holds stay under 0.3M; recomputed tokens -5% to -30%;
 requests/s -1% to +3%; cache read -0.05 to +0.15 points; p90 within 2%. Falsifier: p90 -3% or worse, recomputed
 tokens +15% or more, a failed request, or samples with no place free still above 40%.
+
+### 2026-12-20 14:38 UTC: 256K accuracy of the draft kernels at 8-token verify, 24 prompts: passes the written rule, the cached round alone is 9 points lower; a further 24 prompts submitted
+
+Control `kv256k-dk8c24` = `j-dd062942-0d06-48b0-b918` (kernels off), change `kv256k-dk8f24` =
+`j-5fe4165a-a764-40c8-8b55` (kernels on, decode only). 24 prompts of 261.6K tokens, two rounds, 144 answers a
+round, real acceptance, decode cap 3. Measured, one pair (deterministic: a rerun returns the same answers).
+
+| Metric | Kernels off | Kernels on | Difference |
+|---|---|---|---|
+| Failed requests | 0 | 0 | |
+| Round 2 served from cache | 261,376 of 261,557 | 261,376 of 261,557 | |
+| Right answers, round 1 (no cache) | 102 of 144 (70.8%) | 100 of 144 (69.4%) | -1.4 pt |
+| Right answers, round 2 (cached) | 102 of 144 (70.8%) | 89 of 144 (61.8%) | -9.0 pt |
+| Right answers, both rounds | 204 of 288 (70.8%) | 189 of 288 (65.6%) | -5.2 pt |
+| Wrong among stated, both rounds | 55 of 259 (21.2%) | 55 of 244 (22.5%) | +1.3 pt |
+| Not stated, both rounds | 29 | 44 | +15 |
+| Accepted tokens a step | 3.77 | 3.71 | -1.6% |
+| Output tok/s a request | 434 | 453 | +4.4% |
+
+Rule check: right answers over both rounds within 6 points (-5.2): met. Wrong among stated within 5 points
+(+1.3): met. **By the rule the pair passes.** What the rule did not look at: the cached round alone is 9.0 points
+lower (1.6 standard deviations of such a pair), in the first six prompts (-13.9) and in the other eighteen (-7.4)
+alike, while round 1 is level. At 128K the cached rounds went the other way (343 against 308 of 432, +8.1 points,
+2.5 standard deviations). Everything measured so far, 720 answers a side: 532 right with the kernels on, 512 with
+them off (+2.8 points). Swings of both signs this large say the two draft paths lead the model down different
+text (the draft decides which tokens are verified together, which changes the numerics the target sees), and
+that neither is shown better. It does not yet show the 256K cached round is safe.
+
+One more independent sample before the kernels become the profile's setting at 8-token verify: 48 prompts, of
+which 24 are new (the first 24 repeat): control `kv256k-dk8c48` = `j-0e5e2131-c1d2-4e0f-a423`, change
+`kv256k-dk8f48` = `j-bd5bab66-842f-45db-9202`. Rule, before the result, on the 24 new prompts (288 answers a side
+over both rounds, 144 in the cached round): pass when right answers over both rounds are within 6 points and the
+cached round within 8 points; fail when both rounds are lower by more than 6 points or the cached round by more
+than 8 points. A fail means two independent samples agree and the kernels stay off at 8-token verify.
