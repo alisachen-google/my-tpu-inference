@@ -11472,9 +11472,10 @@ drained push settles as declined and unpins; the bound; the engine is not idle w
 push gives its place back at the timeout. They fail on the unchanged source. Push file 64 passed, recall file 56,
 stock diag 26; format clean; lint findings identical before and after (23).
 
-Static stress check: `kv128k-plc` = `j-b9869e6b-fad0-41f1-903a` (prefill host pool 10 GB as in the controls; a
-first submission `j-1c795bde-9847-4144-b2d6` had 16 GB by my mistake, found by `cmp-recipe` while it was queued,
-deleted). Prediction: 0 failed requests, cached rounds from cache, right answers 70% or more of 432 (controls
+Static stress check: `kv128k-plc` = `j-47decee3-cb40-462c-84ff` (prefill host pool 10 GB and the offload
+counters on, as in the controls; two earlier submissions, `j-1c795bde-9847-4144-b2d6` with a 16 GB pool and
+`j-b9869e6b-fad0-41f1-903a` without the counters, were my mistakes, found by `cmp-recipe` while they were queued
+and deleted before they ran). Prediction: 0 failed requests, cached rounds from cache, right answers 70% or more of 432 (controls
 74.2%), push, recall and landing times within 15% of the controls. The static run has no declined push, so it only
 shows the normal path is unchanged; the refused path is covered by the unit tests and by the replay. Falsifier: a
 failed request, a cached round recomputed, right answers under 70%.
