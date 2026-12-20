@@ -11155,3 +11155,57 @@ Reading:
 Next run when chips free (the cap-8 run ends near 12:40): 1P:3D, 40 lanes, cap 1, 8-token verify. Prediction:
 three decodes at 0.42 to 0.50 requests/s each, 1.25 to 1.50 requests/s, 13K to 15.5K tok/s per chip at p90 440 to
 500, p50 500 to 560. Falsifier: p90 under 430 or under 12K. The sheet reads 12,377 at p90 500 and 15,213 at 451.9.
+
+### 2026-12-20 12:30 UTC: static pair passes: the fused draft kernels work at 8-token verify; cap 1 with them submitted
+
+Static stress check, 8-token verify, decode cap 3, real acceptance, 10 GB prefill host pool, 24 conversations of
+130K to 145K over 4 rounds: control `kv128k-dk8c` = `j-7300fd3a-8c88-4791-8b98` (kernels off, today's setting at
+this width), change `kv128k-dk8f` = `j-3e2f1d7e-755f-4715-996e` (`SGLANG_TPU_DFLASH_DRAFT_MEGAKERNEL`,
+`SGLANG_TPU_DFLASH_FUSED_HEAD_TOPK`, `SGLANG_TPU_DFLASH_FUSED_KV_WRITER` on the decode). The stored recipes differ
+in those three switches only. One pair.
+
+| Metric | Kernels off | Kernels on | Gain |
+|---|---|---|---|
+| Failed requests | 0 | 0 | |
+| Cached rounds served from cache | yes (130K to 140K cached of 135K to 145K) | yes | |
+| Right answers, cached rounds | 308 of 432 (71.3%) | 343 of 432 (79.4%) | +8.1 pt |
+| Wrong of stated | 45 of 353 (12.7%) | 42 of 385 (10.9%) | -1.8 pt |
+| Prompts with 2 or fewer right | 10 of 72 | 3 of 72 | |
+| Accepted tokens a step (real) | 3.80 | 3.89 | +2.4% |
+| Output tok/s a request (decode log, all lines) | 346 | 409 | +18.2% |
+| the same with one request running | 364 | 449 | +23.3% |
+| Megakernel step, 1 / 2 / 3 requests (ms) | 5.46 / 7.61 / 9.69 | 5.45 / 7.60 / 9.72 | level |
+| Second program launched every step (ms) | 1.32 / 0.95 / 0.95 | none | |
+| Draft step (ms) | 0.14 + four small programs | 0.81 fused | |
+| Verify and commit (ms) | in the small programs | 0.09 | |
+| Device launches a step | 7 | 3 | |
+| Push, offer to answer (s) | 0.299 | 0.168 | -43.8% |
+| Landing, granted to finished (s) | 0.175 | 0.151 | -13.4% |
+
+Prediction check: starts and serves with 0 failed requests: holds. Right answers within 6 points: the change is 8.1
+points higher (one pair, a sign; no drop, falsifier not tripped). 5% to 15% faster: **above** (+18.2%).
+The recall time is not compared: the counter is whole seconds sampled once a minute and read 0 for the change.
+
+What it shows: without the fused kernels the 8-token step launches a second megakernel program (0.95 to 1.32 ms)
+and five small ones; with them it is megakernel + 0.81 + 0.09 ms. With 8-token verify the megakernel step is 5.45 ms
+for one request, 7.6 for two and 9.7 for three (4-token: 4.5 / 5.5 / 6.9).
+
+Step arithmetic for the far end, from these device times plus about 0.8 ms empty a step (not run):
+
+| Setting | Device ms a step | Tokens a step (golden) | tok/s a request |
+|---|---|---|---|
+| Cap 1, 8-token, kernels on | 5.45 + 0.90 | 4.05 | about 570 |
+| Cap 1, 8-token, kernels off | 5.45 + 1.32 + 0.35 | 4.05 | about 510 |
+| Cap 1, 4-token (kernels on by default) | 4.5 + 0.7 | 3.06 | about 510 |
+| Cap 2, 8-token, kernels on | 7.6 + 0.90 | 4.05 | about 435 |
+| Cap 2, 8-token, kernels off (the run in flight) | 7.6 + 0.95 + 0.35 | 4.05 | about 415 |
+| Cap 2, 4-token | 5.5 + 0.7 | 3.06 | about 437 |
+
+So at cap 2 the 4-token setting should now equal the 8-token one, and at cap 1 the 8-token setting with the
+kernels is the fastest.
+
+Submitted: `hi3d1v8k` = `j-448607f7-235c-43ab-8d63` (1P:3D, 40 lanes, cap 1, 8-token verify, the three kernel
+switches on the decode, host copies kept, 16 chips). This replaces the kernels-off cap-1 run planned at 12:0x.
+Prediction: 1.30 to 1.55 requests/s, 13.5K to 16K tok/s per chip at p90 480 to 530, p50 540 to 600, first-token
+wait mean 5 to 20 s. Falsifier: p90 under 460 or under 12.5K. The sheet of `exos-muse-spark-agg-knobs` reads
+12,377 at p90 500 and 10,608 at 530 (interpolated between 15,213 at 451.9 and 9,140 at 554.9).
