@@ -11559,3 +11559,43 @@ Tagged for the dash with the cap-1 run. If the 48-prompt accuracy pair fails its
 2.55 requests/s, 15.8K to 17.0K tok/s per chip at p90 555 to 575, p50 665 to 685, first-token wait mean 8 to 20 s,
 prefill chip busy 70% to 82%, decodes at cap 95% or more. Falsifier: under 15.3K or p90 under 550. Reference at
 p90 568: my capped aggregated runs 15,112 (interpolated).
+
+### 2026-12-20 15:20 UTC: 256K accuracy of the draft kernels at 8-token verify, 24 new prompts: passes; static pair at cap 8 submitted before the profile changes
+
+Control `kv256k-dk8c48` = `j-0e5e2131-c1d2-4e0f-a423` (kernels off), change `kv256k-dk8f48` =
+`j-bd5bab66-842f-45db-9202` (kernels on). 48 prompts of 261.6K tokens, two rounds; prompts 24 to 47 are new
+(`repro/kvfast_subset.py`). Measured, 0 failed requests, round 2 served from cache (261,376 of 261,551).
+
+| Right answers | Kernels off | Kernels on | Difference |
+|---|---|---|---|
+| New 24 prompts, round 1 (no cache) | 104 of 144 (72.2%) | 99 of 144 (68.8%) | -3.5 pt |
+| New 24 prompts, round 2 (cached) | 97 of 144 (67.4%) | 94 of 144 (65.3%) | -2.1 pt |
+| New 24 prompts, both rounds | 201 of 288 (69.8%) | 193 of 288 (67.0%) | -2.8 pt |
+| New 24 prompts, wrong among stated | 52 of 253 (20.6%) | 57 of 250 (22.8%) | +2.2 pt |
+| All 48 prompts, round 2 (cached) | 196 of 288 (68.1%) | 183 of 288 (63.5%) | -4.5 pt |
+| All 48 prompts, both rounds | 402 of 576 (69.8%) | 382 of 576 (66.3%) | -3.5 pt |
+| Accepted tokens a step | 3.75 | 3.76 | +0.2% |
+| Output tok/s a request | 412 | 437 | +5.9% |
+
+Rule on the new prompts (written before the result): within 6 points over both rounds (-2.8) and within 8 points
+in the cached round (-2.1): **passes**. Over all 48 prompts the kernels-on side is 3.5 points lower (1.3 standard
+deviations of 576 answers a side); at 128K it was 8.1 points higher (432 answers). All answers measured, 1,008 a
+side: 725 right with the kernels on, 710 with them off (+1.5 points).
+
+A control for the method, found in the same data: the first 24 prompts repeat the 24-prompt run. With the kernels
+on, all 24 texts are identical in both rounds. With the kernels **off**, round 1 is identical and round 2 differs
+in 2 of 24 prompts between the two runs (99 right against 102), with no code or setting changed, only the cache
+history before round 2. So the text of a cached round moves by a few answers on the unchanged path too; a
+difference of that size between the draft paths is inside what the check can resolve.
+
+Verdict: no accuracy loss shown at 128K or 256K with 8-token verify at cap 3. The points measured with the
+kernels (`j-448607f7-235c-43ab-8d63`, `j-d5f5d189-46f0-41ec-ac3e`) keep their dash tag.
+
+Before the profile enables the kernels at 8-token verify: a static stress pair at decode cap 8, which fills the
+kernels' 64 rows (8 requests of 8 tokens; the pairs so far ran at cap 3): control `kv128k-dk8c8` =
+`j-da194691-977a-4d6d-a335`, change `kv128k-dk8f8` = `j-0c080321-6bdf-4dc6-bbd6`. Prediction: 0 failed requests,
+cached rounds from cache, right answers of the change within 6 points of the control (432 answers), accepted
+tokens a step within 5%, output tok/s a request +5% to +20%. Falsifier: a failed request, or right answers lower
+by more than 6 points. The profile change will cover the caps where every batch fits the kernels (cap times
+verify width at most 64 rows), so that no step falls back to the unfused path mid-request, which no run has
+tested at 8-token verify.
