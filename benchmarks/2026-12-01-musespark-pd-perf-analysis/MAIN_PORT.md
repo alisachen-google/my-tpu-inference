@@ -11519,3 +11519,43 @@ which 24 are new (the first 24 repeat): control `kv256k-dk8c48` = `j-0e5e2131-c1
 over both rounds, 144 in the cached round): pass when right answers over both rounds are within 6 points and the
 cached round within 8 points; fail when both rounds are lower by more than 6 points or the cached round by more
 than 8 points. A fail means two independent samples agree and the kernels stay off at 8-token verify.
+
+### 2026-12-20 15:00 UTC: 1P:3D cap 2 with the draft kernels on: 22,079 at p90 433 (+6.8% tokens and +10.5% p90 against kernels off); 1P:5D at cap 1 submitted
+
+`hi3d2v8k` = `j-d5f5d189-46f0-41ec-ac3e` (1P:3D, 64 lanes, cap 2, 8-token verify, the three draft kernel switches
+on the decodes; timed 14:06 to 14:51 UTC) against `hi3d2v8` = `j-a59565c8-ea03-4aa8-ab5c` (the same with the
+kernels off; timed 12:26 to 13:12). Measured, one run each, 100 minutes apart (not a same-hour pair). **Accuracy
+at 256K open** for the kernels at this verify width.
+
+| Metric | Kernels off | Kernels on | Gain |
+|---|---|---|---|
+| tok/s per chip | 20,678 | 22,079 | +6.8% |
+| Requests per second | 2.019 | 2.212 | +9.6% |
+| Interactivity p90 / p50 | 392.0 / 453.7 | 433.1 / 512.9 | +10.5% / +13.0% |
+| First-token wait mean / p90 (s) | 17.1 / 26.2 | 13.0 / 24.5 | -24.0% / -6.5% |
+| Cache read | 97.00% | 96.92% | -0.08 pt |
+| Recomputed, full KV gone (M tokens) | 2.33 | 2.54 | +9.0% |
+| Recalled from the decode (M tokens) | 54.0 | 73.1 | +35.4% |
+| Decode at cap | 86.6% | 72.9% | -13.7 pt |
+| Decode capacity empty | 9.5% | 16.7% | +7.2 pt |
+| Lanes with a request in the server | 18.2 of 64 | 9.2 of 64 | |
+| Prefill chip busy | 63.0% | 67.2% | +4.2 pt |
+| Megakernel step, two requests (ms) | 8.25 | 7.46 | -9.6% |
+| Draft and verify programs a step (ms) | 1.23 (7 launches) | 0.61 (2 launches) | -50% |
+| Failed requests in the timed phase | 0 | 0 | |
+
+Prediction check (written 11:4x): p90 +6% to +14%: holds (+10.5%). Requests/s +4% to +12%: holds (+9.6%).
+Falsifier (p90 under +3%) not tripped. The megakernel step itself is 0.8 ms shorter with the fused path, which I
+had not predicted (it shares the device with fewer small programs). With 64 lanes the faster decodes are no
+longer kept full (11.4% of the phase below cap with nothing on the way): about 80 lanes would be the fed point.
+
+Against the references at p90 433.1 (interpolated): the `exos-muse-spark-agg-knobs` sheet 16,353 (**+35.0%**),
+my capped aggregated runs 23,336 (-5.4%). `devjain-tp-best` has no point there.
+
+Tagged for the dash with the cap-1 run. If the 48-prompt accuracy pair fails its rule, I untag both.
+
+**1P:5D at cap 1** (the prefill was 45.9% busy with three decodes): `hi5d1v8k` = `j-e687af02-7be9-4b45-a886`
+(1 prefill, 5 decodes, 24 chips, all counted, 68 lanes, cap 1, 8-token verify, kernels on). Prediction: 2.35 to
+2.55 requests/s, 15.8K to 17.0K tok/s per chip at p90 555 to 575, p50 665 to 685, first-token wait mean 8 to 20 s,
+prefill chip busy 70% to 82%, decodes at cap 95% or more. Falsifier: under 15.3K or p90 under 550. Reference at
+p90 568: my capped aggregated runs 15,112 (interpolated).
