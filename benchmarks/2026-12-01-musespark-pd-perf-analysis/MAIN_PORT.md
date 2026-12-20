@@ -9913,3 +9913,10 @@ holding pages that neither engine will use again).
 What is left on the capacity side is therefore pool size (free host RAM on both pods) and, on the traffic side,
 the prefill's write-back (`kd64`). Report section 25.12 (`PD_VS_AGGREGATED_GAP.md`) now has the ceiling by lane
 count, the capacity replay, the eviction order of each pool, the KV traffic, the waits and the queued runs.
+
+### 2026-12-20 02:14 UTC: the 72-lane pair is admitted (same hour)
+
+Read from the jobs' GCS folders (credentials still expired): `sd72b` = `j-f0650ee1-1401-450b-883e` pods started
+02:10:40 UTC, `dh72` = `j-53b0f4b6-b6f7-4086-b4e4` at 02:10:58 UTC. Both timed phases should run from about 02:58
+to 03:44 UTC: a same-hour pair. The other five are queued. `repro/dcearly.sh <job id>` reads the decode's rolled
+log for an early look (pool size on an empty tree for `dh72`: expect about 16.0M tokens against 13.23M).
