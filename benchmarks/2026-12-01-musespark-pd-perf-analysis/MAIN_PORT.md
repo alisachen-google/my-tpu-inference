@@ -12040,3 +12040,40 @@ failed on both trees. `ruff format` touches only a line that was already off.
 The first-come run lost a spot node at 20:14 and with it its three bound volumes; it waits for Hyperdisk quota.
 The same-hour strict control for the cap 16 pair (same tree, yield 0) goes in when the cap 3 run releases its SSD
 volumes (about 20:30).
+
+### 2026-12-20 20:38 UTC: 1P:2D cap 3 with 4-token verify: 27,050 at p90 346.9 (prediction held); two more runs for the bound submitted
+
+`hi2d3k60` = `j-9fe87ed9-805d-42a7-a277`: 1P:2D, 12 chips, cap 3, 4-token verify, 60 lanes, strict longest prompt
+first, timed 19:43 to 20:28, one run, measured, 0 failed of 5,773 records. Deleted after the owner check, tagged
+after the delete, read back from the tag listing (as is `j-f7b06a85-9268-40e8-bfaa`).
+
+| Metric | `hi2d3k60` (1P:2D, 4-token verify, 60 lanes) | `hi3d3v8k` `j-49625bd5-7d71-4245-8c93` (1P:3D, 8-token verify, 88 lanes) | Gain |
+|---|---|---|---|
+| tok/s per chip | 27,050 | 24,950 | +8.4% |
+| Requests per chip-second | 0.1563 | 0.1614 | **-3.2%** |
+| Input tokens a request | 172.0K | 153.5K | +12.1% |
+| Interactivity p90 / p50 | 346.9 / 385.9 | 338.1 / 394.6 | +2.6% / -2.2% |
+| First-token wait mean / median (s) | 16.7 / 4.5 | 22.7 / 4.4 | -26% / +2% |
+| Lanes held by waits over 60 s | 17.6 of 60 (29%) | 39.8 of 88 (45%) | |
+| Longest wait (s) | 773 | 2,302 | |
+| Cache read | 97.23% | 96.79% | +0.44 pt |
+| Prefill chips busy | 59.4% | 80.1% | |
+| No decode step for 0.2 s or more | 4.3% | 7.8% | |
+
+- Prediction (25.2K to 27.2K at p90 340 to 362, cache read 96.8% or more, TTFT mean 10 to 25 s): held on each;
+  prefill busy 59.4% against my 62% to 72%. Falsifier (under 24.5K or p90 under 330) not tripped.
+- References at p90 346.9 (interpolated): my capped aggregated runs 26,958 (+0.3%); the sheet 21,578 (+25.4%, a
+  light-load stretch of the sheet).
+- **The +8.4% over the three-decode point is request size, not the engine:** it serves 3.2% fewer requests a
+  chip-second and its requests are 12.1% longer (60 lanes on 12 chips replay longer conversations than 88 on 16,
+  and both run the strict order). Between runs of different lanes or chips, tok/s per chip compares mixes.
+
+**Submitted** (bound, commit `162ba5de31`):
+
+| Run | Setting | Prediction | Falsifier |
+|---|---|---|---|
+| `c16l64s` `j-2de5070e-3d7e-48ad-a919` (20:33) | the same-hour control of `c16l64y`: same tree, `lpf_yield_tokens_per_arrival` 0 on both engines; `cmp-recipe` against `j-b28a2421-90d8-4838-84de`: name and that argument | as today's three strict controls: 37.9K to 39.2K at p90 137 to 142, 12 to 17 lanes held, longest wait over 300 s | outside 37.0K to 40.0K: the tree or the argument changed something else |
+| `hi3d2v8k84y` `j-66054d4c-d011-4f38-8c25` (20:35) | 1P:3D, cap 2, 84 lanes, bound at 4096; `cmp-recipe` against `j-88286878-250a-4f97-a919`: name and tree | lanes held by waits over 60 s under 12 (42.7); longest wait under 300 s (2,320); requests/s 2.35 to 2.50 (2.303); input a request 148K to 158K (165.9K); tok/s per chip 22.3K to 24.0K (24,038); p90 410 to 430 | over 25 lanes held or a wait over 600 s; or under 21.5K |
+
+`hi3d2v8k84y` waits for Hyperdisk volumes (the cap 6 replicate releases four at about 20:56); the first-come
+control `j-814766f0-1204-4561-af11` has its four and is booting. In flight: 60 chips.
