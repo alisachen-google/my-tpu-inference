@@ -1,12 +1,12 @@
 #!/bin/bash
 # nap_1p1d_lpf.sh "<name> <lanes> <cap> [seconds [transfer limit [decode env K=V,K=V]]]" ...: 1P:1D longest-prompt-first points on the nap ubench queue
 # (45-minute timed phase by default). TREE=<serving tree>. PFRUN=<prefill running requests, default 16>. PAXX=<more prefill server arguments, escaped JSON members>.
-# PEAX=<more prefill environment, K=V,K=V>. DAXX=<more decode server arguments, escaped JSON members>. Refuses to start at or after 21:00 UTC.
+# PEAX=<more prefill environment, K=V,K=V>. DAXX=<more decode server arguments, escaped JSON members>. HC=<prefill host KV pool, GB per rank, default 72>. Refuses to start at or after 21:00 UTC.
 set -u
 H=$(date -u +%H); if [ "$H" -ge 21 ]; then echo "too close to 00:00 UTC ($H h): not submitting"; exit 1; fi
 export PATH="$HOME/bin:$PATH"; cd ~/my-tpu-inference/benchmarks/2026-12-01-musespark-pd-perf-analysis
 unset NP ND SANITY VQ DAX RX WP DRY PAX DEX CDK_CLUSTER KUBECONFIG
-export MB=3072 DIAG=1 HC=72 SC=32 DHP=96 IMG=us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:main-1f9d9f683c
+export MB=3072 DIAG=1 HC=${HC:-72} SC=32 DHP=96 IMG=us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:main-1f9d9f683c
 OFF='SGLANG_ENABLE_PREFILL_KV_OFFLOAD_TO_DECODE_DRAM'
 PXA='"SGLANG_SCHED_STAGE_LOG":"1","SGLANG_RECOMPUTE_DIAG_MIN_TOKENS":"4096","SGLANG_CACHE_WAIT_DIAG":"1","SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED":"1","SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES":"1","SGLANG_TIMEOUT_KEEP_ALIVE":"900","SGLANG_TPU_HICACHE_BACKUP_PAST_WRITE_HORIZON":"1","SGLANG_TPU_HICACHE_FREE_AHEAD":"262144","'$OFF'":"1"'
 PEA='\"SGLANG_TPU_MUSE_MK_SPEP_PR\":\"1\",\"SGLANG_TPU_MUSE_SP_SIDE_EFFECTS\":\"0\",\"SGLANG_TPU_MUSE_EP_PLACE_FILE\":\"ep_place_agentx_tp8.json\",\"'$OFF'\":\"1\"'

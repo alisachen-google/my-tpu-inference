@@ -9815,3 +9815,40 @@ them behind the 72-lane pair:
 whole-context long transfers fewer, cache read +0.2 to +0.4 points; `dh64` against `sd64b`: -10% to -30% (model
 -20%). Falsifier of the model: recomputes within 10% of the control at both lane counts, or the page samples show
 the decode's host holding mostly pages the prefill does not hold.
+
+### 2026-12-20 01:42 UTC: the prefill's pool decides the recall and push traffic; two runs with both pools larger added
+
+The same model with the prefill's host pool at 80 GB per rank (+11% host, 16.0M to 17.2M in the model's units; 76
+to 80 GB fitted on 2026-12-09; the prefill pod is at 805 GiB of 900 today):
+
+| Model, timed phase, M tokens | Prefill pool | Decode pool | Recomputed, gone | Recalled | Pushed | Whole contexts sent (requests) |
+|---|---|---|---|---|---|---|
+| 64 lanes | 72 GB (today) | 66 GB (today) | 3.74 | 22.2 | 53.1 | 40 |
+| | 72 GB | 88 GB | 2.45 (-34%) | 23.5 | 53.1 | 12 |
+| | 80 GB | 66 GB | 3.30 (-12%) | 11.7 (-47%) | 41.9 (-21%) | 67 |
+| | 80 GB | 88 GB | 2.45 (-34%) | 12.5 (-44%) | 41.9 (-21%) | 12 |
+| 72 lanes | 72 GB (today) | 66 GB (today) | 8.56 | 28.1 | 62.6 | 100 |
+| | 72 GB | 88 GB | 3.90 (-54%) | 32.7 | 62.6 | 25 |
+| | 80 GB | 66 GB | 5.64 (-34%) | 24.1 (-14%) | 55.8 (-11%) | 106 |
+| | 80 GB | 88 GB | 3.90 (-54%) | 25.9 (-8%) | 55.8 (-11%) | 24 |
+
+- The two pools do different things. **The decode's pool sets how much is recomputed; the prefill's pool sets how
+  much has to be pushed and recalled**, because the prefill's pool (16M in the model) sits just under the working
+  set of 64 lanes (the knee at 17M to 18M): it keeps evicting conversations that come back.
+- Both are host RAM that is free today (decode 195 GiB unused, prefill 95 GiB).
+
+**Added to the queue (01:41 UTC), behind the four pool runs:** both pools larger, prefill `hicache_size` 80 and
+decode 88 GB per rank, diagnostic on, cap 16, 2,700 s: `bp72` = `j-dcc89803-2743-469b-baa7` (72 lanes), `bp64` =
+`j-efbb8264-3472-4edf-9cc8` (64 lanes). `kd64` moved to the end again and now with the decode pool at 88 GB: the
+old `j-f8d3920f-9ffa-4dac-a0cc` deleted, new `j-0e2ae69b-25e4-45b7-b7c9`. The launcher has a hook for the
+prefill's pool (`HC=<GB per rank>`). Expected pod memory: decode about 853 GiB non-evictable at 88 GB per rank,
+prefill about 858 at 80; the pools are allocated at engine start, so a pod that does not fit fails in the first
+15 minutes and not mid-run.
+
+Order: `sd72b`, `dh72`, `sd64b`, `dh64`, `bp72`, `bp64`, `kd64` (56 chips queued, under my 64-chip share; the
+spot pool has 6 nodes, all in use by others).
+
+Predictions for `bp72` against `sd72b`: "gone" recomputes -35% to -60% (model -54%), recalled tokens 0% to -20%,
+pushes -5% to -20%, cache read +0.25 to +0.5 points, throughput +1% to +6% (one pair: sign only), TTFT mean lower.
+`bp64` against `sd64b`: recomputes -20% to -45% (model -34%), recalled tokens -30% to -55% (model -44%), throughput
+-1% to +4%. Falsifier: a pod out of memory; or recomputes and recalls both within 10% of the control.
