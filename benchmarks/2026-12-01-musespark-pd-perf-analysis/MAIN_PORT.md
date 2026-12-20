@@ -9558,3 +9558,55 @@ recall against a local load.
 `hicache_size` per rank; 76 to 80 fit, 144 did not, 2026-12-09). The decode's take 8 x 66 GB = 528 GB: its full
 pool is the default twice-the-chip-pool (13.23M tokens) and was never tuned. To do on the running jobs: read the
 decode pod's memory in use (`kubectl top`, read-only), then a run with a larger decode pool if it fits.
+
+### 2026-12-20 01:19 UTC: the four runs were lost to a spot reclaim; diagnostic moved out of the compile key; three runs resubmitted
+
+**Lost.** At 00:55:35 UTC the kubelet terminated the nodes of all four runs (`TerminationByKubelet`, a spot
+reclaim, not a Kueue preemption). The one-hour pair was 90 seconds into its timed phase; the two measurement runs
+had not started theirs. The `tpu7x-singlehost-spot` pool went from 24 free whole nodes at 23:31 to 4 nodes in
+all, every chip in use; nap has no chips to lend (-28); gsc is still on hold. Nothing to collect. I deleted the
+four re-queued jobs (mine: `j-1446708f-054d-4152-8256`, `j-6ea0c193-5df9-4482-aa0d`,
+`j-8c4ca493-a989-411f-9ef7`, `j-86628e1f-0c6f-4de7-a750`) and resubmitted in the order I want them admitted.
+
+**Why the measurement runs were 20 minutes behind the pair.** The compile cache key hashes every source file of
+`sglang_tpu` (`compile_cache.py`, `kernel_source_roots`). The counter lived in that package, so its runs
+missed the archive and compiled cold. The slot change lives in `python/sglang/srt`, which is not hashed, which is
+why the head and the control share one archive. Fixed: the diagnostic is now
+`python/sglang/srt/disaggregation/dram_offload_diag.py`, called once per scheduler loop iteration
+(`Scheduler.increment_scheduler_iterations`); `sglang_tpu` on the diagnostic branch is byte-identical to the
+head `7d3c65d378`, so a run with the switch on boots from the same archive and executes the same compiled
+programs. Branch `muse-main-pd-stockdiag` head `3089247a11`, local. Unit tests: 17 for the diagnostic, 129 with
+the push and recall suites; the three failures in the slot-change suite also fail on the unchanged head.
+
+**Two additions to the diagnostic.**
+- Each sampled page now carries how long ago its node was last used (under 1, 5, 15, 45 minutes, older, or marked
+  as the next victim). With the two engines' samples of the same minute this says whether the pages both engines
+  hold are the decode's most recently used ones, which is what the eviction-order idea of the last entry rests on.
+- The stock line sums the seconds the offload's transfers are in flight (recalls asked for, recalls being read,
+  pushes; on the decode landings and open offers). Divided by the matching counter this is the mean time of one.
+
+**Decode pod memory, read from the lost runs (`kubectl top pod`, read-only).** Pod limit 900 GiB on both engines.
+Prefill 791 to 813 GiB once loaded. Decode 447 GiB before traffic, 694 to 702 GiB at the end of the warm-up (the
+pool is touched as it fills). So the decode has about 150 GiB of unused room under its limit, the prefill none.
+
+**Submitted 01:18 UTC (cap 16, limits 12 and 3, 2,700 s, archive of `j-a88fe12c-3d6d-4fca-90fb`, diagnostic on):**
+
+| Run | Job | Lanes | Change |
+|---|---|---|---|
+| `sd64b` | `j-ccfb8f01-7bf0-4243-ac8d` | 64 | none (the measurement; control of `dh64`) |
+| `dh64` | `j-090e27a4-1903-426a-9290` | 64 | decode `hicache_size` 80 GB per rank (default: twice the chip pool, 66 GB) |
+| `sd72b` | `j-f0650ee1-1401-450b-883e` | 72 | none |
+
+The one-hour pair is not resubmitted until chips return in number.
+
+**Predictions (the ones of the 2026-12-19 entry for `sd64` and `sd72` stand). New:**
+- `dh64`: decode host pool 13.23M to about 16.0M tokens (+21%); the check is its `host_free` on an empty tree.
+  Pod memory at most 830 GiB. If the decode's pool mostly repeats the prefill's (the hypothesis under test), the
+  three pools together gain 0.5M to 1.5M distinct tokens of the 2.8M added, "full KV gone" recompute tokens fall by
+  under 15%, and throughput stays within 3% of `sd64b`. Falsifier of the hypothesis: the pools gain 2.5M or more
+  distinct tokens and recomputes fall by a quarter. One pair gives a sign only for throughput; the distinct-token
+  count is a direct reading.
+- Mean recall time (asked to inserted): 3 to 8 s, less than half of it reading. Falsifier: over 15 s (then recall
+  time is worth cutting) or under 1 s.
+- Age: among the decode's host pages used in the last 5 minutes, the share the prefill also holds is higher than
+  among those older than 15 minutes (the offer refreshes the whole path). Falsifier: no difference or the reverse.
