@@ -43,6 +43,14 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > at 270.0 (cap 5), 33,275 at 246.2 (cap 6), one run each, first-token wait 11.5 to 27 s. Against the sheet of the
 > recipe `exos-muse-spark-agg-knobs` (26,791 at p90 260.9, 15,213 at 451.9) that is +17% to +25%; against my own
 > capped aggregated runs it is level (+0.5% to +3.7%). P/D has no point above p90 412; the sheet has three.
+>
+> **2026-12-20 (25.15).** The far end is measured. Three decodes per prefill with 8-token verify: 20,678 at p90
+> 392.0 at cap 2 (+9.7% against the `exos-muse-spark-agg-knobs` sheet), and with the fused draft kernels 22,079
+> at p90 433.1 (+35.0%) and 14,930 at p90 567.9 at cap 1, above the sheet's two last points (9,140 at 554.9, 7,366
+> at 561.0) on both axes. One run each; the kernels' accuracy at 256K with 8-token verify is not settled, so they
+> are not the profile's setting. Cap 8 on two decodes: 34,071 at p90 214.1 (+5.5%), prefill-bound. Against my
+> capped aggregated runs these are -17% to -1%. The push-cadence change was neutral; the push path's real fault is
+> that pushes the decode refused hold 2.5 of the prefill's 4 push places for 100 s each (fix written, under test).
 
 <!-- BEST-LINE-START -->
 ## Current state (updated 22:59 UTC, 2026-12-13): three TPU lines
@@ -2165,3 +2173,78 @@ verify and 64 lanes (`j-a59565c8-ea03-4aa8-ab5c`); cap 1 is next.
 **6. Open.** Replicates of the three 1P:2D points (each is one run); cap 8 (`j-4770e570-8072-463c-9dac`, where
 the prefill should bind); the push-cadence replay pair; the draft kernels at 8-token verify; the separation of
 the decode's pool into its own cache and the prefill's extension (the user's principle, 25.13 item 3).
+
+### 25.15 The far end: caps 1 and 2 on three decodes with 8-token verify and the fused draft kernels; cap 8; refused pushes block the push places (2026-12-20, 15:01 UTC)
+
+All runs: default cluster spot nodes, 2,700 s, slot change in, pools 80 / 88. P/D numbers are measured, one run each
+unless a pair is named. "Against" figures compare with a reference read off a straight line between that
+reference's two nearest measured points, except where a row says "measured points".
+
+**1. The curve as measured today.**
+
+| P/D point | Layout, lanes, cap, verify | tok/s per chip | p90 / p50 | First-token wait mean (s) | Against the `exos-muse-spark-agg-knobs` sheet | Against my capped aggregated runs | Against `devjain-tp-best` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `j-fc71c2a2-4221-47f7-b110` | 1P:1D, 64, cap 16, 4-token | 39,184 | 139.3 / 154.7 | 11.9 | -2.8% | -5.5% | +1.4% |
+| `j-4770e570-8072-463c-9dac` | 1P:2D, 84, cap 8, 4-token | 34,071 | 214.1 / 244.1 | 16.7 | +5.5% | -2.5% | +11.9% |
+| `j-ce73e1b8-752f-4ef4-803c` | 1P:2D, 80, cap 6, 4-token | 33,275 | 246.2 / 278.9 | 18.6 | +16.7% | +2.6% | +26.3% |
+| `j-efbe1744-493d-43c3-8fad` | 1P:2D, 68, cap 5, 4-token | 31,598 | 270.0 / 306.6 | 11.5 | +20.4% | +0.5% | +31.6% |
+| `j-c30d9782-2a89-4f4a-921f` | 1P:2D, 80, cap 4, 4-token | 30,283 | 304.8 / 352.1 | 27.1 | +25.5% | +3.7% | +43.6% |
+| `j-a59565c8-ea03-4aa8-ab5c` | 1P:3D, 64, cap 2, 8-token, kernels off | 20,678 | 392.0 / 453.7 | 17.1 | +9.7% | -16.9% | no point there |
+| `j-d5f5d189-46f0-41ec-ac3e` | 1P:3D, 64, cap 2, 8-token, kernels on | 22,079 | 433.1 / 512.9 | 13.0 | +35.0% | -5.4% | no point there |
+| `j-448607f7-235c-43ab-8d63` | 1P:3D, 40, cap 1, 8-token, kernels on | 14,930 | 567.9 / 677.9 | 9.3 | +63.3% and +102.7% (measured points, see below) | -1.2% | no point there |
+
+The cap-1 point lies beyond the sheet's last point, so no line is used: the sheet's two far points are 9,140 at
+p90 554.9 (`j-0eaae7c2-789f-4045-95c0`, 4 lanes, first-token wait 1.5 s) and 7,366 at p90 561.0
+(`j-6e2c9b9f-04b6-4f3f-9335`, 1 lane, 0.8 s), and the P/D point is above both on both axes. The sheet's runs
+are on 4 chips with a first-token wait of 0.8 to 14 s; the P/D points are on 8 to 16 chips with 9 to 27 s. The two
+rows marked "kernels on" use a setting whose accuracy at 256K is not settled (item 3). Zero failed requests in
+every run; cache read 96.60% to 97.16%.
+
+So P/D is above the sheet from p90 214 to p90 568 (+5.5% to +35%, and far more at the end where the aggregated
+engine runs one to four lanes), 2.8% under it at p90 139, and against my own capped aggregated runs level from
+p90 214 to 305 and at 568, and 5% to 17% under between.
+
+**2. The decode step by request count, and what the fused draft kernels buy at 8-token verify.** Device log,
+megakernel program per request count (`repro/stepvar.py`), 4-token verify: 4.5 ms at one request, 5.5 at two, 7.7
+at four, 10.0 at six, 12.1 at eight, 15.5 at twelve, 18.8 at sixteen. At 8-token verify: 5.46 ms at one, 7.46 to
+8.25 at two. Without the fused kernels the 8-token draft path launches a second megakernel program (0.9 to 1.3
+ms) and five small ones, 7 launches a step; with them the draft is one program of 0.54 to 0.61 ms and the verify
+one of 0.07 ms. At cap 2 on three decodes (two runs 100 minutes apart, not a same-hour pair): tok/s per chip
+20,678 to 22,079 (+6.8%), requests/s +9.6%, p90 392.0 to 433.1 (+10.5%), with the decodes less full (64 lanes no
+longer feed them: at cap 86.6% to 72.9%). At cap 1 the step is 6.34 ms wall for 4.05 tokens; the same decode
+with 4-token verify would take about 5.4 to 5.6 ms for 3.06 tokens, so 8-token verify with the kernels is worth
+about 13% to 16% there (estimate from measured step times, not run).
+
+**3. Accuracy of the kernels at 8-token verify: not settled.** The check is two rounds of long prompts with
+known answers at temperature 0, real acceptance; it is deterministic (a rerun returned the same answers), so the
+sample is the number of prompts. 128K, 24 prompts, three cached rounds: 343 right of 432 with the kernels on
+against 308 with them off (+8.1 points). 256K, 24 prompts: round 1 100 against 102 of 144, round 2 (cached) 89
+against 102 of 144 (-9.0 points), both rounds 189 against 204 of 288 (-5.2 points); wrong among stated answers
+22.5% against 21.2%. That pair meets the rule I wrote before it (within 6 points over both rounds), and its
+cached round alone is 1.6 standard deviations low. The two draft paths lead the model down different text (the
+draft decides which tokens are verified together); neither is shown better, and the 256K cached round is not
+shown safe. A further 24 prompts are running (`j-0e5e2131-c1d2-4e0f-a423`, `j-bd5bab66-842f-45db-9202`) with a
+rule on them alone. The profile is unchanged: 8-token verify keeps the unfused path.
+
+**4. Decodes per prefill, by cap.** Prefill chip busy: 1P:2D 76.7% at cap 4, 75.8% at cap 5, 85.1% at cap 6,
+90.4% at cap 8 (there the decodes run 5.7 of 8 rows and a second decode adds 2.4% tokens over cap 6: the prefill
+binds); 1P:3D 63.0% to 67.2% at cap 2 and 45.9% at cap 1, where the decodes are at cap 97.5% of the phase. So
+the far end wants more decodes per prefill: 1P:5D at cap 1 is running (`j-e687af02-7be9-4b45-a886`, 24 chips;
+estimate +11% per chip), and 1P:3D at cap 3 (`j-49625bd5-7d71-4245-8c93`) fills p90 330 to 355.
+
+**5. The push cadence is neutral; refused pushes hold the prefill's push places.** Acting on pushed sessions
+every 4 decode iterations instead of 16 (`713c9a8fdf`) passed its static check and did nothing in the replay
+(same-hour pair `j-fc71c2a2-4221-47f7-b110` and `j-ccc33f81-9bb8-4bd5-8dbe`: tok/s per chip 39,184 to 38,719,
+-1.2%; requests/s +0.6%; push time 8.2 to 8.1 s): not adopted, and my statement in 25.13 that the cadence makes
+a push take 9 s was wrong. The counters of both engines (`repro/pushdead.py`, three runs) show where the time
+is: of the four pushes the prefill allows in flight, 2.5 to 2.7 are pushes the decode has already refused (a tail
+push whose prefix it dropped, 7% of pushes); the decode reads nothing of them, so the prefill's source
+registration ends only at a native deadline about 100 s later, and the push keeps its place until then. All four
+places are held that way in 29% to 36% of the samples, when no push can start; a stored push takes 2 to 3 s. Fix
+`c9be7577fb` (branch `muse-main-pd-push-places`, local): a push every rank knows as refused leaves the count at
+once and keeps its pins until the registration drains; eight unit tests. Its static check
+(`j-47decee3-cb40-462c-84ff`) is running; the replay pair follows.
+
+**6. Open.** The 48-prompt accuracy pair; 1P:3D at cap 3 and 1P:5D at cap 1; cap 2 with about 80 lanes; the
+replay pair of the push-places fix; replicates of the frontier points (each is one run); the separation of the
+decode's pool into its own cache and the prefill's extension (25.13 item 3, waiting for a choice of design).
