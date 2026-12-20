@@ -2147,3 +2147,37 @@ cluster, 1P:1D, cap 16, 2,700 s, stock counter on). Tables in `MAIN_PORT.md`, 20
   binds (1P:2D, cap 5, 56 lanes): run it with copies kept (`hi2d5k` against `hi2d5`). If it pays, the rule to
   build is one policy for both regimes: reclaim a host copy only when the page it would save is still likely to be
   asked for again.
+
+### 2026-12-20 08:24 UTC: the morning's results
+
+- **Section X's title was wrong on one count: one duplicate was still removable.** The prefill keeps 1.2M to 2.2M
+  tokens (9% to 16% of its host pool) of sessions it has already pushed and stamped as next victims, because host
+  pressure reclaims copies of chip KV first and only the later walk reaches the stamped sessions. I found it only
+  after the counter marked stamped pages as a class of their own. *A stock that is "about to be evicted" still
+  takes room for as long as something else is evicted in front of it: count it separately.*
+- **A mid-run sample is not a run.** My first reading of that stock (2.4M to 4M, "a fifth to a third") was one
+  early sample; the means over 7 to 8 samples a run are 1.2M to 2.2M. I had already told the user the larger
+  figure. *State how many samples a number rests on, and wait for the run when it is minutes away.*
+- **Replicates held: pools 80 / 88 are +4.6% and +5.4% on same-hour pairs** (+7.2% in the other-hour pair),
+  recomputes -39% to -53%, cache hit rate up, first-token wait p90 -20% to -23%. Trace-based why: every token added
+  to the decode's pool went to the sole copies (2.3M to 5.3M at 64 lanes), the working set stayed 10.6M to 11.9M.
+  It is the launcher default now.
+- **The decode's working set squeezes the extension, and the extension is what its evictions take.** 83% to 85% of
+  the decode's coldest tenth at 88 GB is the prefill's only copy. The user's principle (the decode's DRAM offload
+  extends the prefill's DRAM and is not part of the decode's HiCache) is not what the code does: one pool, one
+  tree, one order.
+- **A constant marked "arbitrary" sets the push time.** A push takes 10 s for a 0.4 s read because the decode acts
+  on offers every 16 iterations. It does not cost recomputes yet (the stamped stock shows pushes keep ahead), so
+  it stays, but it is the first thing to change if the stock ever reads zero.
+- **At high interactivity the layout is the lever.** 1P:1D cap 4 leaves the prefill 40% idle; 1P:2D cap 5 leaves
+  the decodes 30% idle. Both are above every aggregated sheet on the dashes (+8% to +24%) and 9% to 14% under my
+  capped aggregated runs. A cap-4 decode serves 1.37 requests/s and a prefill 2.0 to 2.2: 2P:3D balances them.
+- **Two process errors.** I left the model volume at the recipe default twice in one day (pods pending on the SSD
+  quota); the runner now defaults to the Hyperdisk class. And the collector divided by 8 chips for a 12-chip
+  layout (42.5K printed for 28.3K); it now takes the chip count. *A default that has failed twice gets changed in
+  the tool, not remembered.*
+- **I almost wrote a wrong cause.** "4.5 requests wait for pre-allocation while a row is free 27% of the time" are
+  two different moments: when a row is empty nothing is waiting (0.2 to 0.4), and the backlog exists only while
+  all rows run. *Two averages over a run do not show that two things happen at the same time; cross-tabulate.*
+- **Next idea.** If 2P:3D at cap 4 lands at 28.5K or more at p90 300 to 320, run it at cap 5 and 6: that is the
+  line that can pass the capped aggregated runs above p90 250.
