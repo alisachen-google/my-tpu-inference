@@ -9713,9 +9713,9 @@ shared prefixes, one cache instead of two engines): read differences between cap
 | 18 | 3.7M | 7.2M | 20.2M |
 | 20 | 3.0M | 4.5M | 10.0M |
 | 22 | 2.2M | 3.2M | 5.6M |
-| 24 | 1.7M | 2.6M | about 3.5M |
-| 28 | | 2.0M | about 2.5M |
-| 32 and more | | 0.2M and less | |
+| 24 | 1.7M | 2.6M | 4.5M |
+| 28 | 0.02M | 2.0M | 2.3M |
+| 32 | 0.02M | 0.2M | 2.3M |
 
 - **The cache we have behaves like one cache of 20M to 22M conversation tokens.** The model reproduces the measured
   "full KV gone" recomputes (3.83M at 64 lanes, 6.35M at 72) at 20.2M and 21.7M. The four pools hold 38.3M tokens
