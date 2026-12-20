@@ -9489,3 +9489,72 @@ If the share is above 50%, the first fix is on the decode: when the prefill's re
 settled, make that copy the decode's next eviction victim (rule 5 mirrored), so that the decode evicts copies the
 prefill holds before sessions only it holds. It keeps the copy while there is room, so tail pushes still find it.
 CPU unit tests first, then the synthetic two-round KV check, then AgentX pairs.
+
+### 2026-12-20 00:06 UTC: four runs submitted; the offload's eviction order and the prefill's host traffic, from tonight's logs (user: eviction order, duplication, host scheduler: more capacity, less transfer time)
+
+**Submitted at 00:02 UTC** (default-cluster spot nodes, 8 chips each, cap 16, limits 12 and 3, compile cache from
+`j-a88fe12c-3d6d-4fca-90fb`):
+
+| Run | Job | Lanes | Timed | Tree | Purpose |
+|---|---|---|---|---|---|
+| `sd64` | `j-1446708f-054d-4152-8256` | 64 | 2,700 s | `1212e2b9a8` (head + stock counter, on both engines) | where the KV is held; predictions in the 23:28 UTC entry |
+| `sd72` | `j-6ea0c193-5df9-4482-aa0d` | 72 | 2,700 s | same | the same under more load |
+| `h64f16` | `j-8c4ca493-a989-411f-9ef7` | 64 | 3,600 s | head `7d3c65d378` | the best point at the aggregated line's run length |
+| `h64ct` | `j-86628e1f-0c6f-4de7-a750` | 64 | 3,600 s | unchanged `c6c6f97cbe` | its same-hour control (ninth pair) |
+
+Predictions for the one-hour pair: head 38.5K to 40.5K at p90 141 to 145 (the 45-minute runs read 37.2K to 38.3K,
+and an hour of the same engine reads 2% to 5% higher: the aggregated target is 43,247 in an hour and 41,036 in 45
+minutes), +1% to +6% against the line at its p90; control 3% to 8% under the head. Falsifier: the head more than
+2% under the line (then "an hour reads higher" does not hold for P/D and the 45-minute "on the line" was the
+whole of it).
+
+**Eviction order as built (code read).**
+
+| Pool | Order of what goes first | Refreshed by |
+|---|---|---|
+| Prefill chips (6.18M) | least recently used device leaf; under write-back it is copied to host first if it has no host copy | every match |
+| Prefill host (12.30M) | 1. host copies of KV still on chips (`_reclaim_full_host_duplicates`); 2. sessions a decode has stored (`mark_next_victim`); 3. least recently used | every match |
+| Decode host (13.23M) | least recently used, nothing else | every match: the decode's own serving of the conversation, each offer to the prefill, each landing |
+| Decode chips (6.61M) | least recently used device leaf, copied to the same host pool | every match |
+
+Prefill and decode see the same request stream, so their recency orders are the same: both keep the active
+conversations and both drop the idle ones. A push puts an idle session back on the decode as most recent, and it
+then ages against sessions that are refreshed on every turn.
+
+**The prefill's host traffic** (`repro/cachewait2.py`: the per-minute "Cache wait diag" lines of the first rank,
+timed phase; `repro/devbusy.py`; "Prefill batch" lines):
+
+| Run (lanes, cap) | Scheduler time making room on chips (`evict_for_alloc`) | of which waiting for copies to host (`ack_wait`) | Loading from host (`load_back`) | Tokens written to host (M) | Cached tokens served from host (M, share of cached) | Prefill chips busy |
+|---|---|---|---|---|---|---|
+| `ov56f12` (56, 12) | 12.6% | 11.6% | 4.6% | 195 | 185 (24.6%) | 62.8% |
+| `ov64f16b` (64, 16) | 20.5% | 18.8% | 8.8% | 271 | 277 (34.7%) | 65.4% |
+| `ct64c16` (64, 16, control) | 23.0% | 21.6% | 9.8% | 257 | | |
+| `ov72b7r` (72, 16) | 25.6% | 23.9% | 10.8% | 302 | | |
+
+- 271M tokens go from chips to host in 45 minutes at 64 lanes and 277M come back: 22 times the host pool, a third
+  of all cached tokens served. Recalls (52M) and pushes (27M new) are a fifth and a tenth of that. The cause was
+  found on 2026-12-12 (LESSONS, "why a host tier with that much room still forces a full write-back"): rule 1 of
+  the prefill's host order. A conversation loaded for a turn loses its host copy at the next host pressure, and its
+  next eviction from the chips writes all of it again.
+- Keeping those copies was A/B-tested then (one hour, 64 lanes, offload on): `evict_for_alloc` 34.5% to 12.1%,
+  throughput 30,360 to 30,985 (+2%, inside the spread), hit rate 0.946 to 0.940. Closed as a trade of capacity for
+  time. I am not reopening it as it was.
+- What is new tonight: where that time can pay. In `ov64f16b` the decode is at cap 70.3% of the phase; below cap
+  with requests waiting for a slot 16.3% (+4.5% if those seconds ran at the at-cap rate); below cap with
+  transfers in flight and none waiting 11.0% (+4.2%), and in those seconds the prefill's chips are busy 55.2%;
+  nothing on the way 2.5% (+1.0%). So the prefill's host waits can return at most about +4% at this point, and the
+  cold giants that start the slot waves (25.9) are a capacity matter: together under +10%.
+
+**The idea these two facts point to (not built; the stock measurement decides).** Today the prefill's host holds
+sole copies and gives up its duplicates of the chips, so every turn rewrites a conversation; and the decode's pool,
+ordered like the prefill's, holds much the same sessions. If the decode's pool held what the prefill has dropped
+(evicting first what the prefill still holds), the prefill's host could keep the duplicates of its hot set, which
+ends the rewrite traffic, without the loss of hit rate measured on 2026-12-12: 12.3M (prefill) + up to 13.2M
+(decode) distinct tokens against today's 18M. Two conditions to check first: how much of the decode's host pool
+its own serving needs (its overflow of active conversations, which keeps transfers short), and the cost of a
+recall against a local load.
+
+**Host memory.** The spot nodes have 918 GiB allocatable. The prefill's pools take 8 x 76.7 GB = 614 GB (72 GB
+`hicache_size` per rank; 76 to 80 fit, 144 did not, 2026-12-09). The decode's take 8 x 66 GB = 528 GB: its full
+pool is the default twice-the-chip-pool (13.23M tokens) and was never tuned. To do on the running jobs: read the
+decode pod's memory in use (`kubectl top`, read-only), then a run with a larger decode pool if it fits.

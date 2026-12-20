@@ -69,5 +69,23 @@ if one_in:
     if k:
         print(f"| mean, minute 10 on ({k} samples) | | | | {M(tot['dec']*scale/k)} | {M(tot['both']*scale/k)} ({100*tot['both']/max(tot['dec'],1):.0f}%) | {M(tot['d']*scale/k)} | {M(tot['b']*scale/k)} | {M(tot['h']*scale/k)} | {M(tot['ponly']*scale/k)} | {M(tot['donly']*scale/k)} |")
         print(f"distinct tokens held by the two engines together (mean): {M((tot['ponly'] + tot['dec'])*scale/k)}M; sampling error of the shared share about +-{100*(max(tot['both'],1)**-0.5):.0f}% relative")
+    # The whole picture: every sampled page by where each engine holds it, mean over the samples from minute 10 on.
+    mat = collections.Counter(); k = 0
+    for m in sorted(set(P[1]) & set(D[1])):
+        if not lo + 10 <= m <= hi: continue
+        p, d = P[1][m], D[1][m]; k += 1
+        for fp in set(p) | set(d): mat[(p.get(fp, "-"), d.get(fp, "-"))] += 1
+    if k:
+        cols = ["d", "b", "h", "-"]; label = {"d": "chips only", "b": "chips and host", "h": "host only", "-": "not held"}
+        print(f"\nTokens (M) by where the prefill (rows) and the decode (columns) hold the page; mean of {k} samples from minute 10 on")
+        print("| Prefill \\ decode | " + " | ".join(label[c] for c in cols) + " | row total |")
+        print("|---|" + "---|" * (len(cols) + 1))
+        for r in cols:
+            vals = [mat[(r, c)] * scale / k for c in cols]
+            print(f"| {label[r]} | " + " | ".join(M(v) for v in vals) + f" | {M(sum(vals))} |")
+        tots = [sum(mat[(r, c)] for r in cols) * scale / k for c in cols]
+        print("| column total | " + " | ".join(M(v) for v in tots) + f" | {M(sum(tots))} |")
+        held_twice = sum(v for (r, c), v in mat.items() if r != "-" and c != "-") * scale / k
+        print(f"distinct tokens in the two trees: {M(sum(tots))}M; held by both engines: {M(held_twice)}M")
 else:
     print("no pages lines")
