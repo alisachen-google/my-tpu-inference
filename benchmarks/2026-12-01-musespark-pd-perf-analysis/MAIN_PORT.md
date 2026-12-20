@@ -12077,3 +12077,26 @@ after the delete, read back from the tag listing (as is `j-f7b06a85-9268-40e8-bf
 
 `hi3d2v8k84y` waits for Hyperdisk volumes (the cap 6 replicate releases four at about 20:56); the first-come
 control `j-814766f0-1204-4561-af11` has its four and is booting. In flight: 60 chips.
+
+### 2026-12-20 21:05 UTC: the cap 6 point repeats within 2.5%
+
+`hi2d6k80b` = `j-defff6b0-24ed-4af1-908f`: the same recipe as this morning's `j-ce73e1b8-752f-4ef4-803c` (1P:2D,
+cap 6, 80 lanes, strict order; `cmp-recipe`: name only), timed 20:10 to 20:55, measured, 0 failed of 7,580 records.
+Deleted after the owner check; tagged after the delete and read back (both runs are on the sheet, not the better one).
+
+| Metric | 09:52 run | 20:10 run | Gain |
+|---|---|---|---|
+| tok/s per chip | 33,275 | 32,452 | -2.5% |
+| Requests per chip-second | 0.2143 | 0.2047 | -4.5% |
+| Input tokens a request | 154.2K | 157.4K | +2.1% |
+| Interactivity p90 / p50 | 246.2 / 278.9 | 245.2 / 279.7 | -0.4% / +0.3% |
+| First-token wait mean / median (s) | 18.6 / 4.1 | 20.3 / 3.9 | +9% / -5% |
+| Lanes held by waits over 60 s | 30.2 of 80 (38%) | 34.2 of 80 (43%) | |
+| Longest wait (s) | 1,663 | 1,473 | |
+| Cache read | 96.60% | 96.78% | +0.18 pt |
+
+- Expectation (within 3%: 32.3K to 34.3K at p90 240 to 252): held. The point is **32,864 at p90 245.7** (mean of
+  two): +1.3% against my capped aggregated runs (32,444 interpolated), +15.0% against the sheet (28,583).
+- Requests differ by 4.5% between two runs of one recipe while tok/s per chip differs by 2.5%: under the strict
+  order a run that parks more lanes (43% against 38%) serves fewer, longer requests, which hides part of the
+  difference in tok/s per chip. Another reason to read requests with it.
