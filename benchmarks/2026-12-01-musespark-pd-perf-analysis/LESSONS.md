@@ -2114,3 +2114,36 @@ I had the cause right and the size wrong for four hours.*
   The question "is the cache full of duplicates" needs a count of what is where at one moment. Next idea, being
   run: the page-hash sample on both engines.
 
+
+## X. 2026-12-20: the duplicates are real, the removable ones are already removed, and the room came from idle RAM
+
+Runs: `sd72b` `j-f0650ee1-1401-450b-883e`, `dh72` `j-53b0f4b6-b6f7-4086-b4e4`, `bp72`
+`j-dcc89803-2743-469b-baa7`, `bp64` `j-efbb8264-3472-4edf-9cc8`, `kd64` `j-0e2ae69b-25e4-45b7-b7c9` (default
+cluster, 1P:1D, cap 16, 2,700 s, stock counter on). Tables in `MAIN_PORT.md`, 2026-12-20.
+
+- **What happened.** A count of which pages each engine holds at one moment, every minute, on both engines:
+  20.2M distinct tokens in 38.3M of pool at 72 lanes. 89% of the decode's host pool repeats the prefill; every
+  token on the decode's chips is on its host too; 7.2M tokens are held once.
+- **Why (trace and code).** Three kinds. The lanes in flight (72 x 165K = 11.9M) are on both engines because each
+  uses them every turn: the measured shared stock is 12.1M to 12.7M at every pool size. The decode's chip tokens
+  have a host copy because a transfer lands in host memory and is loaded from there, and
+  `keeps_full_host_duplicates` keeps the copy, so its 204M tokens a run of chip evictions write nothing. The
+  prefill's 1.1M is copy-ahead in flight; its reclaim is on.
+- **The decode's host pool is the active set plus a remainder.** Only the remainder stores what the prefill has
+  dropped: 1.5M, 3.8M, 5.2M tokens at 63.9, 80, 88 GB a rank, and recomputes follow it: 5.55M, 3.56M, 2.66M;
+  throughput 35.1K, 36.4K, 37.6K; p90 interactivity 142, 140, 141. The pods had 100 to 210 GiB of memory unused
+  under their limit. I had written "the cache cannot be made larger" on 2026-12-07 from the prefill pod alone.
+  *Before closing "no more memory", read each pod's usage against its limit, not one pod against the node.*
+- **The mirror test settles what a duplicate is worth.** With the prefill keeping its host copies: 223M tokens of
+  host writes saved (about 3.5 microseconds of scheduler time a token), 4.6M tokens of distinct KV lost, pushes and
+  recalls doubled, throughput level, p90 interactivity -8%. So removing the decode's copies would cost 13% to 26%
+  of its loop for at most +4%. *A duplicate that saves a write on the engine that is the bottleneck is not waste;
+  price the write before removing the copy.*
+- **Two errors of mine today.** The page-age character compared the wall clock with the tree's logical stamps and
+  read "under a minute" for every page (replaced by the page's rank in tenths of the tree's order). And I logged
+  the mirror run with an 80 GB prefill pool when its stored recipe says 72. *Read the stored recipe of both runs
+  before writing the row that compares them.*
+- **Next idea.** At few lanes the active set fits the prefill even with copies kept, and that is where the prefill
+  binds (1P:2D, cap 5, 56 lanes): run it with copies kept (`hi2d5k` against `hi2d5`). If it pays, the rule to
+  build is one policy for both regimes: reclaim a host copy only when the page it would save is still likely to be
+  asked for again.
