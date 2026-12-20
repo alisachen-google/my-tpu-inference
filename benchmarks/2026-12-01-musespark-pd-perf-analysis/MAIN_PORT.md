@@ -9991,3 +9991,40 @@ Timed phases: `sd72b` 03:04:09, `dh72` 03:04:49 UTC. Read at 03:15 UTC from the 
 - A larger restructuring (the decode as the only store and the prefill recalling every turn's prefix) would
   remove the second copy of the active set, but buys the same few million tokens as the free RAM does, for one
   recall of 1.4 to 1.9 s on every request. Not pursued.
+
+### 2026-12-20 03:29 UTC: mid-run tables of the 72-lane pair; the page-age column is an artifact of my counter
+
+Three page samples from minute 10 on (03:15, 03:20, 03:25 UTC), mean; tokens in M:
+
+| Where the page is held | `sd72b` (control) | `dh72` (decode pool +25.2%) |
+|---|---|---|
+| Decode host tokens | 13.83 | 15.37 |
+| of which the prefill also holds | 11.72 (85%) | 11.92 (78%) |
+| Decode host tokens only the decode holds | 2.11 | 3.45 |
+| Prefill tokens only the prefill holds | 6.63 | 4.61 |
+| Distinct tokens in the two trees | 20.46 | 19.98 |
+| Held by both engines | 11.72 | 11.92 |
+| Prefill host pages marked as next victim (all also on the decode) | 1.08 | 1.22 |
+| Decode chips: tokens not also on its host | 0.00 | 0.00 |
+
+Full matrix of the control (prefill rows, decode columns): prefill chips only 5.59 (2.62 on the decode's chips and
+host, 0.79 on its host, 2.18 not on the decode); prefill chips and host 1.02; prefill host only 11.74 (1.07 /
+6.77 / 3.90); not on the prefill 2.11, all on the decode's host.
+
+- **85% of the decode's host pool repeats the prefill in the control** (78% with the larger pool). The two engines
+  together hold 20.5M distinct tokens out of 38.3M of pool; the single-cache replay had said 21.7M.
+- The larger decode pool does hold more that only the decode has (2.11M to 3.45M), but the distinct total did not
+  rise in these three samples (20.46M and 19.98M): the prefill held 2.0M fewer tokens of its own at the same
+  moments (6.63M to 4.61M). Three samples, sampling error of a few percent each; the whole-run means and the
+  recompute counts decide.
+- **Wrong in my counter: the age character.** Every page came out as "used under a minute ago" on both engines.
+  The engines' cache tree stamps nodes with a logical counter (`get_and_increase_time_counter`, +1 per stamp), not
+  with a clock; my counter subtracts the stamp from `time.monotonic()`. The age tables of these runs mean
+  nothing, and the test I set an hour ago (shared pages young on both engines) cannot be made from them. Also a
+  correction to my note of 00:4x UTC: landed nodes get a fresh logical stamp, not a clock reading; the
+  conclusion (a pushed session is the most recent on the decode) is unchanged, and the offload itself does not
+  mix clocks (checked: `mark_next_victim` and the landing's insert both use the tree's own stamps).
+  Fix: print each page's rank in its own tree's recency order (a decile) instead; the five queued runs carry the
+  old counter, so the rank will come from a later run.
+- Offload transfers so far (control / larger pool): a recall 2.0 s / 2.4 s from asked to inserted (reading 1.3 s /
+  1.5 s), 67 / 94 recalls in 21 minutes; a push 10.5 s / 9.3 s with 3.5 / 2.9 in flight; a landing 0.4 s.

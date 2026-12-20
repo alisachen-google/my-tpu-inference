@@ -122,6 +122,26 @@ if one_in:
                 print(f"| {agename[a]} | {M(t['n']*scale/k)} | {M(t['held']*scale/k)} | {100*t['held']/t['n']:.0f}% | {M(t['chips']*scale/k)} | {M(t['host']*scale/k)} |")
             tot_n = sum(t["n"] for t in tab.values()); tot_h = sum(t["held"] for t in tab.values())
             print(f"| all | {M(tot_n*scale/k)} | {M(tot_h*scale/k)} | {100*tot_h/max(tot_n,1):.0f}% | | |")
+    # 3b. The pages both engines hold, by how long ago each engine last used them.
+    joint = collections.Counter(); k = 0
+    for m in sorted(set(P[1]) & set(D[1])):
+        if not lo + 10 <= m <= hi: continue
+        k += 1
+        for fp in set(P[1][m]) & set(D[1][m]):
+            joint[(AGE["prefill"][m].get(fp, "-"), AGE["decode"][m].get(fp, "-"))] += 1
+    if k and any(a != "-" and b != "-" for a, b in joint):
+        cls = [a for a in ("0", "1", "2", "3", "4", "v") if any(a in key for key in joint)]
+        print(f"\nTokens (M) both engines hold, by how long ago the prefill (rows) and the decode (columns) last used them; mean of {k} samples from minute 10 on")
+        print("| Prefill \\ decode | " + " | ".join(agename[c] for c in cls) + " | row total |")
+        print("|---|" + "---|" * (len(cls) + 1))
+        for r in cls:
+            vals = [joint[(r, c)] * scale / k for c in cls]
+            print(f"| {agename[r]} | " + " | ".join(M(v) for v in vals) + f" | {M(sum(vals))} |")
+        tots = [sum(joint[(r, c)] for r in cls) * scale / k for c in cls]
+        print("| column total | " + " | ".join(M(v) for v in tots) + f" | {M(sum(tots))} |")
+        allv = sum(joint.values()); young = sum(v for (a, b), v in joint.items() if a in "01" or b in "01")
+        old_both = sum(v for (a, b), v in joint.items() if a in "34v" and b in "34")
+        print(f"shared tokens used in the last 5 minutes by at least one engine: {100*young/allv:.0f}%; not used for 15 minutes by either (or marked as next victim on the prefill): {100*old_both/allv:.0f}%")
 else:
     print("no pages lines")
 # 4. Mean time in flight.
