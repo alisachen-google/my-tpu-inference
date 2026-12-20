@@ -36,6 +36,14 @@ Scripts: `repro/enghour.py`, `repro/agghour.py`, `ubench-muse/pdhour.sh`, `ubenc
 > 1.33x identified (worth 2% to 4% at 1P:1D, section 21); decode fp4 experts run 8% above their copy-only
 > time, at most 5% of the step (24.3); ~~packed 4.5-bit KV storage would give a pool 1.78 times larger~~ (withdrawn 2026-12-19: lossy on this model, see the correction in 24.5). VR200 per dollar: 0.71x to 0.83x as scored, less at equal depth.
 
+> **2026-12-20 (25.13, 25.14).** Larger host pools (80 GB a rank on the prefill, 88 on the decode) are +4.6% and
+> +5.4% on same-hour pairs and now the default: 38,731 at p90 140.4 at 64 lanes, cap 16. The change that evicts
+> pushed sessions before host copies passed its unit and static checks and lost in the replay (requests/s -5.8%,
+> p90 -7.5%): closed. At high interactivity one prefill feeds two decodes: 30,283 at p90 304.8 (cap 4), 31,598
+> at 270.0 (cap 5), 33,275 at 246.2 (cap 6), one run each, first-token wait 11.5 to 27 s. Against the sheet of the
+> recipe `exos-muse-spark-agg-knobs` (26,791 at p90 260.9, 15,213 at 451.9) that is +17% to +25%; against my own
+> capped aggregated runs it is level (+0.5% to +3.7%). P/D has no point above p90 412; the sheet has three.
+
 <!-- BEST-LINE-START -->
 ## Current state (updated 22:59 UTC, 2026-12-13): three TPU lines
 
@@ -2052,3 +2060,104 @@ and the prefill is 60% busy; at 1P:2D cap 5 the prefill binds (2.2 requests/s) a
 rows. A cap-4 decode serves about 1.37 requests/s and a prefill 2.0 to 2.2, so 3 decodes for 2 prefills keeps
 both sides busy: 2P:3D at cap 4 with 112 lanes is running (prediction 28.5K to 31.5K at p90 300 to 320, which
 would be level with or above the capped aggregated line), with 1P:1D at 40 lanes beside it.
+
+### 25.14 The eviction-order change is rejected end to end; two decodes per prefill put the high-interactivity points above the `exos-muse-spark-agg-knobs` sheet (2026-12-20, 11:59 UTC)
+
+All runs: default cluster spot nodes, 2,700 s, slot change in. P/D numbers here are measured, one run each unless
+a pair is named; every "against" figure compares with a reference read off a straight line between that
+reference's two nearest measured points.
+
+**1. The eviction-order change of 25.13 does not survive the replay.** Branch `muse-main-pd-victims-first`,
+`9f7ee51b9d`. Checks before the replay: 8 unit tests; 239 unit files compared with the base, identical apart from
+the 8 new tests; static stress over two pairs (0 failed requests, cached rounds served from cache, right answers
+73.4% against 74.2% of 864, push and recall times within 5%). Same-hour AgentX pair, 1P:1D, 64 lanes, cap 16, pools
+80 / 88: control `j-2667de84-3381-466e-8c5c`, change `j-24916d20-5216-4bad-8d79`.
+
+| Metric | Control | Change | Gain |
+| --- | --- | --- | --- |
+| tok/s per chip | 38,103 | 37,656 | -1.2% |
+| Requests per second | 1.997 | 1.882 | -5.8% |
+| Interactivity p90 | 141.5 | 130.9 | -7.5% |
+| Cache read | 96.79% | 96.92% | +0.13 pt |
+| Recomputed tokens (M) | 2.10 | 2.51 | +19.5% |
+| Recalled from the decode (M) | 48.5 | 66.2 | +36.5% |
+| Pushes stored | 1,052 | 2,091 | +98.8% |
+| Pushed tokens already on the decode (M) | 25.3 | 258.7 | +922.5% |
+| Stamped stock on the prefill host | 1.52M | 3.38M | +122% |
+| Host copies of chip KV on the prefill | 1.00M | 5.31M | +431% |
+| Distinct KV on the prefill | 18.65M | 13.97M | -25.1% |
+| Tokens written to the prefill's host (M) | 264.1 | 32.5 | -87.7% |
+| Prefill cache waits (share of its loop) | 51.0% | 23.2% | -27.8 pt |
+
+The stock the change was written to remove doubled. Taking stored sessions first means the reclaim of host copies
+of chip KV is never reached, because the pusher refills the stock as soon as the host is short. The copies stay,
+the prefill holds a quarter less distinct KV, and sessions shuttle: evicted, recalled at their next turn, pushed
+again. That is the "keep copies" mirror of 25.13 reached from the other side. The prefill's cache waits halve and
+its host writes fall 88%, but the decode pays for twice the landings and loses 7.5% of its p90 interactivity.
+**Closed: the duplicate is removable in code and not worth removing.** The stock is the pusher's lead over
+eviction.
+
+**2. What the eviction counter says about the default.** Of 27.2M tokens the control's prefill evicted from host,
+1.44M (5.3%) were sessions no decode held: lost for good, and up to two thirds of the 2.10M recomputed tokens. The
+rest of the recomputes are sessions a decode stored and evicted later (20.2M tokens left the decode's host). A
+push takes 9.02 s from offer to answer for a read of 0.35 s, because the decode acts on offers once per 16
+scheduler iterations, and the prefill allows four pushes in flight. Next change (branch
+`muse-main-pd-push-cadence`, `713c9a8fdf`, 5 unit tests): every 4 iterations. Static check
+`j-dabd9fba-a141-4a2f-9bf7` is running; the replay pair follows.
+
+**3. High interactivity: what one engine can do, measured.**
+
+| Quantity | Value | From |
+| --- | --- | --- |
+| Prefill chip busy at 1.20 / 2.20 / 2.37 / 2.57 requests/s | 36% / 77% / 76% / 85% | `j-9a0cb3b9-60da-4f1d-a214`, `j-c30d9782-2a89-4f4a-921f`, `j-efbe1744-493d-43c3-8fad`, `j-ce73e1b8-752f-4ef4-803c` |
+| One decode at cap 4, alone with a prefill / as one of two | 1.26 / 1.10 requests/s | `j-e9af3b02-0b50-4ad2-9a9a`, `j-c30d9782-2a89-4f4a-921f` |
+| One decode at cap 5, alone | 1.27 requests/s | `j-7553851f-c06d-4288-8df3` |
+| One decode at cap 6, alone / as one of two (prefill 85% busy) | 1.41 / 1.29 requests/s | `j-1251ba59-1ab8-44bc-9686`, `j-ce73e1b8-752f-4ef4-803c` |
+| Decode step by rows (p90 interactivity over 3.06 accepted tokens) | 16 rows 10.0 ms, 24 rows 12.5, 32 rows 13.9, 64 rows 21.7 | caps 4, 6, 8, 16 |
+
+- Rows are padded to 16, 24, 32, 48 or 64. Cap 5 is 20 rows and runs the 24-row program: it pays for cap 6 and
+  serves like cap 4 (1.27 against 1.26 and 1.41). Use caps 4, 6, 8, 12, 16.
+- One prefill for one decode leaves the prefill's chips under half busy at caps 4 to 6; one for two brings them to
+  76% to 85%. Three decodes hold the same 16 chips as two decodes and the filler pod of an odd layout, but a
+  third decode at caps 4 to 6 would only find a full prefill.
+- A lane that is not waiting in the server offers about 0.045 requests/s. Cap 4 at 80 lanes kept 40 requests
+  waiting for a slot and bought first-token wait only; about 60 lanes is enough.
+
+**4. The points and the three references.**
+
+The user's target named `exos-muse-spark-agg-knobs` is a recipe; its sheet
+`kaimaeda-muse-dflash2-pallas-pareto-aa4b57268c` is on dash `d-98daa381-510e-4d1f-8641`: 42,507 at p90 106.6,
+39,173 at 155.9, 26,791 at 260.9, 15,213 at 451.9, 9,140 at 554.9, 7,366 at 561.0 (4 chips; 32, 32, 16, 8, 4 and 1
+lanes; first-token wait 6.4, 13.7, 3.3, 1.9, 1.5 and 0.8 s; measured 2026-12-16, 3,600 s). "Capped aggregated" is
+my own runs of 2026-12-13 on gsc: the aggregated engine at 32 lanes with a small running cap and a long decode
+interval, first-token wait 24 to 57 s.
+
+| P/D point | Chips | tok/s per chip | p90 | First-token wait mean (s) | Against the sheet | Against `devjain-tp-best` | Against capped aggregated |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1P:2D, cap 4, 80 lanes (`j-c30d9782-2a89-4f4a-921f`) | 12 | 30,283 | 304.8 | 27.1 | +25.5% | +43.6% | +3.7% |
+| 1P:2D, cap 5, 68 lanes (`j-efbe1744-493d-43c3-8fad`) | 12 | 31,598 | 270.0 | 11.5 | +20.4% | +31.6% | +0.5% |
+| 1P:2D, cap 6, 80 lanes (`j-ce73e1b8-752f-4ef4-803c`) | 12 | 33,275 | 246.2 | 18.6 | +16.7% | +26.3% | +2.6% |
+| 1P:1D, cap 4, 32 lanes (`j-9a0cb3b9-60da-4f1d-a214`) | 8 | 24,036 | 324.4 | 8.3 | +4.8% | +23.6% | -14.2% |
+| 1P:1D, cap 16, 64 lanes (`j-e0c28f94-4c66-4f74-8562`) | 8 | 38,731 | 140.4 | 13.7 | -3.7% | +0.5% | -6.4% |
+
+- From p90 246 to 305 the 1P:2D points are 17% to 25% above the sheet, far outside the 3% run noise, and level
+  with my capped aggregated runs (+0.5% to +3.7%, which is inside the noise and across clusters and a week, so it
+  is "level", not "ahead").
+- The price is the first-token wait: 11.5 to 27 s against the sheet's 3.3 s at its 16-lane point. The capped
+  aggregated runs pay 24 to 57 s.
+- At p90 140 the cap-16 point is 3.7% under the sheet.
+- The cache hit rate: 96.82% to 96.90% at caps 4 and 5, 96.60% at cap 6 (-0.30 point, recomputes +29%: more
+  sessions through one prefill).
+
+**5. The far end, above p90 412, where the sheet has three points and P/D none.** Below 16 rows the P/D decode
+step does not shorten: cap 2 with 4-token verify (8 rows) gave p90 294.8, cap 4 (16 rows) 305 to 324, cap 2 with
+8-token verify (16 rows, 4.05 accepted tokens) 391 to 412. That is a floor near 10 ms at p90 and 8.7 ms at the
+median. My capped aggregated runs read 7.0 ms at 8 rows and 8.3 to 8.8 ms at 24 rows the same way. One known part
+of the 2 to 3 ms: with 8-token verify the P/D decode does not use the fused draft kernels (the profile enables
+them for 4-token verify only; the kernel supports blocks of 8 for up to 8 requests). A static accuracy pair with
+them off and on is running (`j-7300fd3a-8c88-4791-8b98`, `j-3e2f1d7e-755f-4715-996e`), and 1P:3D at cap 2 with
+8-token verify and 64 lanes measures today's far end (`j-a59565c8-ea03-4aa8-ab5c`).
+
+**6. Open.** Replicates of the three 1P:2D points (each is one run); cap 8 (`j-4770e570-8072-463c-9dac`, where
+the prefill should bind); the push-cadence replay pair; the draft kernels at 8-token verify; the separation of
+the decode's pool into its own cache and the prefill's extension (the user's principle, 25.13 item 3).
