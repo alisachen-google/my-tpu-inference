@@ -11239,3 +11239,50 @@ AgentX pair, 1P:1D, 64 lanes, cap 16, pools 80 / 88, eviction counter on both en
 under 0.6M; recomputed tokens -10% to -40%; pushes declined 77 to under 40; requests/s -1% to +3%; p90 within 2%;
 cache read +0.0 to +0.2 points. Falsifier: p90 -3% or worse, the not-held evictions not halved, or recomputes up
 15% or more.
+
+### 2026-12-20 12:51 UTC: 1P:2D cap 8 at 84 lanes: 34,071 at p90 214; the prefill is the bound (90% busy)
+
+`hi2d8k84` = `j-4770e570-8072-463c-9dac` (1P:2D + filler, 84 lanes, cap 8, prefill pool 80 GB with host copies
+kept, 12 chips counted, timed 11:56 to 12:42 UTC), next to the cap-6 run `hi2d6k80` = `j-ce73e1b8-752f-4ef4-803c`.
+Two points of one curve.
+
+| Metric | `hi2d6k80` (cap 6, 80 lanes) | `hi2d8k84` (cap 8, 84 lanes) | Difference |
+|---|---|---|---|
+| tok/s per chip | 33,275 | 34,071 | +2.4% |
+| Requests per second | 2.572 | 2.665 | +3.6% |
+| Interactivity p90 / p50 | 246.2 / 278.9 | 214.1 / 244.1 | -13.0% / -12.5% |
+| First-token wait mean / p90 (s) | 18.6 / 34.3 | 16.7 / 30.4 | -10.2% / -11.4% |
+| Cache read | 96.60% | 96.66% | +0.06 pt |
+| Recomputed, full KV gone (M tokens) | 3.84 | 4.82 | +25.5% |
+| Decode at cap | 70.9% | 52.5% | -18.4 pt |
+| Decode rows running | 5.1 of 6 | 5.7 of 8 | |
+| Waiting for a transfer slot (mean) | 6.7 | 17.5 | +161% |
+| Prefill chip busy | 85.1% | 90.4% | +5.3 pt |
+| Prefill waits: evict for allocation / ack | 13.3% / 12.7% | 17.7% / 17.1% | +4.4 / +4.4 pt |
+| Failed requests in the timed phase | 0 | 0 | |
+
+Prediction check: p90 205 to 225: holds (214.1). First-token wait mean 15 to 35 s: holds. 2.7 to 3.0 requests/s:
+**misses** by 1% (2.665). 36K to 40K: **misses** (34,071). **Falsifier tripped** on its throughput arm (under
+34.5K) by 1.2%, as expected after the cap-6 run showed the prefill at 85%. The two extra rows a decode buy 2.4%
+tokens for 13% of the interactivity: the prefill is 90% busy and requests wait for a transfer slot (17.5 on
+average) while the decodes run 5.7 of 8 rows. Above cap 6 a second decode adds nothing a single prefill can feed.
+
+Against the references at p90 214.1 (each a straight line between its two measured neighbours): the
+`exos-muse-spark-agg-knobs` sheet 32,310 (+5.5%), my capped aggregated runs 34,936 (-2.5%), `devjain-tp-best`
+30,456 (+11.9%). One run.
+
+| 1P:2D point (measured, one run each) | tok/s per chip | p90 | First-token wait mean (s) | Prefill chip busy | Decode at cap | Against the `exos-muse-spark-agg-knobs` sheet (interpolated) | Against my capped aggregated runs (interpolated) |
+|---|---|---|---|---|---|---|---|
+| cap 4, 80 lanes `j-c30d9782-2a89-4f4a-921f` | 30,283 | 304.8 | 27.1 | 76.7% | 86.2% | +25.5% | +3.7% |
+| cap 5, 68 lanes `j-efbe1744-493d-43c3-8fad` | 31,598 | 270.0 | 11.5 | 75.8% | 74.1% | +20.4% | +0.5% |
+| cap 6, 80 lanes `j-ce73e1b8-752f-4ef4-803c` | 33,275 | 246.2 | 18.6 | 85.1% | 70.9% | +16.7% | +2.6% |
+| cap 8, 84 lanes `j-4770e570-8072-463c-9dac` | 34,071 | 214.1 | 16.7 | 90.4% | 52.5% | +5.5% | -2.5% |
+
+The 1P:2D layout is the right one from cap 4 to cap 6 (p90 246 to 305). At cap 8 and above 1P:1D or a
+prefill-richer layout serves better.
+
+256K accuracy pair for the fused draft kernels at 8-token verify (two rounds of six 256K prompts, real acceptance,
+decode cap 3): control `kv256k-dk8c` = `j-0bb101ac-1641-40fd-a4d8` (kernels off), change `kv256k-dk8f` =
+`j-44ded700-a00e-4c8e-a9db` (kernels on). Prediction: 0 failed requests in both; round 2 served from cache; right
+answers of the change within the control's by 15 points or better (36 answers a round, so one run is coarse);
+accepted tokens a step within 5%. Falsifier: a failed request or right answers lower by more than 15 points.
