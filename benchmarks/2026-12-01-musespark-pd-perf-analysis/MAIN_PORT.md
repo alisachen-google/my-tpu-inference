@@ -9751,3 +9751,67 @@ adds to it one for one, and less if it repeats the prefill): cache read +0.15 to
 `ov72b7r`), "full KV gone" recomputes down 20% to 40%, throughput 0% to +4% (one pair: sign only). `dh64` against
 `sd64b`: cache read +0.05 to +0.15 points, recomputes down 15% to 30%, throughput within noise. Falsifier of "the
 decode's pool adds capacity": recomputes within 10% of the control at both lane counts.
+
+### 2026-12-20 01:39 UTC: a two-engine model that reproduces the measured flows; what it says about the decode's pool and its eviction order; 72-lane pair first
+
+`repro/pdsim.py` replays a run's requests through two LRU caches of whole conversations: the prefill's (what it
+evicts it pushes to the decode) and the decode's (a conversation is stamped when the decode serves it and when a
+push lands or matches it, as the code does). A request reuses from the prefill, else recalls from the decode, else
+recomputes. Two free numbers, the engines' pools in conversation tokens.
+
+**Fit.** Prefill pool 16M and decode pool 20M reproduce all four flows measured in `ov64f16b`, and, unchanged,
+those of the 72-lane run within a third:
+
+| Timed phase, M tokens | 64 lanes measured | 64 lanes model | 72 lanes measured (`ov72b7r`) | 72 lanes model |
+|---|---|---|---|---|
+| Recomputed because the KV was gone | 3.83 | 3.74 | 6.35 | 8.56 |
+| Recovered by recall | 22.4 | 22.2 | 26.0 | 28.1 |
+| Pushed, new to the decode | 27.0 | 25.2 | 30.7 | 36.3 |
+| Pushed, already on the decode | 21.8 | 28.0 | 28.8 | 26.3 |
+
+**What the fit says.**
+- The real pools are 18.5M (prefill) and 19.8M (decode) tree tokens; they behave like 16M and 20M conversation
+  tokens. The decode's own copies of the conversations it serves and the prefill's hold the same recent
+  conversations. A sweep of the two sizes shows the recomputes depend on the decode's pool and hardly on the
+  prefill's once the decode's is the larger (decode 22M: 3.2M recomputed for any prefill pool from 8M to 16M;
+  decode 18M: 7.2M). **The system's capacity is the decode's pool; the prefill's pools repeat it.** This is the
+  user's hypothesis in numbers (a model fitted to four measured flows; the stock runs measure the overlap itself).
+- It also says where the capacity is cheapest to add: the decode's host pool, where 195 GiB are unused.
+
+**Policies in the model** (recomputes because gone, against today's; and whole contexts the prefill must send
+because the decode no longer held a conversation it serves again):
+
+| Decode pool | Decode eviction | 64 lanes | Whole contexts sent | 72 lanes | Whole contexts sent |
+|---|---|---|---|---|---|
+| today's | LRU (today) | 3.74M | 40 requests | 8.56M | 100 |
+| 80 GB per rank (+21%) | LRU | -20% | 16 | -38% | 36 |
+| 88 GB per rank (+33%) | LRU | -34% | 12 | -54% | 25 |
+| today's | own copies held to 12M tokens, the rest for pushed ones | -31% | 327 | -47% | 371 |
+| today's | own copies held to 10M | -47% | 506 | -64% | 551 |
+| 80 GB per rank | own copies held to 12M | -47% | 300 | -68% | 351 |
+
+- A larger decode pool cuts the recomputes and the whole-context transfers together. It needs no code.
+- Changing the decode's eviction order (evict first what the prefill still holds, beyond a budget) cuts more, but
+  it turns 300 to 500 requests of the 5,469 into whole-context transfers (today 40 in the model; the run had 265
+  long transfers in all). Those hold the long transfer slots, which the slot analysis found to be the scarce
+  thing. Not worth building before the pool is grown and measured.
+- Keeping the prefill's host duplicates (`kd64`) removes prefill pool, which the sweep says costs little as long
+  as the decode's pool carries the capacity, but every conversation the prefill no longer holds then needs a
+  recall: recalled tokens rise from 22M to 40M to 100M. The run will show which side wins.
+
+**Queue order changed again (01:38 UTC)** to put the pair with the larger predicted effect first. I deleted my
+queued `j-ccfb8f01-7bf0-4243-ac8d`, `j-090e27a4-1903-426a-9290` and `j-3212c5e8-33e2-48c9-9154` and resubmitted
+them behind the 72-lane pair:
+
+| Order | Run | Job | Lanes | Change |
+|---|---|---|---|---|
+| 1 | `sd72b` | `j-f0650ee1-1401-450b-883e` | 72 | none |
+| 2 | `dh72` | `j-53b0f4b6-b6f7-4086-b4e4` | 72 | decode pool 80 GB per rank |
+| 3 | `sd64b` | `j-5b749122-08fa-4483-8122` | 64 | none |
+| 4 | `dh64` | `j-33eb34ec-f2d9-426e-810a` | 64 | decode pool 80 GB per rank |
+| 5 | `kd64` | `j-f8d3920f-9ffa-4dac-a0cc` | 64 | prefill keeps host duplicates, decode pool 80 GB per rank |
+
+**Predictions restated with the model:** `dh72` against `sd72b`: "gone" recomputes -25% to -45% (model -38%),
+whole-context long transfers fewer, cache read +0.2 to +0.4 points; `dh64` against `sd64b`: -10% to -30% (model
+-20%). Falsifier of the model: recomputes within 10% of the control at both lane counts, or the page samples show
+the decode's host holding mostly pages the prefill does not hold.
