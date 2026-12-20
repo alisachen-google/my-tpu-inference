@@ -10028,3 +10028,89 @@ host, 0.79 on its host, 2.18 not on the decode); prefill chips and host 1.02; pr
   old counter, so the rank will come from a later run.
 - Offload transfers so far (control / larger pool): a recall 2.0 s / 2.4 s from asked to inserted (reading 1.3 s /
   1.5 s), 67 / 94 recalls in 21 minutes; a push 10.5 s / 9.3 s with 3.5 / 2.9 in flight; a landing 0.4 s.
+
+### 2026-12-20 06:05 UTC: larger host pools at 72 lanes: recomputes -36% and -52%, throughput +3.6% and +7.2%; the duplicates measured over whole runs
+
+Credentials came back at 05:58 UTC (handoff file installed, bucket copy deleted). State then: `sd72b`, `dh72`,
+`bp72`, `bp64` succeeded; `kd64` in its timed phase; `sd64b` = `j-5b749122-08fa-4483-8122` and `dh64` =
+`j-33eb34ec-f2d9-426e-810a` failed at 04:37 UTC without starting (admitted, then an hour pending:
+`FailedScheduling ... VolumeBinding: binding volumes: context deadline exceeded`; the cluster's volume
+provisioning, not the change).
+
+**72 lanes, cap 16, 2,700 s** (`repro/pooljudge.py`, `repro/abtab.py`). `sd72b` and `dh72` ran in the same hour
+(03:04 to 03:50 UTC); `bp72` ran 04:47 to 05:32 UTC, so its gain is against a control of another hour.
+
+| Timed phase | `sd72b` control | `dh72` decode pool 80 GB per rank | Gain | `bp72` prefill 80, decode 88 | Gain |
+|---|---|---|---|---|---|
+| Tokens/s per chip | 35,101 | 36,376 | +3.6% | 37,620 | +7.2% |
+| Requests per second | 1.663 | 1.804 | +8.5% | 1.848 | +11.1% |
+| Tokens per request (K) | 168.8 | 161.3 | -4.4% | 162.9 | -3.5% |
+| Interactivity p90 (tok/s) | 142.0 | 140.1 | -1.3% | 141.3 | -0.5% |
+| Interactivity p50 (tok/s) | 161.9 | 157.4 | -2.8% | 156.3 | -3.5% |
+| First-token wait, mean (s) | 25.3 | 23.8 | -5.9% | 21.4 | -15.4% |
+| First-token wait, p90 (s) | 54.7 | 60.6 | +10.8% | 43.1 | -21.2% |
+| Cache read | 96.25% | 96.50% | +0.25 pt | 96.72% | +0.47 pt |
+| Uncached prompt tokens (M) | 28.6 | 27.5 | -3.8% | 26.8 | -6.3% |
+| Recomputed because the KV was gone (M) | 5.55 | 3.56 | -35.9% | 2.66 | -52.1% |
+| Recalled from the decode (M) | 50.8 | 40.7 | -19.9% | 58.5 | +15.2% |
+| Pushed, new to the decode (M) | 30.8 | 29.6 | -3.9% | 25.6 | -16.9% |
+| Pushed, already on the decode (M) | 37.6 | 49.2 | +30.9% | 40.6 | +8.0% |
+| Long transfers (requests) | 249 | 244 | -2.0% | 258 | +3.6% |
+| Decode at cap (share of the phase) | 48.8% | 60.4% | +11.6 pt | 64.3% | +15.5 pt |
+| Decode below cap, requests waiting for a slot | 39.0% | 25.0% | -14.0 pt | 24.2% | -14.8 pt |
+| Decode rows running (mean) | 11.3 | 12.7 | +12.4% | 13.1 | +15.9% |
+| Completion gaps of 10 s or more (s) | 54 | 46 | -14.8% | 0 | -100% |
+| Pod memory, prefill / decode (GiB non-evictable, limit 900) | 796 / 690 | 800 / 815 | | 861 / 876 | |
+
+Jobs: `sd72b` = `j-f0650ee1-1401-450b-883e`, `dh72` = `j-53b0f4b6-b6f7-4086-b4e4`, `bp72` =
+`j-dcc89803-2743-469b-baa7`. 64 lanes with both pools larger, no control of its hour (the pair's control failed):
+`bp64` = `j-efbb8264-3472-4edf-9cc8`, 38,690 tokens/s per chip, 2.005 requests/s, cache read 96.86%, recomputed
+because gone 2.20M (yesterday's `ov64f16b`: 38,308, 96.53%, 3.83M).
+
+**Where the KV is held, whole runs** (minute 10 on; exact stock lines for the engines' totals, the one-in-128 page
+sample for what both hold; M tokens):
+
+| | `sd72b` | `dh72` | `bp72` | `bp64` |
+|---|---|---|---|---|
+| Prefill: chips only / chips and host / host only | 4.94 / 1.16 / 11.02 | 5.08 / 0.93 / 11.20 | 4.95 / 1.13 / 12.45 | 4.99 / 1.03 / 12.47 |
+| Decode: chips only / chips and host / host only | 0.00 / 4.19 / 8.82 | 0.00 / 4.51 / 11.85 | 0.00 / 4.45 / 13.59 | 0.00 / 4.53 / 13.47 |
+| Decode host tokens the prefill also holds (sample) | 12.70 (89%) | 12.07 (76%) | 12.19 (70%) | 12.14 (69%) |
+| Decode host tokens only the decode holds (sample) | 1.53 | 3.83 | 5.19 | 5.49 |
+| Prefill tokens only the prefill holds (sample) | 5.95 | 4.84 | 5.52 | 5.88 |
+| Distinct tokens in the two trees (sample) | 20.19 | 20.74 | 22.90 | 23.51 |
+
+- **The user's hypothesis is measured and it is right.** At 72 lanes 89% of the decode's host pool repeats the
+  prefill; only 1.5M of its 13M tokens exist nowhere else. The decode's chips hold nothing that is not also on its
+  host (4.2M to 4.5M tokens held twice inside the decode). The prefill holds about 1.1M twice (chips and host).
+- **About 12M tokens are held by both engines in every run, whatever the pool sizes** (12.70, 12.07, 12.19,
+  12.14): the conversations in flight, which both engines use on every turn. Everything a larger decode pool adds
+  goes to tokens only the decode holds: 1.53M, 3.83M, 5.19M. That stock is what a recall can still bring back.
+- **Recomputes follow that stock**: 5.55M, 3.56M, 2.66M; and the throughput follows the recomputes: 35.1K, 36.4K,
+  37.6K, with the decode at cap 49%, 60%, 64% of the phase and interactivity p90 unchanged (142, 140, 141).
+- Offload transfers, whole runs: a recall takes 2.0 to 2.9 s from asked to inserted (1.3 to 1.7 s reading), 178 to
+  221 per run; a push 9 to 12 s with 3.4 to 3.7 in flight; a landing 0.4 s. Not where the first-token wait goes.
+
+**Predictions against outcomes.**
+
+| Prediction (logged before the runs) | Outcome | |
+|---|---|---|
+| 50% to 70% of the decode's host pages are also on the prefill; under 25% refutes | 89% in the control | more than predicted |
+| Prefill host pages also on the decode 3M to 6M; chips pages 1.5M to 4M | 8.9M; 3.8M | host: more than predicted; chips: yes |
+| Prefill chips-and-host duplicates 0.5M to 2M | 1.16M | yes |
+| `dh72`: recomputes -25% to -45%, cache read +0.2 to +0.4 pt, throughput 0% to +4% | -35.9%, +0.25 pt, +3.6% | yes |
+| `dh72`: fewer whole-context long transfers | 249 to 244 | no change |
+| `bp72`: recomputes -35% to -60%, cache read +0.25 to +0.5 pt, throughput +1% to +6% | -52.1%, +0.47 pt, +7.2% (other hour) | yes; throughput above the range |
+| `bp72`: pushes -5% to -20%, recalled tokens 0% to -20% | pushed new -16.9%, pushes started +6.6%, recalled +15.2% | mixed: recall rose |
+| A recall takes 3 to 8 s, under half of it reading | 2.0 to 2.9 s, 59% to 64% reading | faster; reading is the larger half |
+| Falsifier "recomputes within 10% of the control" | -36%, -52% | not met: the decode's pool is capacity |
+| Decode pod under 900 GiB at 88 GB per rank (I computed 869) | 876 non-evictable + 14 evictable | fits, 10 GiB to spare: 88 is the ceiling |
+
+One same-hour pair and one run of another hour: the sign is clear and the three points line up with the pool
+size, but the size needs replicates (run noise here is about 3%).
+
+**Resubmitted at 06:00 UTC, a same-hour trio at 64 lanes with the corrected counter** (tree `bc26eb8cae`: page
+rank in tenths, resident memory per rank): `sd64c` = `j-03ff5554-03a3-49ee-bfbc` (control), `dh64c` =
+`j-605a580d-6b0e-44d6-a781` (decode pool 80), `bp64c` = `j-e0c28f94-4c66-4f74-8562` (prefill 80, decode 88). All
+three had their pods up by 06:04 UTC. Predictions as logged for `dh64` and `bp64`: recomputes -10% to -30% and
+-20% to -45%; throughput within noise to +4%; and the control within 36.5K to 38.5K (under 36.0K would mean the
+counter disturbs the run).
