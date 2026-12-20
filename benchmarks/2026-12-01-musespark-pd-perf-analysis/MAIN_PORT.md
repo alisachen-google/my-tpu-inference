@@ -9897,3 +9897,19 @@ read pod memory (the check that `dh72` / `bp72` stay under the 900 GiB limit: a 
 engine start, which the GCS state shows as a run that never reaches warm-up).
 
 State at 01:50 UTC: all seven queued (`sd72b`, `dh72`, `sd64b`, `dh64`, `bp72`, `bp64`, `kd64`).
+
+### 2026-12-20 01:53 UTC: why the decode's eviction order is not the next change (1P:1D), and report section 25.12
+
+With one prefill and one decode every conversation passes through both engines, so each conversation on the
+decode's host is useful twice: it keeps the decode's next transfer of that conversation short (only the new tail
+crosses), and it is the copy the prefill recalls. A decode that evicts first what the prefill still holds saves
+a recompute and pays with a whole-context transfer the next time that conversation is served. In the two-engine
+model at 64 lanes, holding the decode's own copies to 12M tokens saves 1.16M tokens of recompute (3.74M to 2.58M)
+and adds 287 whole-context transfers carrying 42M tokens (5.9M to 47.9M): 36 tokens moved through the long slots
+per token of compute saved. The model's levels are off outside 64 lanes (see above), but not by a factor of 36.
+**Closed for 1P:1D unless the page samples show something the model does not have** (for example the decode
+holding pages that neither engine will use again).
+
+What is left on the capacity side is therefore pool size (free host RAM on both pods) and, on the traffic side,
+the prefill's write-back (`kd64`). Report section 25.12 (`PD_VS_AGGREGATED_GAP.md`) now has the ceiling by lane
+count, the capacity replay, the eviction order of each pool, the KV traffic, the waits and the queued runs.

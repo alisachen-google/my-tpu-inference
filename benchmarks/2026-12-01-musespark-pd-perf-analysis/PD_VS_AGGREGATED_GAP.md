@@ -1965,7 +1965,7 @@ long slots.
 | 4 | `dh64` | `j-33eb34ec-f2d9-426e-810a` | 64 | decode pool 80 GB per rank | recomputes -10% to -30%, throughput within noise |
 | 5 | `bp72` | `j-dcc89803-2743-469b-baa7` | 72 | prefill pool 80, decode pool 88 GB per rank | recomputes -35% to -60%, pushes -5% to -20%, throughput +1% to +6% |
 | 6 | `bp64` | `j-efbb8264-3472-4edf-9cc8` | 64 | prefill pool 80, decode pool 88 GB per rank | recomputes -20% to -45%, recalled tokens -30% to -55% |
-| 7 | `kd64` | `j-0e2ae69b-25e4-45b7-b7c9` | 64 | prefill keeps its host copies (`SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`), decode pool 88 | prefill host writes 271M to under 120M, `evict_for_alloc` 20% to under 10%, cache read 0.2 to 0.6 points lower |
+| 7 | `kd64` | `j-0e2ae69b-25e4-45b7-b7c9` | 64 | prefill keeps its host copies (`SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1`), decode pool 88 | prefill host writes from about 275M to under 120M, `evict_for_alloc` 20% to under 10%, cache read 0.2 to 0.6 points lower |
 
 Falsifier of "the decode's pool is the capacity": recomputes within 10% of the control at both lane counts. If
 the pools pay, the next runs are 80 lanes with both pools larger; if the page samples show the decode's host
