@@ -2229,3 +2229,39 @@ cluster, 1P:1D, cap 16, 2,700 s, stock counter on). Tables in `MAIN_PORT.md`, 20
 - **Next idea.** The P/D decode's step at 16 rows and fewer is 2 to 3 ms longer than the aggregated engine's.
   With 8-token verify it does not use the fused draft kernels (enabled for 4-token verify only); a static accuracy
   pair with them on is running, then 1P:3D at cap 2.
+
+### 2026-12-20 15:01 UTC: the far end, the draft kernels at 8-token verify, and a push path blocked by its own refusals
+
+- **The far end is a layout question, then a draft-path question.** Three decodes per prefill at cap 2 with
+  8-token verify: 20,678 at p90 392.0 (+9.7% against the `exos-muse-spark-agg-knobs` sheet). With the fused
+  draft kernels: 22,079 at p90 433.1 and, at cap 1, 14,930 at p90 567.9, above the sheet's two last points on both
+  axes. The trace says why: the unfused 8-token draft path is 7 launches a step (a second megakernel program of
+  0.9 to 1.3 ms and five small ones), the fused one 2 launches of 0.6 ms together, and the megakernel step itself
+  ran 0.8 ms shorter beside it. At cap 1 the decodes are full (97.5%) and the prefill is 46% busy, so the next
+  step is more decodes per prefill.
+- **Cap 8 on two decodes is prefill-bound.** 34,071 at p90 214.1: 2.4% more tokens than cap 6 for 13% of the
+  interactivity; prefill chips 90% busy, decodes 5.7 of 8 rows. *Above cap 6 use 1P:1D or add prefill.*
+- **A deterministic check has no replicates.** I reran a 256K accuracy pair to firm up a 5-answer gap and got the
+  same answers to the digit: temperature 0, same prompts. The sample of such a check is its prompts. I had
+  written a pass rule for "two independent pairs"; they were one pair twice. *More prompts, not more runs; and
+  say before the run which round the rule is about.*
+- **The kernels at 8-token verify are not validated yet, and I marked the points so.** 128K: +8.1 points right
+  answers with the kernels on (432 answers). 256K, 24 prompts: level in round 1, -9.0 points in the cached round,
+  -5.2 over both. Opposite signs of this size mean the two draft paths lead the model down different text (which
+  tokens are verified together changes the numerics), not that one is known better. The profile stays as it is
+  until a further 24 prompts are in.
+- **I blamed the wrong mechanism for the slow push, and a neutral result said so.** "A push takes 9 s because the
+  decode acts every 16 iterations" could never have been true: a round is 0.3 s. The cadence change did what it
+  could (landing wait halved) and the push time stayed at 8 s. The mean was hiding two populations: stored pushes
+  take 2 to 3 s; the 7% the decode refuses wait 100 s for a native registration to expire and count against the
+  four pushes in flight all that time, so 2.5 of 4 places are dead and a third of the time no push can start.
+  *A mean time over a queue of four says nothing until it is split by outcome; compare both engines' counters at
+  the same instant (`repro/pushdead.py`) before naming a cause.*
+- **`cmp-recipe` before the job runs saved two wrong static checks.** My launcher defaults (16 GB pool, counters
+  off) differed from what the controls had used; both differences showed in the diff against an earlier job while
+  the new one was still queued. *Diff every new job against the one it will be compared with, not only pairs
+  submitted together.*
+- **"Decode at cap" in my tables counted only the time with requests waiting.** At cap 1 the true figure was
+  97.5%, not 84.8%, and I nearly went looking for a feed problem that was not there. The tool now prints the sum.
+- **Next idea.** The push-places fix (`c9be7577fb`, unit tests pass) through its static check and a replay pair;
+  1P:5D at cap 1 and 1P:3D at cap 3 with the kernels on; cap 2 with about 80 lanes.
