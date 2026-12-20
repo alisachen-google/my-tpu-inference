@@ -11723,3 +11723,13 @@ with pools 80 / 88 are cap 16 (39,184 at p90 139.3, -2.8% against the sheet) and
 38.2K at p90 163 to 170, cache read at least 96.9%, first-token wait mean 6 to 12 s. Sheet at p90 167
 (interpolated between 39,173 at 155.9 and 26,791 at 260.9): 37,860, so the prediction is -2.3% to +0.9% against
 it. Falsifier: under 36.3K (the pools buy nothing at cap 12) or p90 under 160.
+
+### 2026-12-20 16:32 UTC: the cap 12 run failed at start on my launch mistake; resubmitted
+
+`j-507bfc77-d28b-464d-b5a4` exited 7 minutes after submission: `sglang serve: error: argument --schedule-policy:
+invalid choice: 'lpf'`. I had left `TREE` unset and the launcher's default was a tree from before that policy
+existed. No measurement was lost; 8 chips sat 14 minutes. The launcher's default is now the campaign's serving
+tree. Resubmitted as `c12l56p` = `j-545b6e53-9440-47d3-bff9` (tree `bc26eb8cae`); `cmp-recipe` against today's
+cap 16 control `j-6796fd31-43e0-463e-99cc`: profile `12:4:64` for `16:4:64`, 56 lanes for 64, the tree, and the
+counter switch absent. Prediction and falsifier unchanged (37.0K to 38.2K at p90 163 to 170; falsifier under
+36.3K or p90 under 160).

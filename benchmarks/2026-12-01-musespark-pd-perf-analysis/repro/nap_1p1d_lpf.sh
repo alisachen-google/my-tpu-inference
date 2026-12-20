@@ -22,7 +22,7 @@ PEA="$PEA,"'\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\"'
 for kv in $(echo "${PEAX:-}" | tr ',' ' '); do PEA="$PEA,"'\"'"${kv%%=*}"'\":\"'"${kv#*=}"'\"'; done
 # RUNNER=<runner script> sends the run elsewhere (dc_run.sh: the default cdk cluster); the default is the nap ubench queue.
 DAXX=${DAXX-'\"hicache_size\":88'}
-U=${RUNNER:-/mnt/disks/scratch/alisachen/ubench-muse/ub_run.sh}; T=${TREE:-/mnt/disks/scratch/alisachen/tmp/wt-main-best-offload}
+U=${RUNNER:-/mnt/disks/scratch/alisachen/ubench-muse/ub_run.sh}; T=${TREE:-/mnt/disks/scratch/alisachen/tmp/wt-pd-rec}
 [ -z "$(git -C $T status --short)" ] || { echo "tree $T is not clean: not submitting"; exit 1; }
 for spec in "$@"; do read -r n l r d mt dx <<< "$spec"; dea=${DEA/MAX_TRANSFER_REQS\\\":\\\"12/MAX_TRANSFER_REQS\\\":\\\"${mt:-12}}
   for kv in $(echo "${dx:-}" | tr ',' ' '); do dea="$dea,"'\"'"${kv%%=*}"'\":\"'"${kv#*=}"'\"'; done
