@@ -10692,3 +10692,48 @@ do four runs now in flight: `hi1d4b` = `j-e9af3b02-0b50-4ad2-9a9a`, `hi1d5` = `j
 prefill fails a request that waits longer for the decode's pre-allocation, which in earlier runs cost cold
 first turns in warm-up. I let the four run and read their failed requests on collection; a run with failures in
 its timed phase is rerun.
+
+### 2026-12-20 09:40 UTC: 1P:1D cap 4 at 40 lanes: the decode is full at 1.26 requests/s; 18 requests failed on the 300 s timeout; 2P:3D dropped for 1P:2D at cap 4
+
+`hi1d4b` = `j-e9af3b02-0b50-4ad2-9a9a` (1P:1D, 40 lanes, cap 4, pools 72 / default, timed 08:49 to 09:35 UTC)
+against `hi1d4` = `j-9a0cb3b9-60da-4f1d-a214` (32 lanes, timed 07:09 to 07:54; other hour, and `hi1d4b` lacks the
+3,600 s prefill timeout).
+
+| Metric | `hi1d4` (32 lanes) | `hi1d4b` (40 lanes) | Gain |
+|---|---|---|---|
+| tok/s per chip | 24,036 | 25,857 | +7.6% |
+| Requests per second | 1.197 | 1.260 | +5.3% |
+| Interactivity p90 / p50 | 324.4 / 360.2 | 317.3 / 349.1 | -2.2% / -3.1% |
+| First-token wait mean / p90 (s) | 8.3 / 13.5 | 12.5 / 23.2 | +50.6% / +71.9% |
+| Decode at cap | 72.6% | 92.4% | +19.8 pt |
+| Decode rows running (of 4) | 3.5 | 3.9 | +11.4% |
+| Waiting for pre-allocation (mean) | 4.5 | 11.1 | +146.7% |
+| Failed requests in the timed phase | 0 | 18 (0.5%; each ran 300 to 535 s) | |
+
+Prediction check: 26.0K to 27.5K: **just under** (25,857); p90 300 to 318: holds; first-token wait 11 to 16 s: holds;
+decode at cap 88% or more: holds; falsifier (under 25K): not tripped. A cap-4 decode is full at 1.26 requests/s (I
+had estimated 1.37). The 18 failures are the 300 s prefill timeout this run lacked (requests that waited that long
+for a decode slot under longest-prompt-first); with the timeout they would have completed late, so the throughput is
+understated by at most 0.5%. I said I would rerun a run with failures. I do not rerun this one: 1P:1D at cap 4 is
+not the layout to pursue (its prefill's chips are about 40% busy), the bias is bounded, and other people's jobs are
+waiting in the queue. The point is not tagged for the dash.
+
+Against the references at p90 317.3 (each a straight line between its two measured neighbours): capped aggregated
+runs 28,338 (-8.8%), `devjain-tp-best` 20,041 (+29.0%).
+
+**Layout arithmetic with the measured capacities** (a cap-4 decode 1.26 requests/s, a cap-5 decode about 1.42, a
+prefill's chips 0.29 to 0.31 s a request):
+
+| Layout at cap 4 | Chips | Decode capacity (requests/s) | Per chip | Prefill chip busy at that rate |
+|---|---|---|---|---|
+| 1P:1D | 8 | 1.26 | 0.158 | 38% |
+| 1P:2D | 12 | 2.52 | 0.210 | 76% |
+| 2P:3D | 20 | 3.78 | 0.189 | 57% |
+
+2P:3D is under 1P:2D per chip at caps 4 and 5, so I deleted `hi23d4` = `j-a6a5a168-8f58-45bf-bcde` in warm-up (it
+also lacked the timeout) and use its chips for 1P:2D at cap 4. I hold 48 chips after that and 64 with the new run;
+seven jobs of other people were waiting in the queue at 09:38, so nothing more until runs finish.
+
+Prediction for `hi2d4k80` = `j-c30d9782-2a89-4f4a-921f` (1P:2D + filler, 80 lanes, cap 4, the settings of `hi2d5k`: prefill pool 80 GB, host
+copies kept, 12 chips counted): 2.35 to 2.55 requests/s, 30.5K to 34K tok/s per chip at p90 312 to 322, first-token
+wait mean 10 to 25 s, decode at cap 85% or more. Falsifier: under 29.5K, or p90 under 305.
