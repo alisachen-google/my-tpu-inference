@@ -10372,3 +10372,87 @@ Prefill 106.6 GB = 85.2 GB pools (56.0 full, 24.0 window, 5.2 draft window) + 12
 So the 22 GB a rank outside the pools is 12 GB staging and about 10 GB runtime. The staging holds 6 (decode) and
 5 (prefill) full-KV transfer slots of 3,072 pages; halving it would give each pool 6 GB a rank (+7%), at the cost
 of transfer slots. Not tried: at 64 lanes capacity is no longer what binds.
+
+### 2026-12-20 08:20 UTC: 72-lane replicate pair (+5.4%), pools 80 / 88 become the launcher default; high interactivity: 24.0K at p90 324 on 8 chips and 28.3K at p90 276 on 12 chips; who squeezes whom on the decode
+
+**72-lane replicate pair (same hour, timed 07:07 to 07:53 UTC, tree `bc26eb8cae`).** `sd72c` =
+`j-c41e2bff-127f-40f5-b7c1` (control), `bp72c` = `j-06a90958-5d70-43d1-ad5e` (pools 80 / 88). Both mine,
+collected and deleted.
+
+| Timed phase | `sd72c` | `bp72c` | gain |
+| --- | --- | --- | --- |
+| Tokens/s per chip | 36,418 | 38,373 | +5.4% |
+| Requests/s | 1.763 | 1.887 | +7.0% |
+| Cache read (%) | 96.38 | 96.73 | +0.35 pt |
+| Recomputed, full KV gone (M tokens) | 4.29 | 2.03 | -52.7% |
+| Recalled from the decode (M) | 36.5 | 61.8 | +69.3% |
+| Pushes started | 861 | 948 | +10.1% |
+| Interactivity p90 (tok/s) | 140.0 | 137.5 | -1.8% |
+| First-token wait, mean / p90 (s) | 24.3 / 61.8 | 20.7 / 49.2 | -14.8% / -20.4% |
+
+Prediction (+3% to +8%, recomputes -35% to -60%): inside on both. Pools 80 / 88 against the default sizes, all
+comparisons: +7.2% (72 lanes, other hour), +4.6% (64 lanes, same hour), +5.4% (72 lanes, same hour); cache hit
+rate up in each. `nap_1p1d_lpf.sh` now defaults to `HC=80` and decode `hicache_size` 88 (`HC=72 DAXX=` gives
+the earlier sizes). Stamped stock on the prefill in `bp72c`: 2.22M tokens (100% also on the decode); in `sd72c`
+1.67M: pushes keep ahead of eviction at 72 lanes too, so the decode's cadence costs push time, not recomputes.
+
+**High interactivity (tree `bc26eb8cae`, pools 72 / default, no counter, limits 12 / 3, 2,700 s).**
+
+| Run | layout, lanes, cap | chips counted | tok/s per chip | p90 / p50 interactivity | first-token wait mean / p90 (s) | decode at cap | rows | `devjain-tp-best` line at this p90 | against it | other aggregated sheets | against them | my capped aggregated line | against it |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `hi1d4` = `j-9a0cb3b9-60da-4f1d-a214` | 1P:1D, 32, 4 | 8 | 24,036 | 324.4 / 360.2 | 8.3 / 13.5 | 72.6% | 3.5 of 4 | 19,445 | +23.6% | 20,132 | +19.4% | 28,007 | -14.2% |
+| `hi2d5` = `j-b6d3f53c-082d-4e5a-aa0d` | 1P:2D, 56, 5 | 12 | 28,319 | 275.5 / 327.0 | 7.2 / 15.8 | 40.1% | 3.5 of 5 | 23,554 | +20.2% | 26,089 | +8.5% | 31,243 | -9.4% |
+
+Predictions: `hi1d4` 21K to 24K at p90 290 to 310 (measured just above on throughput, better on interactivity);
+`hi2d5` 26.0K to 27.5K at p90 258 to 270 (measured above on both: 28.3K at 275.5). Against the earlier P/D
+points (22,031 at 327; 25.6K to 26.0K at 263 to 270): +9% at the same interactivity. Both are above every
+aggregated sheet I can read on the dashes and below my own capped aggregated line. `dccollect.sh` divided by 8
+chips whatever the layout; it now takes `CH=<chips counted>` (12 for 1P:2D; the filler pod is not counted).
+Both jobs mine, collected and deleted. No object named `exos-muse-spark-agg-knobs` exists in any dash, tag or
+recipe I can read (asked the user for its id).
+
+What limits them (decode batch lines of `hi1d4`, timed phase): 4 rows 74.1% of the lines, 1 to 3 rows 25.9%.
+When a row is empty nothing is queued (0.0 to 0.4 requests ready, 0.2 to 0.4 waiting for pre-allocation, 1.3 to
+1.5 in transfer): the decode is short of arrivals then, and it has a backlog when all four rows run (the mean of
+4.5 waiting for pre-allocation is from those times). So at 32 lanes the limit is the arrival pattern, not the
+admission rules; the prefill is about 60% busy. In `hi2d5` the decodes run 3.5 of 5 rows with the prefill at
+2.20 requests/s (its ceiling in the earlier log is 2.0 to 2.33): the prefill binds and the decodes are 30% idle.
+
+**Next two (submitted 08:08 UTC, same tree and settings).** The first submissions (08:06) stayed pending on
+"VolumeBinding ... context deadline exceeded" (the model volume on `premium-rwo`, which I had left at the
+recipe default); deleted and resubmitted. `dc_run.sh` now defaults to `DC_STORAGE=dynamic-rwo:640Gi`.
+
+- `hi1d4b` = `j-e9af3b02-0b50-4ad2-9a9a`: 1P:1D, 40 lanes, cap 4 (more lanes, so the four rows stay full).
+  Prediction: 26.0K to 27.5K at p90 300 to 318, first-token wait 11 to 16 s, decode at cap 88% or more.
+  Falsifier: under 25K.
+- `hi23d4` = `j-d3fad6d1-ffef-4aef-ac74`: 2P:3D, 112 lanes, cap 4 (20 chips counted; a decode at cap 4 serves
+  about 1.37 requests/s and a prefill about 2.0 to 2.2, so 3 decodes for 2 prefills keeps both sides busy).
+  Prediction: 28.5K to 31.5K at p90 300 to 320. Falsifier: under 27K. If it holds, 2P:3D at cap 5 is next
+  (about 4.4 requests/s, 32.5K to 34.9K at p90 262 to 275).
+- Still running: `hi2d5k` = `j-a16e2f56-6012-44c8-8b97` (1P:2D, 56 lanes, cap 5, prefill keeps its host copies).
+
+**Static stress pair for the eviction-order change (resubmitted 08:08 UTC).** Control `vfc` =
+`j-8982af22-fe86-4a88-aaf0` (`bc26eb8cae`), change `vff` = `j-ed47e59f-5f28-41f1-b71e` (`9f7ee51b9d`);
+`cdk job cmp-recipe` shows the mapped tree and the names only. Launcher `repro/kvstress_def.sh` (prefill host
+pool 10 GB a rank, counter on both engines). Predictions in the 07:37 entry.
+
+**User's question: does the decode's own cache squeeze the extension today? Yes.** Decode host pool, mean of the
+page samples from minute 10 on (M tokens):
+
+| Run | lanes | decode pool | decode host tokens | the prefill also holds | only the decode holds | of the decode's coldest tenth, only the decode holds | recomputed tokens |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `sd64c` | 64 | default (13.2M) | 13.60 | 11.34 (83%) | 2.26 | 58% | 3.63M |
+| `bp64c` | 64 | 88 GB (18.2M) | 17.52 | 12.18 (69%) | 5.34 | 83% | 2.21M |
+| `sd72c` | 72 | default (13.2M) | 12.51 | 10.68 (85%) | 1.83 | 55% | 4.29M |
+| `bp72c` | 72 | 88 GB (18.2M) | 18.57 | 14.18 (76%) | 4.39 | 85% | 2.03M |
+
+"The prefill also holds" is the decode's working set (the conversations in flight, lanes times about 165K
+tokens: 10.6M at 64 lanes, 11.9M at 72) plus the pushed sessions the prefill has not evicted yet (1.2M to 2.2M,
+the stamped stock). The working set is touched every turn, so it is the young end of the decode's one eviction
+order; what the prefill pushes is cold by construction and sits at the old end, where every landing takes its
+room from. At the default size the extension is left 1.8M to 2.3M tokens; every token added to the pool went to
+it, and recomputes fell 39% to 53%. At 88 GB the squeeze is relieved (4.4M to 5.3M tokens, recomputes 8% of what
+the prefill computes), not gone: at 80 lanes the working set is 13.2M. A floor for the extension would come out
+of the working set; a conversation evicted from there needs its whole context sent again (1 to 2 s for 165K
+tokens at today's transfer rate, against about 13 s of prefill time to recompute it), so a floor can pay only
+where the prefill still holds the conversation.

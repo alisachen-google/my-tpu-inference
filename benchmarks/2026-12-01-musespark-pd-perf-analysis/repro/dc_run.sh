@@ -3,7 +3,8 @@
 # (cloud-devkit-gke) as a cdk job: the gsc-only recipe arguments of the submit script are dropped and the cluster
 # selection is reset. DC_TOPOLOGY picks the nodes: 2x2x1 (default: two single-host 4-chip nodes, the tpu7x-singlehost-*
 # pools) or 2x2x2 (one two-host slice of a tpu7x-multihost-spot-* pool, one engine per host).
-# DC_STORAGE=<class>[:<size>] sets the model volume (default: the recipe's premium-rwo, 1024Gi). premium-rwo counts
+# DC_STORAGE=<class>[:<size>] sets the model volume (default since 2026-12-20: dynamic-rwo:640Gi; an empty DC_STORAGE gives
+# the recipe's premium-rwo, 1024Gi, which twice left pods pending on "VolumeBinding ... context deadline exceeded"). premium-rwo counts
 # against the region's SSD quota, which runs full; dynamic-rwo gives a Hyperdisk, which does not, but fills slower.
 # The weights are 497 GiB. DC_DRY=1 renders the recipe to <name>.dc.rendered.yaml and submits nothing.
 # DC_RX="K=V K=V" adds recipe arguments (e.g. COMPILE_CACHE_SAVE=true, COMPILE_CACHE_FROM=<job id>).
@@ -22,6 +23,7 @@ cdkx() {
       *) kv+=("$1"); shift;;
     esac
   done
+  local DC_STORAGE=${DC_STORAGE-dynamic-rwo:640Gi}
   if [ -n "${DC_STORAGE:-}" ]; then
     kv+=("MODEL_STORAGE_CLASS=${DC_STORAGE%%:*}")
     case "$DC_STORAGE" in *:*) kv+=("MODEL_STORAGE_SIZE=${DC_STORAGE#*:}");; esac

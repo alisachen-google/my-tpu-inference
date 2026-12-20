@@ -2,13 +2,14 @@
 # dccollect.sh <name> <cdk job id> <lanes> <cap> [transfer limit [long transfer limit]]: abcollect.sh for a run on
 # the default cdk cluster (dc_run.sh): result, per-request export and engine logs come from the job's output
 # folder gs://cloud-devkit/jobs/<id>/outputs. Prints the same tables.
+# CH=<chips counted> for runs with more than two engines (default 8; 1P:2D is 12, 2P:3D is 20: the filler pod is not counted).
 set -u; n=$1; id=$2; L=$3; cap=$4; lim=${5:-12}; long=${6:-$lim}
 U=/mnt/disks/scratch/alisachen/ubench-muse; P=$U/perreq; S=$U/stall; B=gs://cloud-devkit/jobs/$id/outputs
 files=$(timeout 300 gsutil ls "$B/**" 2>/dev/null)
 res=$(echo "$files" | grep 'muse_spark_tpu_v7x_sglang_pd_ix_conc_.*json' | tail -1)
 if [ -n "$res" ]; then gsutil cat $res | python3 -c "
 import json,sys
-c=json.load(sys.stdin); r=c['request_metrics']; l=r['latency']; ch=8
+c=json.load(sys.stdin); r=c['request_metrics']; l=r['latency']; ch=${CH:-8}
 print('RESULT $n $id','ok=%d'%c['num_requests_successful'],'dur=%.0f'%r['throughput']['duration_seconds'],'tok/s/chip=%.0f'%(r['throughput']['total']['tokens_per_second']/ch),'rps=%.3f'%(c['num_requests_successful']/r['throughput']['duration_seconds']))"; else echo "$n $id: no result file yet"; fi
 exp=$(echo "$files" | grep "conc_$L/aiperf_artifacts/profile_export.jsonl" | tail -1)
 [ -z "$exp" ] && { echo "no export yet"; echo "$files" | head -20; exit 1; }

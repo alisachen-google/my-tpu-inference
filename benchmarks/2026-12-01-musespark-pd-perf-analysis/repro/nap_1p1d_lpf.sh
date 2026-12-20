@@ -1,12 +1,14 @@
 #!/bin/bash
 # nap_1p1d_lpf.sh "<name> <lanes> <cap> [seconds [transfer limit [decode env K=V,K=V]]]" ...: 1P:1D longest-prompt-first points on the nap ubench queue
 # (45-minute timed phase by default). TREE=<serving tree>. PFRUN=<prefill running requests, default 16>. PAXX=<more prefill server arguments, escaped JSON members>.
-# PEAX=<more prefill environment, K=V,K=V>. DAXX=<more decode server arguments, escaped JSON members>. HC=<prefill host KV pool, GB per rank, default 72>. Refuses to start at or after 21:00 UTC.
+# PEAX=<more prefill environment, K=V,K=V>. DAXX=<more decode server arguments, escaped JSON members>. HC=<prefill host KV pool, GB per rank, default 80>. Refuses to start at or after 21:00 UTC.
+# Host pools default to 80 GB a rank on the prefill and 88 on the decode since 2026-12-20 (+4.6% and +5.4% on same-hour pairs at 64 and 72 lanes;
+# 88 is the ceiling of a 900 GiB pod). The earlier sizes: HC=72 DAXX= (an empty DAXX leaves the decode at its own default).
 set -u
 H=$(date -u +%H); if [ "$H" -ge 21 ]; then echo "too close to 00:00 UTC ($H h): not submitting"; exit 1; fi
 export PATH="$HOME/bin:$PATH"; cd ~/my-tpu-inference/benchmarks/2026-12-01-musespark-pd-perf-analysis
 unset NP ND SANITY VQ DAX RX WP DRY PAX DEX CDK_CLUSTER KUBECONFIG
-export MB=3072 DIAG=1 HC=${HC:-72} SC=32 DHP=96 IMG=us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:main-1f9d9f683c
+export MB=3072 DIAG=1 HC=${HC:-80} SC=32 DHP=96 IMG=us-central1-docker.pkg.dev/cloud-tpu-inference-test/junyanxu-vllm-tpu/sglang-torchtpu:main-1f9d9f683c
 OFF='SGLANG_ENABLE_PREFILL_KV_OFFLOAD_TO_DECODE_DRAM'
 PXA='"SGLANG_SCHED_STAGE_LOG":"1","SGLANG_RECOMPUTE_DIAG_MIN_TOKENS":"4096","SGLANG_CACHE_WAIT_DIAG":"1","SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED":"1","SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES":"1","SGLANG_TIMEOUT_KEEP_ALIVE":"900","SGLANG_TPU_HICACHE_BACKUP_PAST_WRITE_HORIZON":"1","SGLANG_TPU_HICACHE_FREE_AHEAD":"262144","'$OFF'":"1"'
 PEA='\"SGLANG_TPU_MUSE_MK_SPEP_PR\":\"1\",\"SGLANG_TPU_MUSE_SP_SIDE_EFFECTS\":\"0\",\"SGLANG_TPU_MUSE_EP_PLACE_FILE\":\"ep_place_agentx_tp8.json\",\"'$OFF'\":\"1\"'
@@ -15,6 +17,7 @@ DEA='\"MUSE_DIAG_LOG\":\"1\",\"SGLANG_SCHED_STAGE_LOG\":\"1\",\"SGLANG_DECODE_MA
 if [ "${PFPROG:-spep}" = sptp ]; then export PFPROG; PXA="$PXA"',"MUSE_PD_PREFILL":"sptp"'; PEA='\"'$OFF'\":\"1\"'; fi
 for kv in $(echo "${PEAX:-}" | tr ',' ' '); do PEA="$PEA,"'\"'"${kv%%=*}"'\":\"'"${kv#*=}"'\"'; done
 # RUNNER=<runner script> sends the run elsewhere (dc_run.sh: the default cdk cluster); the default is the nap ubench queue.
+DAXX=${DAXX-'\"hicache_size\":88'}
 U=${RUNNER:-/mnt/disks/scratch/alisachen/ubench-muse/ub_run.sh}; T=${TREE:-/mnt/disks/scratch/alisachen/tmp/wt-main-best-offload}
 [ -z "$(git -C $T status --short)" ] || { echo "tree $T is not clean: not submitting"; exit 1; }
 for spec in "$@"; do read -r n l r d mt dx <<< "$spec"; dea=${DEA/MAX_TRANSFER_REQS\\\":\\\"12/MAX_TRANSFER_REQS\\\":\\\"${mt:-12}}
