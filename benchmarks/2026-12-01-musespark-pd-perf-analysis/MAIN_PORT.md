@@ -9760,7 +9760,8 @@ push lands or matches it, as the code does). A request reuses from the prefill, 
 recomputes. Two free numbers, the engines' pools in conversation tokens.
 
 **Fit.** Prefill pool 16M and decode pool 20M reproduce all four flows measured in `ov64f16b`, and, unchanged,
-those of the 72-lane run within a third:
+those of the 72-lane run within 35% (see the out-of-sample check in the 01:5x entry below: the model is
+fitted at 64 lanes and overstates recomputes at other lane counts):
 
 | Timed phase, M tokens | 64 lanes measured | 64 lanes model | 72 lanes measured (`ov72b7r`) | 72 lanes model |
 |---|---|---|---|---|
@@ -9852,3 +9853,31 @@ Predictions for `bp72` against `sd72b`: "gone" recomputes -35% to -60% (model -5
 pushes -5% to -20%, cache read +0.25 to +0.5 points, throughput +1% to +6% (one pair: sign only), TTFT mean lower.
 `bp64` against `sd64b`: recomputes -20% to -45% (model -34%), recalled tokens -30% to -55% (model -44%), throughput
 -1% to +4%. Falsifier: a pod out of memory; or recomputes and recalls both within 10% of the control.
+
+### 2026-12-20 01:48 UTC: the two-engine model checked at 56, 80 and 96 lanes: good only where it was fitted
+
+Same two numbers (prefill 16M, decode 20M), runs of 2026-12-19 it was not fitted on:
+
+| Timed phase, M tokens | Lanes | Recomputed, gone: measured | model | Recovered by recall: measured | model | Pushed new: measured | model | Pushed, already there: measured | model |
+|---|---|---|---|---|---|---|---|---|---|
+| `ov56f12` | 56 | 1.62 | 2.65 (+64%) | 13.6 | 3.5 (-74%) | 25.2 | 24.7 (-2%) | 32.4 | 5.3 (-84%) |
+| `ov64f16b` (fitted) | 64 | 3.83 | 3.74 (-2%) | 22.4 | 22.2 (-1%) | 27.0 | 25.2 (-7%) | 21.8 | 28.0 (+28%) |
+| `ov72b7r` | 72 | 6.35 | 8.56 (+35%) | 26.0 | 28.1 (+8%) | 30.7 | 36.3 (+18%) | 28.8 | 26.3 (-9%) |
+| `ov80c7` | 80 | 5.70 | 9.44 (+66%) | 21.2 | 32.1 (+51%) | 32.8 | 43.0 (+31%) | 37.7 | 24.3 (-36%) |
+| `ov96c24` | 96 | 8.51 | 14.75 (+73%) | 24.8 | 46.2 (+86%) | 37.2 | 54.4 (+46%) | 33.6 | 25.5 (-32%) |
+
+- **The model overstates the recomputes at every lane count but the fitted one, by 35% to 73%,** and misses the
+  recall traffic at 56 lanes by a factor of four. It evicts whole conversations from two strict LRU caches; the
+  engines evict pages, share prefixes between conversations in the tree, and the prefill's two pools overlap by a
+  varying amount. Its levels are not to be quoted outside 64 lanes.
+- What survives the check: the direction (recomputes rise with lanes, and the measured rise from 56 to 96 lanes
+  is 1.62M to 8.51M, a factor of five); the single-cache replay's knee by lane count (it reproduced 64 and 72
+  lanes with nearly the same capacity); and that the measured recall and push traffic is roughly flat from 64 to
+  96 lanes (21M to 26M recovered, 27M to 37M pushed new), which the model does not reproduce.
+- So the predictions for `dh72`, `bp72`, `dh64`, `bp64` stand as written (ranges were set wide), but the
+  "-54%" style model figures next to them are a guide to direction only. The runs decide.
+- Measured, not modelled, and worth keeping: recomputes because the KV was gone are 5% (56 lanes), 12% (64), 18% to
+  20% (72), and 27% (96 lanes: 8.51M of 30.8M uncached) of the uncached prompt tokens.
+
+`repro/pooljudge.py <date> <control> <run> ...` prints the paired table for the pool runs (throughput, cache read,
+recomputes, recall, push, long transfers, each with a gain column).
