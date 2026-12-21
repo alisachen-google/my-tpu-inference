@@ -12614,3 +12614,18 @@ Caps above 16 were closed on the old kernel (2026-12-18: +0% tok/s, -22% to -30%
 and the prefill was a third idle. Combined tree `muse-main-pd-tp-pp` @ `18d95814ea` = PP8 + cache fix + new decode kernel,
 kernel files identical to the tested trees: `nallgsm` (GSM8K), `nallc8` (1P:2D cap 8, 84), `nallc16` (1P:1D cap 16, 64) on nap.
 The cache-fix pair moves to window 2.
+
+### 2026-12-21 07:33 UTC: 8-token verify loses at cap 16; two host-overhead PRs ported; window 1 changed
+
+- `nsa1q8` (new kernel, 8 tokens, cap 16, 64 lanes, bf16 draft) against `nsa1` (4 tokens), same hour: requests -5.2%
+  (0.2471 / 0.2606), tok/s -4.7%, p90 -9.0% (136.0 / 149.5). 4 tokens stay at high caps.
+- Host-overhead PRs by wjessG: #2763 (fused per-step host work) is already in our tree. Missing and now ported on
+  `muse-main-pd-tp-host` @ `74c477c4a7` (new kernel + both): #2878 (allocation skips a device read when the prefix is
+  page-aligned; its author measured 3.0 to 3.4 ms of device idle per allocation removed on a 1P:1D decode) and #2945 (insert walks
+  the locked prefix by parent links; aggregated, 32 clients: tok/s +1.8% to +3.9%, p90 +2.2% to +3.9%). Their tests and the
+  copy-ahead tests pass (92 passed, 8 skipped).
+- Window 1: `g1c16ha`, `g1c16hb` (host PRs) against `g1c16a`, `g1c16b`. Prediction: requests +1% to +4%, p90 +1% to +3%.
+  Falsifier: the mean of the two is not above both controls. `g1c16fork` (cache fix, old kernel) against `g1sa0`.
+- Accuracy on nap: `nhostgsm` (GSM8K, 1,319; pass 95%), `nhostkv` (128K prompts edited part-way).
+- The earlier wider cache-test comparison proved nothing (1,204 tests failed on both trees for lack of a platform); rerunning
+  in CPU mode.

@@ -8,7 +8,7 @@
 11 g1c20l84 84 20 4 wt-pd-tp8v3
 11 g1c16b 64 16 4 wt-pd-tp8v3
 23 g1p2d3 144 16 4 wt-pd-tp8v3
-11 g1c16q8 72 16 8 wt-pd-tp8v3
-11 g1c14 60 14 4 wt-pd-tp8v3
-11 g1c12 56 12 4 wt-pd-tp8v3
+11 g1c16fork 64 16 4 wt-pd-fork
+11 g1c16ha 64 16 4 wt-pd-host
+11 g1c16hb 64 16 4 wt-pd-host
 12 g1d8tp 84 8 4 wt-pd-tp8v3
