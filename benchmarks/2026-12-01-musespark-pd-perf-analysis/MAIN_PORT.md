@@ -13053,3 +13053,18 @@ in flight): GSM8K 97.73%, 0 errors; accept length 3.28 (unfused 3.28); device ti
 (`chk2` named a namespace that did not exist yet). Both are gone; `UB_DRY=1` is the dry switch now. PP8 runs on nap lose most of their timed phase to
 the 120-minute limit (60 minutes of boot, 30 of warm-up): `h5pp16` was cut at 26 minutes, `h7pp16` and `h7ppd8` will get about 10. The window 3 PP runs
 (`w3ppd8`, `w3pp16`) have no such limit.
+
+### 2026-12-21 15:24 UTC: two commit-16 points on the default cluster, on the dash as a new sheet
+
+Default cdk cluster (spot nodes), commit-16 decode kernel, bf16 draft (unfused), 4-token verify, bounded order, 2,700 s, recorded results:
+
+| Job | Cap, lanes | tok/s per chip | p90 / p50 | First-token wait | Dash point at the same setting (old kernel, fp8 draft with fused kernels, same cluster) | Gain: tok/s, p90 |
+|---|---|---|---|---|---|---|
+| `j-2b1d28d3-58dd-46a3-8c5c` | 16, 64 | 37,359 | 141.5 / 160.6 | 13.0 s | `j-b28a2421-90d8-4838-84de` 37,602 at 139.2 | -0.6%, +1.7% |
+| `j-6e6805e0-75ca-444b-8896` | 12, 56 | 36,746 | 171.8 / 188.9 | 9.9 s | `j-f7b06a85-9268-40e8-bfaa` 36,576 at 164.9 | +0.5%, +4.2% |
+
+- One run each, different days: read as "on the same curve". The gain of the kernel pays for the slower shipped draft.
+- Sheet `alisachen-muse-tpu7x-pd-k16-bf16draft` added to dash `d-98daa381-510e-4d1f-8641` with these two jobs. Not on the best-frontier sheet:
+  commit 16's long-prompt accuracy is 2 to 4 points under the old kernel in two runs, inside the 5-point rule but not settled.
+- Same-load step time, fused bf16 draft against unfused (from the kernel work): 1.05 ms against 1.73 ms a step outside the verify at 16 running
+  (-0.68 ms; my earlier -1.5 ms compared different loads).
