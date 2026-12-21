@@ -13012,3 +13012,44 @@ draft; 24 x 130K, 4 rounds, 8 at a time):
   short run is not flushed). No exception in what was uploaded.
 - `repro/livecap.sh` now reads the offload lines from the pods every 40 s while a run serves; it is attached to `nppoffkv7` (`137f1df334`),
   which gives the direct counters.
+
+### 2026-12-21 15:21 UTC: PP8 + decode-DRAM offload proven live with its own counters; commit-16 accuracy second sample; fused draft on the shipped bf16 draft
+
+**`nppoffkv7`** (nap; `137f1df334`; PP8 prefill, chip pool capped at 1.0M tokens, HC=12, stage store 32 GB a rank, bf16 draft, commit-16 decode
+kernel; 24 x 130K, 4 rounds; offload lines read from the pods by `repro/livecap.sh`):
+
+| Step | Counter (prefill stage 0 unless said) | Value |
+|---|---|---|
+| Pushed | `push_started` / `push_stored` / `push_stored_tokens` | 24 / 24 / 3,127,296 (24 x 130,304) |
+| Stored on the decode | `granted` / `landed` / `landed_pages` (decode rank 0) | 24 / 24 / 12,216 of 22,272 pages |
+| Evicted from the prefill | `push_evicted_stored_tokens` / unstored | 10,554,624 / 0 |
+| Offered back | `recall_offers`; decode `matched` | 72; 72 |
+| Pulled | `recall_pulls` / `recall_pulled_pages` | 72 / 36,648 (72 x 509) |
+| Used | `recall_used_tokens` | 9,381,888 = 100% of the pulled tokens |
+| Pull time | `recall_landed_ms` mean / max | 285 ms / 613 ms |
+| Declines, exceptions | | 0, 0 |
+
+Rounds: 0 errors; 25.8 s a prompt in round 1, then 4.2, 3.9, 4.1 s. All four pass criteria met (stored, 24 or more pulls, 90% used, right 74% or more).
+
+Accuracy, right of 576 (24 prompts, 4 rounds), paired with `nforkold2` (old kernel, SP+EP prefill, 84.4%):
+
+| Run | Setup | Right | Round 1 | Cached rounds | Difference of 6 (t) |
+|---|---|---|---|---|---|
+| `nkvk16`, `nkvk16b` | commit 16, SP+EP prefill | 80.9%, 82.1% | 78.5%, 78.5% | 81.7%, 83.3% | -0.21 (-1.4), -0.14 (-0.9) |
+| `nppoffkv6`, `nppoffkv7` | commit 16, PP8 + offload | 81.8%, 79.2% | 85.4%, 83.3% | 80.6%, 77.8% | -0.16 (-1.0), -0.31 (-1.5) |
+
+- PP8 + offload is level with the same kernel on the SP+EP prefill (80.5% against 81.5%, means of two). In both PP8 runs the cached rounds are 5 to 6
+  points under round 1; in the SP+EP runs they are above it. Not significant, but the same direction twice, and KV accuracy is an acceptance
+  rule: a run with the page byte check on (`OVER=1`) is next.
+- Commit-16 kernel on long prompts: two runs, both 2 to 4 points under the old kernel's two (84.4%, 85.9%), neither significant alone. Within
+  the 5-point rule; the size is not settled.
+
+**Fused draft kernels on the bf16 draft** (`muse-main-pd-draft-bf16` @ `d8e228c05f`, on commit 16; run `ndbf4`, nap, 1P:1D cap 16, GSM8K 1,319 at 64
+in flight): GSM8K 97.73%, 0 errors; accept length 3.28 (unfused 3.28); device time a step outside the target verify 1.01 ms at 16 running
+(unfused bf16 2.51 ms in `h2c16a`, fused fp8 1.45 ms; other loads, so indicative). Draft tokens match the unfused forward 97.7% on GSM8K prompts
+(first slot 99.4%); a 4-token warm-up request disagrees, cause open; a 130K-prompt run with the probe is running. Not on the frontier yet.
+
+**Mistakes:** `DRY=1` is dropped by `nap_1p1d_lpf.sh`, so my check renders `chk1` (08:43) and `chk3` (11:45) were real 8-chip submissions on nap
+(`chk2` named a namespace that did not exist yet). Both are gone; `UB_DRY=1` is the dry switch now. PP8 runs on nap lose most of their timed phase to
+the 120-minute limit (60 minutes of boot, 30 of warm-up): `h5pp16` was cut at 26 minutes, `h7pp16` and `h7ppd8` will get about 10. The window 3 PP runs
+(`w3ppd8`, `w3pp16`) have no such limit.
