@@ -5,7 +5,8 @@
 # CH=<chips counted> for runs with more than two engines (default 8; 1P:2D is 12, 2P:3D is 20: the filler pod is not counted).
 set -u; n=$1; id=$2; L=$3; cap=$4; lim=${5:-12}; long=${6:-$lim}
 U=/mnt/disks/scratch/alisachen/ubench-muse; P=$U/perreq; S=$U/stall; B=gs://cloud-devkit/jobs/$id/outputs
-files=$(timeout 300 gsutil ls "$B/**" 2>/dev/null)
+# Oldest first, so that every "tail -1" below takes the newest attempt of a job that was restarted.
+files=$(timeout 300 gsutil ls -l "$B/**" 2>/dev/null | grep -v '^TOTAL' | sort -k2,2 | awk 'NF>=3{print $3}')
 res=$(echo "$files" | grep 'muse_spark_tpu_v7x_sglang_pd_ix_conc_.*json' | tail -1)
 if [ -n "$res" ]; then gsutil cat $res | python3 -c "
 import json,sys

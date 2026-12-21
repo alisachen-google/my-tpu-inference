@@ -12344,3 +12344,20 @@ Sweep so far, fp8 queries off: commits 3 and 6 correct at every shape (worst row
 prompts of 64.8K tokens at once, 4 rounds, 0 failed. Round 1 (fresh) 202 of 240 right, 3 wrong, 35 not stated; cached
 rounds 636 of 720 right (88.3%), 13 of 649 stated wrong (2.0%), accept length about 3.1. The control with fp8 queries off
 (`j-8fa0970d-0a7e-44d8-aad1`) lost its node and restarts; no verdict before it.
+
+### 2026-12-21 03:48 UTC: the bounded order at 1P:2D cap 6 costs 10.5% tok/s and 5.2% requests
+
+`hi2d6k80y` = `j-6c43a5e8-1cc0-49ec-a174` (third start, timed 02:51 to 03:36, 0 failed, one run) against the two strict
+runs (`j-ce73e1b8-752f-4ef4-803c`, `j-defff6b0-24ed-4af1-908f`, mean; other hours):
+
+| Metric | Strict | Bounded | Gain |
+|---|---|---|---|
+| tok/s per chip | 32,864 | 29,405 | -10.5% |
+| Requests per chip-second | 0.2095 | 0.1986 | -5.2% |
+| Input a request | 155.8K | 147.0K | -5.6% |
+| p90 interactivity | 245.7 | 246.4 | +0.3% |
+| First-token wait median / longest (s) | 4.0 / 1,663 | 12.5 / 214 | |
+
+Predictions: longest wait under 300 s held; requests 0.205 to 0.215 and tok/s 30.5K to 33K missed; lanes waiting over 60 s
+25.5 against under 10, missed. As at cap 2 with 84 lanes, 80 lanes are more than the layout serves: a fair order spreads
+the wait. Not tagged for the dash. Next at this layout: the bounded order at 60 to 68 lanes.
