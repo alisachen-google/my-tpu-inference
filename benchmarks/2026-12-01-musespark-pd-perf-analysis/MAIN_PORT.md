@@ -12178,3 +12178,34 @@ also decodes ("lanes supply at most 2.1 requests/s") no longer holds: one prefil
 `162ba5de31`. Prediction: requests per chip-second 0.262 to 0.280 (1P:1D 0.2518), input a request 130K to 142K
 (148.3K), tok/s per chip 35K to 38.5K at p90 135 to 150. Falsifier: requests under 0.252 (the ratio does not recover
 the idle prefill). Collect with CH=20.
+
+### 2026-12-21 02:18 UTC: a newer TP8 decode kernel measured against ours: 2% to 13% faster steps, not 30%; port started; PP8 prefill kernel bench submitted
+
+A teammate pointed to the newer TP decode kernel and draft megakernel (upstream draft PR 3020: 27 kernel commits;
+PR 3015: verify, sampling and draft fused). Our tree has the 2026-12-14 port (2748) and the separate draft kernels.
+Matched step microbench (`bench_muse_megakernel_step.py`, 8 layers with 2 global and 2 fp8, 150K context, 40
+steps, our serving decode settings, wall time of a synchronized call, one job each: ours
+`j-25570ff0-2082-43dd-a93c`, PR `j-fc0866ee-8452-4e71-b1f8`):
+
+| Requests x verify width | Ours (ms) | PR 3020 (ms) | Change |
+|---|---|---|---|
+| 16x4 | 4.085 | 3.792 | -7.2% |
+| 8x4 | 2.965 | 2.842 | -4.1% |
+| 6x4 | 2.555 | 2.509 | -1.8% |
+| 2x4 | 1.681 | 1.460 | -13.1% |
+| 1x4 | 1.268 | 1.199 | -5.4% |
+| 1x8 | 1.623 | 1.443 | -11.1% |
+
+The kernel is 89% of the decode chip at cap 16, so -7.2% is about +7% decode output there (estimate). Outputs are
+not bit-identical to ours in any case: the numerics test and the 128K / 256K accuracy rounds gate any AgentX run.
+
+Port: branch `muse-main-pd-tp8v3` on `162ba5de31` (local): the PR's kernel files as benchmarked, plus our prefill
+weight freeing, the expert-placement guard and the guard for blocks no expert closed. Its check (config tests,
+numerics, the same bench) is `j-55323656-90a7-4216-ad53`.
+
+PP8 prefill (PRs 3009, 3010, 3018, 3019): reported 84.1K input tok/s a host on fresh 8K prompts. Our turns bring 3K
+to 5K new tokens after about 150K cached, so `j-b7f35e1b-8e34-4971-ad4b` times the stage at 0, 150K and 400K cached
+and 1K to 8K new rows. Reference: our SP+EP prefill runs an 8,192-token pass in 335 to 348 ms in AgentX (about 24K
+tok/s a host). Prediction: the stage at 8,192 rows goes from about 92 ms fresh to 120 to 160 ms at 150K. Rule: go on
+to an AgentX run if a host does 40K tok/s or more at 150K; the known cost is 8 stages of latency a chunk, and the
+decode-DRAM offload refuses pipeline parallelism on this tree.
