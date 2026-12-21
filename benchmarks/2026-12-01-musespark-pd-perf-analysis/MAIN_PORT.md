@@ -12820,3 +12820,17 @@ optimistic on caps (old kernel: cap 24 measured below cap 16), so only options a
 - `wt-pd-tpfork` (`8769a9b028`) and `wt-pd-ppoff` (`66c08bdfca`) now carry the commit-16 kernel. `h3*` and `w2ppc8` were stopped minutes after
   submission and replaced: `h4c16l64`, `h4c20l64`, `h4c24l64`, `h4c32l64`, `h4c16l72`, `h4pp16`, `h4pp24`, `w2ppc8k`.
 - PP8 with the decode-DRAM offload, GSM8K (`nppoffgsm3`): 97.50% of 1,319, 0 errors; pass (95%).
+
+### 2026-12-21 11:46 UTC: a pyarrow release during the day broke the client's trace parser; pinned; window 2 saved in place
+
+- `nppoffc8d` (10:47) and `w2kd6` (11:36) died at "Configure Profiling": `ArrowInvalid ... CAPACITY: This parser can't support a document
+  that big`. Same dataset snapshot as the morning's good runs. Cause: the bench image builds its client environment when the servers
+  come up, with `datasets>=4.7.0` and no pin on pyarrow; pyarrow 27.0.0 was uploaded to PyPI at 09:57 UTC. Every run whose servers came up
+  after that would have failed.
+- Recipe: the bench container now sets `UV_EXCLUDE_NEWER=2026-12-21T09:00:00Z` (packages as of this morning). Verified in a waiting
+  client: `uv pip compile` resolves pyarrow 26.0.1.
+- Window 2: the nine clients still waiting for their servers got the same date limit as a uv config file before their environment was
+  built (11:44; exec is allowed in the booked namespace). `w2kd6` is lost.
+- nap (no exec there): `h4*` (7) and `nppoffc8e` deleted after 35 to 55 minutes of boot and resubmitted pinned as `h5c16l64`,
+  `h5c20l64`, `h5c24l64`, `h5c32l64`, `h5c16l72`, `h5pp16`, `h5pp24`, `h5ppd8` (PP8 + offload, 1P:2D cap 8, 84 lanes). KV-only runs do not parse
+  the dataset and are unaffected (`nppoffkv4` continues).
