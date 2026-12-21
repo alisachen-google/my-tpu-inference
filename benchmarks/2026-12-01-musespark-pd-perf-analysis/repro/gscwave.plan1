@@ -1,0 +1,13 @@
+# kind name lanes cap verify tree   (12 = 1P:1D, 8 chips; 12d = 1P:2D, 16 chips; pp = PP8 prefill 1P:2D, 16 chips)
+11 g1sa0 64 16 4 wt-pd-lpfy
+11 g1sa1 64 16 4 wt-pd-tp8v3
+11 g1sa1q8 64 16 8 wt-pd-tp8v3
+11 g1sa1b 64 16 4 wt-pd-tp8v3
+11 g1sa1q8b 64 16 8 wt-pd-tp8v3
+11 g1q8l72 72 16 8 wt-pd-tp8v3
+11 g1q8c12 56 12 8 wt-pd-tp8v3
+11 g1q8c8 48 8 8 wt-pd-tp8v3
+12 g1d8sa0 84 8 4 wt-pd-lpfy
+12 g1d8q8 68 8 8 wt-pd-tp8v3
+12 g1d6q8 64 6 8 wt-pd-tp8v3
+pp g1pp8 84 8 4 wt-pd-pp8

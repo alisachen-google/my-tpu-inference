@@ -12470,3 +12470,21 @@ alloc_extend_swa_tail() got multiple values for keyword argument 'return_host'` 
 that argument, each in its own place, and the merge kept both without a conflict. Fixed in `e7338f8131` (the covering test
 file passes; 3 failures that both parents have). A scan of the 218 merged source files finds no other repeated statement,
 definition or keyword. Resubmitted as `npp8kv2`.
+
+### 2026-12-21 06:13 UTC: plan for the first gsc window (r-28c5f, 128 chips, 08:00 to 11:00 UTC)
+
+`repro/gscwave.sh` submits `repro/gscwave.plan1` when the queue opens. All runs: bf16 draft, no fused draft kernels, bounded
+order, 2,700 s. New = PR 3020 decode kernel (`e5ba3844df`), ours = `162ba5de31`.
+
+| Runs | Layout, cap, lanes | Kernel, verify | Prediction |
+|---|---|---|---|
+| `g1sa0` | 1P:1D, 16, 64 | ours, 4 | 35K to 37.5K tok/s per chip, p90 131 to 137 |
+| `g1sa1`, `g1sa1b` | same | new, 4 | requests +6% to +10%, p90 +10% to +13% over `g1sa0` |
+| `g1sa1q8`, `g1sa1q8b` | same | new, 8 | p90 +5% to +10%, requests +3% to +8% over `g1sa1` |
+| `g1q8l72` | 1P:1D, 16, 72 | new, 8 | requests 0% to +4% over 64 lanes |
+| `g1q8c12`, `g1q8c8` | 1P:1D, 12 / 56 and 8 / 48 | new, 8 | p90 185 to 205 and 235 to 260 |
+| `g1d8sa0` | 1P:2D, 8, 84 | ours, 4 | 29.5K to 33K, p90 200 to 212 |
+| `g1d8q8`, `g1d6q8` | 1P:2D, 8 / 68 and 6 / 64 | new, 8 | p90 +10% or more over 4 tokens; tok/s limited by the prefill |
+| `g1pp8` | 1P:2D, 8, 84, PP8 prefill | ours, 4 | requests +10% to +25% over `g1d8sa0`; falsifier: below it |
+
+The PP8 line is replaced if the accuracy check on nap (`npp8kv2`) fails; the 8-token lines if GSM8K (`ngsmq8`) is under 95%.
