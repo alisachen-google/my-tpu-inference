@@ -12123,3 +12123,20 @@ All measured, one run each, 0 failed; all four deleted after the owner check.
   prompts. Not tagged.
 - First come first served at the same point: tok/s -27% on requests 27% shorter; requests level. Prediction
   (21.0K to 22.6K) missed low: input a request fell to 121.8K, not 140K to 150K.
+
+### 2026-12-21 00:01 UTC: prefill chip busy at every point of 2026-12-20; my lever 1 withdrawn; ADC expired
+
+Busy = 100% minus device empty on the prefill's first chip over the timed phase (`perreq/progtime.py`):
+1P:2D cap 6 80 lanes 85% / 84% (two runs); 1P:3D cap 2 84 lanes first come 83%, cap 3 88 lanes 80%, cap 2 84 lanes
+bounded 79%, strict 72%; 1P:5D cap 1 70%; 1P:3D cap 2 64 lanes 68%; 1P:1D cap 16 64 lanes 64% to 66% (three runs);
+1P:2D cap 3 60 lanes 61%; 1P:1D cap 12 59%; 1P:3D cap 1 47% / 49%. The prefill is near saturation only at the
+multi-decode points serving 2.3 to 2.6 requests/s; at 1P:1D the decode limits, at cap 1 the decodes.
+
+At 1P:2D cap 6 the prefill scheduler spends about 26 s a minute in host-memory waits (`repro/pfstages.py`: evict
+for allocation 9.0, acknowledgements 8.7, backup before write-back 8.1). I proposed moving these off the scheduler
+thread as lever 1; withdrawn: copy-ahead, unfenced backups and free-ahead are on in every serving tree, and wider
+windows, deferred loads and write_through were measured and closed (volume, not timing; LESSONS 14 to 16). The
+remaining prefill lever at saturated points is compute per request (recomputes: 0.36 s against 0.29 s a request).
+
+Two bounded-policy reruns of the cap 6 and cap 2 points could not be submitted at 00:00: the VM's ADC returns
+`invalid_rapt`, so cdk cannot read its database secret. Waiting for the user's reauth handoff.
