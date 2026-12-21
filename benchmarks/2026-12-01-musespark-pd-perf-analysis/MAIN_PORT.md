@@ -13100,3 +13100,20 @@ its prompt tokens against 3.4%: 66 admissions of large prompts found less than h
 pass deep in such a prompt carries 1,280 tokens (median; 182 ms target). Reach in tokens at 1P:1D: PP8 about 2.8M chips + 10.6M host + 13M decode
 store; SP+EP 6.18M + 13.67M + 17.4M. So the offload works; the remaining gap is reach and the cost of recomputing a giant prompt on the pipeline.
 `w3pp16` and `w3ppd8` (full runs, with the recall-estimate fix, offload lines captured) decide the next step.
+
+### 2026-12-21 16:08 UTC: commit-16 decode kernel against ours, two same-hour pairs: +5.3% tok/s, +6.2% requests, +7.4% p90
+
+Window 3 (phx), 1P:1D cap 16, 64 lanes, bf16 draft (unfused), 4-token verify, bounded order, 2,700 s complete, all four timed in the same hour:
+
+| Run | Decode kernel | tok/s per chip | Requests per chip-s | p90 / p50 | First-token wait |
+|---|---|---|---|---|---|
+| `w3sa0`, `w3sa0b` | ours (`162ba5de31`) | 36,091, 36,147 | 0.2403, 0.2413 | 130.9 / 145.3, 132.9 / 147.4 | 14.0, 13.7 s |
+| `w3k16`, `w3k16b` | PR 3020 up to `8801f9dbf9` (`910da546cb`) | 38,056, 37,993 | 0.2564, 0.2549 | 141.9 / 159.2, 141.2 / 158.1 | 12.4, 12.8 s |
+| Gain (means) | | +5.3% | +6.2% | +7.4% / +8.4% | -9% |
+
+- Replicates agree within 0.6%, so the gain is well outside the spread. With `w2k16` against `w1sa0` (+2.2%, +2.9%, +7.8%, three hours apart) that is three
+  pairs with the same sign on every metric. Cost: about 3 points on the 130K-prompt check (three runs), inside the 5-point rule; GSM8K unchanged.
+- `w3c32l56` (commit 16 + fix, cap 32, 56 lanes): 36,660 tok/s per chip, 0.2620 requests per chip-s, p90 / p50 96.0 / 113.9, first-token wait 2.8 s.
+  Prediction 37K to 39K at p90 95 to 105: tok/s just under, p90 inside; falsifier (under 36K) not met. Against cap 32 at 64 lanes (38,119 at 88.4,
+  wait 6.4 s): -3.8% tok/s, +8.6% p90. Fewer lanes buy interactivity and first-token wait, not tokens.
+- `w3pp16` (PP8 + offload, audited tree) is 17 minutes into its timed phase: first 10 minutes 8,842 tok/s per chip, 0.1056 requests per chip-s.
