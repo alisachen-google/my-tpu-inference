@@ -12698,3 +12698,11 @@ being traced; this comes before any PP8 throughput claim.
   810 GiB for 72 GB a rank was wrong. Now 66 GB (`nppoffc8c`, and window 2): about 11.3M tokens on the prefill and 28M reachable at
   1P:2D (estimate).
 - Window 1: warm-ups began 09:28 to 09:45; the last ones may be cut at 11:00. A cut run is read by its per-request export over equal minutes.
+
+### 2026-12-21 09:53 UTC: the PP offload crashed on its first idle step; fixed; first live runs restarted
+
+`nppoffgsm`, 09:49: `AttributeError: 'list' object has no attribute 'items'` on PP stage 1. An empty release consensus ({}) reaches the
+later stages as [] (the empty message of `point_to_point_pyobj`), and the offload's step read it as a mapping: every PP run with the
+offload dies at its first idle iteration. Unit tests passed dicts directly and missed it. Fixed in `48b5b224db` with a test that takes
+the message from the real receive function. Restarted: `nppoffkv3` (forced recalls), `nppoffc8d` (AgentX, 1P:2D cap 8, 84 lanes, 66 GB),
+`nppoffgsm3` (GSM8K); same criteria as before. Window 2 takes the fixed tree.
