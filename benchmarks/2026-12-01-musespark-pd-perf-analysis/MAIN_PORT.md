@@ -12454,3 +12454,11 @@ from each run's own start (04:31 and 04:37), 64 lanes, bf16 draft, no fused draf
 At 10 minutes: +8.2% requests, +11.6% p90. The first minutes of a phase read lower than the whole (short first turns), so
 these are not frontier points. Prediction was +3% to +7%: above it on both. One partial pair, no size claimed yet.
 Resubmitted with the compile archives of the GSM8K runs: `c16sa1b` (new), `c16sa0b` (ours).
+
+### 2026-12-21 05:29 UTC: runs move to the nap queue (own quota 256, 84 used); two more node losses on spot
+
+`j-117a3479-b4c0-4a04-8bd7` (PP8 check) lost nodes twice while starting; nothing learned about PP8. Spot pool 39 nodes (46
+yesterday). Submitted to `ubench-regression-tests`, inside its own unused quota: `nsa0` (ours, 4 tokens), `nsa1` (new
+kernel, 4 tokens), `nsa1q8` (new kernel, 8 tokens), all 1P:1D cap 16, 64 lanes, bf16 draft, pools 72 GB, 2,700 s; and
+`npp8kv`, the PP8 accuracy check. Predictions as written for the default-cluster runs. The 120-minute limit there can cut
+the phase at about 40 minutes; the comparison then uses equal elapsed time.
