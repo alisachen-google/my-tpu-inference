@@ -13173,3 +13173,13 @@ recalls included); 24.1M to compute, of which **19.2M (80%) in 89 admissions tha
   one prompt holds the pipeline. Work started on `muse-main-pd-pp-reach`; AgentX runs for it go to the default cluster (135 minutes each).
 - Honest expectation: with no overlap and larger stores the reach is about 37M tokens (10.6M + 2 x 13.2M, estimate), still under the SP+EP setup's 55M.
   PP8's edge is compute on new tokens (1.33x ideal at 150K context), which pays only once misses are rare.
+
+### 2026-12-21 17:13 UTC: third dash point for the commit-16 sheet; fused-draft pairs submitted
+
+- `j-c07c3c3c-b580-49c1-987e` (default cluster; commit 16, bf16 draft, 1P:2D cap 4, 64 lanes, 4 tokens): 28,197 tok/s per chip, 0.1673 requests per
+  chip-s, p90 / p50 279.6 / 315.2, first-token wait 15.8 s; +9.9% against the sheet at that p90 (25,657, interpolated). Agrees with `w2kd4` on phx
+  (28,543 at 274.6). Tagged to `alisachen-muse-tpu7x-pd-k16-bf16draft` (three points now).
+- Fused bf16 draft against unfused, same hour, nap (`repro/napdraft.sh`): `d16fa`, `d16fb` against `d16u` (1P:1D cap 16, 64 lanes); `d4f` against
+  `d4u` (1P:2D cap 4); `d2f` (4 tokens, fused) against `d2u8` (8 tokens, unfused) at 1P:3D cap 2; `d1f` against `d1u8` at cap 1, 40 lanes.
+  Prediction: requests and p90 +1% to +3% at cap 16, +3% to +6% at cap 4; at caps 2 and 1 the fused 4-token setting beats the unfused 8-token one
+  on p90 by 5% or more. Falsifier: the fused runs at cap 16 not above `d16u` on both.
