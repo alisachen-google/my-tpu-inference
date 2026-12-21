@@ -13161,3 +13161,15 @@ recalls included); 24.1M to compute, of which **19.2M (80%) in 89 admissions tha
 - `j-124ebe25-3181-43ff-b7cf` (1P:2D cap 8, 84 lanes, default cluster) failed during the run ("Job execution failed"), not resubmitted: that
   setting is past what one prefill carries. `dck16d6` (1P:2D cap 6, 68 lanes) submitted for the dash beside `j-c07c3c3c-b580-49c1-987e` (cap 4, running).
 - Report 25.17 and LESSONS block Y written (`34c54ae`, `f4c34ae`).
+
+### 2026-12-21 16:52 UTC: PP8 next steps started; the chip pool numbers
+
+- Start-up lines: PP8 prefill `max_total_num_tokens=2,784,512` at `mem_fraction_static=0.9`, `available_gpu_mem=22.75 GB`; host pools a stage
+  43.4 GB full (10,595,840 tokens) + 15.5 GB windows, + 31.0 GB draft windows on the last stage. SP+EP prefill: 6,179,584 tokens on chips, host 56.0 GB
+  full (13,671,936 tokens) + 24.0 GB windows + 5.2 GB draft windows a rank.
+- Reading of today's PP8 run: the warm-up computes the giant prompts once; the SP+EP setup still holds them in the timed phase (reach 55M tokens at
+  1P:2D), PP8 does not (about 28M distinct at best, and its stores mostly hold what the prefill also holds: 1,700 of 2,035 offers were for prefixes
+  the prefill still had). So the plan is retention first (the store as the prefill's extension, not its copy), then sizes, then a bound on how long
+  one prompt holds the pipeline. Work started on `muse-main-pd-pp-reach`; AgentX runs for it go to the default cluster (135 minutes each).
+- Honest expectation: with no overlap and larger stores the reach is about 37M tokens (10.6M + 2 x 13.2M, estimate), still under the SP+EP setup's 55M.
+  PP8's edge is compute on new tokens (1.33x ideal at 150K context), which pays only once misses are rare.
