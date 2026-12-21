@@ -12787,3 +12787,16 @@ decode does not help it. Levers: less movement, or decode chips doing prefill wo
 | `h3pp16`, `h3pp24` | PP8 prefill with the decode-DRAM offload | first numbers; useful if above 39.4K |
 
 In parallel: value model, then prototype, of the decode computing short follow-up turns itself while it still holds the conversation.
+
+### 2026-12-21 11:08 UTC: decode computing short turns itself: ruled out by a queue model, not built
+
+`repro/cond*.py`, calibrated on `h2c16a` (requests -1.2%) and `h2c24l80` (-1.1%); -8.4% on `h2c16l72`, which was not fitted. Too
+optimistic on caps (old kernel: cap 24 measured below cap 16), so only options at the same cap are compared.
+
+- The decode holds the prefix for about 99% of follow-ups (71% on chips, 26% host; LRU model fitted to its load-back counter).
+- Requests against cap 16, 64 lanes: cap 24, 64 lanes +10.8% without it, +1.0% with turns up to 1K tokens on the decode, -10.1% up to 4K.
+  Cap 32: +15.0% without, +8.7% and -3.0% with. Its best case (80 lanes, cap 32, 2K: +7.6% at p90 69) loses to plain cap 32 at 64 lanes.
+- Why: turns up to 2K are 51% of requests but 18% of the new tokens and share prefill passes that run anyway; on the decode a forward
+  stalls every running request about 230 ms for 1.7 turns.
+- What the model does favour: caps 24 and 32 at 64 lanes (`h3c24l64f`, `h3c32l64f`; the model says +11% and +15%, the old kernel says about
+  -3%; expected 0% to +5%), and moving less KV per request at 72 to 80 lanes (half the moves: cap 24 from -6.7% to +7.9%).
