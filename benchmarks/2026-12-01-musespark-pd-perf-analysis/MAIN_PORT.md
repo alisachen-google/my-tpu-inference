@@ -12302,3 +12302,18 @@ default and re-measure caps 3, 4, 8, 14, 16. Valid only if the decode log shows 
   cap 16. Also timed: 4, 8, 12, 16 requests x 8.
 - `j-2cada291-1c29-44c0-a9f4` (2P:3D cap 16) failed at 03:15 before its timed phase; containers exited 137. No result.
 - PP8: merge of the PR stack into our tree on `muse-main-pd-pp8` (15 files conflict), with cost-balanced chunks.
+
+### 2026-12-21 03:29 UTC: runs move to an InferenceX-compliant setup; kernel error is judged by evals, not debugged
+
+User: aim at a submittable run; debug the kernel error only if the rules forbid it. Read today: they do not. A target
+kernel is judged by GSM8K (90% for this model), GPQA Diamond (80%) and real acceptance within 5% of golden; Muse Spark is
+exempt from the integer all-reduce ban. What does break a rule: `SGLANG_TPU_DFLASH_FP8_DRAFT=1` (draft ships bf16), on in
+every P/D run of ours and in the reference sheet. The three fused draft kernels need it, so all four go off.
+
+| Run | Setting | Prediction | Falsifier |
+|---|---|---|---|
+| `c16sa0` `j-e9e2dc49-dffc-44bf-9c8d` | 1P:1D cap 16, 64 lanes, our kernel, bf16 draft, no fused draft kernels | 35.0K to 37.5K tok/s per chip (37,602 with them), p90 131 to 137 | under 33.5K |
+| `c16sa1` `j-96e5d371-d36d-4127-a740` | the same on `e5ba3844df` (PR 3020 decode kernel) | +3% to +7% on requests and p90 over `c16sa0` | under +2% on both |
+
+Both compile cold, decode pool 84 GB. GSM8K, 1,319 questions, 64 at a time, real acceptance, InferenceX prompt, same two
+trees: ids in the next entry. The two queued sweep jobs were deleted; the other two finish for the 8-token timings.
