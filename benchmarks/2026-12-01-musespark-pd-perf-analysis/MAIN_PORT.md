@@ -12502,3 +12502,19 @@ can cut the timed phase, comparison then at equal elapsed time.
 | `n1d4q8` | 1P:2D cap 4, 64 lanes, new kernel, 8 tokens | p90 310 to 350 |
 | `n1d2q8` | 1P:3D cap 2, 64 lanes, new kernel, 8 tokens | p90 420 to 460 without draft kernels (433 with, old kernel) |
 | `n1d1q8` | 1P:3D cap 1, 40 lanes, new kernel, 8 tokens | p90 530 to 600 (568 with draft kernels, old kernel) |
+
+### 2026-12-21 06:44 UTC: the row error enters at `469e43fe71`, the rank disagreement at `5525bd8223`; 8-token step by commit
+
+`j-c8deff8b-d292-4e64-8847`, fp8 queries off, worst global row at 16x8 / 8x8, 8-layer step in ms:
+
+| Commit (position) | 16x4 | 16x8 | 8x8 | Worst row | Ranks agree |
+|---|---|---|---|---|---|
+| 15 `36ef2eb5cc` | 3.819 | 4.904 | 3.689 | 1.4% / 1.1% | yes |
+| 16 `8801f9dbf9` | 3.852 | 4.935 | 3.679 | 1.4% / 1.1% | yes |
+| 17 `469e43fe71` | 3.797 | 4.737 | 3.641 | 25.7% / 25.5% | yes |
+| 19 `5525bd8223` | 3.766 | 4.666 | 3.589 | 26.6% / 27.6% | no |
+| 27 `00932bd284` | 3.753 | 4.607 | 3.520 | 25.5% / 27.4% | no |
+
+17 puts the attention probabilities in fp8, so this is the second fp8 shortcut of the attention (after the queries). At 16x8
+the head is 6.6% faster than 16. Not debugged, per the user's rule (evals decide). Fallback for 8 tokens: 16.
+`j-dd8a36e3-a58f-49ad-a0ec` (`c16sa1q8`) is timed since 06:11:51.
