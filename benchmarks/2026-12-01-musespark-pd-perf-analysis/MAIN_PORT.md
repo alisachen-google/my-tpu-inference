@@ -12585,3 +12585,10 @@ window 1 repeats it twice. Nap runs are not in the cdk database, so the point wa
 
 PP8 accuracy (`npp8kv2`, 24 x 128K, 3 rounds, 0 failed): right 107, 101, 91 of 144; cached rounds 66.7% against the 74% set
 before the run: fails. `g1pp8` is replaced in window 1 by a second `fcf4094153` run.
+
+### 2026-12-21 07:24 UTC: the PP8 accuracy bar was not comparable: 1,000 output tokens instead of 500
+
+The log keeps the last 1,200 characters of an answer, so longer answers lose stated values. Wrong of stated, which does not depend
+on that: PP8 10.2%, 14 earlier 128K runs of the SP+EP prefill 7.1% to 15.0%, at the same two positions (middle and end of the
+prompt). No sign of damaged KV. Verdict open: `npp8kv3` (500 tokens, 4 rounds; pass: right 74% or more in cached rounds) and
+`npp8gsm` (GSM8K, 1,319; pass: 95%) submitted on nap.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pp8_submit.sh <lanes> <decode cap> <duration> <suffix>: P/D with a PP8 prefill (MUSE_PD_PREFILL=pp) and TP8 decodes.
-# Called through pp8_dc_run.sh, which supplies cdkx. TREE=<serving tree>, NP/ND engines (1/2), HC=<GB> per stage HiCache,
+# Called through pp8_dc_run.sh, which supplies cdkx. TREE=<serving tree>, NP/ND engines (1/2), HC=<GB> per stage HiCache (60: the last stage adds a draft pool of half of it; 80 ran out of host memory),
 # PFRUN=<n> prefill running requests, MT=<n> decode transfer slots, TGT=<ms> chunk target, VQ verify width.
 lanes=$1; cap=$2; dur=$3; sfx=$4
 T=${TREE:-/mnt/disks/scratch/alisachen/tmp/wt-pd-pp8}; NP=${NP:-1}; ND=${ND:-2}; prof="$cap:${VQ:-4}:64"
@@ -13,7 +13,7 @@ DE='{\"SGLANG_TPU_DFLASH_FP8_DRAFT\":\"0\",'"${KVC:+\\\"SGLANG_SIMULATE_ACC_LEN\
 RX=(); if [ $((NP + ND)) -gt 2 ]; then RX=(ROUTER_KIND=stickyproxy ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=manual ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn 'CLIENT_ENV={"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID":"1"}')
   [ $(((NP + ND) % 2)) = 1 ] && [ -z "${NOIDLE:-}" ] && RX+=(IDLE_PODS=1); fi
 # KVC=<prompts>x<pairs>: static accuracy rounds (3 rounds, 8 at a time, real acceptance), no AgentX replay.
-[ -n "${KVC:-}" ] && RX+=(KV_VALIDATE=true KV_VALIDATE_ONLY=true "CLIENT_ENV={\"KVVAL_PAIRS\":\"${KVC#*x}\",\"KVVAL_PROMPTS\":\"${KVC%x*}\",\"KVVAL_CONC\":\"${KVCONC:-8}\",\"KVVAL_ROUNDS\":\"3\",\"KVVAL_MAX_TOKENS\":\"1000\",\"KVVAL_TAIL_SLEEP\":\"75\"}")
+[ -n "${KVC:-}" ] && RX+=(KV_VALIDATE=true KV_VALIDATE_ONLY=true "CLIENT_ENV={\"KVVAL_PAIRS\":\"${KVC#*x}\",\"KVVAL_PROMPTS\":\"${KVC%x*}\",\"KVVAL_CONC\":\"${KVCONC:-8}\",\"KVVAL_ROUNDS\":\"${KVR:-3}\",\"KVVAL_GSM8K\":\"${KVGSM:-0}\",\"KVVAL_MAX_TOKENS\":\"${KVTOK:-500}\",\"KVVAL_TAIL_SLEEP\":\"75\"}")
 cdkx job create musespark-pd-agentx-alisachen -t "agent-jobs,alisachen,ws3,muse-pp8-pd,$sheet,conc-$lanes" --pending-timeout-seconds 3600 \
   --map-dir "$T:sglang-server:/workspace/sglang" TPU_TOPOLOGY=2x2x1 NUM_PREFILL=$NP NUM_DECODE=$ND OWNER_LAUNCHER=true \
   SERVER_CONCURRENCY=32 DURATION=$dur MAX_RESTARTS=0 \
