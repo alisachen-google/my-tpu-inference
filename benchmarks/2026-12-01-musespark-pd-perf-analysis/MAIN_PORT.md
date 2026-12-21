@@ -12646,3 +12646,19 @@ tests, then 128K prompts with recalls from decode DRAM. No PP point goes on the 
 old kernel with the fp8 draft and fused draft kernels measured p90 568 on another cluster. At one row a step the draft is a
 large share, so the new target kernel does not make up for the slower draft. Needed: a fused draft kernel that takes the
 shipped bf16 weights. PR 3015 is not it as it stands: it packs the draft to fp8 (or nvfp4) and refuses P/D disaggregation.
+
+### 2026-12-21 08:47 UTC: two mistakes cost window time; all runs since 07:18 resubmitted; booking runs on the new gsc cluster
+
+- **Broken client script (mine).** The edited-prompt mode added at 07:18 had an apostrophe in a comment, which ended the quoted client
+  script. Servers booted, the client died before any load. Lost: `nforkfix`, `nforkold`, `nhostgsm`, `nhostkv`, `npp8kv3`, `npp8gsm`,
+  `nallgsm`, `nallc8`, `nallc16`, `nppoffkv`, `h1*` (10), `p1*` (7). None gave a number. `ubench_submit.sh` now refuses a
+  JobSet whose scripts do not parse (`repro/chkbench.py`).
+- **Wrong cluster.** The submitter waited for `r-28c5f` on `bodaborg-tpu7x-gsc`, which has no TPU nodes any more; the bookings are on
+  `bodaborg-tpu7x-gsc-phx`. Window 1 started at 08:44 instead of 08:00.
+- Now running: `w1*` (window 1, 128 chips, `repro/phx.plan1`), `h2*` (nap, ten 1P:1D runs), `nhostgsm2`, `nhostkv2`, `nforkfix2`,
+  `nforkold2`. Predictions as in the 07:29 and 07:3x entries.
+- Decode-DRAM offload behind PP8 ported, `16f069c0f9` (`muse-main-pd-pp-offload`): unit tests 1,385 passed, the same 8 failures and 3
+  unloadable files as before the port. Changes against November: a branch is pushed only at its final length, with one window every
+  32K; answered pushes release their path and slot at once; declined branches are retried; a recall slower than the modelled recompute
+  is not waited for; counters for every step. Not yet seen live. Runs: `nppoffkv2` (recalls forced; pass: 0 failed, right 74% or more,
+  recall_pulls 24 or more, 90% of recalled tokens used), `nppoffgsm` (95%), `nppoffc8` (AgentX, 1P:2D cap 8, 84 lanes).
