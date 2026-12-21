@@ -12644,5 +12644,5 @@ tests, then 128K prompts with recalls from decode DRAM. No PP point goes on the 
 `n1d1q8` (nap; 1P:3D cap 1, 40 lanes, 16 chips counted, new kernel, 8 tokens, bf16 draft without the fused draft kernels,
 2,700 s complete): 12,550 tok/s per chip, 0.0791 requests per chip-s, p90 / p50 470.6 / 535.3, first-token wait 14.6 s. The
 old kernel with the fp8 draft and fused draft kernels measured p90 568 on another cluster. At one row a step the draft is a
-large share, so the new target kernel does not make up for the slower draft. Next: a fused draft kernel that takes the
-shipped bf16 weights (PR 3015, by junyanxu, is the candidate).
+large share, so the new target kernel does not make up for the slower draft. Needed: a fused draft kernel that takes the
+shipped bf16 weights. PR 3015 is not it as it stands: it packs the draft to fp8 (or nvfp4) and refuses P/D disaggregation.
