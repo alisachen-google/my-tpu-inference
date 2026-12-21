@@ -13302,3 +13302,27 @@ nap, SP+EP prefill, 24 x 130K prompts edited part-way, 4 rounds, 576 answers a r
   SP+EP prefill with the decode-DRAM offload, bounded order.
 - Dash: the three commit-16 points (`j-2b1d28d3-58dd-46a3-8c5c`, `j-6e6805e0-75ca-444b-8896`, `j-c07c3c3c-b580-49c1-987e`) are now also on
   `alisachen-muse-tpu7x-pd-best-frontier`; the reason to hold them back is gone.
+
+### 2026-12-21 21:42 UTC: fused bf16 draft, six same-hour pairs: +5% to +11% tok/s and +6% to +22% p90 from cap 12 down to cap 1; credentials expired at about 20:45
+
+nap, commit-16 decode kernel, bf16 draft in both arms, 2,700 s complete, each pair in the same hour; fused = `muse-main-pd-draft-bf16` @ `d8e228c05f`:
+
+| Layout, cap, lanes, verify | Unfused: run, tok/s per chip, requests per chip-s, p90 / p50 | Fused: run, tok/s per chip, requests per chip-s, p90 / p50 | Gain: tok/s, requests, p90 | Fused against the sheet |
+|---|---|---|---|---|
+| 1P:1D, 16, 64, 4 (30 min) | `d16u` 37,701, 0.2622, 143.1 / 161.9 | `d16fa`, `d16fb` 38,750, 0.2737, 151.0 / 170.4 | +2.8%, +4.4%, +5.5% | -1.9% |
+| 1P:1D, 12, 56, 4 | `d12u` 36,264, 0.2304, 169.8 / 189.8 | `d12f` 38,341, 0.2459, 180.0 / 200.5 | +5.7%, +6.7%, +6.0% | +5.5% |
+| 1P:2D, 8, 72, 4 | no control | `d8f` 33,589, 0.2359, 227.5 / 264.9 | | +9.3% |
+| 1P:2D, 6, 68, 4 | `d6u` 31,668, 0.2164, 242.9 / 273.3 | `d6f` 33,390, 0.2263, 259.9 / 294.9 | +5.4%, +4.6%, +7.0% | +24.1% |
+| 1P:2D, 4, 64, 4 | `d4u`, `d4ub` 27,361; 28,201, 0.1635; 0.1731, 279.6; 280.6 | `d4f`, `d4fb` 30,746; 30,606, 0.1935; 0.1904, 318.4; 322.7 | +10.4%, +14.0%, +14.4% (two pairs) | +32.8% |
+| 1P:3D, 2, 64, 8 | `d2u8b` 21,950, 0.1328, 406.5 / 459.9 | `d2f8` 23,116, 0.1450, 456.5 / 532.5 | +5.3%, +9.2%, +12.3% | +54.7% |
+| 1P:3D, 1, 40, 8 | `d1u8b` 13,041, 0.0814, 473.5 / 544.8 | `d1f8` 14,504, 0.0934, 579.3 / 698.7 | +11.2%, +14.7%, +22.3% | above the sheet's range (7,366 at 561.0) |
+
+- Every pair has the same sign on all three metrics; the cap-4 pair was repeated (+12.4% and +8.5% tok/s). The gain grows as the cap falls, as the
+  draft's share of a step does. At 8 tokens the fused kernels need the three kernel flags set to 1 (cap 8 or less).
+- The far end is back: cap 1 at p90 579.3 with the shipped draft (yesterday 567.9 with the fp8 draft), cap 2 at 456.5 (433.1).
+- With the two changes of today (commit-16 kernel, fused bf16 draft) the compliant P/D curve is above the sheet from p90 180 up and 1.9% under it at 151.
+- **Credentials:** the ADC expired between 20:44 and 21:40 UTC (`cdkx: failed to parse ack codes`, kubectl exec plugin fails). Reading results from
+  the buckets still works; submitting, listing and deleting jobs do not. Unknown since 20:44: default-cluster jobs `j-471b8079-9af7-4fc3-aac7` (was
+  running), `j-0432a310-ed03-4248-8b06`, `j-d79c8c49-1087-4c36-896b`, `j-b3760295-8896-4d0d-856f`, `j-0a5e6e89-207a-4d3d-9ef1`,
+  `j-4722e3c2-4f3b-4d83-8a5f` (were queued). Any of the five admitted after about 21:40 has a timed phase across 00:00 UTC and is not valid; the
+  21:40 delete could not be done.
