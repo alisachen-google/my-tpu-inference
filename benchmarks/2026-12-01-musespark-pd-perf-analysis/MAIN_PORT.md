@@ -12337,3 +12337,10 @@ PR 3020 port). Both jobs lost nodes and restarted; numbers are from complete pas
 fp8 queries: at most 1.2% at 16x4 and inside run noise elsewhere, so they can go off if any eval asks for it.
 Sweep so far, fp8 queries off: commits 3 and 6 correct at every shape (worst row 1.2%, ranks agree), 16x4 4.050 and
 3.945 ms; 21 and 24 wrong. Commit 6 (`948ad9e99e`) is the correct fallback: about 3% faster than ours at 16x4.
+
+### 2026-12-21 03:46 UTC: long prompts with a full decode, fp8 queries on: 88% to 90% of answers right, 2% wrong
+
+`j-5c11cba2-337c-4946-b35f` (our kernel as served, cap 16, fp8 draft and draft kernels on, real acceptance): 40 lookup
+prompts of 64.8K tokens at once, 4 rounds, 0 failed. Round 1 (fresh) 202 of 240 right, 3 wrong, 35 not stated; cached
+rounds 636 of 720 right (88.3%), 13 of 649 stated wrong (2.0%), accept length about 3.1. The control with fp8 queries off
+(`j-8fa0970d-0a7e-44d8-aad1`) lost its node and restarts; no verdict before it.
