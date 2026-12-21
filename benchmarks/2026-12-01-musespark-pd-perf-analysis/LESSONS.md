@@ -2265,3 +2265,33 @@ cluster, 1P:1D, cap 16, 2,700 s, stock counter on). Tables in `MAIN_PORT.md`, 20
   97.5%, not 84.8%, and I nearly went looking for a feed problem that was not there. The tool now prints the sum.
 - **Next idea.** The push-places fix (`c9be7577fb`, unit tests pass) through its static check and a replay pair;
   1P:5D at cap 1 and 1P:3D at cap 3 with the kernels on; cap 2 with about 80 lanes.
+
+## Y. 2026-12-21: a kernel that passes GSM8K can still fail long prompts; a larger cap buys requests, not tokens; four stand-ins hid four faults
+
+What happened is in `PD_VS_AGGREGATED_GAP.md` 25.17 and `MAIN_PORT.md` (2026-12-21). Why, and what I do differently:
+
+1. **GSM8K does not test what AgentX uses.** The head of the new decode kernel scored 97.6% on GSM8K and 68% on 130K-token prompts (ours 85%).
+   I reported its +13% speed for two hours before the long-prompt check ran. Rule: a kernel change runs the 130K check (`kvfork_nap.sh`,
+   `kvpair.py`, paired by prompt) before its first speed number is reported, and speed numbers of an unchecked kernel are marked provisional.
+2. **Requests and tokens are different levers at a fixed prefill.** Caps 16 to 32 at 64 lanes: requests +11%, tokens flat, because one prefill
+   passes about 300K prompt tokens a second and faster turnover brings shorter requests. I predicted a token gain twice from the decode's
+   kernel speed. Rule: before predicting tok/s, compute the input tokens a second through the prefill in the control run; if the prefill idles
+   under 2 s a minute, a decode-side change cannot raise tokens.
+3. **A unit test that replaces the real object tests the stand-in.** The PP8 offload passed 1,385 tests and failed live four times, each time
+   where a fixture differed from production (a dict that arrives as a list, a setup message, a list that iterates other things, a cost model
+   replaced by a lambda). Each cost an hour of boot. Rule: for code first run on devices, audit every attribute used on scheduler, queue and
+   pool objects against the real class before the first live run, and build tests on the real class where it can be constructed on CPU.
+4. **The proof was in the part of the log that is never uploaded.** A short run's server log tail is lost when its pods go. `livecap.sh` reads
+   the lines from the pods while the run serves. Rule: decide where the evidence will be read from before submitting the run.
+5. **Unpinned client packages change under a running wave.** pyarrow 27.0.0 came out at 09:57 UTC and every client built after it could not
+   parse the trace. Two runs died before I looked at upload times. Rule: a run that dies right at "Configure Profiling" is a client-environment
+   question first. The recipe now resolves packages as of a fixed date.
+6. **A check render that submits.** `DRY=1` was dropped by the launcher; two renders became 8-chip jobs. And an apostrophe in a comment ended a
+   quoted script: 25 runs lost. Rule: `chkbench.py` on every rendered job (now in the nap submitter), and a dry switch is verified by listing
+   the jobs after its first use.
+7. **Booked capacity moved clusters without notice.** The first window started 44 minutes late because the submitter waited on a cluster with
+   no TPU nodes. Rule: 15 minutes before a window, find the namespace and run a server-side dry create.
+8. **PP8 was limited by something else than what I was fixing.** I sized caches, then fixed the offload; with both working it still runs at a
+   quarter of the SP+EP prefill, because it misses whole giant prompts and one giant holds the pipeline. The control without the offload (a third
+   of the SP+EP prefill at 1P:1D) already said the gap was larger than the offload could close. Rule: size the gap with the control before
+   building; say in the plan what the fix can and cannot recover.
