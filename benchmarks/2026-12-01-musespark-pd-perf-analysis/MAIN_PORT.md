@@ -12373,3 +12373,20 @@ Accuracy first: 24 prompts of 128K, 8 at a time, 3 rounds, prefill pool capped a
 from the host cache, 1P:1D. Pass: 0 failed and cached rounds at 74% right or more (our 128K stress band).
 Then AgentX 1P:2D at cap 8 with 84 lanes and 24 transfer slots, against `j-4770e570-8072-463c-9dac` and a control with the
 same draft. Prediction written then.
+
+### 2026-12-21 04:27 UTC: both decode kernels pass GSM8K at a full decode with the shipped bf16 draft
+
+1,319 questions, InferenceX prompt (5 shots), temperature 0, 64 at a time, real acceptance, 1P:1D cap 16, fp8 queries on,
+draft bf16, fused draft kernels off, 0 errors:
+
+| | Ours `j-fe66b760-77aa-4395-8595` | New (PR 3020) `j-9039366f-bc45-4e99-a8b7` | Gain |
+|---|---|---|---|
+| GSM8K (floor 90%) | 97.42% | 97.57% | +0.15 pt |
+| Decode reports at 13 to 16 requests | 96% | 100% (partial log) | |
+| Accept length there | 3.284 | 3.288 | +0.1% |
+
+So the kernel error of the numerics test does not show in GSM8K, with fp8 queries on, and the new kernel stays the
+candidate. Not InferenceX's own harness (their few-shot draw and answer regex can differ); GPQA and their acceptance gate
+are not run. Submitted with the freed chips: `c8sa0`, 1P:2D cap 8, 84 lanes, our SP+EP prefill and decode kernel, bf16
+draft: the control for PP8. Prediction 29.5K to 33.0K tok/s per chip (bounded order and compliant draft; strict with the
+fp8 draft 34,071), p90 200 to 212.
