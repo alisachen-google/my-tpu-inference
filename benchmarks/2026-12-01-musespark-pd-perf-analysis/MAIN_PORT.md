@@ -12361,3 +12361,15 @@ runs (`j-ce73e1b8-752f-4ef4-803c`, `j-defff6b0-24ed-4af1-908f`, mean; other hour
 Predictions: longest wait under 300 s held; requests 0.205 to 0.215 and tok/s 30.5K to 33K missed; lanes waiting over 60 s
 25.5 against under 10, missed. As at cap 2 with 84 lanes, 80 lanes are more than the layout serves: a fair order spreads
 the wait. Not tagged for the dash. Next at this layout: the bounded order at 60 to 68 lanes.
+
+### 2026-12-21 04:14 UTC: PP8 prefill ported into the serving tree; first hardware check submitted
+
+Branch `muse-main-pd-pp8` @ `9d58f5006f` (local): the PP8 stack at `d2be160210` merged into `162ba5de31`, DFlash aux capture
+in the stages, fp8 target KV moved with a bf16 draft, `MUSE_PD_PREFILL=pp`. Chunks are sized by cost (target 182 ms a
+stage: 8,192 rows to about 56K context, 4,096 at 150K, 2,048 at 400K). Decode-DRAM offload is off in this mode, HiCache is
+`write_through`, the draft is bf16 (compliant). Unit tests: no failure that neither parent has.
+
+Accuracy first: 24 prompts of 128K, 8 at a time, 3 rounds, prefill pool capped at 1.0M tokens so that later rounds come
+from the host cache, 1P:1D. Pass: 0 failed and cached rounds at 74% right or more (our 128K stress band).
+Then AgentX 1P:2D at cap 8 with 84 lanes and 24 transfer slots, against `j-4770e570-8072-463c-9dac` and a control with the
+same draft. Prediction written then.
