@@ -12886,3 +12886,23 @@ All bf16 draft, 4-token verify, bounded order, client packages pinned. 56 chips;
 - `h5pp24` died at start-up: the last PP stage asked 33.0 GB for the draft pool with 32.5 GB free at HC=66. HC is now 62 for PP runs.
 - PP8 with the fixed offload: `h6pp16`, `h6pp24`, `h6ppd8` (nap, `a3fcc9796e`); live check `nppoffkv5` (nap) and `j-93e0ea56-6625-4e01-8fab` (queued).
   Falsifier for the fix: any `declines push` line, or admissions of returning prompts still under 50% from chips, host or recall.
+
+### 2026-12-21 13:06 UTC: window 2, commit-16 decode kernel with the shipped draft: five points
+
+phx booking `r-b0379`, bf16 draft, 4-token verify, bounded order, 2,700 s complete, timed from 12:07 to 12:17:
+
+| Run | Layout, cap, lanes | tok/s per chip | Requests per chip-s | p90 / p50 | First-token wait | Against the old kernel, same cluster, window 1 |
+|---|---|---|---|---|---|---|
+| `w2k16` | 1P:1D, 16, 64 | 37,189 | 0.2499 | 142.1 / 158.8 | 13.0 s | `w1sa0` 36,376 / 0.2428 / 131.8: +2.2%, +2.9%, +7.8% |
+| `w2kc14` | 1P:1D, 14, 60 | 36,855 | 0.2365 | 150.1 / 169.2 | 12.4 s | |
+| `w2kc12` | 1P:1D, 12, 56 | 36,022 | 0.2309 | 169.9 / 188.1 | 10.1 s | dash point 36,576 at 164.9 (fp8 draft, other cluster) |
+| `w2kd8` | 1P:2D, 8, 84 | 25,971 | 0.1833 | 209.7 / 236.8 | 26.6 s | `w1d8sa0` 27,493 / 0.1917 / 201.2: -5.5%, -4.4%, +4.2% |
+| `w2kd4` | 1P:2D, 4, 64 | 28,543 | 0.1738 | 274.6 / 310.9 | 15.0 s | |
+
+- The pairs are three hours apart: sign only. At cap 16 the commit-16 kernel is ahead on all three; the head kernel was at 38,371 / 144.9
+  (`w1c16`), so stopping at commit 16 gives up about 3% tok/s and 2% p90 for long-prompt accuracy.
+- `w2kd8` below the old kernel on throughput is not explained; a faster decode cannot lower it by itself. 1P:2D at 84 lanes is
+  prefill-bound and noisy; `dck16d8` and window 3 repeat it before any reading.
+- `w2tp16` (head kernel, same hour as `w2k16`): no result. Its decode logged no decode batch after 12:30:52, 14 minutes into the timed
+  phase, with 16 running; the processes stayed up (counters kept printing), no fatal-signal line. 1,570 of 2,346 requests. One stall in
+  about a dozen head-kernel runs; the head is already out for accuracy, so not traced.
