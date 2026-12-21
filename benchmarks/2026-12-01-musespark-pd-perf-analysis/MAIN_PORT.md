@@ -12850,3 +12850,25 @@ optimistic on caps (old kernel: cap 24 measured below cap 16), so only options a
 - Consequence: `w2ppc8k`, `h5pp16`, `h5pp24`, `h5ppd8` (same tree) measure PP8 with nothing stored on the decode. They stay as the control
   for the fixed tree; none is a frontier point. Fix in progress on `muse-main-pd-pp-offload`; live check `nppoffkv5` follows it.
 - Window 2: `w2kd6` lost to the pyarrow release, resubmitted as `w2kd6b` (11:51). Two window 2 clients loaded the dataset with the pin by 11:51.
+
+### 2026-12-21 12:29 UTC: PP offload: the decode declined pushes for a pool it never built; fixed; default cluster used for the live check and for dash points
+
+- Cause of `reason=layout`: decode rank 7 hosts prefill stage 7, the only stage with the draft's window sidecar. The decode builds a stage's
+  pools from the announcement, and the announcement named that sidecar only when it carried window pages (it carries none). Every real
+  push then brought a pool that was not built, and the rank lockstep made all eight ranks decline.
+- Fix `a3fcc9796e` (`muse-main-pd-pp-offload`, commit-16 decode kernel): a part always describes the draft window sidecar; a decline logs the
+  check that failed and both values. New tests send the announcement and a push through the real sender and receiver, and walk one push
+  end to end at Muse's shape (8 stages, 8 decode ranks, draft sidecar on the last): announce, push, store, ack, evict, offer, pull,
+  admission from host. 781 passed against 775 before, the same 10 unrelated failures. Store size at 32 GB a rank: about 23.5K pages (estimate).
+- nap had no nodes for the live check (`nppoffkv5`: capacity not found). The default cdk cluster had 64 free spot chips and no queue at 12:25:
+
+| Job | Name | What |
+|---|---|---|
+| `j-93e0ea56-6625-4e01-8fab` | `dcppoffkv` | PP8 + offload live check, 24 x 130K, 4 rounds, HC=12; pass: pushes stored, 24 or more recalls pulled, 90% used, right 74% or more |
+| `j-5a69681b-5858-4a34-a458` | `dck16kv` | commit-16 kernel, long-prompt accuracy, second run |
+| `j-2b1d28d3-58dd-46a3-8c5c` | `dck16c16` | commit-16 kernel, 1P:1D cap 16, 64 lanes (dash point) |
+| `j-6e6805e0-75ca-444b-8896` | `dck16c12` | cap 12, 56 lanes |
+| `j-124ebe25-3181-43ff-b7cf` | `dck16d8` | 1P:2D cap 8, 84 lanes |
+| `j-c07c3c3c-b580-49c1-987e` | `dck16d4` | 1P:2D cap 4, 64 lanes |
+
+All bf16 draft, 4-token verify, bounded order, client packages pinned. 56 chips; spot nodes, so preemptions are possible.
