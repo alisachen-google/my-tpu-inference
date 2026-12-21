@@ -12390,3 +12390,19 @@ candidate. Not InferenceX's own harness (their few-shot draw and answer regex ca
 are not run. Submitted with the freed chips: `c8sa0`, 1P:2D cap 8, 84 lanes, our SP+EP prefill and decode kernel, bf16
 draft: the control for PP8. Prediction 29.5K to 33.0K tok/s per chip (bounded order and compliant draft; strict with the
 fp8 draft 34,071), p90 200 to 212.
+
+### 2026-12-21 04:40 UTC: fp8 queries cost nothing on long prompts at a full decode: closed; PP8 stops on host memory at start
+
+40 prompts of 64.8K tokens at once, 4 rounds, cap 16, our kernel (`j-5c11cba2-337c-4946-b35f` on,
+`j-8fa0970d-0a7e-44d8-aad1` off), 0 failed in both:
+
+| | fp8 queries on | Off | Difference |
+|---|---|---|---|
+| Right, all rounds | 838 of 960 (87.3%) | 837 of 960 (87.2%) | +0.1 pt |
+| Wrong of stated, cached rounds | 2.0% | 1.6% | +0.4 pt |
+| Accept length at 13 to 16 requests | 3.10 | 3.09 | |
+
+Prediction (within 3 points) held; with GSM8K above, they stay on and no point is re-measured.
+
+`j-7a9a1b68-f553-4422-b667` (PP8 accuracy check): weights loaded, then stage 7 stopped: "Not enough host memory available.
+Requesting 40.01 GB but only have 23.08 GB free". Resubmitted smaller; see the next entry.
