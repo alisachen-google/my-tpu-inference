@@ -13183,3 +13183,19 @@ recalls included); 24.1M to compute, of which **19.2M (80%) in 89 admissions tha
   `d4u` (1P:2D cap 4); `d2f` (4 tokens, fused) against `d2u8` (8 tokens, unfused) at 1P:3D cap 2; `d1f` against `d1u8` at cap 1, 40 lanes.
   Prediction: requests and p90 +1% to +3% at cap 16, +3% to +6% at cap 4; at caps 2 and 1 the fused 4-token setting beats the unfused 8-token one
   on p90 by 5% or more. Falsifier: the fused runs at cap 16 not above `d16u` on both.
+
+### 2026-12-21 17:58 UTC: correction: the kernel accuracy runs used the fp8 fused draft; the fused bf16 draft is usable at 4-token verify
+
+- **Correction.** `kvfork_nap.sh` passes no draft setting, so `nforkold2`, `nkvold`, `nkvk16`, `nkvk16b`, `nkvtf`, `nkvtp`, `nkvtpb`, `nhostkv2`,
+  `nforkfix2` and `j-5a69681b-5858-4a34-a458` ran the profile default: the fp8 draft with its fused kernels. The comparison between kernels stands
+  (same draft in every arm: ours 84.4%, 85.9%; commit 16 80.9% to 82.1% in four runs; head 65.6% to 68.8%), but it is not the compliant setup, and
+  "commit 16 costs about 3 points" is shown only with the fp8 draft. The PP8 checks did run the bf16 draft (unfused): 79.2% to 81.8%.
+- From the draft-kernel work (`muse-main-pd-draft-bf16` @ `d8e228c05f`, commit-16 decode kernel): fused bf16 draft `ndbfkv` 85.9% right (495 of
+  576), wrong of stated 9.7%, paired +0.09 of 6 against `nforkold2`; the same tree with the fp8 fused draft `ndfp8kv` 79.3%. One run each.
+- Parity, 1,000 steps each, fused kernel against the unfused forward of the same weights: bf16 and fp8 deviate alike (first-slot tokens match 97.9%
+  at long context in both, 98.7% to 100% on fresh prompts; the 4-token warm-up request disagrees in both, so that is the fused kernel on a nearly
+  empty context, not bf16). Ranks agree on every step.
+- Draft device time a step outside the verify: unfused bf16 1.73 ms, fused bf16 1.05 ms at 16 running; at 1 running fused bf16 1.22 ms against
+  fused fp8 1.01 ms and unfused bf16 1.7 to 1.9 ms. Expected against today's compliant runs: about 4% of a step at cap 16, 8% to 10% at caps 1 to 4.
+- Direct accuracy runs with the bf16 draft on the SP+EP prefill, submitted on nap: `akolda`, `akoldb` (ours, unfused), `ak16a`, `ak16b` (commit 16,
+  unfused), `ak16f` (commit 16, fused), `akhead` (head, unfused). Rule: commit 16 is level if its mean is within 2 points of ours.
