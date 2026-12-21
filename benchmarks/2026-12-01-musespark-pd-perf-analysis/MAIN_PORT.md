@@ -13249,3 +13249,35 @@ nap, same hour, commit-16 decode kernel, bf16 draft, 4-token verify unless said;
 - Submitted: nap `d4fb`/`d4ub`, `d6f`/`d6u` (1P:2D cap 6, 68 lanes), `d12f`/`d12u` (1P:1D cap 12, 56 lanes), `d8f` (1P:2D cap 8, 72 lanes); default cluster,
   fused, for the dash: `j-471b8079-9af7-4fc3-aac7` (cap 16), `j-0432a310-ed03-4248-8b06` (cap 12), `j-d79c8c49-1087-4c36-896b` (1P:2D cap 4),
   `j-b3760295-8896-4d0d-856f` (1P:2D cap 6). `j-5686912a-7839-4a09-8026` (unfused cap 6, never started) deleted.
+
+### 2026-12-21 19:31 UTC: PP8 reach: where the giant misses came from, what was changed, forced-recall check, AgentX pair queued; fused bf16 draft passes at 8 tokens
+
+**Evidence from `w3ppd8`** (offload lines of the timed phase):
+- Of 720 recall evaluations, the prefill still held 108.5M of the 154.6M tokens offered (70%): the stores mostly held copies.
+- 93 admissions missed more than 50K tokens (20.2M, 80% of what was computed): 69 (16.7M) had been stored and were evicted from the store before
+  the session returned; 12 were never pushed; 8 had pages but no window; 4 were partial. None was lost while queued.
+- Both stores ended with all 272 windows used and 71% of their pages: every later turn kept its own end window, so making room for a window
+  dropped another session's tail. The window slots, not the pages, were the limit.
+- Order (`h7pp16`): 96% of 25,930 steps carried one sequence; admissions missing 8K tokens or less (79% of admissions) needed 4% of the
+  pipeline's time and waited 18 s at the median, 108 s at p90.
+
+**Changes** (`muse-main-pd-pp-reach` @ `6b4983d2c0`, on `137f1df334`, local): push only the cold end of the prefill's host pool (lead: half the pool);
+a request takes its branch back and the store evicts that first; one window a resume stride, one window slot per 80 pages; short turns that fit a
+step by cost join the step of a prompt prefilled in chunks; a window already on its way is not reserved twice; a taken-back branch can be pushed
+again. Tests: 1,005 passed against 972 on the base, the same 6 failures on both.
+
+**Memory, measured:** prefill host 729 of 900 GiB steady (HC is bound by the last stage, which carries the draft pools under an equal split a rank);
+decodes 738 to 740 GiB steady, peaks 819 to 839; chip pool 2,784,512 tokens, bound by stage 7 (8.5 GB free against 22.8 to 24.4 GB on the others).
+Neither raised: the first needs a host budget by stage, the second a new layer partition and a recompile. Reach after the change: 18.8M tokens at
+1P:1D, 21.7M to 27.1M at 1P:2D (estimate), about 14M before (estimate), 55M for the SP+EP setup; the replay's working set is 27.5M.
+
+**Forced-recall check `rkv2n`** (nap, `db0315fc38`): 0 errors; right 79.3%; all 70 pushes stored, 47 of them without reading a page (held already);
+64 of 67 offers pulled, 8.3M recalled tokens all used. One own criterion failed: 8 of 72 cached requests were computed again (the quarter-pool
+lead was shorter than 8 prompts admitted together); the lead is now half the pool; `rkv4n` checks it.
+
+**AgentX pair, default cluster, 1P:1D cap 16, 64 lanes, HC=62:** new `j-0a5e6e89-207a-4d3d-9ef1`, control (`137f1df334`) `j-4722e3c2-4f3b-4d83-8a5f`;
+both queued at 19:30. A run not admitted by 21:40 is deleted (its timed phase would cross midnight). Predictions in `repro/PPREACH_PREDICTIONS.md`:
+found 94% or more against about 90%, giant misses halved, multi-sequence steps 10% or more, tok/s per chip +15% or more.
+
+**Fused bf16 draft, final** (`d8e228c05f`): passes at 8-token verify too (`ndbf8`: GSM8K 97.57%, accept length 4.721 against 4.805 unfused, one
+run, other target kernel). Pairs at 8 tokens submitted on nap: `d2f8`/`d2u8b` (1P:3D cap 2, 64 lanes), `d1f8`/`d1u8b` (cap 1, 40 lanes).
