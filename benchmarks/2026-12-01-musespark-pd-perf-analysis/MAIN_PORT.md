@@ -12924,3 +12924,19 @@ phx booking `r-b0379`, bf16 draft, 4-token verify, bounded order, 2,700 s comple
 - Window 3 (`repro/phx.plan3`, 128 chips, 14:00): `w3kd8` and `w3fd8` (1P:2D cap 8: commit 16 without and with the fork-window fix; prediction
   for the fix: requests +1% to +4%), `w3ppd8` and `w3pp16` (PP8 with the fixed offload, HC=62), `w3kd4q8`, `w3kd2q8`, `w3kd1q8` (8-token verify at
   caps 4, 2, 1 on commit 16), `w3sa0`, `w3k16`, `w3tf16` (1P:1D cap 16: old kernel, commit 16, commit 16 + fix, same hour).
+
+### 2026-12-21 13:30 UTC: PP offload live, second attempt: pushes stored; the decode then died at its first offer; fixed
+
+`nppoffkv5` (nap; `a3fcc9796e`, commit-16 kernel, HC=12, stage store 32 GB a rank, bf16 draft):
+
+- Round 1: 24 prompts, 0 errors, right 120 of 144 (83.3%; the old-kernel controls got 113 and 124).
+- **Pushes are stored now:** decode `result=stored` 24 times; `stage landing received=17 granted=15 landed=15 landed_pages=7635 used_windows=15`;
+  store 22,272 pages and 174 windows a rank (the draft sidecar now costs its share). No `declines push` line: the layout fix holds.
+- Then all eight decode ranks died at 13:25:51: `AttributeError: 'Req' object has no attribute 'req'` in `owned_rooms`
+  (`dram_offload_hooks.py`), at the first offer back to the prefill. The decode's queues are request lists that iterate requests; the
+  stage code read them as queue entries. The test fixture used plain lists. Rounds 2 to 4: 24 errors each.
+- Fix `f17798b325`, with a test on the real `IndexedReqList`. Third fixture-versus-real mismatch in this path today (empty consensus as a
+  list, announcement without a sidecar layout, this one), so the steps not yet reached live (offer, pull, recall, admission from host) are
+  being audited against the real classes while the next live run boots.
+- Restarted from `f17798b325`: `nppoffkv6` (live check), `h7pp16`, `h7ppd8` (AgentX) on nap; `j-5603b068-faad-428a-a430` (live check, default
+  cluster; `j-93e0ea56-6625-4e01-8fab` deleted while queued). `h6pp16`, `h6pp24`, `h6ppd8` deleted: same bug.
