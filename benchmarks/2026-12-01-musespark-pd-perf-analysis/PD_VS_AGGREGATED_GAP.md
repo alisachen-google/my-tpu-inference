@@ -2379,3 +2379,109 @@ pair at 1P:1D cap 16 (`j-6796fd31-43e0-463e-99cc` against `j-cc60e5ec-2dd9-446d-
 tok/s per chip (+0.0%), requests -0.6%, recomputed tokens +17.5% (my falsifier). The blocked places cost nothing
 because nothing left the prefill's host without the decode holding it (0.00M tokens in the control). Not adopted;
 the push path is closed as a throughput lever at this layout.
+
+### 25.17 A faster decode kernel with the shipped draft; what caps throughput at 1P:1D; the PP8 prefill with the decode-DRAM offload (2026-12-21, 16:45 UTC)
+
+Measured on three clusters, named with each table: nap (`n*`, `h*` runs), the bookings on `bodaborg-tpu7x-gsc-phx` (`w1*` to `w3*`) and the
+default cdk cluster (job ids). 45-minute timed phase unless said, 0 failed requests unless said. Numbers are not compared across clusters
+except where the text says "rough". "The sheet" is the six runs of `exos-muse-spark-agg-knobs` (42,507 at p90 106.6, 39,173 at 155.9, 26,791 at
+260.9, 15,213 at 451.9; 4 chips, fp8 draft), interpolated at the run's p90. From this section on every run uses the draft at its shipped
+precision (bf16), which the InferenceX rule requires (`CONTRIBUTING.md`, "Draft-model precision"); our fused draft kernels need an fp8 draft,
+so the draft runs unfused here.
+
+#### Decode kernel: PR 3020 up to commit 16 is the choice
+
+| Kernel | Speed at 1P:1D cap 16, 64 lanes (two same-hour pairs, phx) | 130K-prompt check, right of 576 | GSM8K |
+|---|---|---|---|
+| Ours (`162ba5de31`) | 36,119 tok/s per chip, 0.2408 requests per chip-s, p90 131.9 (`w3sa0`, `w3sa0b`) | 84.4%, 85.9% | 97.42% |
+| PR 3020 up to `8801f9dbf9` (`910da546cb`) | 38,025, 0.2557, 141.6 (`w3k16`, `w3k16b`): **+5.3%, +6.2%, +7.4%** | 80.9%, 82.1%, 81.8% | 97.58% at 1,200 (8 tokens) |
+| PR 3020 head (`e5ba3844df`) | 39,397 at 146.5 on nap against 36,200 at 133.9: +8.8%, +9.4% | **67.9%, 68.8%, 65.6%** | 97.57% |
+
+- The head answers long prompts wrong (paired t -5.5 to -6.1; the gap is there before anything is cached); GSM8K cannot see it. It is out. One
+  head run also stopped decoding with 16 running (`w2tp16`).
+- Commit 16 is about 3 points under ours on the long-prompt check in three runs, inside the 5-point rule; replicates of the speed pair agree
+  within 0.6%.
+
+#### Points with the shipped draft and commit 16
+
+| Run | Cluster | Layout, cap, lanes, verify | tok/s per chip | Requests per chip-s | p90 / p50 | First-token wait (s) | Against the sheet |
+|---|---|---|---|---|---|---|---|
+| `h5c32l64` | nap | 1P:1D, 32, 64, 4 | 38,119 | 0.2843 | 88.4 / 100.9 | 6.4 | below the sheet's range (42,507 at 106.6) |
+| `h5c24l64` | nap | 1P:1D, 24, 64, 4 | 38,369 | 0.2735 | 107.5 / 122.0 | 8.8 | -9.6% |
+| `h5c20l64` | nap | 1P:1D, 20, 64, 4 | 37,783 | 0.2611 | 117.4 / 133.2 | 10.6 | -9.6% |
+| `w3k16`, `w3k16b` | phx | 1P:1D, 16, 64, 4 | 38,056; 37,993 | 0.2564; 0.2549 | 141.9; 141.2 | 12.4; 12.8 | -5.3% |
+| `j-2b1d28d3-58dd-46a3-8c5c` | default | 1P:1D, 16, 64, 4 | 37,359 | 0.2520 | 141.5 / 160.6 | 13.0 | -6.9% |
+| `w2kc14` | phx | 1P:1D, 14, 60, 4 | 36,855 | 0.2365 | 150.1 / 169.2 | 12.4 | -6.8% |
+| `j-6e6805e0-75ca-444b-8896` | default | 1P:1D, 12, 56, 4 | 36,746 | 0.2348 | 171.8 / 188.9 | 9.9 | -1.5% |
+| `w2kc12` | phx | 1P:1D, 12, 56, 4 | 36,022 | 0.2309 | 169.9 / 188.1 | 10.1 | -4.0% |
+| `w2kp2d3` | phx | 2P:3D, 16, 144, 4 (20 chips) | 32,077 | 0.2498 | 157.2 / 210.4 | 12.2 | -17.9% in tokens; requests equal 1P:1D |
+| `w3kd8`; `w2kd8` | phx | 1P:2D, 8, 84, 4 | 29,159; 25,971 | 0.2058; 0.1833 | 207.2; 209.7 | 24.5; 26.6 | -12.0%; -21% |
+| `w2kd6b` | phx | 1P:2D, 6, 68, 4 | 31,336 | 0.2109 | 242.5 / 271.2 | 12.1 | +8.2% |
+| `w2kd4`; `w3kd4q8` | phx | 1P:2D, 4, 64, 4; 8 | 28,543; 27,655 | 0.1738; 0.1698 | 274.6; 282.7 | 15.0; 16.3 | +9.9%; +8.6% |
+| `w3kd2q8` | phx | 1P:3D, 2, 64, 8 | 21,876 | 0.1328 | 403.5 / 462.4 | 13.3 | +20.5% |
+
+- Against yesterday's points with the fp8 draft and its fused kernels, same cluster: cap 16 -0.6% tok/s, +1.7% p90 (`j-b28a2421-90d8-4838-84de`);
+  cap 12 +0.5%, +4.2% (`j-f7b06a85-9268-40e8-bfaa`). The kernel pays for the slower draft; the curve stays where it was, with a compliant draft.
+- 1P:2D at cap 8 with 84 lanes is too noisy to place (25,971 and 29,159 from the same setting): 84 lanes is past what one prefill carries.
+- Caps 1 and 2 lose most without the fused draft: cap 1 measured p90 471 on the head kernel against 568 with the fp8 fused kernels.
+
+#### What caps throughput at 1P:1D: the prefill passes about 300K prompt tokens a second
+
+| Run (nap, same hour) | Cap | Requests per chip-s | Input a request | Input tok/s through the prefill | Decode running, at cap | Prefill idle |
+|---|---|---|---|---|---|---|
+| `h5c16l64` | 16 | 0.2557 | 147.6K | 302K | 12.8 of 16, 63% | 1.0 s a minute |
+| `h5c20l64` | 20 | 0.2611 (+2.1%) | 143.6K | 300K | 14.3 of 20, 48% | 0.8 |
+| `h5c24l64` | 24 | 0.2735 (+7.0%) | 139.3K | 305K | | |
+| `h5c32l64` | 32 | 0.2843 (+11.2%) | 133.1K | 303K | 18.3 of 32, 16% | 0.9 |
+
+- A larger cap buys requests, not tokens: the added requests are shorter, and the product stays at 300K to 305K. I predicted 39K to 41K tok/s per
+  chip for caps 20 and 24 twice and was wrong twice.
+- More lanes do not help: 72 lanes gave 36,475 and 37,495, and once locked up (`w2k16l72`: the decode's chip pool 99% full, 80% of it reserved
+  for requests in transfer, 3 running, transfers timing out for nine minutes). 56 lanes at cap 32 gave 36,660 at p90 96.0 with a 2.8 s wait.
+- Of the prefill loop at 64 lanes, 14 s a minute wait to free chip memory and 7 s load back: 64 lanes hold 9.5M tokens, its chips 6.18M, and
+  41% of reused tokens come from host. Removing that is worth at most the device's idle share, about +19% (estimate, from the 84% busy measured
+  on 2026-12-20). Beyond it only a faster prefill forward moves the ceiling.
+- So against the sheet the gap is at the high-throughput end (-10% at p90 107 to 117, -5% to -7% at 140 to 150), and its cause is on the
+  prefill side. From p90 240 up, P/D is above the sheet (+8% to +20%).
+
+#### Ruled out today
+
+| Idea | Result | Verdict |
+|---|---|---|
+| 8-token verify at cap 16 (`nsa1q8` against `nsa1`) | requests -5.2%, p90 -9.0% | 4 tokens at high caps |
+| Host-overhead PRs #2878, #2945 on the decode kernel (`h2c16ha`, `h2c16hb` against `h2c16a`, `h2c16b`) | -0.8% tok/s, +0.7% p90 | no gain at cap 16; #2763 was already in |
+| Keeping one sliding window every 32K tokens of a path (`fcf4094153`) | targeted test: recompute -18%, reuse 2.2x, accuracy level; AgentX: +0.5% tok/s at 1P:1D, -1.0% (requests -5.0%) at 1P:2D | correct, no AgentX gain shown; not adopted |
+| The decode computing short follow-up turns itself | queue model: loses to a larger cap at every setting | not built |
+| Caps 20 to 32, 72 to 84 lanes | above | closed for tokens |
+
+#### PP8 prefill with the decode-DRAM offload
+
+The offload refused a pipeline prefill on this tree. Ported from the November branch (`muse-main-pd-pp-offload` @ `137f1df334`, local): stages vote
+through the pipeline's consensus store, the decode keeps one host store per prefill stage apart from its own HiCache, the draft's pools move with
+the stage that runs the draft, a branch is pushed at its final length with one window every 32K, a recall slower than the modelled recompute is
+not waited for. Four faults showed only on devices, each a test stand-in that differed from the real object: an empty consensus arrives as a
+list; the store-setup message left out the draft's window pool, so every push was declined; the decode's queues iterate requests, not entries;
+the recompute estimate priced a prefix by its last chunk.
+
+| Check | Run | Result |
+|---|---|---|
+| Stored and recalled | `nppoffkv7` (24 x 130K, 4 rounds, prefill memory capped) | 24 of 24 pushes stored; 72 of 72 offers pulled; 9,381,888 tokens used (100%); pull 285 ms mean; cached rounds 4 s a prompt against 26 s |
+| Accuracy | `nppoffkv6`, `nppoffkv7` | 81.8%, 79.2% right against 80.9% to 82.1% for the same kernel on the SP+EP prefill; cached rounds 5 to 6 points under round 1 in both (byte check `nppoffbyte` pending) |
+| GSM8K | `nppoffgsm3` | 97.50% |
+| AgentX, 1P:2D cap 8, 84 lanes, same hour | `w3ppd8` against `w3kd8` | 7,891 against 29,159 tok/s per chip (-73%); first-token wait 134.9 s against 24.5 s; 2,419 pushes stored, 332 recalls of 84.7M tokens, 98% used |
+| Same layout with nothing stored | `npp8c8`, `h5ppd8` | never finished warm-up |
+
+- The offload works under load and is what lets this layout run at all. PP8 is slow for another reason: it found 86.6% of its prompt tokens
+  (SP+EP: 96.6%), and 80% of what it computed came from 89 requests that missed more than 50K tokens each, the largest fully cold at 600K to
+  780K. Its reach is about 31M tokens (2.8M on chips, 10.6M host, 8.9M in each decode's store) against 55M; 381M tokens were pushed through the
+  stores, which keep what came last. While a giant is computed, every pipeline step carries it alone and the turns behind it wait.
+- Next for PP8: the chip pool (2.8M against 6.18M tokens for the same KV per core), what the store keeps, and a bound on how long one prompt
+  holds the pipeline. Runs need about 135 minutes, so not on nap.
+
+#### In progress
+
+- Fused draft kernels on the bf16 draft (`muse-main-pd-draft-bf16` @ `d8e228c05f`): GSM8K 97.73%, accept length unchanged, draft device time
+  1.05 ms a step against 1.73 ms unfused at 16 running (same load), long-prompt check 85.9% right. About 3% of a step at cap 16 and more at
+  small caps (estimate). A parity question on a 4-token request is open.
+- Dash: sheet `alisachen-muse-tpu7x-pd-k16-bf16draft` on `d-98daa381-510e-4d1f-8641` holds the two default-cluster points; phx and nap runs are
+  not in the cdk database.
