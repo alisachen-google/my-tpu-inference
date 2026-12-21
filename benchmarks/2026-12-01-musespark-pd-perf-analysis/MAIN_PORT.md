@@ -12706,3 +12706,20 @@ later stages as [] (the empty message of `point_to_point_pyobj`), and the offloa
 offload dies at its first idle iteration. Unit tests passed dicts directly and missed it. Fixed in `48b5b224db` with a test that takes
 the message from the real receive function. Restarted: `nppoffkv3` (forced recalls), `nppoffc8d` (AgentX, 1P:2D cap 8, 84 lanes, 66 GB),
 `nppoffgsm3` (GSM8K); same criteria as before. Window 2 takes the fixed tree.
+
+### 2026-12-21 10:00 UTC: long prompts are answered worse by the new kernel + host PRs tree; kernel suspected; window 2 moved to the commit-16 kernel
+
+24 prompts of 130K tokens edited part-way each round, 4 rounds, bf16 or fp8 draft alike in both arms, same settings:
+
+| Run | Tree | Right, 4 rounds | Right, rounds 2 to 4 | Wrong of stated, rounds 2 to 4 | Failed |
+|---|---|---|---|---|---|
+| `nforkold2` | ours, `162ba5de31` | 486 of 576 (84.4%) | 373 of 432 (86.3%) | 9.7% | 0 |
+| `nhostkv2` | new decode kernel + #2878 + #2945 | 378 of 576 (65.6%) | 284 of 432 (65.7%) | 17.7% | 0 |
+
+- Paired by prompt: 1.12 fewer right of 6 (se 0.21), worse on 19 prompts, better on 2. Worst at the last item (20 against 61 of 96).
+- Already in round 1, where nothing is cached (94 against 113 of 144): so the kernel is the suspect, not the cache change. Not proven: the
+  tree differs in three changes. Separating runs: `nkvtp`, `nkvtpb` (kernel alone, twice), `nkvk16` (kernel up to commit 16, before the
+  row error of `469e43fe71`), `nkvold`. Rule: kernel is the cause if both nkvtp runs are under 75% and `nkvold` is over 80%.
+- GSM8K (97.6% to 97.9%) does not see it: short prompts. The SA rule may still pass; our use is long prompts, so the speed gain of
+  the full kernel is provisional until this is settled. `nfullq8`'s 84.5% (65K prompts, 8 tokens) was at the low end already.
+- Window 2 (`repro/phx.plan2`) now runs `wt-pd-k16` with one full-kernel run (`w2tp16`) as the pair.
