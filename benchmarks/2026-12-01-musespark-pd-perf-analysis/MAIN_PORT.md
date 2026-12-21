@@ -12288,3 +12288,17 @@ Submitted: 40 lookup prompts of about 64K tokens, all at once, 4 rounds, up to 1
 cap 16, our kernel: `j-5c11cba2-337c-4946-b35f` (fp8 queries on, as served) and `j-8fa0970d-0a7e-44d8-aad1` (off).
 Prediction: right answers within 3 points of each other. Rule: over 5 points lower with them on, turn them off by
 default and re-measure caps 3, 4, 8, 14, 16. Valid only if the decode log shows 13 to 16 requests most of rounds 2 to 4.
+
+### 2026-12-21 03:23 UTC: PR 3020's decode kernel is wrong beyond fp8 queries; commit sweep submitted; PP8 merge started
+
+- With fp8 queries off, ours is within 1.2% on the global layer at 4, 8 and 16 requests x 4 and all ranks agree. The PR
+  kernel stays 26% to 27% off on its worst row at 8x4, 16x4 and 2x8 (mean 3.0% to 3.5%, so a few rows) and its ranks
+  disagree in those cases (`j-58897eb5-49ff-4205-a17a`). 1x4 and 4x4 pass (1.9%, 2.0%). A defect, not rounding.
+- fp8 queries themselves have GSM8K evidence (PR 2528: 96.45% -> 96.10%, two runs each, 22 requests, short prompts), so
+  they are not a reason to reject a kernel; the long-prompt pair with a full decode is waiting to run.
+- Sweep of all 27 commits, correctness at 16x4, 8x4, 2x8 and step time: `j-4af706f9-15ee-4a75-9018`,
+  `j-27e9a372-e945-4349-94cf`, `j-a79073d7-e03d-43b1-98c5`, `j-9a3a61ec-013f-4ffa-8917`. Rule: port the fastest commit whose
+  ranks agree and whose worst row is under 2% with fp8 queries off; then accuracy rounds, then a same-hour AgentX pair at
+  cap 16. Also timed: 4, 8, 12, 16 requests x 8.
+- `j-2cada291-1c29-44c0-a9f4` (2P:3D cap 16) failed at 03:15 before its timed phase; containers exited 137. No result.
+- PP8: merge of the PR stack into our tree on `muse-main-pd-pp8` (15 files conflict), with cost-balanced chunks.
