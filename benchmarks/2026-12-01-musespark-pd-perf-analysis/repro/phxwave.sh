@@ -14,7 +14,7 @@ grep -v '^#' $PLAN | while read -r kind n l cap v tree cc px; do [ "$cc" = - ] &
     12) r=$(VERQ=$v NPF=1 NDC=2 HC=80 DAXX= PEAX=SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1,SGLANG_TPU_DFLASH_FP8_DRAFT=0${px:+,$px} TREE=$T/$tree bash nap_1p1d_lpf.sh "$n $l $cap 2700 12 $D" 2>&1 </dev/null);;
     13) r=$(VERQ=$v NPF=1 NDC=3 HC=80 DAXX= PEAX=SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1,SGLANG_TPU_DFLASH_FP8_DRAFT=0${px:+,$px} TREE=$T/$tree bash nap_1p1d_lpf.sh "$n $l $cap 2700 12 $D" 2>&1 </dev/null);;
     23) r=$(VERQ=$v NPF=2 NDC=3 HC=80 DAXX= PEAX=SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1,SGLANG_TPU_DFLASH_FP8_DRAFT=0${px:+,$px} TREE=$T/$tree bash nap_1p1d_lpf.sh "$n $l $cap 2700 12 $D" 2>&1 </dev/null);;
-    pp) r=$(cd $T; TREE=$T/$tree VQ=$v NP=1 ND=2 HC=72 PFRUN=32 MT=24 OTR=1 bash $H/ub_run.sh $n $T/ppoff_submit.sh $l $cap 2700 $n 2>&1 </dev/null);;
+    pp) r=$(cd $T; TREE=$T/$tree VQ=$v NP=1 ND=2 HC=66 PFRUN=32 MT=24 OTR=1 bash $H/ub_run.sh $n $T/ppoff_submit.sh $l $cap 2700 $n 2>&1 </dev/null);;
   esac
   id=$(timeout 30 $K get jobset $n -o name 2>/dev/null); echo "$(date -u +%H:%M:%S) $n ${id:-FAILED: $(echo "$r" | tail -3 | tr '\n' ' ' | cut -c1-300)}"; [ -n "$id" ] && echo "$n $id" >> $O
 done; echo "wave submitted: $(wc -l < $O) jobs"

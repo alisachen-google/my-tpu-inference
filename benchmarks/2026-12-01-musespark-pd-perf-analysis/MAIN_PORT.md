@@ -12690,3 +12690,11 @@ being traced; this comes before any PP8 throughput claim.
   tokens at 1P:2D about 17M -> 28M (estimate); host memory about 810 and 790 of 900 GiB (estimate). Running as `nppoffc8b`.
   Falsifier: runs of cold prompts over 500K after the first wave, or reuse still under 50M tokens per 10 minutes.
 - Open: 13 empty answers in `npp8c8`'s second wave (0 of 928 on the normal prefill), all after waits over 20 minutes.
+
+### 2026-12-21 09:48 UTC: GSM8K with the host-overhead PRs passes; PP8 with a 72 GB prefill cache does not fit
+
+- `nhostgsm2` (new kernel + #2878 + #2945): 97.88% of 1,319, 0 errors. Long prompts: `nhostkv2`, pending.
+- `nppoffc8b` died at start-up, 09:46: the last PP stage asked for 36.0 GB for the draft's host pool with 31.3 GB free. The estimate of
+  810 GiB for 72 GB a rank was wrong. Now 66 GB (`nppoffc8c`, and window 2): about 11.3M tokens on the prefill and 28M reachable at
+  1P:2D (estimate).
+- Window 1: warm-ups began 09:28 to 09:45; the last ones may be cut at 11:00. A cut run is read by its per-request export over equal minutes.
