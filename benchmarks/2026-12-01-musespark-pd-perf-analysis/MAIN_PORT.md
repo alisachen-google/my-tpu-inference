@@ -12437,3 +12437,20 @@ the closed lever "verify width 4 stays", which was measured on the old kernel.
 Submitted: `c16sa1q8`, cap 16, 64 lanes, 8-token verify, head kernel, bf16 draft. Prediction against `c16sa1` (4 tokens):
 p90 +5% to +10%, requests +3% to +8% (the prefill was 35% idle). Falsifier: p90 not above `c16sa1`. And 8-token step times
 and correctness for commits 15, 16, 17, 19 and 27.
+
+### 2026-12-21 05:03 UTC: new decode kernel end to end, partial: about +8% requests, +12% p90; the spot pool lost nodes at 04:55
+
+A reclaim took both cap 16 runs in their timed phase (`j-e9e2dc49-dffc-44bf-9c8d` ours, `j-96e5d371-d36d-4127-a740` new
+kernel) and `j-9b15afbd-1aca-4282-a37e` (1P:2D cap 8 control) at start. Their exports were in the bucket. Same elapsed time
+from each run's own start (04:31 and 04:37), 64 lanes, bf16 draft, no fused draft kernels, bounded order:
+
+| First 15 minutes | Ours | New kernel | Gain |
+|---|---|---|---|
+| Requests per chip-second | 0.2407 | 0.2615 | +8.7% |
+| tok/s per chip | 32,870 | 35,380 | +7.6% |
+| Interactivity p90 / p50 | 130.8 / 151.0 | 147.4 / 168.5 | +12.6% / +11.6% |
+| First-token wait mean (s) | 11.9 | 10.0 | -16% |
+
+At 10 minutes: +8.2% requests, +11.6% p90. The first minutes of a phase read lower than the whole (short first turns), so
+these are not frontier points. Prediction was +3% to +7%: above it on both. One partial pair, no size claimed yet.
+Resubmitted with the compile archives of the GSM8K runs: `c16sa1b` (new), `c16sa0b` (ours).
