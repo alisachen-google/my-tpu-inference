@@ -12317,3 +12317,23 @@ every P/D run of ours and in the reference sheet. The three fused draft kernels 
 
 Both compile cold, decode pool 84 GB. GSM8K, 1,319 questions, 64 at a time, real acceptance, InferenceX prompt, same two
 trees: ids in the next entry. The two queued sweep jobs were deleted; the other two finish for the 8-token timings.
+
+### 2026-12-21 03:40 UTC: decode kernels at serving shapes: new kernel 3% to 9% faster; fp8 queries buy about nothing in either
+
+8-layer step at 150K, ms, median of 40 (`j-ab7c9547-8d97-4b69-bea9` ours, second of two passes; `j-58897eb5-49ff-4205-a17a`
+PR 3020 port). Both jobs lost nodes and restarted; numbers are from complete passes.
+
+| Requests x verify | Ours | Ours, fp8 queries off | New | New, off | New against ours |
+|---|---|---|---|---|---|
+| 16x4 | 4.074 | 4.106 | 3.755 | 3.800 | -7.8% |
+| 12x4 | 3.627 | 3.629 | 3.380 | 3.408 | -6.8% |
+| 8x4 | 2.955 | 2.978 | 2.843 | 2.798 | -3.8% |
+| 6x4 | 2.604 | 2.578 | 2.534 | 2.489 | -2.7% |
+| 4x4 | 2.194 | 2.198 | 2.037 | 2.048 | -7.2% |
+| 2x4 | 1.620 | 1.626 | 1.480 | 1.492 | -8.6% |
+| 2x8 | 2.155 | 2.194 | 1.997 | 2.007 | -7.3% |
+| 1x8 | 1.541 | 1.598 | 1.434 | 1.462 | -6.9% |
+
+fp8 queries: at most 1.2% at 16x4 and inside run noise elsewhere, so they can go off if any eval asks for it.
+Sweep so far, fp8 queries off: commits 3 and 6 correct at every shape (worst row 1.2%, ranks agree), 16x4 4.050 and
+3.945 ms; 21 and 24 wrong. Commit 6 (`948ad9e99e`) is the correct fallback: about 3% faster than ours at 16x4.
