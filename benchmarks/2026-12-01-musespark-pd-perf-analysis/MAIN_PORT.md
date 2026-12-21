@@ -12565,3 +12565,23 @@ prefill publishes every chunk whatever the stride, so the planned stride run wou
   `nforkfix`, `nforkold` (24 x 128K, 4 rounds, host pressure). Prediction for the pair in window 1: window losses 1.76M ->
   under 0.7M, requests +1% to +4%. Falsifier: losses over 1.3M, or full-KV losses up 20%. Accuracy: right within 5 points,
   0 failed, and cached tokens in rounds 2 to 4 higher with the fix.
+
+### 2026-12-21 07:23 UTC: new decode kernel, full same-hour pair on nap: +13.3% requests, +10.7% tok/s, +12.6% p90, with the shipped draft
+
+`nsa0` (ours, `162ba5de31`) and `nsa1` (PR 3020 kernel, `e5ba3844df`): 1P:1D cap 16, 64 lanes, 4-token verify, bf16 draft, no
+fused draft kernels, bounded order, 2,700 s complete, started 3 minutes apart.
+
+| Metric | Ours | New | Gain |
+|---|---|---|---|
+| tok/s per chip | 35,010 | 38,760 | +10.7% |
+| Requests per chip-second | 0.2310 | 0.2619 | +13.3% |
+| Interactivity p90 / p50 | 132.8 / 148.4 | 149.5 / 168.2 | +12.6% / +13.3% |
+| First-token wait mean (s) | 14.6 | 12.9 | -12% |
+| Input a request | 151.0K | 147.6K | -2.3% |
+
+Prediction (requests +6% to +10%, p90 +10% to +13%) held on p90, exceeded on requests. With the shipped draft it is also
+above our best with the fp8 draft and fused kernels at the same order (`c16l64y` 37,602 at 139.2, other cluster). One pair;
+window 1 repeats it twice. Nap runs are not in the cdk database, so the point waits for window 1 before the dash.
+
+PP8 accuracy (`npp8kv2`, 24 x 128K, 3 rounds, 0 failed): right 107, 101, 91 of 144; cached rounds 66.7% against the 74% set
+before the run: fails. `g1pp8` is replaced in window 1 by a second `fcf4094153` run.
