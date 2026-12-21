@@ -12462,3 +12462,11 @@ yesterday). Submitted to `ubench-regression-tests`, inside its own unused quota:
 kernel, 4 tokens), `nsa1q8` (new kernel, 8 tokens), all 1P:1D cap 16, 64 lanes, bf16 draft, pools 72 GB, 2,700 s; and
 `npp8kv`, the PP8 accuracy check. Predictions as written for the default-cluster runs. The 120-minute limit there can cut
 the phase at about 40 minutes; the comparison then uses equal elapsed time.
+
+### 2026-12-21 06:10 UTC: PP8 engines start; the decode failed on a merge slip; fixed and resubmitted
+
+`npp8kv` (nap): both engines loaded with 60 GB a stage and warmed up; the first request raised `TypeError:
+alloc_extend_swa_tail() got multiple values for keyword argument 'return_host'` on every decode rank. Both parents pass
+that argument, each in its own place, and the merge kept both without a conflict. Fixed in `e7338f8131` (the covering test
+file passes; 3 failures that both parents have). A scan of the 218 merged source files finds no other repeated statement,
+definition or keyword. Resubmitted as `npp8kv2`.
