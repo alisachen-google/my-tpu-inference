@@ -12963,3 +12963,18 @@ nap, commit-16 kernel + fork-window fix (`8769a9b028`), bf16 draft, 1P:1D, 2,700
 - `w2kd6b` (commit 16, 1P:2D cap 6, 68 lanes): 31,336 tok/s per chip, 0.2109 requests per chip-s, p90 / p50 242.5 / 271.2, first-token wait 12.1 s.
 - Window 3 plan changed: the 72 and 80 lane runs are dropped (the prefill is already saturated at 64). Instead `w3c32l56` (cap 32, 56 lanes:
   prediction 37K to 39K at p90 95 to 105; falsifier under 36K) and a second same-hour pair old kernel / commit 16 at cap 16 (`w3sa0b`, `w3k16b`).
+
+### 2026-12-21 13:44 UTC: audit of the PP offload's recall path: one wrong estimate fixed, the rest matches the real classes
+
+- Found: `StepCostModel.prefill_ms` (`pp_chunks.py`), which the recall uses to decide whether a pull is slower than recomputing, priced a
+  prefix by its last chunk's step: 16,385 tokens at 308 ms against 1,686 ms for 16,384. A recall would be voted too slow, or late, when the
+  pull was faster; small recalls most. The stage tests had replaced the model with a lambda. Fixed in `c38d400c1d` (slowest chunk), with a
+  test on a fitted model.
+- Checked without finding a mismatch: the decode's offer path, the channel's pull and ready messages, the stage pools' read methods, the
+  prefill's recall (match, evict, alloc, insert, locks), all 17 wrapped hooks' signatures, every environment name. Test `137f1df334` runs
+  the real offerer over real request lists. 982 tests pass in the 37 offload, raiden and pipeline files.
+- Not checkable without a device: the pull direction in tpu-sync (decode stage pools to prefill host pools), the timing of the eight-stage
+  recall vote, and two failure paths: a recall that never settles keeps its room in bootstrap until the 3,600 s bootstrap timeout, and a pull
+  registered but never read keeps its pin until the native transfer deadline. Watch for stalled requests in the live runs.
+- `nppoffkv6`, `h7pp16`, `h7ppd8` and `j-5603b068-faad-428a-a430` are on `f17798b325` (without the estimate fix); `nppoffkv7` and window 3's PP runs
+  are on `137f1df334`.
