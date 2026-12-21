@@ -12235,3 +12235,30 @@ fp8 attention dot: our kernel `j-5edcccea-3cde-4069-bcee`, the untouched PR `j-e
   1.3x to 1.4x at 150K, before pipeline bubbles.
 - Under the 40K rule written before the run. 1P:2D at cap 16 needs about 1.5x of today's prefill (4.4 against 2.9
   requests/s, estimate), so this kernel alone does not reach it.
+
+### 2026-12-21 02:47 UTC: the numerics failure is the fp8-query path of global attention; PP8 on our traffic: 1.4x at best, slower than today with lockstep stages
+
+**Kernel.** Same cases on the untouched PR (`j-e7887f76-edf5-415f-bfe3`) fail the same way, on ours
+(`j-5edcccea-3cde-4069-bcee`) pass: not my port. An on-device bisect of the 27 commits (`j-3e7ba677-31c6-4b60-a458`)
+gives `cd7691b333` (last good `948ad9e99e`). Switches on the PR head (`j-da1593de-0a25-4c22-87af`, one request, 4
+rows, worst global-layer row): default 0.372; no pipelined tail 0.266; **no fp8 queries 0.019; neither 0.010**.
+That commit widens fp8 queries from the 16-, 32- and 64-row 4-token steps to every shape. Correction: my control
+does not show our kernel is free of this, since the two cases it ran are shapes where ours keeps bf16 queries. Rounding
+queries to fp8 ahead of an exponential may explain the size alone (random keys make peaked scores). Fair test, both
+kernels at 1, 4, 8 and 16 requests x 4, fp8 queries on and off, with step times: `j-ab7c9547-8d97-4b69-bea9` (ours),
+`j-58897eb5-49ff-4205-a17a` (port). Rule: serve the port with fp8 queries only where ours has them today, unless its
+error there exceeds ours; go to the accuracy rounds if it is 3% or more faster at 64 rows.
+
+**PP8.** More stage times: 2,048 rows at 150K 91.4 ms, 1,024 rows 57.4, 8,192 rows at 400K 626.5.
+`repro/ppreplay.py` replays the logged prefill passes through the measured pass times (its SP+EP model lands 7% to
+20% under our own measured passes):
+
+| Run | Ours, measured | PP every stage busy | PP, a tick as long as the slowest of 8 | Speedup busy / lockstep |
+|---|---|---|---|---|
+| `c16l64y` (1P:1D cap 16) | 359 ms | 207 | 396 | 1.44x / 0.75x |
+| `hi2d6k80b` (1P:2D cap 6) | 362 | 240 | 432 | 1.40x / 0.78x |
+| `hi2d8k84` (1P:2D cap 8) | 382 | 240 | 424 | 1.43x / 0.81x |
+
+A 400K prompt's pass takes 6.8 times a fresh one, and stages that hand off together wait for it. With passes cut to
+equal cost the model gives 1.39x to 1.44x. So PP8 as it stands is expected to lose on this traffic; decision: no AgentX
+run of it now, reopen with cost-balanced passes. Estimate from a model, not an end-to-end measurement.
