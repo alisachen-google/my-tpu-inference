@@ -12522,3 +12522,26 @@ the head is 6.6% faster than 16. Not debugged, per the user's rule (evals decide
 ### 2026-12-21 06:51 UTC: test results posted on the upstream kernel commit
 
 At the user's request, from `alisachen-google`: commit comment 216347277 on `00932bd284` (numerics, where the defects enter, GSM8K at 4 tokens, InferenceX rules). To update when `ngsmq8` and `nfullq8` report.
+
+### 2026-12-21 07:09 UTC: would another eviction rule save compute? Little: 0.4M to 1.3M of 26M to 37M; missing windows where sub-agents fork cost 4.5% to 10%
+
+From the per-request exports and recompute lines of five runs (`repro/reusepat.py`, `lossfixed.py`, `winfork.py`, `evictsim.py`):
+
+| Timed phase | `c16l64y` (1P:1D cap 16) | `hi2d8k84` (1P:2D cap 8) |
+|---|---|---|
+| Input / computed | 815M / 26.9M (3.3%) | 1,108M / 37.0M (3.3%) |
+| Computed before in the same conversation | 3.20M (12%) | 4.95M (13%) |
+| of it over 4K a request: the same in every run (history rewritten or a fork) | 1.58M | 1.35M |
+| only in some runs (evicted) / too few runs to tell | 0.75M / 0.11M | 1.30M / 1.09M |
+| Full KV cached, no usable window | 2.05M, 32 requests, 9.5% of prefill compute | 1.76M, 24, 4.5% |
+| of it first turns of sub-agents, counted above as new text | 1.22M | 1.23M |
+
+- Replay with whole conversations in one store: at 26M tokens and more LRU loses 2.2M / 8.5M and a perfect rule 0; evicting
+  finished sub-agents or small entries first is worse than LRU, a size-aware rule is mixed. Capacity beats order.
+- A sub-agent forks from an old position of its parent; the full KV is there, the 2,048-token window is not, because a long
+  prefill saves a window only every 131,072 tokens. Modelled cost left with one every 32K: 1.0% to 2.0%; 16K: 0.5% to 1.3%.
+- Tried before at strides 8K and 16K (2026-12-10/11, one-prefill hit rate 0.95 to 0.96, no gain); there evictions dominated.
+- Window 1 now has `g1d8st32` (stride 32,768) beside its control `g1d8sa0`. Prediction: window losses under 0.7M (1.76M),
+  requests +1% to +4%. Falsifier: window losses over 1.3M, or full-KV losses up 20% (the windows take host room).
+`c16sa1q8` = `j-dd8a36e3-a58f-49ad-a0ec` (new kernel, 8 tokens, bf16 draft): 36,610 at p90 135.5, 0.2467 requests per chip-s,
+0 failed; below the prediction. Step 24.3 ms against about 17.2 at 4 tokens with the fused draft kernels.
