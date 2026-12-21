@@ -13326,3 +13326,21 @@ nap, commit-16 decode kernel, bf16 draft in both arms, 2,700 s complete, each pa
   running), `j-0432a310-ed03-4248-8b06`, `j-d79c8c49-1087-4c36-896b`, `j-b3760295-8896-4d0d-856f`, `j-0a5e6e89-207a-4d3d-9ef1`,
   `j-4722e3c2-4f3b-4d83-8a5f` (were queued). Any of the five admitted after about 21:40 has a timed phase across 00:00 UTC and is not valid; the
   21:40 delete could not be done.
+
+### 2026-12-21 22:43 UTC: credentials back at 22:36; best high-throughput point on the dash; what limits it and the wave after midnight
+
+- ADC renewed by the user and installed 22:36 (bucket copy deleted). The five jobs still queued on the default cluster since 19:04 to 19:28 were
+  deleted at 22:37 (their runs would have straddled 00:00 UTC): `j-0432a310-ed03-4248-8b06`, `j-d79c8c49-1087-4c36-896b`, `j-b3760295-8896-4d0d-856f`,
+  `j-0a5e6e89-207a-4d3d-9ef1`, `j-4722e3c2-4f3b-4d83-8a5f`. None had started.
+- **`j-471b8079-9af7-4fc3-aac7`** (default cluster; commit-16 kernel + fused bf16 draft, 1P:1D cap 16, 64 lanes; 2,730 s): **39,070 tok/s per chip**,
+  0.2644 requests per chip-s, p90 / p50 148.7 / 167.9, first-token wait 11.8 s, 0 failed. Against the best dash point at this cap
+  (`j-b28a2421-90d8-4838-84de`, fp8 draft, 37,602 at 139.2): +3.9% tok/s, +6.8% p90. Against the sheet at 148.7 (39,660, interpolated): -1.5%.
+  Tagged to `alisachen-muse-tpu7x-pd-best-frontier` and `alisachen-muse-tpu7x-pd-k16-bf16draft`.
+- The other new points (cap 12; 1P:2D caps 8, 6, 4; 1P:3D caps 2 and 1 at 8 tokens; caps 20 to 32) were measured on nap, which the dash cannot
+  show. They are re-run on cdk clusters after midnight (`repro/midnight.sh`): default cluster (0 free chips, 43 workloads waiting at 22:37) and
+  `bodaborg-tpu7x-cdk` in us-west8 (`CDK_CLUSTER=cloud-tpu-shared-capacity-cdk`, kubeconfig written by hand; 33 waiting), which I have not used before.
+- High-throughput region, what is left: the decode is no longer the limit above cap 16, the prefill is (about 300K to 313K prompt tok/s). My note of
+  2026-12-19 closed the prefill's eviction waits only "while the decode is the limit". Re-opened: attribution of the prefill device's idle time
+  (64% busy when last measured) and the largest removable wait, on `muse-main-pd-prefill-busy`; a same-hour pair at cap 24 follows.
+- Upstream, same day: `junyanxu` opened a stack of four PRs (#3023 to #3026) for the PP-to-TP decode-DRAM offload ("not yet run on TPU"). It covers
+  what `muse-main-pd-pp-offload` and `muse-main-pd-pp-reach` do here, which have run live. For the user to coordinate; nothing posted.
