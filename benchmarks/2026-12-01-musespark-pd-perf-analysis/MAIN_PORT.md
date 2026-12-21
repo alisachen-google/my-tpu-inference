@@ -13281,3 +13281,24 @@ found 94% or more against about 90%, giant misses halved, multi-sequence steps 1
 
 **Fused bf16 draft, final** (`d8e228c05f`): passes at 8-token verify too (`ndbf8`: GSM8K 97.57%, accept length 4.721 against 4.805 unfused, one
 run, other target kernel). Pairs at 8 tokens submitted on nap: `d2f8`/`d2u8b` (1P:3D cap 2, 64 lanes), `d1f8`/`d1u8b` (cap 1, 40 lanes).
+
+### 2026-12-21 19:37 UTC: long-prompt accuracy with the shipped bf16 draft: commit 16 is level with ours, the fused draft scores highest, the head still fails
+
+nap, SP+EP prefill, 24 x 130K prompts edited part-way, 4 rounds, 576 answers a run, bf16 draft in every arm, paired by prompt with `nforkold2`:
+
+| Run | Decode kernel | Draft | Right | Wrong of stated | Difference of 6 (t) |
+|---|---|---|---|---|---|
+| `akolda`, `akoldb` | ours | bf16, unfused | 80.4%, 82.5% | 9.0%, 10.9% | -0.24 (-1.2), -0.11 (-0.7) |
+| `ak16a`, `ak16b` | commit 16 | bf16, unfused | 81.9%, 84.0% | 10.1%, 9.4% | -0.15 (-0.9), -0.02 (-0.2) |
+| `ak16f`; `ndbfkv` | commit 16 | bf16, fused | 86.5%; 85.9% | 9.3%; 9.7% | +0.12 (+1.3); +0.09 (+0.8) |
+| `akhead` | head | bf16, unfused | 67.7% | 18.1% | -1.00 (-5.3) |
+
+- Rule set before the runs (commit 16 level if within 2 points of ours): met, 83.0% against 81.5%. The earlier 3-point gap appeared only in the
+  runs with the fp8 fused draft; under the draft we would submit there is none.
+- Commit 16 with the fused bf16 draft is the highest of all arms (86.2%, two runs). Wrong-of-stated is the same in every arm but the head; the
+  differences are in how many items an answer states within 500 tokens.
+- The head fails with the bf16 draft as well: its error is the kernel's.
+- So the proposed setup for every point is: commit-16 decode kernel, bf16 draft with the fused kernels (`muse-main-pd-draft-bf16` @ `d8e228c05f`),
+  SP+EP prefill with the decode-DRAM offload, bounded order.
+- Dash: the three commit-16 points (`j-2b1d28d3-58dd-46a3-8c5c`, `j-6e6805e0-75ca-444b-8896`, `j-c07c3c3c-b580-49c1-987e`) are now also on
+  `alisachen-muse-tpu7x-pd-best-frontier`; the reason to hold them back is gone.
