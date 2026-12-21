@@ -13146,3 +13146,18 @@ recalls included); 24.1M to compute, of which **19.2M (80%) in 89 admissions tha
 - Next for PP8, in order: (1) chip pool: why 2.8M tokens against 6.18M for the same KV per core; (2) the store: 50 GB a rank holds 8.9M tokens, and
   381M were pushed through it (churn); keep what is likely to return, not what was pushed last; (3) order: bound how long a giant holds the
   pipeline, as the bounded order does on the SP+EP prefill. PP8 runs need more than nap's 120 minutes (boot 60 + warm-up 30 + 45): default cluster only.
+
+### 2026-12-21 16:49 UTC: recalled pages are byte-identical; PP8 offload passes on a second cluster; commit 16 fourth accuracy sample
+
+- `nppoffbyte` (nap; `137f1df334`, page byte check on, which allows one push at a time): 28,435 pages verified on prefill stage 0 (up to 28,875 on
+  other stages), no mismatch counter; 33 of 33 pushes stored, 43 recalls pulled, 8 judged too slow and 13 late (the check makes pushes and pulls
+  slow: rounds took 32 to 50 s a prompt). 0 errors. Right 79.2%; wrong of stated 9.7% in round 1 and 9.5% in the cached rounds. So the lower
+  "right" in cached rounds of the PP8 checks is answers that state fewer items within 500 tokens, not wrong values, and not the KV: the fourth
+  acceptance rule for the offload (KV accuracy) holds at the byte level.
+- `j-5603b068-faad-428a-a430` (default cluster; PP8 + offload live check, `f17798b325`): 0 errors, 25.6 s a prompt in round 1, then 4.3, 4.3,
+  4.1 s; right 80.2%. The same behaviour on a second cluster.
+- `j-5a69681b-5858-4a34-a458` (default cluster; commit 16, 130K check): 81.9%. Four commit-16 runs: 80.9%, 82.1%, 81.8%, 81.9% (ours 84.4%, 85.9%);
+  paired differences -0.21, -0.14, -0.16, -0.15 of 6. A small, repeatable cost of about 3 points on this check.
+- `j-124ebe25-3181-43ff-b7cf` (1P:2D cap 8, 84 lanes, default cluster) failed during the run ("Job execution failed"), not resubmitted: that
+  setting is past what one prefill carries. `dck16d6` (1P:2D cap 6, 68 lanes) submitted for the dash beside `j-c07c3c3c-b580-49c1-987e` (cap 4, running).
+- Report 25.17 and LESSONS block Y written (`34c54ae`, `f4c34ae`).
