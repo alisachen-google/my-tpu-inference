@@ -13068,3 +13068,35 @@ Default cdk cluster (spot nodes), commit-16 decode kernel, bf16 draft (unfused),
   commit 16's long-prompt accuracy is 2 to 4 points under the old kernel in two runs, inside the 5-point rule but not settled.
 - Same-load step time, fused bf16 draft against unfused (from the kernel work): 1.05 ms against 1.73 ms a step outside the verify at 16 running
   (-0.68 ms; my earlier -1.5 ms compared different loads).
+
+### 2026-12-21 15:55 UTC: window 3 first results; PP8 with working offload finds 91% of its prompt tokens and is still at a quarter of the SP+EP prefill
+
+**Window 3, commit 16, bf16 draft, 2,700 s complete (phx):**
+
+| Run | Layout, cap, lanes, verify | tok/s per chip | Requests per chip-s | p90 / p50 | First-token wait |
+|---|---|---|---|---|---|
+| `w3kd8` | 1P:2D, 8, 84, 4 | 29,159 | 0.2058 | 207.2 / 234.2 | 24.5 s |
+| `w3fd8` | same + fork-window fix | 28,862 (-1.0%) | 0.1955 (-5.0%) | 204.4 / 245.5 | 24.0 s |
+| `w3kd4q8` | 1P:2D, 4, 64, 8 | 27,655 | 0.1698 | 282.7 / 323.8 | 16.3 s |
+| `w3kd2q8` | 1P:3D, 2, 64, 8 | 21,876 | 0.1328 | 403.5 / 462.4 | 13.3 s |
+
+- Fork-window fix at 1P:2D: prediction (requests +1% to +4%) not met: -5.0% in one pair. The same setting without the fix gave 25,971 (`w2kd8`) and
+  29,159 (`w3kd8`) three hours apart, so one pair cannot size anything here. The fix cuts recompute in the targeted test (-18%) and shows no
+  AgentX gain in two pairs (+0.5% at 1P:1D). Not adopted on the strength of these; its loss counters in these two runs are still to be read.
+- 8-token verify at cap 4 on commit 16: 27,655 at 282.7 against 4 tokens 28,543 at 274.6 (`w2kd4`): the same curve.
+- Third long-prompt sample for commit 16 (`nkvtf`, with the fix): 81.8%. Three runs 80.9%, 82.1%, 81.8% against the old kernel's 84.4%, 85.9%:
+  about 3 points lower, paired differences -0.21, -0.14, -0.16 of 6. Inside the 5-point rule; likely real.
+
+**PP8 with the offload working, AgentX** (`h7pp16`, nap, `f17798b325`, 1P:1D cap 16, 64 lanes; cut by the 120-minute limit, first 20 timed minutes):
+9,691 tok/s per chip, 0.0751 requests per chip-s, first-token wait 84.6 s (SP+EP prefill, same day: 37,415 and 10.8 s; PP8 control with nothing
+stored: 12,885 over 25 minutes). `h7ppd8` (1P:2D cap 8, 84 lanes): 5,423 over 20 minutes; its warm-up completed, which the control's never did.
+
+Prefill stage 0, whole run: pushes 1,588 started, 1,533 stored, 52 failed to register; 44.3M tokens evicted with a copy on the decode, 78K without;
+offers back 1,222: 1,200 where the prefill still held the prefix, 22 pulled (13.9M tokens, all used, 512 ms mean, 1.47 s max). From 15:00:
+1,637 admissions, 243.2M prompt tokens, **91% found** (20% on chips, 71% on host; the control found 22%).
+
+Why it is still slow: the prefill computes 6.5M to 8.0M tokens per 10 minutes, about what the SP+EP prefill computes, but it has to compute 9% of
+its prompt tokens against 3.4%: 66 admissions of large prompts found less than half (neither its own cache nor the decode's store held them), and a
+pass deep in such a prompt carries 1,280 tokens (median; 182 ms target). Reach in tokens at 1P:1D: PP8 about 2.8M chips + 10.6M host + 13M decode
+store; SP+EP 6.18M + 13.67M + 17.4M. So the offload works; the remaining gap is reach and the cost of recomputing a giant prompt on the pipeline.
+`w3pp16` and `w3ppd8` (full runs, with the recall-estimate fix, offload lines captured) decide the next step.
