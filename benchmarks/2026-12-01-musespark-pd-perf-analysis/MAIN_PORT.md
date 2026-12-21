@@ -12638,3 +12638,11 @@ The support exists from November (draft PR 2202 and `offload-pp-recall-fixes`, 2
 the decode keeps one host store per prefill stage, apart from its own HiCache; byte checks passed on Muse with the draft).
 Being merged into the combined tree on `muse-main-pd-pp-offload`: 48 conflicts in 14 files. Gate before any AgentX run: unit
 tests, then 128K prompts with recalls from decode DRAM. No PP point goes on the frontier with the offload off unless marked so.
+
+### 2026-12-21 07:46 UTC: cap 1 with the shipped (bf16) draft falls short: p90 471, predicted 530 to 600
+
+`n1d1q8` (nap; 1P:3D cap 1, 40 lanes, 16 chips counted, new kernel, 8 tokens, bf16 draft without the fused draft kernels,
+2,700 s complete): 12,550 tok/s per chip, 0.0791 requests per chip-s, p90 / p50 470.6 / 535.3, first-token wait 14.6 s. The
+old kernel with the fp8 draft and fused draft kernels measured p90 568 on another cluster. At one row a step the draft is a
+large share, so the new target kernel does not make up for the slower draft. Next: a fused draft kernel that takes the
+shipped bf16 weights (PR 3015, by junyanxu, is the candidate).
