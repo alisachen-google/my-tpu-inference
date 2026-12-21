@@ -3,8 +3,9 @@
 pp w3ppd8 84 8 4 wt-pd-ppoff
 12 w3kd4q8 64 4 8 wt-pd-k16
 13 w3kd2q8 64 2 8 wt-pd-k16
-13 w3kd1q8 40 1 8 wt-pd-k16
+11 w3c32l56 56 32 4 wt-pd-tpfork
+11 w3sa0b 64 16 4 wt-pd-lpfy
 11 w3sa0 64 16 4 wt-pd-lpfy
 11 w3k16 64 16 4 wt-pd-k16
-11 w3tf16 64 16 4 wt-pd-tpfork
+11 w3k16b 64 16 4 wt-pd-k16
 pp1 w3pp16 64 16 4 wt-pd-ppoff

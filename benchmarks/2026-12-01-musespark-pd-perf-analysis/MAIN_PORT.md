@@ -12940,3 +12940,26 @@ phx booking `r-b0379`, bf16 draft, 4-token verify, bounded order, 2,700 s comple
   being audited against the real classes while the next live run boots.
 - Restarted from `f17798b325`: `nppoffkv6` (live check), `h7pp16`, `h7ppd8` (AgentX) on nap; `j-5603b068-faad-428a-a430` (live check, default
   cluster; `j-93e0ea56-6625-4e01-8fab` deleted while queued). `h6pp16`, `h6pp24`, `h6ppd8` deleted: same bug.
+
+### 2026-12-21 13:43 UTC: caps 16, 20, 32 at 64 lanes: requests rise 11%, tokens do not; one prefill passes about 300K prompt tokens a second
+
+nap, commit-16 kernel + fork-window fix (`8769a9b028`), bf16 draft, 1P:1D, 2,700 s complete, same hour:
+
+| Run | Cap, lanes | tok/s per chip | Requests per chip-s | Input a request | p90 / p50 | First-token wait | Decode running, at cap | Prefill passes with a queue, idle |
+|---|---|---|---|---|---|---|---|---|
+| `h5c16l64` | 16, 64 | 38,016 | 0.2557 | 147.6K | 139.7 / 157.8 | 12.8 s | 12.8, 63% | 50%, 1.0 s a minute |
+| `h5c20l64` | 20, 64 | 37,783 | 0.2611 (+2.1%) | 143.6K | 117.4 / 133.2 | 10.6 s | 14.3, 48% | 54%, 0.8 |
+| `h5c32l64` | 32, 64 | 38,119 | 0.2843 (+11.2%) | 133.1K | 88.4 / 100.9 | 6.4 s | 18.3, 16% | 50%, 0.9 |
+| `h5c16l72` | 16, 72 | 36,475 | 0.2313 (-9.5%) | 156.6K | 137.1 / 155.8 | 20.5 s | | |
+
+- Prediction (tok/s 39K to 41K at caps 20 and 24) falsified again: tok/s is flat at 38K. Requests do rise with the cap, but the added requests
+  are shorter. **Input tokens a second through the prefill: 302K, 300K, 303K** (288K to 295K in `h2sa0`, `w2k16`, `h5c16l72`; 318K a prefill at
+  2P:3D). The prefill loop has about 1 s of idle a minute at every cap; the decode at cap 32 runs 18 of 32. So one SP+EP prefill passes about
+  300K prompt tokens a second, 37.5K to 38K per chip at 1P:1D, whatever the decode does. Interactivity can be traded for requests, not tokens.
+- Of the prefill loop, 14.1 s a minute waits to free chip memory and 7.0 s loads back (cap 16); 41% of reused tokens come from host
+  (64 lanes x 148K = 9.5M tokens against a 6.18M chip pool). Removing all of that is worth at most the device's idle share (about +19%,
+  estimate from the 84% busy measured earlier); beyond it only a faster prefill forward helps (PP8: 1.33x at 150K context, ideal).
+- `h5c16l72`: the fork-window fix does not rescue 72 lanes (36,475; `h2c16l72` on the head kernel 37,495). No gridlock in this one.
+- `w2kd6b` (commit 16, 1P:2D cap 6, 68 lanes): 31,336 tok/s per chip, 0.2109 requests per chip-s, p90 / p50 242.5 / 271.2, first-token wait 12.1 s.
+- Window 3 plan changed: the 72 and 80 lane runs are dropped (the prefill is already saturated at 64). Instead `w3c32l56` (cap 32, 56 lanes:
+  prediction 37K to 39K at p90 95 to 105; falsifier under 36K) and a second same-hour pair old kernel / commit 16 at cap 16 (`w3sa0b`, `w3k16b`).
