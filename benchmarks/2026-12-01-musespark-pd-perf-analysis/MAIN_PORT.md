@@ -13344,3 +13344,39 @@ nap, commit-16 decode kernel, bf16 draft in both arms, 2,700 s complete, each pa
   (64% busy when last measured) and the largest removable wait, on `muse-main-pd-prefill-busy`; a same-hour pair at cap 24 follows.
 - Upstream, same day: `junyanxu` opened a stack of four PRs (#3023 to #3026) for the PP-to-TP decode-DRAM offload ("not yet run on TPU"). It covers
   what `muse-main-pd-pp-offload` and `muse-main-pd-pp-reach` do here, which have run live. For the user to coordinate; nothing posted.
+
+### 2026-12-21 23:38 UTC: the prefill is not backlogged at 64 lanes: its queue is empty half the time and 43% of the lanes are on the client side; I misread "1 s idle a minute"
+
+Attribution from logs (`repro/pfgaps.py`, `repro/lanebudget.py`), prefill first chip and rank-0 batch lines, timed phase; one run each, other clusters:
+
+| | `j-471b8079-9af7-4fc3-aac7` (cap 16) | `h5c32l64` (cap 32) |
+|---|---|---|
+| Prefill forward running | 64.3% | 66.1% |
+| Gap with a request known waiting, next batch loads from host | 8.8% | 7.3% |
+| Gap with a request known waiting, no host load | 0.3% | 0.4% |
+| Gap with nothing known waiting | 26.1% | 23.7% |
+| Prefill waiting queue empty | 52% of the time | 51% |
+
+| Where the 64 lanes are, time-weighted | cap 16 | cap 32 |
+|---|---|---|
+| Between requests, client side | 26.2 | 27.6 |
+| Prefill waiting queue | 4.1 | 3.4 |
+| Prefill bootstrap queue (waiting for the decode's pre-allocation) | 5.0 | 5.0 |
+| Transfer in flight | 2.3 | 2.1 |
+| Decode queue | 11.3 | 1.6 |
+| Streaming | 13.0 | 21.9 |
+
+- **Correction.** I wrote that the prefill is saturated at 64 lanes because its loop shows 1 s of idle a minute. That figure is not spare time (with
+  nothing to form the loop polls transfers and cache events under other stage names). The device runs forwards two thirds of the time and has
+  nothing waiting half the time. On that reading I dropped the cap-32 runs with more lanes from window 3; that was wrong.
+- Eviction for new pages does not idle the device (0.3% to 0.4%). The one cause with a request queued is the synchronous load from host of the batch
+  that was picked (7% to 9%): removing it is worth 1.2% to 1.6% of lane-seconds directly, about 2% with knock-on (estimate), and it is the deferred-
+  host-load lever tried on 2026-12-13 (-3%). No code change follows from the attribution.
+- What it does say: at cap 32 nothing is full. 27.6 lanes wait on the client between turns, 21.9 stream on a decode with 32 slots, 5 wait for the
+  decode's pre-allocation. The untested setting is cap 32 with more lanes and with more transfer slots, on today's kernel and draft (the 80- and
+  84-lane runs of this morning were at caps 20 and 24 on the head kernel, the 72-lane ones at cap 16).
+- nap after midnight (`repro/midnight2.sh`, fused draft): `n32l64` (control), `n32l72`, `n32l80`, `n32l64m20` and `n32l72m20` (transfer limit 20
+  instead of 12), `n24l72`. Prediction: 72 lanes at cap 32: requests +3% to +8%, tok/s +0% to +5% over 64 lanes; 80 lanes: tok/s between -5% and +3%;
+  transfer limit 20: requests +0% to +4%. Falsifier of "the lanes are the limit": 72 lanes at cap 32 below 64 lanes in tok/s.
+- Bound with today's engines (estimate): a decode at cap 32 passes about 94K tok/s per chip of its own, a prefill about 75K; balanced (5 prefills
+  to 4 decodes) that is 41.7K per chip against 38K to 39K at 1:1.
