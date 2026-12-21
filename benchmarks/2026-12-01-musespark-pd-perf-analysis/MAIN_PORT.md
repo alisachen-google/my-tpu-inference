@@ -12518,3 +12518,7 @@ can cut the timed phase, comparison then at equal elapsed time.
 17 puts the attention probabilities in fp8, so this is the second fp8 shortcut of the attention (after the queries). At 16x8
 the head is 6.6% faster than 16. Not debugged, per the user's rule (evals decide). Fallback for 8 tokens: 16.
 `j-dd8a36e3-a58f-49ad-a0ec` (`c16sa1q8`) is timed since 06:11:51.
+
+### 2026-12-21 06:51 UTC: test results posted on the upstream kernel commit
+
+At the user's request, from `alisachen-google`: commit comment 216347277 on `00932bd284` (numerics, where the defects enter, GSM8K at 4 tokens, InferenceX rules). To update when `ngsmq8` and `nfullq8` report.
