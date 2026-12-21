@@ -12662,3 +12662,18 @@ shipped bf16 weights. PR 3015 is not it as it stands: it packs the draft to fp8 
   32K; answered pushes release their path and slot at once; declined branches are retried; a recall slower than the modelled recompute
   is not waited for; counters for every step. Not yet seen live. Runs: `nppoffkv2` (recalls forced; pass: 0 failed, right 74% or more,
   recall_pulls 24 or more, 90% of recalled tokens used), `nppoffgsm` (95%), `nppoffc8` (AgentX, 1P:2D cap 8, 84 lanes).
+
+### 2026-12-21 08:49 UTC: caps 2, 4 and 8 on nap; the first full PP8 run fails in warm-up for lack of cache hits
+
+| Run (nap, 2,700 s) | tok/s per chip | Requests per chip-s | p90 / p50 | First-token wait |
+|---|---|---|---|---|
+| `n1d8sa0`: ours, 1P:2D cap 8, 84 lanes, 4 tokens | 28,404 | 0.1955 | 199.8 / 232.0 | 23.7 s |
+| `n1d4q8`: new kernel, 1P:2D cap 4, 64 lanes, 8 tokens | 30,797 | 0.1949 | 322.8 / 365.0 | 12.1 s |
+| `n1d2q8`: new kernel, 1P:3D cap 2, 64 lanes, 8 tokens | 22,047 | 0.1357 | 412.2 / 463.6 | 14.5 s |
+
+All with the bf16 draft. No same-hour control for the last two. `n1d2q8` is under its prediction (420 to 460).
+
+`npp8c8` (PP8, no offload, cap 8, 84 lanes): no result. 260 of 928 warm-up requests in 43 minutes, then one failed and the client
+stopped. The normal prefill finished the same warm-up in 25 minutes. Computed tokens per 10 minutes are alike (6M to 12M against
+11M to 13M); tokens reused from cache are not: 2M to 15M against 50M to 139M. PP8 recomputes conversations it should hold. Cause
+being traced; this comes before any PP8 throughput claim.
