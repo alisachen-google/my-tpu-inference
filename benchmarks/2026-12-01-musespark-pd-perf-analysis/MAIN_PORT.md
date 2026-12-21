@@ -12762,3 +12762,28 @@ Window 1 (other cluster), 1P:2D cap 8, 84 lanes: `w1d8sa0` 27,493 / 0.1917 / p90
 - `w1d8host` ended at 10:27: a prefill process died in native code (no log of the signal; the log filter now keeps it). Not shown to be the PRs.
 - `w1c16l72` was evicted by the cluster (pods-ready time-out). `nppoffc8d` (dataset file did not parse) and `nppoffkv3` (pod never placed)
   gave nothing; resubmitted as `nppoffc8e`, `nppoffkv4`.
+
+### 2026-12-21 11:02 UTC: why trading interactivity does not buy throughput at 1P:1D, and what is being tried
+
+User: push the high-throughput region further, interactivity may fall. Same-hour runs, timed phase:
+
+| | `h2c16a` (16, 64) | `h2c16l72` (16, 72) | `h2c24l80` (24, 80) |
+|---|---|---|---|
+| Decode log lines at cap | 62% | 52% | 16% |
+| Prefill passes with a queue | 42% | 71% | 84% |
+| Tokens computed (M) | 29.2 | 32.5 | 34.8 |
+| Share of reuse from host memory | 42% | 51% | 55% |
+| Prefill loop waiting to free chip memory (s a minute) | 11.2 | 17.9 | 19.1 |
+| Prefill loop loading back (s a minute) | 5.7 | 9.3 | 10.5 |
+| Full passes with a queue, median / mean (ms) | 373 / 478 | 398 / 560 | 418 / 586 |
+
+Above cap 16 the prefill is the limit: more lanes mean more conversations moved between host and chips, not more output. A slower
+decode does not help it. Levers: less movement, or decode chips doing prefill work.
+
+| Runs (nap, 1P:1D) | Test | Prediction |
+|---|---|---|
+| `h3c20l64f`, `h3c24l64f` | caps 20, 24 at 64 lanes, new kernel + fork-window fix | tok/s 39K to 41K; p90 125 to 135 and 110 to 120 |
+| `h3c16l72f`, `h3c24l72f` | 72 lanes with the fix | `h3c16l72f` above 37,495 by 2% or more, else the fix does not help under pressure |
+| `h3pp16`, `h3pp24` | PP8 prefill with the decode-DRAM offload | first numbers; useful if above 39.4K |
+
+In parallel: value model, then prototype, of the decode computing short follow-up turns itself while it still holds the conversation.
