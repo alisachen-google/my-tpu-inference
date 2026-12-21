@@ -12834,3 +12834,19 @@ optimistic on caps (old kernel: cap 24 measured below cap 16), so only options a
 - nap (no exec there): `h4*` (7) and `nppoffc8e` deleted after 35 to 55 minutes of boot and resubmitted pinned as `h5c16l64`,
   `h5c20l64`, `h5c24l64`, `h5c32l64`, `h5c16l72`, `h5pp16`, `h5pp24`, `h5ppd8` (PP8 + offload, 1P:2D cap 8, 84 lanes). KV-only runs do not parse
   the dataset and are unaffected (`nppoffkv4` continues).
+
+### 2026-12-21 11:59 UTC: first live PP8 run with the decode-DRAM offload: no crash, but the decode declines every push
+
+`nppoffkv4` (nap; PP8 prefill, HC=12 to force eviction, stage store 32 GB a rank, bf16 draft, head decode kernel; 24 x 130K, 4 rounds):
+
+- 0 failed requests; the pinned client and the empty-consensus fix hold.
+- **Offload not working:** 261 pushes proposed and begun, 258 done, all `stored=0 reason=decode_declined` (1.6 s each); 8.47M tokens evicted
+  unstored; no recall. Every later admission has `device=0 host=0`: the prefill recomputed every prompt.
+- Decode: the stage store is built on all 8 ranks from the announcement (27,520 pages, 215 windows of 8 pages), then every real push is
+  declined with `reason=layout` (the pool-fit check in `decode_stage_branches._admit`). The CPU tests never sent an announcement and a real
+  push through the same path.
+- Accuracy 70.8% right (control 84.4%): this run still had the head decode kernel, so it says nothing about the offload.
+- The client's cached count (128,256 a prompt in rounds 2 to 4) is again not prefill reuse.
+- Consequence: `w2ppc8k`, `h5pp16`, `h5pp24`, `h5ppd8` (same tree) measure PP8 with nothing stored on the decode. They stay as the control
+  for the fixed tree; none is a frontier point. Fix in progress on `muse-main-pd-pp-offload`; live check `nppoffkv5` follows it.
+- Window 2: `w2kd6` lost to the pyarrow release, resubmitted as `w2kd6b` (11:51). Two window 2 clients loaded the dataset with the pin by 11:51.
