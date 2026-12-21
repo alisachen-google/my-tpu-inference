@@ -1,13 +1,10 @@
-# default plan, edited once window 1 reports. 7th column: job id whose compile archive to restore
-11 g2q8l64 64 16 8 wt-pd-tp8v3
-11 g2q8l64b 64 16 8 wt-pd-tp8v3
-11 g2q8l80 80 16 8 wt-pd-tp8v3
-11 g2q8c14 60 14 8 wt-pd-tp8v3
-11 g2q8c10 52 10 8 wt-pd-tp8v3
-11 g2q8c6 44 6 8 wt-pd-tp8v3
-11 g2q4l72 72 16 4 wt-pd-tp8v3
-11 g2q4c12 56 12 4 wt-pd-tp8v3
-12 g2d8q8 76 8 8 wt-pd-tp8v3
-12 g2d6q8 72 6 8 wt-pd-tp8v3
-pp g2pp6 80 6 4 wt-pd-pp8
-pp g2pp12 100 12 4 wt-pd-pp8
+# kind name lanes cap verify tree [compile archive job id or -] [extra prefill env]; 11 = 1P:1D (8 chips), 12 = 1P:2D, 13 = 1P:3D, pp = PP8 1P:2D (16), 23 = 2P:3D (24)
+# default, rewritten once window 1 and the PP checks report
+pp g2ppc8 84 8 4 wt-pd-all
+pp g2ppc12 100 12 4 wt-pd-all
+12 g2d8sa0 84 8 4 wt-pd-lpfy
+12 g2d8fork 84 8 4 wt-pd-fork
+12 g2d6tp 68 6 4 wt-pd-tp8v3
+12 g2d5tp 64 5 4 wt-pd-tp8v3
+12 g2d4tp 64 4 4 wt-pd-tp8v3
+13 g2d2q8 72 2 8 wt-pd-tp8v3

@@ -12592,3 +12592,25 @@ The log keeps the last 1,200 characters of an answer, so longer answers lose sta
 on that: PP8 10.2%, 14 earlier 128K runs of the SP+EP prefill 7.1% to 15.0%, at the same two positions (middle and end of the
 prompt). No sign of damaged KV. Verdict open: `npp8kv3` (500 tokens, 4 rounds; pass: right 74% or more in cached rounds) and
 `npp8gsm` (GSM8K, 1,319; pass: 95%) submitted on nap.
+
+### 2026-12-21 07:29 UTC: window 1 rebuilt for the high-throughput region on the new decode kernel; combined TP + PP + cache-fix tree
+
+User: tune high throughput first, then all regions, with the new kernels once verified. The TP kernel is (GSM8K 97.6% / 97.3%,
+full pair +13%). This replaces the earlier window 1 plan (`repro/gscwave.plan1`). All: bf16 draft, bounded order, 4-token
+verify unless said, 2,700 s.
+
+| Runs | Setting | Prediction |
+|---|---|---|
+| `g1sa0` | ours, 1P:1D cap 16, 64 lanes | 35K to 37K at p90 131 to 135 |
+| `g1c16a`, `g1c16b` | new, cap 16, 64 | requests +10% to +14% over `g1sa0` |
+| `g1c16l72`, `g1c16l80` | cap 16, 72 and 80 lanes | requests +2% to +5% over 64; first-token wait up |
+| `g1c20l72`, `g1c20l84`, `g1c24l80` | caps 20 and 24 | 39K to 42K at p90 118 to 130 and 105 to 115; falsifier: tok/s not above cap 16 |
+| `g1c16q8` | cap 16, 72 lanes, 8 tokens | level with 4 tokens (the bf16 draft step costs about what the kernel gains) |
+| `g1p2d3` | 2P:3D cap 16, 144 lanes, 20 chips counted | requests per chip-s +0% to +6% over 1P:1D |
+| `g1c14`, `g1c12` | caps 14 / 60 and 12 / 56 | p90 160 to 170 and 180 to 190 at 37K to 38K |
+| `g1d8tp` | 1P:2D cap 8, 84 lanes | p90 +4% to +8%, requests level (the prefill limits) |
+
+Caps above 16 were closed on the old kernel (2026-12-18: +0% tok/s, -22% to -30% p90); reopened because a step is shorter
+and the prefill was a third idle. Combined tree `muse-main-pd-tp-pp` @ `18d95814ea` = PP8 + cache fix + new decode kernel,
+kernel files identical to the tested trees: `nallgsm` (GSM8K), `nallc8` (1P:2D cap 8, 84), `nallc16` (1P:1D cap 16, 64) on nap.
+The cache-fix pair moves to window 2.

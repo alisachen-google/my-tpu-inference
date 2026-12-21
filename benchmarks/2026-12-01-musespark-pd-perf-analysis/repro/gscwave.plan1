@@ -1,12 +1,14 @@
-# kind name lanes cap verify tree   (12 = 1P:1D, 8 chips; 12d = 1P:2D, 16 chips; pp = PP8 prefill 1P:2D, 16 chips); 7th column: compile archive job id or -; 8th: extra prefill env
+# kind name lanes cap verify tree [compile archive job id or -] [extra prefill env]; 11 = 1P:1D (8 chips), 12 = 1P:2D, 13 = 1P:3D, pp = PP8 1P:2D (16), 23 = 2P:3D (24)
+11 g1c16a 64 16 4 wt-pd-tp8v3
+11 g1c20l72 72 20 4 wt-pd-tp8v3
+11 g1c16l72 72 16 4 wt-pd-tp8v3
+11 g1c24l80 80 24 4 wt-pd-tp8v3
 11 g1sa0 64 16 4 wt-pd-lpfy
-11 g1sa1 64 16 4 wt-pd-tp8v3
-11 g1sa1q8 64 16 8 wt-pd-tp8v3
-11 g1sa1b 64 16 4 wt-pd-tp8v3
-11 g1q8l72 72 16 8 wt-pd-tp8v3
-11 g1q8c12 56 12 8 wt-pd-tp8v3
-12 g1d8sa0 84 8 4 wt-pd-lpfy
-12 g1d8fork 84 8 4 wt-pd-fork
-12 g1d8q8 68 8 8 wt-pd-tp8v3
-12 g1d6q8 64 6 8 wt-pd-tp8v3
-12 g1d8forkb 84 8 4 wt-pd-fork
+11 g1c16l80 80 16 4 wt-pd-tp8v3
+11 g1c20l84 84 20 4 wt-pd-tp8v3
+11 g1c16b 64 16 4 wt-pd-tp8v3
+23 g1p2d3 144 16 4 wt-pd-tp8v3
+11 g1c16q8 72 16 8 wt-pd-tp8v3
+11 g1c14 60 14 4 wt-pd-tp8v3
+11 g1c12 56 12 4 wt-pd-tp8v3
+12 g1d8tp 84 8 4 wt-pd-tp8v3
