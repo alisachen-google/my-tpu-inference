@@ -3,7 +3,7 @@
 # cloud-devkit-jobs, then submits every line of the plan (read at that moment, so it can be edited until then).
 Q=$1; PLAN=$2; H=/mnt/disks/scratch/alisachen/ubench-muse; T=/mnt/disks/scratch/alisachen/tmp; cd $H
 K="kubectl --kubeconfig $HOME/.config/cdk/kubeconfig-gsc -n cloud-devkit-jobs"; O=$H/gscwave.$Q.ids; : > $O
-D="SGLANG_TPU_DFLASH_FP8_DRAFT=0,SGLANG_TPU_DFLASH_DRAFT_MEGAKERNEL=0,SGLANG_TPU_DFLASH_FUSED_HEAD_TOPK=0,SGLANG_TPU_DFLASH_FUSED_KV_WRITER=0"
+D=${DD:-"SGLANG_TPU_DFLASH_FP8_DRAFT=0,SGLANG_TPU_DFLASH_DRAFT_MEGAKERNEL=0,SGLANG_TPU_DFLASH_FUSED_HEAD_TOPK=0,SGLANG_TPU_DFLASH_FUSED_KV_WRITER=0"}
 export RUNNER=$H/dc_run.sh; unset DC_DRY
 grep -v '^#' $PLAN | while read -r kind n l cap v tree cc px; do [ "$cc" = - ] && cc=;  [ -z "$kind" ] && continue
   export DC_RX="COMPILE_CACHE_SAVE=true${cc:+ COMPILE_CACHE_FROM=$cc}"

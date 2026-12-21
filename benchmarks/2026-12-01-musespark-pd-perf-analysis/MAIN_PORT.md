@@ -13223,3 +13223,29 @@ Predictions for the live pair (written before any run, `ppreach-scratch/PPREACH_
 giant misses per 100 admissions at half the control's or less, steps with two or more sequences 10% or more (was 3.7%), tok/s per chip +15% or
 more over the same-hour control. Falsifiers: found within 1 point of the control, or throughput within 3%. The forced-recall check `rkv2n` is
 running; the AgentX pair goes to the default cluster.
+
+### 2026-12-21 19:05 UTC: fused draft kernels on the shipped bf16 draft: +2.8% tok/s and +5.5% p90 at cap 16, +12.4% and +13.9% at cap 4
+
+nap, same hour, commit-16 decode kernel, bf16 draft, 4-token verify unless said; fused = `muse-main-pd-draft-bf16` @ `d8e228c05f`:
+
+| Pair | Run | tok/s per chip | Requests per chip-s | p90 / p50 | First-token wait | Gain of fused: tok/s, requests, p90 |
+|---|---|---|---|---|---|---|
+| 1P:1D cap 16, 64 lanes, first 30 timed minutes | `d16u` unfused | 37,701 | 0.2622 | 143.1 / 161.9 | 10.2 s | |
+| | `d16fa`, `d16fb` fused | 38,944; 38,555 | 0.2742; 0.2731 | 152.1 / 170.8; 149.9 / 170.0 | 8.8; 9.2 s | +2.8%, +4.4%, +5.5% |
+| 1P:2D cap 4, 64 lanes, 45 minutes | `d4u` unfused | 27,361 | 0.1635 | 279.6 / 313.8 | 16.7 s | |
+| | `d4f` fused | 30,746 | 0.1935 | 318.4 / 360.5 | 13.2 s | +12.4%, +18.3%, +13.9% |
+| 1P:3D cap 2, 64 lanes, 45 minutes | `d2u8` unfused, 8 tokens | 21,827 | 0.1296 | 407.3 / 464.0 | 14.7 s | |
+| | `d2f` fused, 4 tokens | 21,501 | 0.1310 | 387.0 / 442.9 | 15.4 s | -1.5%, +1.1%, -5.0% |
+| 1P:3D cap 1, 40 lanes, 20 minutes | `d1f` fused, 4 tokens | 10,804 | 0.0816 | 432.7 / 512.9 | 14.1 s | no control (`d1u8` got no nodes) |
+
+- Cap 16: prediction (+1% to +3% requests and p90) exceeded; the two fused runs agree within 1.5%. The fused cap-16 runs booted late and the
+  120-minute limit cut them at 30 timed minutes, hence equal minutes.
+- Cap 4: prediction (+3% to +6%) far exceeded, one pair: a replicate pair is submitted (`d4fb`, `d4ub`).
+- Caps 2 and 1: prediction falsified. The unfused 8-token setting beats the fused 4-token one on p90 by 5% at cap 2. There the verify width matters
+  more than the draft's cost; the fused kernels at 8 tokens are being checked (`ndbf8`).
+- Against the sheet: fused cap 16 38,750 at 151.0 is -1.9% (39,504); fused cap 4 30,746 at 318.4 is +31.9% (23,305).
+- Accuracy with the bf16 unfused draft on the SP+EP prefill, 130K check, first complete runs: ours `akolda` 80.4%, commit 16 `ak16a` 81.9%.
+  Under the shipped draft commit 16 is not below our kernel; the level is 3 to 5 points under the fp8-fused-draft runs for both. More runs pending.
+- Submitted: nap `d4fb`/`d4ub`, `d6f`/`d6u` (1P:2D cap 6, 68 lanes), `d12f`/`d12u` (1P:1D cap 12, 56 lanes), `d8f` (1P:2D cap 8, 72 lanes); default cluster,
+  fused, for the dash: `j-471b8079-9af7-4fc3-aac7` (cap 16), `j-0432a310-ed03-4248-8b06` (cap 12), `j-d79c8c49-1087-4c36-896b` (1P:2D cap 4),
+  `j-b3760295-8896-4d0d-856f` (1P:2D cap 6). `j-5686912a-7839-4a09-8026` (unfused cap 6, never started) deleted.
