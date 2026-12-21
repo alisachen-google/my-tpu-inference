@@ -12990,3 +12990,25 @@ nap, commit-16 kernel + fork-window fix (`8769a9b028`), bf16 draft, 1P:1D, 2,700
   This is PP8 with only its own cache (2.8M tokens on chips, about 11M with host). It is the control for `h7pp16` and `w3pp16`.
 - `w2k16kv`, `w2tfkv` (accuracy checks in window 2): no rounds before the window closed at 14:00; lost. `j-5a69681b-5858-4a34-a458` (default
   cluster, queued) is the remaining second sample for the commit-16 kernel.
+
+### 2026-12-21 14:31 UTC: PP8 offload live, third attempt: four rounds clean, cached rounds served without recompute; direct recall counters lost with the pods
+
+`nppoffkv6` (nap; `f17798b325`, commit-16 kernel, PP8 prefill with its chip pool capped at 1.0M tokens and HC=12, stage store 32 GB a rank, bf16
+draft; 24 x 130K, 4 rounds, 8 at a time):
+
+| | Round 1 | Round 2 | Round 3 | Round 4 |
+|---|---|---|---|---|
+| Errors | 0 | 0 | 0 | 0 |
+| Seconds a prompt (mean) | 25.5 | 4.2 | 3.9 | 3.8 |
+| Round wall time (s) | 87.4 | 14.0 | 13.1 | 12.8 |
+| Right of 144 | 123 | 111 | 120 | 117 |
+
+- Accuracy: 81.8% right over the four rounds, 9.6% wrong of stated; against `nforkold2` -0.16 of 6 (t -1.0). Pass (74%, within 5 points).
+- The prefill's own counters at the end (`engine_metrics`): prompt tokens 12,515,868; computed 3,133,982 (round 1); **host hits 9,381,888 =
+  3 x 24 x 130,304**; device hits 0. In `nppoffkv4` (every push declined) the same rounds took 24.7 s a prompt with nothing found. With a 1.0M
+  chip cap and about 2M tokens of host pool the prefill cannot hold the 3.1M tokens itself, so part of these hits came back from the decode's
+  store. That is inference: the offload's own lines (`push_stored`, `recall_pulls`, `recall_used_tokens`) are in the tail of the diag file,
+  which was never uploaded (last write 14:25:38, 12 s into round 1; the pods are removed when the client exits, and the gzip stream of a
+  short run is not flushed). No exception in what was uploaded.
+- `repro/livecap.sh` now reads the offload lines from the pods every 40 s while a run serves; it is attached to `nppoffkv7` (`137f1df334`),
+  which gives the direct counters.
