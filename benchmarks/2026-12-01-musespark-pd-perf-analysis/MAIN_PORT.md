@@ -12209,3 +12209,29 @@ and 1K to 8K new rows. Reference: our SP+EP prefill runs an 8,192-token pass in 
 tok/s a host). Prediction: the stage at 8,192 rows goes from about 92 ms fresh to 120 to 160 ms at 150K. Rule: go on
 to an AgentX run if a host does 40K tok/s or more at 150K; the known cost is 8 stages of latency a chunk, and the
 decode-DRAM offload refuses pipeline parallelism on this tree.
+
+### 2026-12-21 02:32 UTC: ported TP8 kernel fails numerics on global-attention layers; PP8 prefill keeps 1.4x of its 2.3x at 150K context
+
+**Ported decode kernel** (`j-55323656-90a7-4216-ad53`): config tests 21 passed; step times as the PR's (16x4 3.725 ms,
+8x4 2.771, 6x4 2.485, 2x4 1.504, 1x8 1.397). Numerics against the CPU reference FAIL: every global-attention layer
+is off by 28% to 38% on its worst row (mean 11% to 23%; limits 2% and 1.3%), and the ranks' outputs differ in two of
+three cases. Sliding-window layers pass (about 1%). No serving run with it. Controls, same cases with and without the
+fp8 attention dot: our kernel `j-5edcccea-3cde-4069-bcee`, the untouched PR `j-e7887f76-edf5-415f-bfe3`.
+
+**PP8 prefill stage** (`j-b7f35e1b-8e34-4971-ad4b`, 8-layer stage, rank 0, one run):
+
+| New rows, requests, cached each | ms a stage | Input tok/s a host |
+|---|---|---|
+| 8,192, 1, 0 | 92.7 | 88.4K (the PR's 92.1 ms reproduced) |
+| 8,192, 1, 150K | 301.4 | 27.2K |
+| 8,192, 2, 150K | 298.5 | 27.4K |
+| 4,096, 1, 150K | 160.8 | 25.5K |
+
+- Prediction 120 to 160 ms at 150K: missed by 2x. I left out that attention over the cached prompt is the same total
+  work on any split of 8 devices (README 14.4). PP saves only the work outside attention.
+- About 209 of the 301 ms is the cached context, that is the stage's two global layers.
+- Against SP+EP (README 14.4, 4,096 rows: 13.70 ms at context 0, 28.55 at 172K, 8 devices an 8-layer step; at 150K
+  about 26.7 ms, interpolated, or 19.8K tok/s a host): PP is about 3x at context 0 for a 4,096 pass of ours and about
+  1.3x to 1.4x at 150K, before pipeline bubbles.
+- Under the 40K rule written before the run. 1P:2D at cap 16 needs about 1.5x of today's prefill (4.4 against 2.9
+  requests/s, estimate), so this kernel alone does not reach it.
