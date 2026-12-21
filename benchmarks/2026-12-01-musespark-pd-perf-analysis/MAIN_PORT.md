@@ -12723,3 +12723,18 @@ the message from the real receive function. Restarted: `nppoffkv3` (forced recal
 - GSM8K (97.6% to 97.9%) does not see it: short prompts. The SA rule may still pass; our use is long prompts, so the speed gain of
   the full kernel is provisional until this is settled. `nfullq8`'s 84.5% (65K prompts, 8 tokens) was at the low end already.
 - Window 2 (`repro/phx.plan2`) now runs `wt-pd-k16` with one full-kernel run (`w2tp16`) as the pair.
+
+### 2026-12-21 10:04 UTC: the fork-window fix passes accuracy and cuts recompute 18% on prompts edited part-way
+
+24 prompts of 130K, 4 rounds, text edited at 40% to 61% of the prompt, host pressure; old kernel in both; prefill's own counters:
+
+| | `nforkold2` (`162ba5de31`) | `nforkfix2` (`fcf4094153`) | Change |
+|---|---|---|---|
+| Tokens the prefill computed | 10.92M | 8.95M | -18% |
+| Tokens reused | 1.71M | 3.74M | 2.2x |
+| Right, cached rounds | 86.3% | 84.5% | -1.8 points (limit 5) |
+| Wrong of stated | 9.7% | 9.0% | -0.7 points |
+| Failed | 0 | 0 | |
+
+One run each. The client's cached count is the same in both (60,672 / 69,888 / 79,104 a prompt): it does not show prefill recompute. The
+AgentX gain is still to be measured (`w1fork` against `w1sa0`, timed from 09:56 and 10:04).
