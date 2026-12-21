@@ -8,10 +8,10 @@ lanes=$1; cap=$2; dur=$3; sfx=$4
 T=${TREE:-/mnt/disks/scratch/alisachen/tmp/wt-pd-ppoff}; NP=${NP:-1}; ND=${ND:-2}; prof="$cap:${VQ:-4}:64"
 sheet=alisachen-muse-tpu7x-pd-pp8-tp8-agentx-q4-run$cap-$sfx
 COMMON='"MUSE_PD_PREFILL_TP8":"1","MUSE_PD_PREFILL":"pp","MUSE_PD_PROFILE":"'$prof'","MUSE_PD_QBLOCK":"256","SGLANG_RAIDEN_CHUNK_TRANSFER_TIMEOUT_S":"600","SGLANG_RAIDEN_MAX_MODEL_LEN":"1048576","SGLANG_RAIDEN_HOST_POOL_GB":"96","SGLANG_PD_OFFLOAD_TRACE":"'${OTR:-0}'","SGLANG_PD_OFFLOAD_VERIFY_PAGES":"'${OVER:-0}'"'
-PA='{\"hicache_size\":'${HC:-80}',\"hicache_swa_fraction\":0.3,\"max_running_requests\":'${PFRUN:-32}',\"schedule_policy\":\"lpf\"'"${KVC:+,\\\"max_total_tokens\\\":${KVPOOL:-1000000}}"'}'
+PA='{\"hicache_size\":'${HC:-72}',\"hicache_swa_fraction\":0.3,\"max_running_requests\":'${PFRUN:-32}',\"schedule_policy\":\"lpf\"'"${KVC:+,\\\"max_total_tokens\\\":${KVPOOL:-1000000}}"'}'
 PE='{\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\",\"SGLANG_RAIDEN_MAX_BLOCKS\":\"3072\",\"SGLANG_TPU_PP_CHUNK_TARGET_MS\":\"'${TGT:-182}'\",\"SGLANG_TPU_DFLASH_FP8_DRAFT\":\"0\"}'
-DA='{\"schedule_policy\":\"lpf\"'"${DHC:+,\\\"hicache_size\\\":$DHC}"'}'
-DE='{\"SGLANG_PD_OFFLOAD_STAGE_STORE_GB\":\"'${SGB:-20}'\",\"SGLANG_TPU_DFLASH_FP8_DRAFT\":\"0\",'"${KVC:+\\\"SGLANG_SIMULATE_ACC_LEN\\\":\\\"-1\\\",}"'\"MUSE_DIAG_LOG\":\"1\",\"SGLANG_SCHED_STAGE_LOG\":\"1\",\"SGLANG_DECODE_MAX_TRANSFER_REQS\":\"'${MT:-24}'\",\"SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS\":\"24,48\",\"SGLANG_TIMEOUT_KEEP_ALIVE\":\"900\",\"SGLANG_TPU_SPEC_H2D_NONBLOCKING\":\"1\",\"SGLANG_RAIDEN_MAX_BLOCKS\":\"3072\",\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\",\"SGLANG_DISAGGREGATION_WAITING_TIMEOUT\":\"3600\"}'
+DA='{\"schedule_policy\":\"lpf\"'",\\\"hicache_size\\\":${DHC:-30}"'}'
+DE='{\"SGLANG_PD_OFFLOAD_STAGE_STORE_GB\":\"'${SGB:-50}'\",\"SGLANG_TPU_DFLASH_FP8_DRAFT\":\"0\",'"${KVC:+\\\"SGLANG_SIMULATE_ACC_LEN\\\":\\\"-1\\\",}"'\"MUSE_DIAG_LOG\":\"1\",\"SGLANG_SCHED_STAGE_LOG\":\"1\",\"SGLANG_DECODE_MAX_TRANSFER_REQS\":\"'${MT:-24}'\",\"SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS\":\"24,48\",\"SGLANG_TIMEOUT_KEEP_ALIVE\":\"900\",\"SGLANG_TPU_SPEC_H2D_NONBLOCKING\":\"1\",\"SGLANG_RAIDEN_MAX_BLOCKS\":\"3072\",\"SGLANG_DISAGGREGATION_BOOTSTRAP_TIMEOUT\":\"3600\",\"SGLANG_DISAGGREGATION_WAITING_TIMEOUT\":\"3600\"}'
 RX=(); if [ $((NP + ND)) -gt 2 ]; then RX=(ROUTER_KIND=stickyproxy ROUTER_PREFILL_POLICY=manual ROUTER_DECODE_POLICY=manual ROUTER_EXTRA=--assignment-mode=min_load,--log-level=warn 'CLIENT_ENV={"AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID":"1"}')
   [ $(((NP + ND) % 2)) = 1 ] && [ -z "${NOIDLE:-}" ] && RX+=(IDLE_PODS=1); fi
 # KVC=<prompts>x<pairs>: static accuracy rounds (3 rounds, 8 at a time, real acceptance), no AgentX replay.

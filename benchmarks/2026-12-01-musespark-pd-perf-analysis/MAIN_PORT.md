@@ -12677,3 +12677,16 @@ All with the bf16 draft. No same-hour control for the last two. `n1d2q8` is unde
 stopped. The normal prefill finished the same warm-up in 25 minutes. Computed tokens per 10 minutes are alike (6M to 12M against
 11M to 13M); tokens reused from cache are not: 2M to 15M against 50M to 139M. PP8 recomputes conversations it should hold. Cause
 being traced; this comes before any PP8 throughput claim.
+
+### 2026-12-21 08:55 UTC: PP8's missing hits: its cache was smaller than the workload (likely cause, live proof pending)
+
+- `npp8c8` could hold 10.25M tokens (host pool; under write_through the 2.8M on the device are copies). The first warm-up wave alone
+  was 88 requests with 16.9M prompt tokens; the normal prefill holds 18.5M plus the decode's DRAM. From 07:42 the log shows prompts of
+  450K to 730K computed from zero one after another, about 60 s each. Lookup itself works (later hits of 500K to 735K tokens). Single
+  evictions were not traced: that run had no recompute diagnostics.
+- The abort: requests sent at 07:42 failed at 08:12:03, which looks like a 30-minute router timeout; then 503.
+- Do not use the client's cached count for prefill hits on this path (41.9M against 43.7M while PP8 was recomputing).
+- Fix `1142272b25`, GB per rank: prefill host cache 60 -> 72, decode-DRAM store 20 -> 50, the decode's own cache 54 -> 30; reachable
+  tokens at 1P:2D about 17M -> 28M (estimate); host memory about 810 and 790 of 900 GiB (estimate). Running as `nppoffc8b`.
+  Falsifier: runs of cold prompts over 500K after the first wave, or reuse still under 50M tokens per 10 minutes.
+- Open: 13 empty answers in `npp8c8`'s second wave (0 of 928 on the normal prefill), all after waits over 20 minutes.
