@@ -12629,3 +12629,12 @@ The cache-fix pair moves to window 2.
 - Accuracy on nap: `nhostgsm` (GSM8K, 1,319; pass 95%), `nhostkv` (128K prompts edited part-way).
 - The earlier wider cache-test comparison proved nothing (1,204 tests failed on both trees for lack of a platform); rerunning
   in CPU mode.
+
+### 2026-12-21 07:36 UTC: PP8 runs so far have the decode-DRAM offload off; its PP support is being ported
+
+User: with PP, the decode-DRAM offload must be supported. Today `startup_validation.py` refuses it for `--pp-size` above 1, so
+`npp8c8`, `nallc8` and `nallc16` run without it: a PP number from them is a lower bound for cache hits, not the final setup.
+The support exists from November (draft PR 2202 and `offload-pp-recall-fixes`, 21 commits: stages vote on each push and recall,
+the decode keeps one host store per prefill stage, apart from its own HiCache; byte checks passed on Muse with the draft).
+Being merged into the combined tree on `muse-main-pd-pp-offload`: 48 conflicts in 14 files. Gate before any AgentX run: unit
+tests, then 128K prompts with recalls from decode DRAM. No PP point goes on the frontier with the offload off unless marked so.
