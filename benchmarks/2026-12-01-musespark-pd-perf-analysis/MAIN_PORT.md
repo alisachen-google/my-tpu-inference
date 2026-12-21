@@ -13117,3 +13117,32 @@ Window 3 (phx), 1P:1D cap 16, 64 lanes, bf16 draft (unfused), 4-token verify, bo
   Prediction 37K to 39K at p90 95 to 105: tok/s just under, p90 inside; falsifier (under 36K) not met. Against cap 32 at 64 lanes (38,119 at 88.4,
   wait 6.4 s): -3.8% tok/s, +8.6% p90. Fewer lanes buy interactivity and first-token wait, not tokens.
 - `w3pp16` (PP8 + offload, audited tree) is 17 minutes into its timed phase: first 10 minutes 8,842 tok/s per chip, 0.1056 requests per chip-s.
+
+### 2026-12-21 16:35 UTC: PP8 + offload, first full AgentX run: 7,891 tok/s per chip against 29,159; the offload recalled 83M tokens; misses on giant prompts take 80% of its compute
+
+**`w3ppd8`** (window 3, phx; `137f1df334`: PP8 prefill, HC=62, stage store 50 GB a rank, decode HiCache 30 GB, commit-16 kernel, bf16 draft;
+1P:2D cap 8, 84 lanes; 2,700 s complete) beside `w3kd8` (SP+EP prefill, same hour):
+
+| | `w3ppd8` PP8 + offload | `w3kd8` SP+EP | PP8 against SP+EP |
+|---|---|---|---|
+| tok/s per chip | 7,891 | 29,159 | -73% |
+| Requests per chip-s | 0.0559 | 0.2058 | -73% |
+| p90 / p50 | 198.1 / 243.2 | 207.2 / 234.2 | -4% / +4% |
+| First-token wait (mean) | 134.9 s | 24.5 s | 5.5x |
+
+Offload, prefill stage 0, whole run: 2,494 pushes started, 2,419 stored, 75 failed to register; 126.1M tokens evicted with a copy on the decode,
+0.38M without; 2,035 offers back: 1,700 where the prefill still held the prefix, **332 pulled (84.7M tokens), 83.0M used (98%)**, 2 judged too slow,
+1 late; pull 449 ms mean, 4.6 s max. No decline for layout, no exception. The same layout without stored pushes never finished warm-up (twice).
+
+Where the prefill's work goes (1,022 admissions captured in the timed phase, 180.4M prompt tokens): found 86.6% (2.9% on chips, 83.7% on host,
+recalls included); 24.1M to compute, of which **19.2M (80%) in 89 admissions that missed more than 50K tokens each**, the largest fully cold
+(779K, 756K, 694K, 686K, 686K, 604K). 809 admissions needed under 8K (1.8M in all). The SP+EP prefill computes about 5K tokens a request, this one 24K.
+
+- So the offload works at load and saves real compute; PP8 is slow because it misses whole giant prompts. Reach at 1P:2D, tokens: PP8 2.8M on chips
+  + 10.6M host + 2 x 8.9M decode store (34,816 pages a rank, full, evicting) = 31M; SP+EP 6.18M + 13.67M + 2 x 17.4M = 55M.
+- While a giant is computed its chunks fill every step (one sequence, 1,280 tokens a step), and the turns behind it wait: first-token wait 135 s.
+- `w3pp16` (1P:1D cap 16): its client pod was removed by the cluster ("node scale down") 17 minutes into the timed phase; first 10 minutes
+  8,842 tok/s per chip. No result.
+- Next for PP8, in order: (1) chip pool: why 2.8M tokens against 6.18M for the same KV per core; (2) the store: 50 GB a rank holds 8.9M tokens, and
+  381M were pushed through it (churn); keep what is likely to return, not what was pushed last; (3) order: bound how long a giant holds the
+  pipeline, as the bounded order does on the SP+EP prefill. PP8 runs need more than nap's 120 minutes (boot 60 + warm-up 30 + 45): default cluster only.
