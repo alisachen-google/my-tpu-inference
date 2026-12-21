@@ -12156,3 +12156,25 @@ Two bounded-policy reruns of the cap 6 and cap 2 points could not be submitted a
 - `hi3d2v8k64y` `j-04762a1c-8467-4e22-85f1`: re-queued at 01:51 after a node loss 17.9 min into the timed phase;
   its second attempt failed at 01:56 (`ReachedMaxRestarts`, bench). Partial numbers (17,473 tok/s per chip)
   are not a result. Deleted; resubmitted as `hi3d2v8k64z` `j-531ae64a-9536-4e5b-bcc0`, same prediction.
+
+### 2026-12-21 02:06 UTC: high-throughput end: chip-second budget, what carries over from the small-cap work, 2P:3D submitted
+
+Both bounded-policy reruns lost spot nodes at 01:51: `j-6c43a5e8-1cc0-49ec-a174` (6.6 timed minutes, no usable
+result) is re-queued; `j-04762a1c-8467-4e22-85f1` failed on its restart at 01:56 and is deleted. No numbers from either.
+
+Chip-seconds a request (requests/s and device-busy from the timed phase; one run each):
+
+| Run | Total | Prefill busy / idle | Decode busy / idle | Busy sum |
+|---|---|---|---|---|
+| 1P:1D cap 16, 64 lanes `j-b28a2421-90d8-4838-84de` | 3.97 | 1.29 / 0.69 | 1.91 / 0.07 | 3.21 |
+| 1P:2D cap 8, 84 lanes `j-4770e570-8072-463c-9dac` | 4.50 | 1.36 / 0.14 | 2.54 / 0.47 | 3.90 |
+| Sheet `j-b74eb8f5-2721-4bda-a7ac` (aggregated, 32 lanes, p90 106.6) | 3.87 | no device log | | |
+
+P/D at cap 16 needs 3.21 busy chip-seconds a request, 17% under the aggregated total, and loses 0.69 to prefill idle.
+Zero idle would be 0.312 requests per chip-second (+24%, ceiling, estimate). The 2026-12-13 objection to a prefill that
+also decodes ("lanes supply at most 2.1 requests/s") no longer holds: one prefill was fed 2.67/s at 84 lanes today.
+
+`th2p3d160` = `j-2cada291-1c29-44c0-a9f4`: 2P:3D, 20 chips counted, cap 16, 160 lanes, yield 4096, tree
+`162ba5de31`. Prediction: requests per chip-second 0.262 to 0.280 (1P:1D 0.2518), input a request 130K to 142K
+(148.3K), tok/s per chip 35K to 38.5K at p90 135 to 150. Falsifier: requests under 0.252 (the ratio does not recover
+the idle prefill). Collect with CH=20.
