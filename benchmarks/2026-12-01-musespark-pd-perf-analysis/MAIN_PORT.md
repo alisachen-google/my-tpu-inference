@@ -12800,3 +12800,23 @@ optimistic on caps (old kernel: cap 24 measured below cap 16), so only options a
   stalls every running request about 230 ms for 1.7 turns.
 - What the model does favour: caps 24 and 32 at 64 lanes (`h3c24l64f`, `h3c32l64f`; the model says +11% and +15%, the old kernel says about
   -3%; expected 0% to +5%), and moving less KV per request at 72 to 80 lanes (half the moves: cap 24 from -6.7% to +7.9%).
+
+### 2026-12-21 11:09 UTC: the head of the new decode kernel gets long prompts wrong; up to commit 16 it does not clearly; all trees moved to commit 16
+
+24 prompts of 130K, 4 rounds, 576 answers a run, same settings, paired by prompt against `nforkold2` (`repro/kvpair.py`):
+
+| Run | Decode kernel | Right | Wrong of stated | Difference of 6 (t) |
+|---|---|---|---|---|
+| `nforkold2`, `nkvold` | ours | 84.4%, 85.9% | 10.8%, 8.8% | control, +0.09 (+1.0) |
+| `nforkfix2` | ours + fork-window fix | 83.7% | 9.1% | -0.04 (-0.3) |
+| `nkvk16` | PR 3020 up to `8801f9dbf9` | 80.9% | 9.9% | -0.21 (-1.4) |
+| `nkvtp`, `nkvtpb` | PR 3020 head | 67.9%, 68.8% | 17.2%, 16.5% | -0.99 (-5.6), -0.94 (-6.1) |
+| `nhostkv2` | head + #2878 + #2945 | 65.6% | 17.6% | -1.12 (-5.5) |
+
+- The rule set before the runs is met (both head runs under 75%, the control over 80%): the kernel is the cause, not the host PRs.
+- `nkvk16` is one run and 3.5 to 5 points under the controls: not shown to be equal; a repeat is due.
+- **Withdrawn as frontier candidates:** every head-kernel number of today (`nsa1`, `n1d*q8`, `h2c*`, `w1c16`, `w1c14`, `w1d8tp`, `w1d6tp`, `w1p2d3`). They remain
+  valid for what limits throughput. `w2k*` measure the commit-16 kernel; `w2tp16` is the pair.
+- `wt-pd-tpfork` (`8769a9b028`) and `wt-pd-ppoff` (`66c08bdfca`) now carry the commit-16 kernel. `h3*` and `w2ppc8` were stopped minutes after
+  submission and replaced: `h4c16l64`, `h4c20l64`, `h4c24l64`, `h4c32l64`, `h4c16l72`, `h4pp16`, `h4pp24`, `w2ppc8k`.
+- PP8 with the decode-DRAM offload, GSM8K (`nppoffgsm3`): 97.50% of 1,319, 0 errors; pass (95%).
