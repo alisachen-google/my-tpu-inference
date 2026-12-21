@@ -12738,3 +12738,27 @@ the message from the real receive function. Restarted: `nppoffkv3` (forced recal
 
 One run each. The client's cached count is the same in both (60,672 / 69,888 / 79,104 a prompt): it does not show prefill recompute. The
 AgentX gain is still to be measured (`w1fork` against `w1sa0`, timed from 09:56 and 10:04).
+
+### 2026-12-21 10:51 UTC: high-throughput wave: +9% from the new kernel; more lanes and caps above 16 lose; the host PRs change nothing at cap 16
+
+Nap, 1P:1D, bf16 draft, 4 tokens, bounded order, timed from 09:55 to 10:03, 2,700 s, 0 to 45 minutes each:
+
+| Run | Kernel, cap, lanes | tok/s per chip | Requests per chip-s | p90 / p50 | First-token wait | Against ours: tok/s, requests, p90 |
+|---|---|---|---|---|---|---|
+| `h2sa0` | ours, 16, 64 | 36,200 | 0.2429 | 133.9 / 147.0 | 14.0 s | |
+| `h2c16a`, `h2c16b` (mean) | new, 16, 64 | 39,397 | 0.2631 | 146.5 / 166.1 | 11.6 s | +8.8%, +8.3%, +9.4% |
+| `h2c16ha`, `h2c16hb` (mean) | new + #2878 + #2945, 16, 64 | 39,070 | 0.2650 | 147.6 / 166.5 | 12.0 s | +7.9%, +9.1%, +10.2% |
+| `h2c16l72` | new, 16, 72 | 37,495 | 0.2396 | 144.9 / 164.8 | 20.1 s | +3.6%, -1.4%, +8.2% |
+| `h2c20l84` | new, 20, 84 | 35,430 | 0.2443 | 125.9 / 146.2 | 30.9 s | -2.1%, +0.6%, -6.0% |
+| `h2c24l80` | new, 24, 80 | 35,649 | 0.2462 | 115.9 / 142.9 | 26.7 s | -1.5%, +1.4%, -13.4% |
+
+Window 1 (other cluster), 1P:2D cap 8, 84 lanes: `w1d8sa0` 27,493 / 0.1917 / p90 201.2; `w1d8tp` 30,729 / 0.2227 / 219.4: +11.8%, +16.2%, +9.0%.
+`w1d6tp` (cap 6, 68 lanes) 33,053 / 0.2232 / 246.3. `w1c16` 38,371 / 0.2580 / 144.9.
+
+- Kernel: predicted +10% to +14% requests at cap 16, got +8.3% (and +13.3% in the earlier pair). Provisional: long-prompt accuracy is open.
+- **Caps 20 and 24, 72 lanes and more: prediction falsified** (39K to 42K expected). The faster decode does not move the limit: requests a
+  second are flat to lower and the first-token wait doubles. 64 lanes at cap 16 stays the high-throughput point at 1P:1D.
+- **#2878 and #2945: falsifier met** (the mean is not above both controls): -0.8% tok/s, +0.7% requests, +0.7% p90 against the same kernel. Not adopted.
+- `w1d8host` ended at 10:27: a prefill process died in native code (no log of the signal; the log filter now keeps it). Not shown to be the PRs.
+- `w1c16l72` was evicted by the cluster (pods-ready time-out). `nppoffc8d` (dataset file did not parse) and `nppoffkv3` (pod never placed)
+  gave nothing; resubmitted as `nppoffc8e`, `nppoffkv4`.

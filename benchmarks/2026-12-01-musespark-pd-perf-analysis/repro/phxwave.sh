@@ -4,6 +4,8 @@
 Q=$1; PLAN=$2; H=/mnt/disks/scratch/alisachen/ubench-muse; T=/mnt/disks/scratch/alisachen/tmp; cd $H
 K="kubectl --kubeconfig $HOME/.config/cdk/kubeconfig-gscphx -n $Q"; O=$H/gscwave.$Q.ids; : > $O
 end=$(( $(date +%s) + ${MAXWAIT:-9000} )); until timeout 30 $K get localqueue multislice-queue >/dev/null 2>&1; do [ $(date +%s) -ge $end ] && { echo "$Q never appeared"; exit 1; }; sleep 20; done
+# The namespace appears about 15 minutes early; create rights come with the window.
+until [ "$(timeout 30 $K auth can-i create jobsets.jobset.x-k8s.io 2>/dev/null)" = yes ] && [ "$(timeout 30 $K auth can-i create configmaps 2>/dev/null)" = yes ]; do [ $(date +%s) -ge $end ] && { echo "no create rights in $Q"; exit 1; }; sleep 10; done
 echo "$(date -u +%H:%M:%S) $Q is open"
 D="SGLANG_TPU_DFLASH_FP8_DRAFT=0,SGLANG_TPU_DFLASH_DRAFT_MEGAKERNEL=0,SGLANG_TPU_DFLASH_FUSED_HEAD_TOPK=0,SGLANG_TPU_DFLASH_FUSED_KV_WRITER=0"
 export RUNNER=$H/ub_run.sh UB_CLUSTER=phx UB_NS=$Q
