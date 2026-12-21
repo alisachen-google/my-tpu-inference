@@ -12872,3 +12872,17 @@ optimistic on caps (old kernel: cap 24 measured below cap 16), so only options a
 | `j-c07c3c3c-b580-49c1-987e` | `dck16d4` | 1P:2D cap 4, 64 lanes |
 
 All bf16 draft, 4-token verify, bounded order, client packages pinned. 56 chips; spot nodes, so preemptions are possible.
+
+### 2026-12-21 12:57 UTC: first commit-16 kernel point; PP8 without stored pushes recomputes 77% of its prompt tokens
+
+- `w2kc12` (window 2; commit-16 decode kernel, bf16 draft, 1P:1D cap 12, 56 lanes, 2,700 s): 36,022 tok/s per chip, 0.2309 requests per
+  chip-s, p90 / p50 169.9 / 188.1, first-token wait 10.1 s. The dash point at this setting (`j-f7b06a85-9268-40e8-bfaa`, old kernel, fp8 draft
+  with fused draft kernels, other cluster): 36,576 at 164.9 / 183.6. So -1.5% tok/s, +3.0% p90: the same curve, now with the shipped draft.
+- `w2ppc8k` (PP8, HC=66, offload code before the layout fix; 1P:2D cap 8, 84 lanes): warm-up 143 of 928 after 32 minutes. Prefill, stage 0:
+  144 admissions with 36.4M prompt tokens, 6.2M found on chips and 1.9M on host (22%); 533 pushes, all declined; 16.1M tokens evicted
+  with no copy. Computed tokens per 10 minutes: 6.3M, 13.2M, 5.5M, with 1.1K tokens a pass at the end (deep, small chunks). Deleted at 12:55:
+  it could not finish before 14:00. Its chips run two long-prompt accuracy checks instead: `w2k16kv` (commit-16 kernel, third sample with
+  `nkvk16` and `dck16kv`) and `w2tfkv` (commit-16 kernel + fork-window fix).
+- `h5pp24` died at start-up: the last PP stage asked 33.0 GB for the draft pool with 32.5 GB free at HC=66. HC is now 62 for PP runs.
+- PP8 with the fixed offload: `h6pp16`, `h6pp24`, `h6ppd8` (nap, `a3fcc9796e`); live check `nppoffkv5` (nap) and `j-93e0ea56-6625-4e01-8fab` (queued).
+  Falsifier for the fix: any `declines push` line, or admissions of returning prompts still under 50% from chips, host or recall.
