@@ -12488,3 +12488,17 @@ order, 2,700 s. New = PR 3020 decode kernel (`e5ba3844df`), ours = `162ba5de31`.
 | `g1pp8` | 1P:2D, 8, 84, PP8 prefill | ours, 4 | requests +10% to +25% over `g1d8sa0`; falsifier: below it |
 
 The PP8 line is replaced if the accuracy check on nap (`npp8kv2`) fails; the 8-token lines if GSM8K (`ngsmq8`) is under 95%.
+
+### 2026-12-21 06:19 UTC: seven more independent runs on nap (96 chips, inside the queue's own quota)
+
+User: as many parallel jobs as possible where no result decides the next. All bf16 draft, bounded order; the 120-minute limit
+can cut the timed phase, comparison then at equal elapsed time.
+
+| Run | What | Prediction |
+|---|---|---|
+| `ngsmk16q8` | GSM8K, 8 tokens, kernel at `8801f9dbf9` (last correct commit, tree `910da546cb`) | within 1 point of 97.5% |
+| `nfullq8` | 40 prompts of 64.8K at once, new kernel, 8 tokens | right within 3 points of 87% |
+| `npp8c8` / `n1d8sa0` | 1P:2D cap 8, 84 lanes: PP8 against today's prefill | PP8 +10% to +25% requests; falsifier: below |
+| `n1d4q8` | 1P:2D cap 4, 64 lanes, new kernel, 8 tokens | p90 310 to 350 |
+| `n1d2q8` | 1P:3D cap 2, 64 lanes, new kernel, 8 tokens | p90 420 to 460 without draft kernels (433 with, old kernel) |
+| `n1d1q8` | 1P:3D cap 1, 40 lanes, new kernel, 8 tokens | p90 530 to 600 (568 with draft kernels, old kernel) |
