@@ -13199,3 +13199,27 @@ recalls included); 24.1M to compute, of which **19.2M (80%) in 89 admissions tha
   fused fp8 1.01 ms and unfused bf16 1.7 to 1.9 ms. Expected against today's compliant runs: about 4% of a step at cap 16, 8% to 10% at caps 1 to 4.
 - Direct accuracy runs with the bf16 draft on the SP+EP prefill, submitted on nap: `akolda`, `akoldb` (ours, unfused), `ak16a`, `ak16b` (commit 16,
   unfused), `ak16f` (commit 16, fused), `akhead` (head, unfused). Rule: commit 16 is level if its mean is within 2 points of ours.
+
+### 2026-12-21 18:24 UTC: PP8 reach work: five commits and a replay that predicts 86% -> 95% found; live runs next
+
+Branch `muse-main-pd-pp-reach` (local, on `137f1df334`): `54990196d8` the decode holds what the prefill dropped, not a copy of it; `bd38f84181`
+short turns share the step of a prompt prefilled in chunks; `db0315fc38` a window on its way to a held page is not brought twice; `609b6f560c` a
+branch a request took back is a new proposal at the same length; `7ec281eff7` test of chunk sharing through the real schedule policy.
+
+Replay of `w3ppd8`'s recorded arrivals (`repro/reach_sim.py`; 1,842 requests of the timed phase; prefill host pool 10.6M tokens, the real store
+class of each tree; the old pair reproduces the run: 85.8% found against 86.6% measured):
+
+| Push policy | Store | Found | Requests missing more than 50K | Their tokens |
+|---|---|---|---|---|
+| every finished turn (old) | old | 85.8% | 149 | 30.1M |
+| every finished turn | new (one window a stride, taken-back first) | 91.5% | 78 | 14.8M |
+| cold end (new) | old | 87.9% | 117 | 23.0M |
+| cold end (new) | new | **94.8%** | 42 | 5.5M |
+| new, store 60 GB a rank | new | 95.5% | 35 | 3.6M |
+| new, one store for both decodes | new | 95.8% | 33 | 3.1M |
+| no store (prefill host alone) | - | 63.1% | 511 | 87.1M |
+
+Predictions for the live pair (written before any run, `ppreach-scratch/PPREACH_PREDICTIONS.md`): found share 94% or more (control about 90%),
+giant misses per 100 admissions at half the control's or less, steps with two or more sequences 10% or more (was 3.7%), tok/s per chip +15% or
+more over the same-hour control. Falsifiers: found within 1 point of the control, or throughput within 3%. The forced-recall check `rkv2n` is
+running; the AgentX pair goes to the default cluster.
