@@ -12140,3 +12140,10 @@ remaining prefill lever at saturated points is compute per request (recomputes: 
 
 Two bounded-policy reruns of the cap 6 and cap 2 points could not be submitted at 00:00: the VM's ADC returns
 `invalid_rapt`, so cdk cannot read its database secret. Waiting for the user's reauth handoff.
+
+### 2026-12-21 00:49 UTC: ADC renewed (bucket copy deleted); the two bounded-policy reruns submitted
+
+| Run | Setting (tree `162ba5de31`, yield 4096) | Strict-order reference | Prediction | Falsifier |
+|---|---|---|---|---|
+| `hi2d6k80y` `j-6c43a5e8-1cc0-49ec-a174` | 1P:2D cap 6, 80 lanes | 32,864 at p90 245.7, 0.2095 req per chip-s, 38% to 43% lanes held | requests per chip-second 0.205 to 0.215; longest wait under 300 s; lanes held under 10; tok/s 30.5K to 33K (input a request 145K to 152K); p90 240 to 252 | requests under 0.198 or a wait over 600 s |
+| `hi3d2v8k64y` `j-04762a1c-8467-4e22-85f1` | 1P:3D cap 2, 64 lanes, 8-token verify, kernels on | 22,079 at 433.1, 0.1382, 20% held | requests 0.135 to 0.142; longest under 300 s; lanes held under 6; tok/s 20.5K to 22.3K; p90 425 to 440 | requests under 0.130 or a wait over 600 s |
