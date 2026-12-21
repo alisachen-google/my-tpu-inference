@@ -1,0 +1,6 @@
+# q8.sh <index>...: 8-token verify, numerics at 16 and 8 requests and step times
+D=sglang_tpu/megakernels/muse_megakernel; export TORCHINDUCTOR_FORCE_DISABLE_CACHES=1 SGLANG_TPU_MUSE_MK_MAX_ROWS=128; unset SGLANG_CACHE_DIR
+for n in "$@"; do rm -rf $D; cp -r bis/$n/$D $D; cp bis/$n/sglang_tpu/envs.py sglang_tpu/envs.py; find . -name __pycache__ -path '*muse_megakernel*' -prune -exec rm -rf {} +
+torchrun --nproc_per_node=$WORLD_SIZE test/manual/tpu/bench_muse_megakernel_step.py --cases 16x8@150000 12x8@150000 8x8@150000 4x8@150000 16x4@150000 --layers 8 --global-layers 1,5 --steps 40 --expert-group 15 2>&1 | grep -a 'MK_BENCH {\|MK_BENCH_FAIL' | sed -E 's/.*"case": "bench_([0-9x]+)_.*"step_ms_median": ([0-9.]+), "step_ms_min": ([0-9.]+).*/\1 \2 \3/' | cut -c1-160 | sed "s/^/Q8 $n STEP /"
+SGLANG_TPU_MUSE_MK_DEV_ATTN_FP8_QK=0 torchrun --nproc_per_node=$WORLD_SIZE test/manual/tpu/test_muse_megakernel_numerics.py --cases salfp8_c16q8_s salfp8_c8q8_s --layers 3 --global-layers 1 --qblock-ref 2>&1 | grep -a '"layer"\|ranks_identical' | sed -E 's/.*"case": "([a-z0-9_]+)", "layer": ([0-9]+).*"max_row_rel": ([0-9.]{5}).*/\1 L\2 \3/; s/.*"case": "([a-z0-9_]+)".*"ranks_identical": ([a-z]+).*/\1 same \2/' | sed "s/^/Q8 $n NUM /"
+done; echo MK_ALLDONE

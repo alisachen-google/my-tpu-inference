@@ -12406,3 +12406,34 @@ Prediction (within 3 points) held; with GSM8K above, they stay on and no point i
 
 `j-7a9a1b68-f553-4422-b667` (PP8 accuracy check): weights loaded, then stage 7 stopped: "Not enough host memory available.
 Requesting 40.01 GB but only have 23.08 GB free". Resubmitted smaller; see the next entry.
+
+### 2026-12-21 04:50 UTC: sweep of the 27 kernel commits: `36ef2eb5cc` is correct and as fast as the head; 8-token verify pays at 16 requests on the new kernel
+
+8-layer step, 150K, ms; correctness at 16x4, 8x4, 2x8 with fp8 queries off (`j-4af706f9-15ee-4a75-9018`,
+`j-27e9a372-e945-4349-94cf`):
+
+| Commit (position) | 16x4 | 8x4 | Worst global row | Ranks agree |
+|---|---|---|---|---|
+| base (0) | 4.073 | 2.944 | 1.2% | yes |
+| 6 | 3.945 | 2.841 | 1.2% | yes |
+| 12 `cd9a8e2bb8` (INT8 collectives) | 3.917 | 2.842 | 1.2% | yes |
+| **15 `36ef2eb5cc`** | **3.784** | 2.859 | **1.2%** | **yes** |
+| 18 | 3.798 | 2.795 | 25% to 27% | yes |
+| 21 | 3.787 | 2.868 | up to 27% | no |
+| 27 (head) | 3.777 | 2.833 | 26% to 27% | no |
+
+So the error enters at 16 to 18 and the rank disagreement at 19 to 21. My suspect, the INT8 commit, is cleared.
+
+8-token verify (accepts 4.05 against 3.06, +32.4%):
+
+| Requests | Ours 4 -> 8 tokens | Step | Speed a request | Head 4 -> 8 tokens | Step | Speed a request |
+|---|---|---|---|---|---|---|
+| 16 | 4.073 -> 5.478 | +34.5% | -1.6% | 3.777 -> 4.591 | +21.6% | **+8.9%** |
+| 8 | 2.944 -> 4.212 | +43.1% | -7.5% | 2.833 -> 3.537 | +24.9% | +6.0% |
+
+Kernel only, no draft time. Head at 8 tokens against ours at 4, 16 requests: +17.4% tokens a kernel second. This reopens
+the closed lever "verify width 4 stays", which was measured on the old kernel.
+
+Submitted: `c16sa1q8`, cap 16, 64 lanes, 8-token verify, head kernel, bf16 draft. Prediction against `c16sa1` (4 tokens):
+p90 +5% to +10%, requests +3% to +8% (the prefill was 35% idle). Falsifier: p90 not above `c16sa1`. And 8-token step times
+and correctness for commits 15, 16, 17, 19 and 27.
