@@ -12906,3 +12906,21 @@ phx booking `r-b0379`, bf16 draft, 4-token verify, bounded order, 2,700 s comple
 - `w2tp16` (head kernel, same hour as `w2k16`): no result. Its decode logged no decode batch after 12:30:52, 14 minutes into the timed
   phase, with 16 running; the processes stayed up (counters kept printing), no fatal-signal line. 1,570 of 2,346 requests. One stall in
   about a dozen head-kernel runs; the head is already out for accuracy, so not traced.
+
+### 2026-12-21 13:19 UTC: 72 lanes at cap 16 gridlocks the transfer; 2P:3D equals 1P:1D in requests; window 3 plan
+
+- `w2k16l72` (commit 16, 1P:1D cap 16, 72 lanes): 15,772 tok/s per chip, first-token wait 54 s. Completions per 3 minutes: 415, 288, 228, 298,
+  385, 418, 107, then 1, 0, 1 for nine minutes, then a weak recovery. At 12:45:30 the decode's chip pool was 98% to 99% full, 77% to 85% of it
+  reserved for incoming requests (34 to 36 reserved, 28 to 30 in transfer), 3 running. From 12:47:37 the decode's pulls fail
+  (`DEADLINE_EXCEEDED phase=connect`, 35 s) and the prefill's sends fail (`await_pull`, and `INTERNAL phase=push` after 302 s). An overload
+  gridlock: the reserved space starves the running requests, and nothing completes until the transfers time out. The head-kernel run at 72
+  lanes this morning (`h2c16l72`) did not gridlock but lost 5%. 64 lanes stays the limit for one decode at cap 16.
+- `w2tp16` (head kernel, 64 lanes) is a different fault: 16 running, 31 queued, pool 67%, nothing reserved, and the decode logged no step
+  after 12:30:52. Not traced (head kernel is out).
+- `w2kp2d3` (commit 16, 2P:3D cap 16, 144 lanes, 20 chips counted): 32,077 tok/s per chip, 0.2498 requests per chip-s, p90 / p50
+  157.2 / 210.4, first-token wait 12.2 s. Requests per chip-second equal 1P:1D cap 16 (0.2499 at p90 142.1); tok/s is lower because its
+  requests are shorter (127.4K against 147.7K input). In requests it is 1P:1D's rate at +11% p90.
+- `h6ppd8` never ran (nap deactivated the workload after waiting for nodes).
+- Window 3 (`repro/phx.plan3`, 128 chips, 14:00): `w3kd8` and `w3fd8` (1P:2D cap 8: commit 16 without and with the fork-window fix; prediction
+  for the fix: requests +1% to +4%), `w3ppd8` and `w3pp16` (PP8 with the fixed offload, HC=62), `w3kd4q8`, `w3kd2q8`, `w3kd1q8` (8-token verify at
+  caps 4, 2, 1 on commit 16), `w3sa0`, `w3k16`, `w3tf16` (1P:1D cap 16: old kernel, commit 16, commit 16 + fix, same hour).
