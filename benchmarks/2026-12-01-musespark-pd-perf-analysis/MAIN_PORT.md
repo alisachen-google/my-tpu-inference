@@ -12147,3 +12147,12 @@ Two bounded-policy reruns of the cap 6 and cap 2 points could not be submitted a
 |---|---|---|---|---|
 | `hi2d6k80y` `j-6c43a5e8-1cc0-49ec-a174` | 1P:2D cap 6, 80 lanes | 32,864 at p90 245.7, 0.2095 req per chip-s, 38% to 43% lanes held | requests per chip-second 0.205 to 0.215; longest wait under 300 s; lanes held under 10; tok/s 30.5K to 33K (input a request 145K to 152K); p90 240 to 252 | requests under 0.198 or a wait over 600 s |
 | `hi3d2v8k64y` `j-04762a1c-8467-4e22-85f1` | 1P:3D cap 2, 64 lanes, 8-token verify, kernels on | 22,079 at 433.1, 0.1382, 20% held | requests 0.135 to 0.142; longest under 300 s; lanes held under 6; tok/s 20.5K to 22.3K; p90 425 to 440 | requests under 0.130 or a wait over 600 s |
+
+### 2026-12-21 01:58 UTC: both bounded-policy reruns lost spot nodes in the timed phase; no result; one resubmitted
+
+- `hi2d6k80y` `j-6c43a5e8-1cc0-49ec-a174`: spot node lost at 01:51, 6.6 min into the timed phase; re-queued by the
+  job manager (1/30) and restarting. `dcgcs.sh` read its leftover partial result as "done": judge a re-queued run by
+  job status and the length of the timed window, not by a result file.
+- `hi3d2v8k64y` `j-04762a1c-8467-4e22-85f1`: re-queued at 01:51 after a node loss 17.9 min into the timed phase;
+  its second attempt failed at 01:56 (`ReachedMaxRestarts`, bench). Partial numbers (17,473 tok/s per chip)
+  are not a result. Deleted; resubmitted as `hi3d2v8k64z` `j-531ae64a-9536-4e5b-bcc0`, same prediction.
