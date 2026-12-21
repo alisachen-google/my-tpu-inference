@@ -12978,3 +12978,15 @@ nap, commit-16 kernel + fork-window fix (`8769a9b028`), bf16 draft, 1P:1D, 2,700
   registered but never read keeps its pin until the native transfer deadline. Watch for stalled requests in the live runs.
 - `nppoffkv6`, `h7pp16`, `h7ppd8` and `j-5603b068-faad-428a-a430` are on `f17798b325` (without the estimate fix); `nppoffkv7` and window 3's PP runs
   are on `137f1df334`.
+
+### 2026-12-21 14:04 UTC: window 3 launched on time; cap 24 at 64 lanes; PP8 with nothing stored on the decode runs at a third of the SP+EP prefill
+
+- Window 3 (`r-460c5`): 11 jobs submitted 14:00:37 to 14:03:34 (`repro/phx.plan3`).
+- `h5c24l64` (commit 16 + fix, 1P:1D cap 24, 64 lanes): 38,369 tok/s per chip, 0.2735 requests per chip-s (+7.0% over cap 16), p90 / p50
+  107.5 / 122.0, first-token wait 8.8 s. The cap series at 64 lanes is now 16, 20, 24, 32: tok/s 38.0K, 37.8K, 38.4K, 38.1K; requests +0%, +2.1%,
+  +7.0%, +11.2%; p90 139.7, 117.4, 107.5, 88.4.
+- `h5pp16` (PP8 prefill, HC=66, offload code before the layout fix, 1P:1D cap 16, 64 lanes; first 25 timed minutes, same hour as
+  `h5c16l64`): 12,885 tok/s per chip against 37,415 (-66%), 0.0908 requests per chip-s against 0.2609, first-token wait 69.9 s against 10.8 s.
+  This is PP8 with only its own cache (2.8M tokens on chips, about 11M with host). It is the control for `h7pp16` and `w3pp16`.
+- `w2k16kv`, `w2tfkv` (accuracy checks in window 2): no rounds before the window closed at 14:00; lost. `j-5a69681b-5858-4a34-a458` (default
+  cluster, queued) is the remaining second sample for the commit-16 kernel.
