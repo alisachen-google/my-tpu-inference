@@ -12262,3 +12262,29 @@ error there exceeds ours; go to the accuracy rounds if it is 3% or more faster a
 A 400K prompt's pass takes 6.8 times a fresh one, and stages that hand off together wait for it. With passes cut to
 equal cost the model gives 1.39x to 1.44x. So PP8 as it stands is expected to lose on this traffic; decision: no AgentX
 run of it now, reopen with cost-balanced passes. Estimate from a model, not an end-to-end measurement.
+
+### 2026-12-21 03:11 UTC: our own kernel has the fp8-query error at 16, 32 and 64 rows; the references too; full-decode accuracy pair submitted
+
+Numerics, worst row of the global-attention layer (limit 2%; `j-ab7c9547-8d97-4b69-bea9` ours,
+`j-58897eb5-49ff-4205-a17a` port of PR 3020; random weights and keys):
+
+| Requests x 4 | Ours | Ours, fp8 queries off | PR 3020 kernel |
+|---|---|---|---|
+| 1 | 1.0% | 1.0% | 36.8% |
+| 4 | 37.0% | 1.0% | 37.7% |
+| 8 | 28.3% | 1.1% | 27.4% |
+| 16 | 38.6% | 1.2% | 38.3% |
+
+- Corrects this morning's entries: the PR's commit `cd7691b333` did not introduce the error at our shapes, it widened
+  fp8 queries to all of them. Only the PR kernel's ranks disagree (4 of 5 cases). Open on ours: 8 requests, one
+  sliding-window row 25% off with fp8 queries on or off; the PR kernel passes it.
+- Decode reports at an affected batch size (3-4, 7-8, 13-16 requests, 4-token verify): cap 16 79%, cap 8 69%, cap 4
+  95%, cap 3 84%, caps 5 and 12 13%, cap 6 9%. 8-token points: none.
+- References: `devjain-tp-best` code (`fd30f88e01`) contains the change (`c39fb3e9c0`) and no recipe turns it off;
+  the agg-knobs sheet very likely (same switches, commit not found).
+- Speed numbers stand (acceptance is simulated). Earlier accuracy rounds never put more than 5 requests on the decode.
+
+Submitted: 40 lookup prompts of about 64K tokens, all at once, 4 rounds, up to 1,500 output tokens, real acceptance,
+cap 16, our kernel: `j-5c11cba2-337c-4946-b35f` (fp8 queries on, as served) and `j-8fa0970d-0a7e-44d8-aad1` (off).
+Prediction: right answers within 3 points of each other. Rule: over 5 points lower with them on, turn them off by
+default and re-measure caps 3, 4, 8, 14, 16. Valid only if the decode log shows 13 to 16 requests most of rounds 2 to 4.
