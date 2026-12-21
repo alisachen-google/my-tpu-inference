@@ -6,7 +6,7 @@
 11 g1q8l72 72 16 8 wt-pd-tp8v3
 11 g1q8c12 56 12 8 wt-pd-tp8v3
 12 g1d8sa0 84 8 4 wt-pd-lpfy
-12 g1d8st32 84 8 4 wt-pd-lpfy - SGLANG_OPT_UNIFIED_CACHE_CHUNK_INSERT_STRIDE=32768
+12 g1d8fork 84 8 4 wt-pd-fork
 12 g1d8q8 68 8 8 wt-pd-tp8v3
 12 g1d6q8 64 6 8 wt-pd-tp8v3
 pp g1pp8 84 8 4 wt-pd-pp8

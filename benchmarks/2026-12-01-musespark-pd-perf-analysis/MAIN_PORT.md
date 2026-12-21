@@ -12545,3 +12545,23 @@ From the per-request exports and recompute lines of five runs (`repro/reusepat.p
   requests +1% to +4%. Falsifier: window losses over 1.3M, or full-KV losses up 20% (the windows take host room).
 `c16sa1q8` = `j-dd8a36e3-a58f-49ad-a0ec` (new kernel, 8 tokens, bf16 draft): 36,610 at p90 135.5, 0.2467 requests per chip-s,
 0 failed; below the prediction. Step 24.3 ms against about 17.2 at 4 tokens with the fused draft kernels.
+
+### 2026-12-21 07:19 UTC: the missing windows are dropped by my own host-pool rule; fixed on `muse-main-pd-fork-windows`; corrects the entry before
+
+What was wrong in the 07:1x entry: (1) the sub-agents do not start from an old point: they carry a near-full copy of the
+parent's prompt (583,636 tokens beside 584,460) whose text changes part-way (at 424,192); (2) the windows were saved: a P/D
+prefill publishes every chunk whatever the stride, so the planned stride run would have changed nothing. It was replaced.
+
+- `repro/forkverify.py`, `c16l64y`: of 2.05M lost, 1.53M (21 requests) changes inside an earlier longer prompt, 0.52M (11) at
+  the end of one; 1.22M are first turns of sub-agents, 0.83M later turns.
+- Cause: `SWAComponent._window_slice_needed` (`SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED`, `35b9d585fb`, mine) calls a window
+  superseded once any later boundary exists; host pressure frees superseded windows first and the device walk does not copy
+  them. It assumes nobody returns to the middle of a prompt.
+- Fix `fcf4094153`: the last window of every 32,768-token stretch (`SGLANG_HICACHE_SWA_RESUME_STRIDE`) counts as needed; under
+  a demand nothing else can meet it is still taken in LRU order. Cost about 0.85M of the 2.04M-token window pool when full.
+- Replay on the real cache class (CPU): a 48-token prompt in chunks, squeezed, then a copy that changes at token 28: 0
+  tokens reusable before, 16 after (stretch 16); at 37: 0 and 32. 51 tests of the file pass.
+- Runs: `g1d8fork` beside `g1d8sa0` (1P:2D cap 8, 84 lanes, window 1); accuracy with prompts edited part-way each round:
+  `nforkfix`, `nforkold` (24 x 128K, 4 rounds, host pressure). Prediction for the pair in window 1: window losses 1.76M ->
+  under 0.7M, requests +1% to +4%. Falsifier: losses over 1.3M, or full-KV losses up 20%. Accuracy: right within 5 points,
+  0 failed, and cached tokens in rounds 2 to 4 higher with the fix.
