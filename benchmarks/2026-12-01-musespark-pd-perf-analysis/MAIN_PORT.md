@@ -13500,3 +13500,26 @@ Commit-16 kernel, fused bf16 draft (`d8e228c05f`), SP+EP prefill with the decode
   against the same-hour control; cold prompts wait longer for a first token. Falsifier: requests within 1.5% of the control or below it.
   If it holds, the limit becomes the tree's default (a quarter of the short limit) and the frontier points are measured again with it.
 - nap: `n32l64` was preempted again; the one-at-a-time chain behind it now holds the long-limit pair (`repro/napserial2.sh`).
+
+### 2026-12-22 03:25 UTC: in the runs we have, the decode loses rows in step with the number of long transfers in flight; the cap-8 run was preempted
+
+Rank-0 decode lines of the timed phase, grouped by long transfers in flight (time-weighted; one run each):
+
+| Run | Long transfers in flight | Share of phase | Pool reserved for KV not arrived | Waiting for pre-allocation | Rows running | Time with rows free and requests waiting |
+|---|---|---|---|---|---|---|
+| cap 32, 64 lanes `j-950b928a-5763-4ccb-9fcf` | 0 to 3 | 86.2% | 11% | 4.7 | 23.7 | 24% |
+| | 4 to 6 | 9.2% | 36% | 7.1 | 16.3 | 51% |
+| | 7 to 12 | 4.6% | 50% | 8.1 | 10.5 | 76% |
+| cap 32, 72 lanes `j-85fbae30-56f9-48a9-b0d7` | 0 to 3 | 59.7% | 18% | 12.5 | 20.8 | 41% |
+| | 4 to 6 | 23.1% | 40% | 22.2 | 17.8 | 72% |
+| | 7 to 12 | 17.1% | 49% | 32.6 | 13.5 | 90% |
+| cap 16, 64 lanes `j-471b8079-9af7-4fc3-aac7` | 0 to 3 | 87.1% | 13% | 4.3 | 13.6 | 8% |
+| | 4 to 6 | 9.3% | 33% | 8.7 | 13.6 | 21% |
+| | 7 to 12 | 3.6% | 54% | 6.6 | 9.6 | 51% |
+
+- With more than 3 long transfers in flight a third to a half of the decode's pool is reserved for cold prompts the prefill computes one after
+  another, and the decode runs 7 to 13 rows fewer at cap 32. Bound on what a long limit of 3 can return, if those states became like the first:
+  +5.8% rows at cap 32 and 64 lanes, +10% at 72 lanes, +1% at cap 16 (where the queue of pre-allocated requests keeps the rows full).
+- This is a correlation in three runs; the same-hour trio at cap 32 (submitted 03:17) is the test.
+- `j-751074b8-5e79-482a-989b` (1P:2D cap 8, default cluster) was evicted by Kueue at 03:18 after 56 minutes and ended Failed (not retried by
+  cdk). Deleted. The point is resubmitted on us-west8 when the two 1P:2D runs there end (`repro/after1p2d.sh`).
