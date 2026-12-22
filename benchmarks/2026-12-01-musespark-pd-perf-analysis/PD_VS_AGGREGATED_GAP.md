@@ -2520,7 +2520,7 @@ GSM8K with the fused bf16 draft: 97.73% at 4-token verify, 97.57% at 8. The head
 | 1P:2D, 6, 68, 4 | 31,668, 242.9 (`d6u`) | 33,390, 259.9 (`d6f`) | +5.4%, +4.6%, +7.0% | +24.1% |
 | 1P:2D, 4, 64, 4 | 27,361; 28,201, 279.6; 280.6 (`d4u`, `d4ub`) | 30,746; 30,606, 318.4; 322.7 (`d4f`, `d4fb`) | +10.4%, +14.0%, +14.4% (two pairs) | +32.8% |
 | 1P:3D, 2, 64, 8 | 21,950, 406.5 (`d2u8b`) | 23,116, 456.5 (`d2f8`) | +5.3%, +9.2%, +12.3% | +54.7% |
-| 1P:3D, 1, 40, 8 | 13,041, 473.5 (`d1u8b`) | 14,504, 579.3 (`d1f8`) | +11.2%, +14.7%, +22.3% | past the sheet's last point (15,213 at 451.9) |
+| 1P:3D, 1, 40, 8 | 13,041, 473.5 (`d1u8b`) | 14,504, 579.3 (`d1f8`) | +11.2%, +14.7%, +22.3% | past the sheet's last point (7,366 at 561.0); 14,504 is twice that |
 
 - One pair a setting except cap 4 (two): the sign is the same on all three metrics in every pair; sizes are single-pair estimates.
 - On the default cdk cluster (recorded, on the dash): `j-471b8079-9af7-4fc3-aac7`, 1P:1D cap 16, 64 lanes, fused: **39,070 tok/s per chip**, 0.2644
