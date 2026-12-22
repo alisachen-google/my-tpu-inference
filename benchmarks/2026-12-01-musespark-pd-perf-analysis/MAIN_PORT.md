@@ -15481,3 +15481,24 @@ are host to host and should not). `dcsebf` is moot for the step (kept for its an
   its device slots", "diverged across PP/TP ranks"). Falsifier: any assertion, any failed request, or right answers under 530.
 - Only if it passes: the same-hour pair against the base tree at 56 lanes (pass criteria in the agent's file: locked share within
   0.08 of the base, admit wait within 1.5 s, hand-off program within 5 ms, requests/s not under the base).
+
+### 2026-12-22 17:06 UTC: correction: reserved pre-allocations are not what sets the PP decode apart
+
+In the 17:0x entry I set PP's peaks (54% to 62% of the chip pool reserved) against SP+EP's mean (17%). Like for like (Decode batch
+lines, 2 s samples, timed phase; measured):
+
+| Decode | SP+EP `nse16` (64 lanes) | PP `nc56` | PP `nc64` | PP `nh64` |
+|---|---|---|---|---|
+| Reserved by pre-allocations, mean / p90 / max (share of the 6.67M pool) | 0.14 / 0.46 / 0.80 | 0.18 / 0.46 / 0.92 | 0.25 / 0.76 / 0.98 | 0.24 / 0.65 / 0.96 |
+| Reserved, mean (tokens) | 0.96M | 1.20M | 1.70M | 1.63M |
+| Requests in transfer, mean | 6.8 | 7.4 | 8.1 | 8.4 |
+| Requests waiting for a pre-allocation, mean | 3.2 | 0.7 | 12.7 | 11.8 |
+| Pool in use, mean / p90 | 0.60 / 0.97 | 0.54 / 0.96 | 0.70 / 0.99 | 0.88 / 0.99 |
+
+- PP reserves 0.24M to 0.74M tokens more at the mean, 4% to 11% of the pool: a small part. Late pre-allocation (candidate 2) drops to
+  the bottom of the list.
+- What does set them apart: SP+EP's decode runs at 60% of its pool because it keeps nothing after a request ends, and every request's
+  whole prompt lands on it (about 260K tokens a second) without a stall tail. The PP decode that freed at finish (`ndf56`) took whole
+  prompts too, at 164K tokens a second, and its step went to 31.8 ms. **So a token landed from the pipeline prefill costs the decode
+  far more than a token landed from SP+EP**, and the PP decode's own cache (with its device-to-host copies) is what keeps the landed
+  volume down. The landing path of a pipeline transfer on the decode is the thing to read next (background agent, read-only).
