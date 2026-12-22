@@ -14465,3 +14465,38 @@ Predictions against `nbl`: `nx1` requests/s -2% to +4% (next-victim marking save
 points; `nx2` found 2 to 4 points lower and requests/s 8% to 25% lower (replay: 91.8% to 93.0% against 95.3%), falsifier: found within
 1 point of `nbl`, in which case SP+EP's rule set becomes the one mechanism; `nwbl` found within 0.5 points, host-loaded share of
 found tokens down from about 80% to under 65%, requests/s 0% to +6%; `nall` found 95.5% or more and requests/s +15% to +35%.
+
+### 2026-12-22 10:45 UTC: decode gaps at 64 lanes: cause found (blocking host copies at eviction), fix is a setting; 48 running prefill requests fails warm-up
+
+**Cause (agent report from the logs and code; measured unless marked).** The PP decode keeps finished requests in its own radix cache
+(the SP+EP decode frees a request's KV at finish), so with the chip pool 0.97 to 0.99 full every pre-allocation evicts about one prompt
+of them. Under write_back an evicted branch is copied to host RAM first, and the copy-ahead window (default 16,384 tokens, counted over
+victims in eviction order) ends inside the first session's path (prompts average 148K), so the copy is left to the eviction and the
+scheduler thread waits for it.
+
+| | PP 64 lanes `j-65bbe02d-aa29-4905-839f` | PP 40 lanes `j-fd135028-2d29-483b-8787` | SP+EP 64 lanes `j-2b1d28d3-58dd-46a3-8c5c` |
+|---|---|---|---|
+| Host gaps over 20 ms, share of full-batch time | 19% (325 s of 1,712 s) | | 5% (100 s of 1,913 s) |
+| Chip-to-host copies in the timed phase | 11,661 | 5,126 | 0 |
+| Forwards formed after the previous one finished | 16.7% | 5.4% | 4.5% |
+
+- 70% of the gap time (228 s) falls in scheduler passes that pre-allocate a request (186 to 268 ms a pass); per minute the gap time
+  follows the copy count (r = 0.69). Store pushes landing explain about 1%. The pre-allocation queue itself costs 2 ms a pass on both
+  prefills. Not separated: whether a copy's wait is bound by volume or a fixed latency.
+- **Fix**: `SGLANG_TPU_HICACHE_WRITE_BACK_COPY_AHEAD_TOKENS=1572864` on the PP decode (commit `0ba3b77281`, branch
+  `muse-main-pd-pp-decgap`: one recipe constant, set in the decode branch of the PP profile; nothing under the engine package changes,
+  so the compile archive still hits). A victim is then copied at the poll after its request finishes, behind the running forwards, and
+  the eviction demotes without a copy. No KV is evicted that was not before and a request reads the same KV. Unit tests 117 passed
+  (base 114, same five files). Knob `DCA=<tokens>` added to `ppoff_submit_x.sh` (render identical when unset, one decode env when set;
+  both container scripts pass bash -n).
+- **Prediction at 64 lanes, cap 16 (estimates)**: full-batch rate 126 -> 141 to 147 tok/s a row, tok/s per chip +6% to +10%, p90 92.5 ->
+  103 to 107. Falsifiers: full-batch rate under 135; more than 10% of forwards still formed after the previous one finished;
+  pre-allocation passes still over 100 ms on average.
+- Runs started on nap 10:45: `ndg` (240c24ee9b + the setting, lead 1.6M, 64 lanes, 1,500 s; read against `nbl`), `nall2` (the
+  full stack of `nall` + the setting), `nkvdg` (forced recall with the setting: the decode's own cache serves the cached rounds, so
+  the check covers the copies; clauses as the control).
+
+**48 running prefill requests (`npr48`, nap): failed in warm-up.** 13 of 707 warm-up requests returned in 21 minutes, then 14 requests
+ended with "Server disconnected" and the client aborted. No traceback in either engine log; the prefill showed 0 running, 22 queued and
+22 to 36 requests in bootstrap with the chip pool 5% to 19% full, computing 2K to 3K tokens a step; the decode was nearly idle.
+Prediction (requests/s 0% to +6%) falsified: the arm does not run. Cause not found; 32 stays. Jobset deleted (mine).
