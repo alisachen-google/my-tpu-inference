@@ -14967,3 +14967,41 @@ limit. 256K rounds `j-add3c92c-c8b4-4d15-b91c`: computed round 80.6% right (58 o
 wrong of stated 25.0%, 0 errors; older 256K references are 69% to 78% in both rounds; the 12.5-point drop inside this run
 (2.2 standard errors) is not explained yet and the agent that owns the gates is reading the byte check and the per-prompt
 sources. Not adopted until that is answered.
+
+### 2026-12-22 13:55 UTC: fused draft kernels behind PP8: gate report (hold), unfused 256K control started; early close on the host-pool tree started
+
+**Gate table of the fused draft kernels behind a PP8 prefill** (`muse-main-pd-pp-draftk` @ `a217153ba9`; background agent; measured).
+
+| Gate | Run | Result | Verdict |
+|---|---|---|---|
+| Unit tests, ruff | container | 74 passed on the branch (68 on base), no new finding | pass |
+| Step parity on device | `j-7534ff5d-2631-4ad2-b8b0` | 992 steps: draft tokens equal 97.6%, first slot 99.1%, candidates shared 96.7%, 0 outside | pass |
+| GSM8K | `j-e350f2b6-6bd2-4c22-acbb` | 97.57% of 1,319 (bar 96.7%) | pass |
+| 130K rounds | `j-5bab0be1-3ba7-48f8-8b19` | 84.9% right (cached rounds 84.3%), 0 mismatched pages on 8 stages, 0 errors | pass |
+| 130K and 256K probe | same, `j-add3c92c-c8b4-4d15-b91c` | one first-slot pick outside the reference candidates in 590 steps, both times (bar 0) | missed (accept length equal within 0.1%: I do not treat it as blocking) |
+| 256K byte check, errors | `j-add3c92c-c8b4-4d15-b91c` | 0 mismatched, 0 unknown pages on 8 stages; 0 request errors | pass |
+| 256K answers | same | computed round 80.6% (58 of 72), cached rounds 68.1% (147 of 216); paired over the 12 prompts −0.75 right of six (se 0.33) | **open: no unfused run of this size exists** |
+| AgentX pair, 56 lanes | nap `ppdkf56` / `ppdkc56` | tok/s per chip +0.2% (predicted +2% to +6%), full-batch rows +5.0% (predicted +8% to +16%), rows 1 to 4 +16.0% | missed |
+| Device time outside the verify at 16 rows | same | 6.19 against 6.66 ms (predicted 1.0 to 1.5) | falsifier fired |
+
+- The 256K drop is not tied to one source of the KV: right share by where the prefill found the prefix is 74.0% (stage store,
+  16 requests), 70.4% (computed again, 9), 59.5% (host, 7), 54.2% (chips, 4). Two prompts carry 17 of the 27 answers lost
+  (prompt 10: 5 right computed, then 2, 2, 1, the same repetition loop three times; prompt 4: 6, then 4, 3, 4). Accept length
+  by round 2.95 / 2.98 / 2.86 / 2.96.
+- The fused draft program takes 6.07 ms at 16 full-window rows against 1.13 ms at 16 short rows and 1.35 ms behind SP+EP (fp8,
+  other cluster): at long contexts the bf16 draft pool costs most of the gain. Not separated from the copy-ahead both arms
+  carried.
+- **Decision: hold.** Not adopted, and the combined tree that contains it (`comb-b`) cannot become a default before the 256K
+  question is answered.
+- **Control started** (nap, 12 prompts of 256K, 4 rounds, `HC=12 SGB=32 DHC=40`, no probe): `nkv256u` (base `240c24ee9b`, unfused)
+  and `nkv256f` (fused, a second run of the same arm). Prediction: the unfused arm shows the same shape (cached rounds 62% to
+  75% right, computed round above them); then the drop belongs to PP8 recall at 256K or to the prompt set, not to the kernels,
+  and the kernels pass this gate. Falsifier for the kernels: unfused cached rounds at 78% or more with the fused arm again at
+  70% or less. If both arms drop, the drop itself is the next thing to explain (a cached round answering worse than a computed
+  one with 0 mismatched pages points at what the decode keeps of its own, which the byte check does not cover).
+
+**Early close on the host-pool tree** (`f2eaf5ec5e`, `HC=78 HSF=0.28`, settings `S4`, cap 16; nap 1,500 s): `nhe56`, `nhe64`
+(`ECLOSE=1`), `nheb64` (`ECLOSE=1 PPBUF=1`). Read against `nh56`, `nh64` (25 minutes earlier). Predictions: early close +3% to
++5% requests/s (falsifier under +1%); buffered hand-off on top as written at 13:28 (hand-off share under 15%, requests/s +10%
+to +30%). New fact from the boot logs: the buffered hand-off reserves 9.88 GB of the KV budget on every stage, so the prefill
+chips hold fewer tokens with it; its found-on-chips share will be lower and that cost is part of its result.
