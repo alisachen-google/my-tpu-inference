@@ -14175,3 +14175,25 @@ Reading:
   free (wave of eight, 64 chips). My stale nap chain (long-limit follow-ups, moot) stopped and its deactivated run `n32g3` deleted.
 - Still to come when chips free on us-west8: PP 1P:2D cap 8 at 72 lanes (two stores, the layout where the prefill is the limit), the candidate
   and SP+EP-rules trees at the same hour, the fused-kernel decode at 56 lanes.
+
+### 2026-12-22 09:08 UTC: candidate tree and SP+EP-rules tree committed; forced-recall checks of both submitted on nap (predictions)
+
+- Candidate `muse-main-pd-pp-held` @ `5d9c70d350` (worktree wt-pd-ppheld, on 240c24ee9b): `fe14c509d3` a branch taken back during its
+  push is not counted as held (race in shipped code); `e817fa1bd8` a stored session is the next to leave the stage (SP+EP's next-victim,
+  same helper). Offload test files pass.
+- SP+EP's rule set on PP `muse-main-pd-pp-spep-store` @ `638a6adfc4` (worktree wt-pd-ppspep, on e817fa1bd8): `ec644f948b` the store
+  refreshes what a request matched and no longer hands it back; the prefill keeps its record across the bootstrap and forgets only when the
+  decode's offer ends before a pushed length; `638a6adfc4` SP+EP's trigger through one shared function (push once fewer than 65,536 host
+  tokens are free, then every cold leaf), one request-leaf function, one in-flight cap. With the lead tunable unset it runs SP+EP's trigger;
+  set, the bounded lead. 350 offload tests pass. Full test counts against base to follow.
+- Forced-recall checks on nap (24 prompts of 130K, 4 rounds, prefill host 12 GB a stage; a KV cache change gets this before any AgentX run):
+  `nkvx1` candidate; `nkvx2b` SP+EP rules with the lead bounded at half the small host pool (1,025,408), like for like with the candidate;
+  `nkvx2s` SP+EP rules with SP+EP's trigger.
+- Predictions. `nkvx1`: as `j-a4952523-51f3-4b5a-9cfa` (every push stored, at least 68 of 72 cached-round offers pulled, at most 2 cached-round
+  requests missing more than 50K, cached answers within 3 points of the computed round or above); falsifier 5 or more cached-round recomputes.
+  `nkvx2b`: the same four clauses, and fewer pushes than the candidate's 88 (at most 40: a returned prompt is not pushed again while the
+  store keeps it); falsifier 5 or more recomputes, or any prompt recomputed while the prefill's record said held. `nkvx2s`: the agent expects
+  prompts lost to host eviction before their push is stored; I predict 5 to 30 of 72 cached-round requests recompute; if it passes as the
+  candidate does, that expectation is wrong and the literal trigger is safe at small pools.
+- Nap wave: `npl80` failed at start (its prefill pod's assigned node was not available, terminated by the queue's node controller), deleted
+  and resubmitted 09:04.
