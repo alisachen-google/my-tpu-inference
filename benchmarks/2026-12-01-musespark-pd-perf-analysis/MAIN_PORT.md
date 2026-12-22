@@ -15649,3 +15649,48 @@ Deleted after collection (mine): the four jobs above.
 `dcd54l56` `j-ca0cb2a8-1060-4978-b33a` (56 lanes, cap 16, decode cache 54 / store 38, timed 17:37 to 18:02 UTC; measured): 33,433 tok/s
 per chip, 1.908 requests/s, p90 / p50 interactivity 119.7 / 150.4, TTFT 8.0 / 17.4 s; step time above the median 8.8%; 210
 device-to-host copies a minute. Its control `dcc56` is still running, so no gain is read yet. Deleted after collection (mine).
+
+### 2026-12-22 18:16 UTC: us-west8 wave, rest: same-cluster SP+EP reference; fused draft kernels +7% at 64 lanes; next three submitted
+
+64 lanes, cap 16, us-west8 (measured, one run each; timed 17:23 to 17:51 UTC, `w8f64` 17:44 to 18:10):
+
+| Run | Prefill, tree, decode cache / store | tok/s per chip | Requests/s | p90 / p50 interactivity | TTFT mean / p90 s | Full-batch rate tok/s, mean (p10) | Of SP+EP tok/s per chip |
+|---|---|---|---|---|---|---|---|
+| `w8se64` `j-307c58a7-eb39-425c-95c4` | SP+EP, old tree `d8e228c05f` | 35,948 | 2.013 | 140.8 / 160.6 | 12.0 / 26.7 | 2,436 (2,122) | 100% |
+| `w8c64` | PP, host tree, 30 / 62 | 28,400 | 1.557 | 95.0 / 135.6 | 21.4 / 46.1 | 2,028 (1,250) | 79.0% |
+| `w8d44` | PP, host tree, 44 / 48 | 28,848 | 1.581 | 101.4 / 138.8 | 21.4 / 45.9 | 2,042 (1,286) | 80.2% |
+| `w8d54` `j-96d10178-0a7a-4d01-a9bb` | PP, host tree, 54 / 38 | 29,326 | 1.605 | 100.5 / 137.4 | 20.2 / 40.9 | 2,048 (1,284) | 81.6% |
+| `w8f64` `j-1f832d18-0fe4-4558-bb43` | PP, comb-f `e309465fc5` (+ window fix + fused draft kernels), 54 / 38 | 30,970 | 1.719 | 112.1 / 151.6 | 17.7 / 36.9 | 2,194 (1,493) | 86.2% |
+
+| Gain | Requests/s | tok/s per chip | p90 interactivity | p50 interactivity | Full-batch rate |
+|---|---|---|---|---|---|
+| 54 / 38 over 30 / 62 (`w8d54` / `w8c64`) | +3.1% | +3.3% | +5.8% | +1.3% | +1.0% |
+| comb-f over host tree, both 54 / 38 (`w8f64` / `w8d54`, 20 minutes apart) | +7.1% | +5.6% | +11.5% | +10.3% | +7.1% |
+
+- **Same cluster, same hour, 64 lanes: PP is at 79% to 82% of SP+EP, 86% with the fused draft kernels.** At 56 lanes PP gives 32.7K to
+  33.5K (91% to 93% of SP+EP's 64-lane point) but at p90 115 to 123 against SP+EP's 140.8: SP+EP is ahead on both axes.
+- **Comb-f: predicted "within 3% of `w8d54`"; it is +7.1%: outside the band, on the good side.** The decode's median full-batch step
+  falls from 19.2 to 18.57 ms and the draft program is fused. One pair, 20 minutes apart: a sign, not a size. This is the first time the
+  fused draft kernels show in requests/s (the earlier pair ran them with copy-ahead, which hid them).
+- The 54 / 38 split: +3.1% at 64 lanes, +2.4% at 56: three pairs now, all between +1.5% and +3.1%. Small and consistent; kept as
+  the setting of the next runs, not worth more pairs.
+- **The stall tail is the largest thing left on the PP decode.** `w8f64`: 21.7% of its stepping time is above the median step, 15.4%
+  in steps of 10x the median or more; the wait now sits in the fused draft program (39 s) where it sat in `spec_ops` before: the
+  same wait in whichever small program reads host inputs first. SP+EP's decode on the same cluster: relay stores of 128 ms or more
+  0.15% of device time, PP 5.2% to 6.1%. With the tail gone the comb-f decode has a fifth more steps at 64 lanes.
+- SP+EP's interactivity lead is the same tail seen from the user's side: p90 / p50 is 0.88 for SP+EP and 0.74 to 0.77 for PP.
+
+Submitted 18:15 UTC on the freed chips (us-west8, cap 16, 54 / 38, 1,500 s):
+
+| Run | Tree, lanes | Prediction | Falsifier |
+|---|---|---|---|
+| `w8f56` `j-320b28db-e890-4eda-bb9d` | comb-f, 56 | requests/s +3% to +8% over `w8h56`, p90 interactivity +5% to +12% | requests/s under +1% and full-batch rate under +3% |
+| `w8h56` `j-4c909461-619b-415d-9315` | host tree, 56 (same-hour control) | within 3% of `w8d54l56` (1.903 requests/s) | |
+| `w8f48` `j-3f48e379-0c65-4dda-abc2` | comb-f, 48 | a curve point at p90 135 to 145: 31.5K to 33K tok/s per chip, 88% to 92% of SP+EP at equal p90 | under 30.5K at that p90 |
+
+Lost: `dcc56` `j-40b3e11d-c769-476b-ba7c` (default cluster, 56-lane control) lost its spot nodes at 18:07 UTC in its timed phase; no
+result, deleted (mine). Its partner `dcd54l56` stays unpaired. Deleted after collection (mine): `w8d54`, `w8f64`, `w8se64` jobs
+are being removed once their logs are saved.
+
+Correction to the 18:0x entry: PP falling from 56 to 64 lanes was not new; the same fall was measured on nap earlier today (1.85 to
+1.92 against 1.54 to 1.62 requests/s). us-west8 confirms it and adds the decode-side counts.
