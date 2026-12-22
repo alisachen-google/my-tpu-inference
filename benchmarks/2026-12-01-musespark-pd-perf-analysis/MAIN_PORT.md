@@ -15734,3 +15734,41 @@ Branch `muse-main-pd-pp-comb-g`, worktree `wt-pd-ppcg` @ `2308126207` = comb-f `
 comb-g passed 1000 failed 9 files 41; comb-f passed 961 failed 9 files 39. The 9 failures are the same by name on both (DeepSeek transfer tests and the
 sliding-window metrics hook); four files cannot be imported in the container on either tree. Not run on chips: it waits for the
 two recall checks of the landing fix (`w8kvland`, `w8kvland256`), then gets its own one-at-a-time check before any AgentX run.
+
+### 2026-12-22 18:55 UTC: 256K recall check of the bounded landing: clean, inside its band, but it does not yet show that anything was cut
+
+`w8kvland256` `j-d3357067-4c39-497f-bf77` (tree `wt-pd-ppland` @ `04e74c0f7d`; 12 prompts of 261,556 tokens, 4 rounds, 8 at a time,
+prefill pool 1M; measured), against the two nap runs of the same check (`nkv256u` base tree, `nkv256f` fused draft kernels):
+
+| | `w8kvland256` | `nkv256u` | `nkv256f` |
+|---|---|---|---|
+| Right, computed round | 61.1% (44 of 72) | 63.9% (46) | 56.9% (41) |
+| Right, cached rounds | 63.9% (138 of 216) | 73.1% (158) | 69.4% (150) |
+| Wrong of stated, cached rounds | 24.6% | 19.8% | 22.3% |
+| Failed requests / tracebacks / tree assertions | 0 / 0 / 0 | 0 / 0 | 0 / 0 |
+
+| Paired over the 12 prompts, right a prompt | against `nkv256u` | against `nkv256f` |
+|---|---|---|
+| Cached rounds (of 18) | -1.67 (se 0.79), 7 lower / 3 equal / 2 higher | -1.00 (se 1.41), 6 / 2 / 4 |
+| Computed round (of 6) | -0.17 (se 0.47) | +0.25 (se 0.45) |
+
+- Pushes: 47 started, 47 stored; 23 pulls completed, the pulled prefix found at admission 23 of 23. Within the run a cached round
+  does not answer worse than the computed one (63.9% against 61.1%), and requests whose prefix was recalled from the store answer
+  like those computed again (65.2% against 64.3%).
+- Against its logged criteria (cached rounds 62% to 78%, no failed request, no traceback, every room completes): **passes, at the low
+  edge**. The cached rounds sit 2.1 standard errors under one control and 0.7 under the other; the two controls differ from each
+  other by as much. The eight-at-a-time form of this check has a spread of that size (logged 15:14), so this is not read as a drop.
+- **Where the cut applies in this check:** only the computed round moves whole prompts (1,022 pages, four or five parts each); in a
+  cached round the decode already holds the prefix on its chips and the closing transfer carries the suffix (read; being confirmed).
+  The computed round is level with both controls. So the cached-round difference cannot come from the cut.
+- **Two gaps in the check itself, both mine:**
+  1. Neither engine logs how many transfers a room took. The run is clean, but nothing in its logs proves a transfer was cut. A
+     counter line is being added (decode: rooms, transfers, pages, largest transfer, restores, pieces; at most one line a minute).
+  2. Neither recall check makes the decode restore a prefix from its host cache: its chip pool (6.67M tokens) holds every prompt of
+     both checks. The second commit (restore in pieces) is therefore untested on chips. A check with a capped decode pool is needed
+     before any AgentX run; the setting is being read from the code.
+- Deleted after collection (mine).
+
+Freed chips, us-west8: `w8f60` `j-1936793d-526a-4d80-87b7` (comb-f, 60 lanes, cap 16, 54 / 38, 1,500 s), to find where PP's curve turns with the
+fused kernels, in the same hour as `w8f56` and `w8f48`. Prediction: between `w8f56` and `w8f64` on both axes (requests/s 1.80 to
+1.95). If it is 2% or more above `w8f56` in requests/s, the turn is past 60 lanes and 56 is not PP's best point.
