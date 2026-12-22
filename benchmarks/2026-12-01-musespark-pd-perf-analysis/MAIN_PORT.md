@@ -13973,3 +13973,32 @@ measured, one run), against the 64-lane run of the same tree `j-800d0436-cc0f-4c
 `j-2ba6c144-db8c-448d-a2cc` (cap 32, long limit 3, short bound 7,168): the client aborted at 1,662 s with 416 of 4,155 requests failed, all
 connection errors to the prefill pod from 07:30:51; the prefill's log ends at 07:29:59 with no traceback. No data point; its first 26 minutes
 can be read against the control on an equal window.
+
+### 2026-12-22 08:06 UTC: long-transfer limit 3 at cap 32: the second pair has the opposite sign; not adopted
+
+us-west8, cap 32, 64 lanes, same hour (timed phases 07:02:54 to 07:48:16 and 07:06:12 to 07:51:37; measured):
+
+| | Control `j-f74be2bc-2c7d-405c-815d` | Long limit 3 `j-ac14dc44-7f39-4967-91e3` | Change |
+|---|---|---|---|
+| Tok/s per chip | 38,109 | 37,197 | -2.4% |
+| Requests | 6,126 | 5,946 | -2.9% |
+| Interactivity p90 / p50 | 90.5 / 103.6 | 88.4 / 102.8 | -2.3% / -0.8% |
+| TTFT mean / p90 | 6.8 / 16.7 s | 8.0 / 18.4 s | +17.6% / +10.2% |
+| Decode rows running (cap 32) | 22.0 | 21.5 | |
+| Waiting for pre-allocation | 4.9 | 7.2 | |
+
+- Prediction for this pair: requests +2% to +7%; falsifier: within 1.5%. Result -2.9%: falsified. With the first pair (+3.1% tok/s, +5.3%
+  requests) the two pairs average +0.3% tok/s and +1.2% requests, inside the 3% run noise of this cluster. The first pair's gain was noise,
+  which is also why its mechanism did not show. The limit stays unset; no default is changed.
+- The 20-slot and short-bound variants produced no data (two node evictions and one in boot). Not rerun: the effect they would refine is not there.
+- Jobs deleted after collection (mine): `j-f74be2bc-2c7d-405c-815d`, `j-ac14dc44-7f39-4967-91e3`, `j-2ba6c144-db8c-448d-a2cc`, `j-fd135028-2d29-483b-8787`.
+
+### 2026-12-22 08:06 UTC: credentials renewed 07:59; PP8 40-lane point on the dash; fix tree at 48 and 56 lanes submitted (predictions)
+
+- `j-fd135028-2d29-483b-8787` published (28,444.6 tok/s per chip at p90 147.69) and tagged onto `alisachen-muse-tpu7x-pd-frontier-pp8-prefill`.
+- Running since about 07:55 (boot): trio `j-122c1705-c700-485c-ae12`, `j-e3507635-00ba-4475-8d64`, `j-65bbe02d-aa29-4905-839f`; forced recall `j-a4952523-51f3-4b5a-9cfa`.
+- New, tree 240c24ee9b (push-lead fix at its default), 1P:1D, cap 16, 24 transfer slots as the trio: `ppb48` = `j-0392c9c0-c4d8-487f-9072` (48 lanes),
+  `ppb56` = `j-c0ec52fd-ecae-4e6d-a20b` (56 lanes).
+- Predictions, from the 40-lane run scaled by lanes (a lane's cycle was 26.5 s there) and bent for the decode's slower rows: 48 lanes 31K to
+  34.5K tok/s per chip at p90 135 to 147, found 95.5% or more; 56 lanes 33K to 38K at p90 120 to 138, found 94.5% or more. Falsifiers: 48 lanes
+  under 29.5K or found under 94%; 56 lanes under the 48-lane run.
