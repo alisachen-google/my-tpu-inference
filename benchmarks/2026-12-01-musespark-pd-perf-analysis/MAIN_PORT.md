@@ -15350,3 +15350,31 @@ same-hour pair come before any use.
 | `dcd54c24` | 64, 24 | 54 / 38 | requests/s +8% or more on the control; full-batch rate +5% or more | requests/s under +3% |
 
 Ids: `dcc64c24` `j-4cc85188-a060-4e0b-abff`, `dcd54c24` `j-99ecd0d7-dcb2-4624-a3b9`.
+
+### 2026-12-22 16:40 UTC: the decode's deficit has a part that does not depend on traffic; two probes for its cause replace the 72-lane pair
+
+Full-batch rate (16 rows) by what is going on around it, from `repro/decslow.py` (measured):
+
+| | SP+EP `nse16` | PP `nc56` | PP `nc64` |
+|---|---|---|---|
+| 0 to 3 transfers in flight | 2,477 tok/s | 2,324 (−6.2%) | 2,120 (−14.4%) |
+| No request waiting for a pre-allocation | 2,490 | 2,250 (−9.6%) | 2,321 (−6.8%) |
+| No store page landed in the 3 s before | | 2,248 | 2,131 |
+| 901 or more store pages landed in the 3 s before | | 2,120 (−5.7% on "none") | 2,044 (−4.1%) |
+| Batches under 0.8 of the median | 3% | 20% | 28% |
+
+- With little going on the PP decode is still 6% to 10% under SP+EP's. `spec_ops` by batch size (it selects verify rows and builds
+  the draft inputs: integer work): behind SP+EP 0.22 to 0.44 ms at every batch size; behind PP 0.41 ms at one row, 0.5 at four,
+  1.0 to 1.3 at six to twelve, 1.6 at sixteen. Something on the PP decode makes a host-fed program slower as the engine gets busier.
+- Two candidates I can separate: (a) the bf16 draft KV pool (PP only); (b) the stage store living in the decode's process (PP only:
+  landings, offers and pulls run on the decode host while it steps).
+
+| Probe (default cluster, 1,500 s, cap 16) | What it changes | If this is the cause | If not |
+|---|---|---|---|
+| `dcsebf`: SP+EP, draft KV pool bf16 on both engines, 64 lanes | only the draft pool's dtype, on the reference engine | `spec_ops` at 16 rows 1.2 ms or more, draft program 2.0 ms or more (0.35 and 1.62 with fp8) | 0.5 and 1.8 ms or less |
+| `dcnost`: PP host tree, decode-DRAM offload switched off on both engines, 56 lanes | no stage store, no pushes, no pulls | `spec_ops` at 16 rows 0.6 ms or less | 1.2 ms or more |
+
+- `dcnost` is a measurement of what the store costs the decode per step, not a proposal to run without the offload; its throughput is
+  not read (found share falls without the store).
+- Program times in ms are compared across clusters (same chips, same programs); throughputs are not.
+- Deleted to make room, both still in the queue, never admitted: `dcc72` `j-dbc4811b-0811-4039-8ec3`, `dcd54l72` `j-e55f85a2-2d7e-4c98-a0d7`.
