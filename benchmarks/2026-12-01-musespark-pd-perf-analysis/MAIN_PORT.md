@@ -14221,3 +14221,24 @@ Submitted on nap 09:16:
   `j-a4952523-51f3-4b5a-9cfa`).
 - `nkvwb`: forced recall on the write_back tree. Prediction: every stage logs the 1,048,576-token window at boot, the four recall clauses
   hold, no hang. Falsifiers: a stage without the window line, a ready-count or digest assertion, a hang, 5 or more cached-round recomputes.
+
+### 2026-12-22 09:30 UTC: fused draft kernels behind a PP8 prefill: device check passed except the GSM8K score (rerun)
+
+`j-7534ff5d-2631-4ad2-b8b0` (us-west8, tree wt-pd-ppdraft @ `a217153ba9`, GSM8K 1,319 at 64 in flight, cap 16, parity probe on 1,000 steps;
+measured, one run):
+
+| Check | Result | Bar |
+|---|---|---|
+| Boot on the decode's bf16 draft pool | 31 bf16 weight copies a rank, fused programs ran, no refusal | boots |
+| Draft tokens equal to the unfused forward, 992 served steps | 97.6% | 95% |
+| First slot equal | 99.1% | 98% |
+| Candidates shared | 96.7% | 95% |
+| First-slot picks outside the reference candidates | 0 | 0 |
+| Device time a step outside the verify, 16 running | 1.13 ms (unfused behind PP8 3.29 ms, fused behind SP+EP 1.35 ms) | 1.7 ms |
+| Accept length | 3.238 | 3.23 to 3.33 |
+| GSM8K | not measured: the harness cut answers at 500 tokens (1,309 of 1,319 ended before the answer line) | 96.7% |
+
+- Running since 09:28 on us-west8: 130K rounds with the page byte check and the probe `j-5bab0be1-3ba7-48f8-8b19`, GSM8K at 8,192 tokens
+  `j-e350f2b6-6bd2-4c22-acbb`, then the 256K rounds; the AgentX pair at 56 lanes follows all three.
+- Step time: 2.2 ms less a step at 16 rows of about 20 ms: the decode's at-cap rate should rise about 10%, as on SP+EP.
+- Scratch disk was at 537 MB free at 09:26; my engine-log copies of Dec 19 and 20 removed (analyses are in this log), 7.5 GB free.
