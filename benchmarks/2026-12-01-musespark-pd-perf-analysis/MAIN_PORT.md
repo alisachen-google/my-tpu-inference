@@ -14365,3 +14365,62 @@ Submitted 10:01 to 10:03:
   pre-allocations under 0.3 of the decode pool at the mean, p90 unchanged (92 to 100) because the decode gaps remain. Falsifier: under
   26K, or found under 94.1%.
 - `nkvx2c` (nap): forced recall on X2 @ `1e78067e4f` with lead 1,025,408, so the commit an AgentX run would use has its own check.
+
+### 2026-12-22 10:16 UTC: PP at 48 lanes: 30,588 tok/s per chip at p90 131.0 (best PP point so far); the 56-lane run lost to a node eviction; what the store held but could not offer
+
+`j-0392c9c0-c4d8-487f-9072` (us-west8, 240c24ee9b, 1P:1D, cap 16, 48 lanes; measured, one run; timed phase 09:17:58 to 10:03:18):
+
+| | Value | Prediction (07:5x) |
+|---|---|---|
+| Tok/s per chip | 30,588 | 31K to 34.5K: missed by 1.3% |
+| Interactivity p90 / p50 | 131.0 / 175.1 | 135 to 147: missed by 3% |
+| Requests/s | 1.628 | |
+| TTFT mean / p90 | 6.5 / 11.6 s | |
+| Prompt tokens found | 95.1% | 95.5% or more: missed |
+| Admissions missing more than 50K, per 100 | 2.8 (125) | |
+| Lanes inside the server, mean | 20.0 of 48 | |
+| Prefill devices with a forward in flight | 66.3% | |
+| Decode rows running; at cap | 10.2 of 16; 18% of lines | |
+| Waiting for pre-allocation, mean | 0.1 | |
+| Decode step at 16 rows, mean / plain | 23.5 / 22.2 ms | |
+
+- PP curve on us-west8 at cap 16 so far (measured, one run each): 40 lanes 28,445 at p90 147.7 (`j-fd135028-2d29-483b-8787`, tree before the
+  lead fix); 48 lanes 30,588 at 131.0; 64 lanes 26,807 at 92.5 (`j-65bbe02d-aa29-4905-839f`, lead 1.6M, store 57 GB). SP+EP on the same
+  cluster: 38,192 at 119.2 (cap 20) and 38,662 at 106.8 (cap 24). At p90 131 PP stands at about 80% of SP+EP (SP+EP value interpolated).
+- At 48 lanes neither engine is the limit: 28 of the 48 lanes are outside the server (17.2 s a cycle of 29.5 s is the client's gap between
+  turns), the prefill is in a forward 66% of the time and the decode is at cap 18% of the time. The point needs more lanes; with 64 the
+  working set passes what host and store hold, giant recomputes fill the pipeline and requests wait for pre-allocation (33.8 s in the
+  server a request against 12.3 s). The decode gaps of the previous entry do not appear here (no request waits for pre-allocation), which
+  ties them to that wait.
+- Published, tagged to the PP sheet of `d-98daa381-510e-4d1f-8641`, deleted (mine).
+- `j-c0ec52fd-ecae-4e6d-a20b` (56 lanes) and `j-b6ce984d-48ca-4c4f-a678` (larger store) were evicted with their nodes at 09:59:13 and
+  09:59:17 (EvictionByEvictionAPI); the 56-lane run was 3 minutes from its end and failed on the retry, the larger-store run restarted
+  from the beginning. us-west8 has no free chips since: `j-f50d21d3-fd12-476c-bd71` (1P:2D) and `j-6e399112-8bf9-4a99-8c10`
+  (combined) wait in the queue.
+
+**What the store held and could not offer (`j-65bbe02d-aa29-4905-839f`, timed phase; measured by joining the store's answer with the
+admission):**
+
+| Store's answer at bootstrap | Admissions | Missing at admission, M tokens | Of that, in the store, M tokens |
+|---|---|---|---|
+| Nothing stored of this prompt | 2,739 | 23.3 | 0 |
+| Pages stored, no window to resume from | 365 | 6.5 | 4.9 |
+| Offered | 830 | 4.6 | 1.0 |
+
+- 34.6M tokens were missing in all (5.9% of 583.5M). About 13.9M of it is misses under 50K an admission (mostly the new tokens of each
+  turn) and 4.1M is new prompts, so about 16.6M (2.8 points) is recoverable; 4.9M of that (0.84 points) sat in the store behind a missing
+  window: 29 admissions had the whole prompt stored and recomputed 131K tokens each, 13 forked from a stored branch.
+- A prefill resumes only where a sliding-window state ends. A push carries the window at its end and those at node ends inside it, one
+  per 32,768 tokens; a prompt computed cold in one piece has none inside, and the store drops a window a later one of the same stretch
+  supersedes. A sibling request that parts from a stored branch therefore finds pages and no window. An agent is classifying the 42 cases
+  and building the fix (branch `muse-main-pd-pp-win`); the store uses 104 to 157 of its 365 window slots at the median, so there is
+  room to keep more.
+
+**Idle host RAM on the PP prefill**: every stage reserves the same host pool and the last stage also holds the draft pool, so stages 0 to
+6 leave about 24 GiB each unused (170 GiB; pod at 729 of 900 GiB). Sized per stage the host pool could reach about 12.2M tokens with the
+present layer split and about 13.5M with 8,8,8,8,8,8,8,6 (estimates; SP+EP holds 13.67M). An agent is finding what exactly ran out at
+HC=66 and how to size the stages (branch `muse-main-pd-pp-host` if code is needed).
+
+Submitted 10:13 to 10:15: `cmb56` = `j-8ce1e66e-738a-48da-9c6a` (us-west8, queued): the combined settings (lead 1.6M, store 11.04M,
+12 slots + 3 long) at 56 lanes, replacing the lost run. Prediction: 31K to 35K tok/s per chip at p90 105 to 125, found 95.5% or more.
+On nap, 1,500 s screens of the same settings: `npcmb` (64 lanes), `npcmb56` (56 lanes), to read against `npc`.
