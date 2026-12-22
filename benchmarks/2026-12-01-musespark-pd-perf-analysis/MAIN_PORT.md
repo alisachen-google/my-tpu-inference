@@ -15591,3 +15591,55 @@ logged at 17:2x.
 |---|---|---|---|
 | `w8kvland`: one at a time, 24 prompts of 130K growing 100 pairs a round, 6 rounds, pool 1M | lead 1.6M, store 62 GB, 16 pages a window, HC 78 / 0.28 | right answers within 10 of the 542 to 545 of 720 band; every request lands as 2 or more transfers; no failed request, traceback, room timeout or "consumers disagree" | under 530 right, or any failed request or timeout |
 | `w8kvland256`: 8 at a time, 12 prompts of 256K, 4 rounds, pool 1M (the settings of the nap control `nkv256u`: HC 12, store 32, decode cache 40) | 5 parts a request, 8 rooms on 3 slots | cached rounds 62% to 78% right (control 73.1%, fused arm 69.4%), 0 failed, 0 tracebacks | cached rounds under 60%, any failed request, or a room that never completes |
+
+### 2026-12-22 18:06 UTC: us-west8 wave, first four: the decode cache size is not the lever; PP falls from 56 to 64 lanes
+
+PP8 prefill, cap 16, host tree `f2eaf5ec5e`, 1,500 s timed, all four timed 17:22 to 17:49 UTC on us-west8 (measured, one run each):
+
+| Run | Lanes | Decode cache / store GB a rank | tok/s per chip | Requests/s | p90 / p50 interactivity | TTFT mean / p90 s | Step time above the median | Steps of 10x the median, share of stepping time |
+|---|---|---|---|---|---|---|---|---|
+| `w8c56` `j-f350b170-4ec6-4bb6-b05d` | 56 | 30 / 62 | 32,680 | 1.859 | 114.6 / 149.2 | 8.8 / 19.3 | 8.0% | 2.0% |
+| `w8d54l56` `j-8665dbdf-6fc3-45c2-9342` | 56 | 54 / 38 | 33,484 | 1.903 | 122.6 / 151.9 | 7.7 / 16.5 | 6.4% | 0.8% |
+| `w8c64` `j-b5d9c0b9-d33a-4ae0-be9b` | 64 | 30 / 62 | 28,400 | 1.557 | 95.0 / 135.6 | 21.4 / 46.1 | 11.0% | 5.7% |
+| `w8d44` `j-30967db2-1156-4ab7-9f8f` | 64 | 44 / 48 | 28,848 | 1.581 | 101.4 / 138.8 | 21.4 / 45.9 | 17.2% | 11.5% |
+
+| Gain of the larger decode cache | Requests/s | tok/s per chip | p90 interactivity | Device-to-host copies a minute |
+|---|---|---|---|---|
+| 56 lanes, 54 / 38 over 30 / 62 | +2.4% | +2.5% | +7.0% | 206 against 197 (+5%) |
+| 64 lanes, 44 / 48 over 30 / 62 | +1.5% | +1.6% | +6.7% | 300 against 284 (+6%) |
+
+Judged against what was logged:
+
+- **64 lanes, 44 / 48: predicted +8% to +20% requests/s, falsifier under +3%: falsified** (+1.5%). The copies did not fall by a third
+  either (they rose 6%). A larger decode cache does not remove the copies or the tail; the split between the decode's cache and the
+  stage store is not a lever worth more runs. (`w8d54`, 64 lanes at 54 / 38, still to come; I expect the same.)
+- 56 lanes, 54 / 38: predicted +2% to +6%; +2.4% is inside the band and inside one pair's noise (3%): sign only.
+
+**New, and larger than either: PP loses 16% of its requests/s going from 56 to 64 lanes** (1.859 to 1.557, same hour, same settings).
+
+| `w8c56` against `w8c64` | 56 lanes | 64 lanes |
+|---|---|---|
+| Lanes with a request in the server, mean | 28.4 | 45.3 |
+| Prefill: admission queue at a step | 1.9 | 11.5 |
+| Prefill: devices in a forward / in any program | 59.7% / 88.1% | 59.3% / 86.9% |
+| Prefill: new tokens computed a second | 9.9K | 9.9K |
+| Prefill: found on chips / loaded from host (tokens) | 94.4M / 284.8M | 46.6M / 283.4M |
+| Decode: waiting for pre-allocation / landed and waiting for a row, mean | 0.4 / 6.0 | 9.0 / 10.4 |
+| Decode: rows running, mean (log lines) | 11.2 | 10.3 |
+| Decode: full-batch rate, tok/s (16 rows) | 2,216 | 2,028 (-8.5%) |
+| Decode: at cap with requests waiting / below cap with requests waiting for pre-allocation | 59.6% / 3.5% | 64.6% / 13.9% |
+| Decode: pages freed a minute | 22,949 | 37,865 |
+| Decode: relay stores of 128 ms or more, share of device time | 1.35% | 5.19% |
+
+- At 64 lanes the decode is the bound and it gets **worse** under the load, in two ways: its full-batch rate falls 8.5% (the stall
+  tail grows with the landings in flight), and it spends 13.9% of the phase below its cap with nine requests waiting for their pages
+  (3.5% at 56 lanes): pages for a new request come from evicting the decode's cache of served requests, 65% more pages a minute.
+- The prefill does the same work in both runs (same forward share, same new tokens a second); its queue is the decode's back-pressure.
+- So the two things the PP decode does and the SP+EP decode does not (land a request in one copy; cache what it served and write
+  it back to host before freeing) are what bend PP's curve down where SP+EP's still rises. Fix B takes the first. The second was
+  tried alone (`ndf56`: decode frees at finish, -22% to -29%) on a tree where the whole prompt then landed as one copy of up to
+  3 GB; with bounded parts that cost may be gone. **Candidate after B's checks: B + decode frees at finish** (the SP+EP mechanism
+  end to end), its own recall check first.
+- Until then PP's best point is at 56 lanes, not 64: comparing PP at 64 lanes against SP+EP at 64 overstates the gap.
+
+Deleted after collection (mine): the four jobs above.
