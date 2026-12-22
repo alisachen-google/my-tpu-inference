@@ -13927,3 +13927,13 @@ prefill held as much; 202 pulls = 51.2M tokens. PP8 `j-800d0436-cc0f-4c98-9454` 
 - Replay requested from the background agent on this run's arrivals: as run; lead 2.78M and 1.6M; SP+EP's rules literally; SP+EP's store
   rules with a bounded lead; next-victim only; the same with the store at 17.4M and 10.5M tokens (rule against size); and the prefill told
   of the store's evictions. The variant closest to SP+EP's rules that is not worse than the lead fix gets built, unit tests first.
+
+### 2026-12-22 07:32 UTC: credentials expired; what waits on them
+
+- The user's ADC on the VM stopped refreshing between 07:08 and 07:30 UTC (reauthentication required; file from 2026-12-21 22:36). cdk and
+  kubectl fail; reading job outputs with gsutil still works. A waiter installs the renewed file from the handoff path and deletes the bucket
+  copy. Running and queued jobs are not affected.
+- Waiting on it: publish and tag of finished us-west8 runs, any new submission (the decode draft-kernel device check, PP tuning runs), deleting
+  finished jobs. Not waiting: collecting finished runs from their output folders, the replay of SP+EP's rules, the audits.
+- At 07:32 by the output folders: the trio and the forced recall have not started (no output yet), the PP 40-lane run and the three cap-32 runs
+  have not written results yet.
