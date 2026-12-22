@@ -14042,3 +14042,19 @@ Store windows (measured, decode log): with the store full it used 157 of 365 win
 (`j-fd135028-2d29-483b-8787`) and 104 (169 max) at 64 lanes (`j-800d0436-cc0f-4c98-9454`). The recipe's one window per 80 pages was set from
 an 84-lane run that ran out at one per 128; on these runs about half of the window memory (43% of the store) is idle. One per 128 pages would
 hold 34,816 pages (+19%) in the same memory. Held as a sizing arm after the rule comparison.
+
+### 2026-12-22 08:17 UTC: correction to the build plan: one SP+EP rule carries over alone, the held rule belongs with the store order
+
+Reading the code for the build showed that SP+EP's held rule cannot be added to the PP prefill while the PP store keeps its own order:
+- The PP store hands a matched branch back to the request and drops it first; the prefill therefore forgets it at bootstrap and proposes it
+  again before dropping it (the decode answers "already held" without reading when the copy is still there). SP+EP's held rule (a returned
+  branch is not pushed again at its length) is the opposite half of SP+EP's store order (a matched branch is refreshed and kept). Taking one
+  without the other leaves the prefill believing in a copy the store has already let go.
+- The replay's +0.4 for "next-victim + held rules" was noise, and its model gave the PP path a missing-prefix decline the code does not have:
+  a PP push always offers the whole branch and the decode reads only the pages its store lacks.
+- So the trees are: candidate = lead fix + next-victim (and a race found on the way, below); test arm = candidate + one commit that changes
+  both sides of the rule together (store refreshes a matched branch; prefill keeps its record across the bootstrap, records a recall, and
+  forgets when the decode's offer shows fewer pages than it believed). The live comparison of the two is the test of the user's request.
+- Race in shipped code, found while reading: a request takes a branch back while its push is in flight and the landing has already committed;
+  the prefill then records the branch as covered although the store has just handed it back, and a leaf that does not grow is never proposed
+  again. Fixed in the candidate as its own commit with a test.
