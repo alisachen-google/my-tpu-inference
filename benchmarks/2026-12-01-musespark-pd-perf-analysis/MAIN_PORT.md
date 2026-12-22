@@ -15726,3 +15726,11 @@ Moves: `w8sepp` deleted after collection (mine). The write-back fix's recall che
 `w8kvwb2` `j-cd026bb8-67d1-4668-9492` (tree `wt-pd-ppwb2` @ `f369916b58`, same settings and criteria as logged for `dckvwb2`);
 `dckvwb2` `j-941ff34e-b349-4bf1-8622` and `dcse64` `j-fc87f576-f777-4ff0-8479` deleted in the default cluster's queue (mine; 54
 workloads pending there, and the us-west8 pair already answers the same-tree question). `dcsepp` runs on.
+
+### 2026-12-22 18:48 UTC: comb-g built (comb-f + bounded landing), unit tests equal to its base
+
+Branch `muse-main-pd-pp-comb-g`, worktree `wt-pd-ppcg` @ `2308126207` = comb-f `e309465fc5` + the two bounded-landing commits
+(cherry-picked clean; not pushed). Transfer, offload, cache and draft unit-test files, one file a run in the container (measured):
+comb-g passed 1000 failed 9 files 41; comb-f passed 961 failed 9 files 39. The 9 failures are the same by name on both (DeepSeek transfer tests and the
+sliding-window metrics hook); four files cannot be imported in the container on either tree. Not run on chips: it waits for the
+two recall checks of the landing fix (`w8kvland`, `w8kvland256`), then gets its own one-at-a-time check before any AgentX run.
