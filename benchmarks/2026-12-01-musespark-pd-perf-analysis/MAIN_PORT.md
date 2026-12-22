@@ -14500,3 +14500,40 @@ scheduler thread waits for it.
 ended with "Server disconnected" and the client aborted. No traceback in either engine log; the prefill showed 0 running, 22 queued and
 22 to 36 requests in bootstrap with the chip pool 5% to 19% full, computing 2K to 3K tokens a step; the decode was nearly idle.
 Prediction (requests/s 0% to +6%) falsified: the arm does not run. Cause not found; 32 stays. Jobset deleted (mine).
+
+### 2026-12-22 10:57 UTC: "stored but no window": the cases classified, a fix for 3.7M of the 4.9M tokens built; nap control screen
+
+**Classes (agent report; `j-65bbe02d-aa29-4905-839f`, timed phase, measured):** 41 admissions recomputed more than 8K tokens the store
+held, 4.9M tokens.
+
+| Class | Admissions | Tokens recomputed | Covered by the fix |
+|---|---|---|---|
+| A. The request leaves the stored branch inside its last window (1 to 2 pages before the end). The push had brought the window of the turn before; the store dropped it at commit as superseded by the end window | 15 | 2.52M | yes |
+| B. The same, but the push brought only the end window: the turn before ended 3 to 7 pages before the end, where the prefill does not send a window | 8 | 1.21M | yes, while the prefill still holds that window |
+| C. Sub-agent first turns that fork from another conversation's branch | 11 | 0.71M | no |
+| D, E. Leaves more than 8 pages before the end | 7 | 0.44M | no |
+
+- A and B are the next turn or a sibling call of a branch the prefill had pushed whole 46 to 361 s before and then dropped; the request
+  recomputed the whole prompt, up to 373K tokens. No case of an end window gone, none of window slots short (178 of 416 in use).
+- **SP+EP in the same situation**: an earlier push's window stays on its node until the window pool needs room, and the offer walks up to
+  the first node whose pages and window are whole. So SP+EP resumes at the previous pushed length; the PP store dropped that window at
+  once. This is the difference behind class A, and the fix gives PP SP+EP's rule.
+- **Fix**: `d4e8668e5b` on `muse-main-pd-pp-win` (from 240c24ee9b). Store: a superseded window stays while window slots are idle and
+  is given back, least recently used first, before any branch is evicted for a window; a window an offer holds is never given back;
+  overlapping windows of one path share the pages they share. Prefill: a push also brings every window that ends at a node inside the
+  last window and is whole in host RAM. Decode: reads only the window pages the store lacks. Unit tests 1,215 passed / 10 failed / 4
+  collection errors against 1,200 / 10 / 4 on the base, same failing list; a new test pushes a 14-page branch whose turn before ended at
+  12 pages and checks a prompt sharing 13 pages is offered 12 pages and the window of pages 8 to 11.
+- C, D and E need the prefill to keep a window per 32,768 tokens while it computes a long prompt cold: not built.
+- **Prediction at 64 lanes (estimate)**: found 94.1% -> about 94.7%; window slots in use 178 -> 260 to 350; falsifiers: costly cases not
+  halved, `resumed_at_spare` 0, store evictions or `no_room` up.
+- The existing check repeats identical prompts and never reaches a kept window, so two checks run on nap since 10:57: `nkvwin`
+  (24 x 130K, 4 rounds: no regression) and `nkvwing` (6 rounds, every round appends 100 pairs, so each round leaves the stored branch
+  shortly before its end; knob `KVGROW` added to `ppoff_submit_x.sh`, render identical when unset). Pass: answers of every round as
+  round 1, `in_last_window=1` on pushes from round 2, `resumed_at_spare` above 0 from round 3, no recompute of a stored prompt.
+  The AgentX screen of this tree waits for both.
+
+**Nap control screen `npc`** (240c24ee9b, 64 lanes, cap 16, 1,500 s; measured): 23,031 tok/s per chip, 1.326 requests/s, p90 107.7,
+TTFT 30.4 / 62.4 s, found 92.2%, 4.1 admissions per 100 missing more than 50K, prefill in a forward 78.2%, decode 8.6 of 16 rows,
+pre-allocations holding 0.31 of the decode pool at the mean and 0.88 at p90, 27% of full-batch seconds under 0.8 of the median rate. The
+same tree on us-west8 over 2,700 s gave 23,586 and 91.6% (`j-e3507635-00ba-4475-8d64`): the short screen reproduces the full run.

@@ -132,7 +132,8 @@ for t, kv in aw:
     k = 'offer adds >%dK' % (TH // 1000) if gain > TH else ('offer adds 1..%dK' % (TH // 1000) if gain > 0 else 'offer adds nothing (prefill holds as much)')
     dec[(k, d)] += 1
     if r in rdn and rdn[r][1].get('pulled') == '1':
-        pulled += 1; pulled_tok += max(0, gain); lat.append(rdn[r][0] - rd[r][0])
+        pulled += 1; pulled_tok += max(0, gain)
+        if r in rd: lat.append(rdn[r][0] - rd[r][0])
         found = I(kv, 'device') + I(kv, 'host')
         if found >= off - PG * 8: used_ok += 1
         else: used_bad += 1
