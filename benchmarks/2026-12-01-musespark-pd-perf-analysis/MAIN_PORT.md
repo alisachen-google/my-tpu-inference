@@ -15378,3 +15378,34 @@ Full-batch rate (16 rows) by what is going on around it, from `repro/decslow.py`
   not read (found share falls without the store).
 - Program times in ms are compared across clusters (same chips, same programs); throughputs are not.
 - Deleted to make room, both still in the queue, never admitted: `dcc72` `j-dbc4811b-0811-4039-8ec3`, `dcd54l72` `j-e55f85a2-2d7e-4c98-a0d7`.
+
+### 2026-12-22 16:45 UTC: the PP runs and the SP+EP reference do not run the same code base; a same-tree SP+EP control goes in
+
+Found while diffing the two jobs as submitted (`w8se64` `j-307c58a7-eb39-425c-95c4` against `w8c64` `j-b5d9c0b9-d33a-4ae0-be9b`):
+
+- Every SP+EP reference of the last days ran the tree `wt-pd-draftbf16` (`d8e228c05f`). Every PP run ran a tree of the PP branch
+  (`f2eaf5ec5e` and its relatives). Their merge-base is `162ba5de31`: the SP+EP tree is that plus 3 commits (the two decode-kernel
+  ports, which the PP tree also has as `18d95814ea` and `66c08bdfca`, and the fused draft kernels on a bf16 draft); the PP tree is
+  that plus 124 commits, **69 of them upstream commits of 2026-12-16 to 12-20 that the SP+EP tree does not have**.
+- Those 69 touch the decode's step: `sglang_tpu/sampler.py` (139 lines; #2741 sampled-token logprobs, #2892 logits row buckets
+  and distributed top-k), `python/sglang/srt/speculative/eagle_worker_v2.py` (332 lines; #2692), `sglang_tpu/models/muse_spark.py`
+  (114 lines), a new `sglang_tpu/scheduler_extension.py`, "P/D decode admission without host waits", "FutureMap relay, fused step ops".
+- So "the decode behind PP steps 8% slower with little going on" (16:38 entry) is not shown to come from PP: the two decodes ran
+  different code. I compared settings (15:50) and never the trees. Every "PP is at 87% to 89% of SP+EP" of today carries this.
+
+Control: the SP+EP prefill on the PP tree (`wt-pd-pphost` `f2eaf5ec5e`), same job spec as the reference (decode cache 84 GB, 12
+transfer slots, fused draft kernels off, bf16 draft weights), 64 lanes cap 16, 1,500 s. One on each cluster next to an old-tree
+reference of the same cluster: `w8sepp` against `w8se64`; `dcsepp` against `dcse64` (new).
+
+| If the code base is the cause | If it is not |
+|---|---|
+| `spec_ops` at 16 rows 1.2 ms or more and the draft program 2.0 ms or more on the control (0.35 and 1.62 on the old tree) | 0.5 and 1.8 ms or less |
+| full-batch rate 5% or more under the old-tree reference of the same cluster | within 3% |
+| requests/s 5% or more under | within 3% |
+
+- If it is the cause: the gap to close is partly an upstream change, to be found by bisecting the 69 commits on the decode step
+  (the step microbench, 4 chips, minutes each), and PP's own deficit is what remains after it.
+- Either way the PP curve is from now on compared against SP+EP **on the same tree**.
+- Making room (64 chips of mine a cluster): deleted `w8d68` `j-6fe734a6-481d-4449-a5eb` (the 68/24 arm, 14 minutes into its
+  boot), `dcd68l56` `j-39f8b898-a75e-4dcc-861b` (in the queue) and `dcd44l56` `j-c1bda4fc-fa93-4be0-bf0b` (admitted, no pod yet).
+  The 44/48 and 54/38 arms at 64 lanes and the 54/38 pair at 56 lanes stay.
