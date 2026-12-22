@@ -15467,3 +15467,17 @@ are host to host and should not). `dcsebf` is moot for the step (kept for its an
 2. Pre-allocate late: reserve chip pages when the pipeline is about to send, not at arrival; the slot limit (closed: noise) only
    moved the wait because the prefill does not start a request until the decode has reserved for it.
 3. Order the host link: a step's inputs ahead of bulk copies, bulk copies in pieces.
+
+### 2026-12-22 17:03 UTC: forced-recall check of the write-back lock fix goes in (default cluster), in place of the bf16 draft pool probe
+
+- `dcsebf` `j-2ff0bb54-929c-46fe-ab1a` deleted in the queue: the step timeline already answers it (the draft program is not slower
+  behind PP).
+- `dckvwb2`: tree `wt-pd-ppwb2` @ `f369916b58` (write_back on every pipeline stage with the copy-ahead window, fix `c8aee0da73`:
+  a window copy no longer locks its victim's path), one request at a time, 24 prompts of 130K growing by 100 pairs a round, 6
+  rounds, pool capped at 1M tokens, lead 1.6M, store 62 GB with one window per 16 pages, chunk target 300 ms, HC 62.
+- Prediction (from the agent's file, unchanged): every push stored or declined with a reason, every cached round recalled, right
+  answers in the 542 to 545 of 720 band of the three trees checked this way (`nkvd1b`, `nkvd1a`, `nkvd1c`) within 10, no
+  traceback, no exception, no tree assertion ("D-leaf ... has write ... in flight", "demoting node ... while write ... still reads
+  its device slots", "diverged across PP/TP ranks"). Falsifier: any assertion, any failed request, or right answers under 530.
+- Only if it passes: the same-hour pair against the base tree at 56 lanes (pass criteria in the agent's file: locked share within
+  0.08 of the base, admit wait within 1.5 s, hand-off program within 5 ms, requests/s not under the base).
