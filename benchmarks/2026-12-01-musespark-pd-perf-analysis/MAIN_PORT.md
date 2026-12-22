@@ -14128,3 +14128,50 @@ host pool 10.6M, store 43,136 pages with 337 windows; `cand11.py` in the agent's
 - The SP+EP trigger is not the same as a lead equal to the host pool (that pushes from the first request; SP+EP waits until under 65,536
   tokens are free). The test tree gets SP+EP's trigger through one shared function, the lead staying a tunable.
 - Candidate tree so far: race fix committed (fe14c509d3); next-victim written, tests passing, not yet committed.
+
+### 2026-12-22 08:57 UTC: user instruction: as many parallel jobs as possible; PP P/D curve must at least match SP+EP's; gap analysis and levers from past work
+
+**Where a lane's time goes (measured; seconds per request = lanes in a state / requests per second; cap 16, one run each):**
+
+| Per request | SP+EP, 64 lanes `j-471b8079-9af7-4fc3-aac7` (default cluster) | PP8, 40 lanes `j-fd135028-2d29-483b-8787` | PP8, 64 lanes, before the reach fix `j-800d0436-cc0f-4c98-9454` |
+|---|---|---|---|
+| Requests/s | 2.119 | 1.510 | 1.086 |
+| A lane's cycle | 30.2 s | 26.5 s | 58.9 s |
+| Outside the server (the replay's own gaps) | 12.3 s | 17.0 s | 8.9 s |
+| Before decode: queue, prefill, transfer | 11.5 s (waiting for pre-allocation 2.3, in transfer 3.8, rest 5.4) | 3.8 s (0.0, 3.6, 0.2) | 42.5 s (21.5, 17.4, 3.5) |
+| Decoding | 6.4 s (13.5 of 16 rows) | 5.8 s (8.7 of 16 rows) | 7.6 s (8.2 of 16 rows) |
+| TTFT mean | 11.8 s | 4.1 s | 40.6 s |
+| Tok/s per chip at p90 | 39,070 at 148.7 | 28,445 at 147.7 | 19,479 at 103.9 |
+
+Reading:
+- p90 interactivity is the at-cap row rate in both (142 tok/s a row at 16 rows on the PP decode, 158 on SP+EP's): the same cap gives about the
+  same p90, so a PP point matches an SP+EP point when it carries the same requests/s at the same lanes. That needs a lane cycle of 30 s at 64
+  lanes: 11.5 s or less before decode and 6.4 s decoding.
+- At 40 lanes PP needs 3.8 s before decode where SP+EP needs 11.5 s at 64: with its cache working the PP prefill is the faster one. The whole gap
+  at 64 lanes is the 42.5 s before decode (recomputes queueing the pipeline, and requests waiting for a decode slot while the pipeline is idle),
+  plus 1.2 s of decode time (no fused draft kernels, 8 rows where SP+EP runs 13.5).
+- So the gap closes in this order: (1) reach at 56 to 80 lanes (lead fix running, larger store, write_back, next-victim); (2) the wait for
+  pre-allocation, 21.5 s a request with 24 slots: the SP+EP lesson of 2026-12-19 (a slot is held through the whole prefill, cold prompts hold
+  them, pre-allocations for cold prompts evict idle conversations from the decode, the decode drains) applies as it stands, and the PP decode
+  never got the settings that fixed it there (12 slots, 3 long, short bound 7,168); (3) fused draft kernels on the decode (device check booting);
+  (4) the pipeline's own per-step cost: chunk target and requests per step.
+
+**Levers from past work, each now an arm (tree 240c24ee9b = lead fix; 1P:1D, cap 16, 64 lanes unless said):**
+
+| Lever, and where it comes from | Arm | Prediction against its same-hour control | Falsifier |
+|---|---|---|---|
+| Transfer slots 12 + 3 long + short bound 7,168 (+5.3% on SP+EP over eight pairs) | default cluster pair: control `j-b32d4280-8e95-420d-933d`, arm `j-936cfa44-f3c9-4a65-8e79`; nap `npsl` | waiting for pre-allocation down by half or more, tok/s per chip +3% to +10% | tok/s under -3%, or the pipeline idle with requests waiting more than in the control |
+| Chunk target 300 ms (fewer steps a recompute: 21 ms fixed cost a step and stage) | nap `npt300` | requests/s +2% to +8%, TTFT of short turns +0.5 to +1 s | requests/s under -3% |
+| 48 requests in the pipeline (short turns ride beside a recompute; lesson of lpf starvation) | nap `npr48` | requests/s 0% to +6%, short-turn TTFT p90 down | requests/s under -3% |
+| Larger store, one window per 128 pages (pools 80/88 gave +4.6% to +5.4% on SP+EP) | us-west8 `j-b6ce984d-48ca-4c4f-a678`; nap `npst` | cache read +0.5 to +1.5 points, tok/s +3% to +12% | cache read lower than control |
+| Decode's own HiCache 40 GB (fewer long transfers: 91.6% decode cache read at 30) | nap `npd40` | long transfers in flight down, tok/s 0% to +5% | tok/s under -3% |
+| 80 lanes (throughput end) | nap `npl80` | tok/s -5% to +8% against 64 lanes, p90 lower, cache read -0.5 to -1.5 points | tok/s under -10%: reach breaks again |
+| Cap 24 (the curve's next point) | nap `npc24` | p90 105 to 112, tok/s -3% to +3% against cap 16 | |
+| Control | nap `npc` | | |
+
+- nap arms run a 1,500 s timed phase to end inside the queue's 120 minutes (PP boots in about 60 and warms up for 30); they are a screen:
+  one run each, read on equal windows against `npc`, sign and mechanism only. What wins is confirmed with full same-hour pairs.
+- Capacity at 08:51: default cluster 16 chips free (used by the pair), us-west8 4 free (one run of mine queued), gsc no nodes, nap 248 of 256
+  free (wave of eight, 64 chips). My stale nap chain (long-limit follow-ups, moot) stopped and its deactivated run `n32g3` deleted.
+- Still to come when chips free on us-west8: PP 1P:2D cap 8 at 72 lanes (two stores, the layout where the prefill is the limit), the candidate
+  and SP+EP-rules trees at the same hour, the fused-kernel decode at 56 lanes.
