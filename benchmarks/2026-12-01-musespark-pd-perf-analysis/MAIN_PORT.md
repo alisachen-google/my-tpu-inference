@@ -14652,3 +14652,60 @@ under 1.6 (the single PP prefill carries no more than at 1P:1D): then 1P:2D is c
   any use.
 - The AgentX screens that carry the setting (`ndg`, `nstk*`, `nall2`, the draft-kernel pair) were started before this check ended;
   their numbers are read as performance only and nothing with the setting is adopted before the repeat passes. Jobset deleted (mine).
+
+### 2026-12-22 12:31 UTC: second nap wave: write-back and the larger store add up (+12%, found 95.6%); X1 neutral; SP+EP's store rules on the PP store lose 2.5 points; 56 lanes 31.5K at p90 109
+
+All 1P:1D on 8 chips, PP8 prefill, lead 1.6M, cap 16, 1,500 s, timed phases between 11:38 and 12:18 UTC on nap. Measured, one run
+each (a sign and a mechanism, not a size). Gain columns against `nbl`.
+
+| Arm (nap run) | Lanes | Tok/s per chip | Gain | Requests/s | Gain | p90 / p50 | TTFT mean / p90 s | Found | Admissions missing over 50K (tokens) | Prefill in a forward | Decode rows | Prediction | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Control, 240c24ee9b `nbl` | 64 | 24,415 | | 1.388 | | 104.4 / 141.1 | 27.1 / 53.7 | 93.5% | 63 (11.2M) | 70.9% | 9.1 | | |
+| X1 `5d9c70d350` (race fix, next victim) `nx1` | 64 | 24,076 | -1.4% | 1.374 | -1.0% | 105.2 / 142.1 | 27.6 / 62.7 | 93.6% | 63 (10.7M) | 70.6% | 9.1 | | neutral: correctness fixes, no cost |
+| X2 `638a6adfc4` (SP+EP's store order, held rule, shared trigger with the lead) `nx2` | 64 | 22,495 | -7.9% | 1.314 | -5.3% | 108.3 / 148.3 | 31.5 / 70.1 | 91.0% | 100 (17.2M) | 81.2% | 8.0 | found 2 to 4 points lower, requests/s 8% to 25% lower | found -2.5 points as predicted; requests/s loss smaller |
+| Write-back tree `c27c416415` `nwbl` | 64 | 24,003 | -1.7% | 1.368 | -1.4% | 104.9 / 142.4 | 28.3 / 51.4 | 94.3% | 53 (9.1M) | 68.2% | 9.1 | | found +0.8 points, throughput inside the noise |
+| Store 11.04M + slots `npcmb` | 64 | 25,957 | +6.3% | 1.471 | +6.0% | 104.9 / 137.4 | 24.9 / 51.9 | 94.3% | 59 (9.2M) | 66.8% | 9.4 | | as the store alone in wave one |
+| Write-back + last stage 6 layers + store 11.30M + slots `nall` | 64 | 27,431 | +12.4% | 1.515 | +9.1% | 97.7 / 138.9 | 22.6 / 44.4 | 95.6% | 49 (6.1M) | 60.6% | 9.9 | | best 64-lane screen so far |
+| Store 11.04M + slots `npcmb56` | 56 | 31,542 | | 1.790 | | 109.0 / 148.1 | 10.1 / 20.5 | 95.4% | 58 (7.4M) | 63.8% | 10.8 | 31K to 35K at p90 105 to 125, found 95.5% or more | held (found 0.1 under) |
+
+- **Lead 1.6M** against the default lead of wave one (`npc`, 90 minutes earlier, so not a pair): 24,415 against 23,031, found 93.5%
+  against 92.2%; the same direction as the us-west8 trio.
+- **Write-back** (the host holds only what left the chips): host evictions drop from 42.4M to 23.0M tokens and the store turns over
+  every 325 s instead of 212 s. Reach grows by about the chip pool (2.8M tokens). With the larger store on top (`nall`) the found share
+  is 95.6% and the prefill is in a forward 60.6% of the time: the two reach levers add up. The agent's replay had said write-back
+  would not move the found share; measured, it does (+0.8 points alone).
+- **X2** pushes as much as the control (67.0M tokens against 69.1M) but 30.8M of it is already in the store (control 15.8M), so only
+  35.3M new tokens are written (52.1M). The store evicts a branch 86 s after its push (control 154 s) and sessions return after 201 s:
+  61 admissions find their branch "pushed, stored, then evicted" (control 24). Pulls 46 (10.7M tokens) against 116 (25.6M). Two
+  readings: SP+EP's order is wrong for a store that holds whole branches, or the port does not refresh a branch's place in the order
+  when a push finds its pages already there. Not settled; an agent is reading it. Until then X2 is not a candidate, and the PP rule
+  set (base or X1) stays.
+- **56 lanes**: 31,542 at p90 109.0 is the best PP point so far (short screen). The decode is at its cap 48% of the time and only 1.7
+  requests wait for pre-allocation; the prefill is in a forward 63.8%. At 56 lanes the decode limits about half the time, so the
+  decode fixes (copy-ahead, fused draft kernels) and a cap of 20 pay there.
+- All seven jobsets deleted (mine).
+
+**Window fix, forced recall (nap, tree `d4e8668e5b`), measured:**
+
+| Clause | Plain check `nkvwin` (4 rounds) | Growing prompts `nkvwing` (6 rounds, +100 pairs a round) |
+|---|---|---|
+| Pushes started / stored | 88 / 88 | 137 / 137 |
+| Pushes that brought a window inside the last window | 0 (as expected: identical prompts) | 95 with one, 16 with two, 26 with none (round 1) |
+| Host evictions with a stored copy | prefill counter 10,554,624 tokens, the control's figure (my capture missed trace lines) | 129 of 129 |
+| Cached prompts served from cache | 72 of 72; 71 pulls, 1 not finished (control: 1) | 120 of 120 within 2,300 tokens of the prompt's shared length; 118 pulls |
+| Resumed at a kept window (`resumed_at_spare`) | 0 | 20 |
+| Seconds a cached prompt | 4.1 to 5.2 (computed 25.5) | 4.3 to 5.9 (computed 25.2) |
+| Right of asked, cached rounds / computed round | 79.2% / 79.9% | 75.4% / 80.6%; by round 77.8, 77.8, 79.2, 73.6, 68.8% |
+| Wrong of stated, cached rounds | 9.3% | 11.0% (computed round 11.5%) |
+| Tracebacks, exceptions, failed registrations | 0 | 0 |
+
+- The mechanism clauses pass in both. In the growing check the right share falls over the rounds (more values not stated, the same
+  share wrong). I have no reference for how the model answers these prompts as appendices pile up, so the answer clause is not
+  judged yet: a control on 240c24ee9b with the same growing prompts (`nkvbg`) started 12:22. It also shows how much the base tree
+  recomputes in rounds 3 to 6. The AgentX screen of the window fix waits for it.
+
+**Compile archive on nap:** `nstk48` saved both engines' archives (11 parts each; the decode's 10,789 MB in 94 s). Two full-length
+runs (2,700 s, 56 lanes, stack with and without the decode copy-ahead) started 12:30 from it (`nfstk56`, `nfstk56d`). Prediction:
+boot under 40 minutes; falsifier: the engines compile from scratch (no "restored" line) or the boot stays over 50 minutes.
+Also started: the write-back tree with lead 1.6M, store 11.04M and chunk target 300 ms at 56 and 64 lanes (`nwstk56`, `nwstk64`);
+prediction 64 lanes 27K to 30K with found 95.5% or more, 56 lanes 32K to 35K.
