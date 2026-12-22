@@ -15882,3 +15882,57 @@ PP at 56 lanes 96.37% to 96.49%. Requests with 95% or more of the prompt cached:
 | `w8kvchs`, `w8kvchs256` | comb-h, SP+EP, the fast 128K and 256K checks (the write-back fix reaches its window) | level with the earlier SP+EP band of the same form, 0 failed | any failure; cached rounds 10+ right under the band |
 | `mh-spep64`, `mh-pp64` | host tree `f2eaf5ec5e` (no KV code change), matched knobs only, 64 lanes cap 16: PP keeps write_through and a decode that caches (46 + 38 GB) | SP+EP 2.00 to 2.20 requests/s (a replicate of 2.109: the noise); PP 1.45 to 1.62 (1.605 with its own knobs): the knobs alone do not close the gap, 16 running requests may cost a little | PP above 1.75 requests/s |
 | after 00:00 UTC, if the checks pass | comb-h, `spep` / `pp` / `ppt` at 64 lanes, fused draft kernels off on all three, then on for a second pair; 56 lanes next | PP: time above the median at most 8% of stepping time, device-to-host copies 0, full-batch rate +5% to +10%, 1.75 to 1.95 requests/s (83% to 92% of SP+EP) | PP under 1.65 requests/s with the stall share still above 10% |
+
+### 2026-12-22 20:24 UTC: the bounded landing passes its restore-path check; fused draft kernels at 56 and 48 lanes; six runs submitted
+
+**Restore-path recall check (reference 130K form: prefill host cache 12 GB, store 32 GB, one prompt at a time, six rounds, plus a
+decode chip pool capped at 1,048,576 tokens so that the decode restores from its host cache).**
+
+| | Host tree control `w8kvsh` `j-87f23946-fa47-4ac2-a883` | Bounded landing `w8kvsl` `j-9ecc9b46-10e3-401a-98a8` (`b4b1008671`) |
+|---|---|---|
+| Failed prompts / tracebacks / assertions | 0 / 0 / 0 | 0 / 0 / 0 |
+| Pushes proposed / stored | 136 / 136 | 141 / 141 |
+| Right in cached rounds, of 720 | 558 (110, 114, 107, 107, 120) | 558 (109, 114, 107, 108, 120) |
+| Paired over the 24 prompts | | 0.00 right a prompt (se 0.06); 1 lower, 22 equal, 1 higher |
+| Seconds a cached prompt, rounds 2 to 6 | 2.4, 5.1, 2.3, 2.2, 2.3 | 2.4, 5.1, 2.2, 2.2, 2.2 |
+| Landing counters, decode rank 0 | (none in that tree) | computed round: 23 rooms in 46 transfers, 11,730 pages, largest 256, every room in two parts; cached rounds: 101 rooms, 100 host restores in 204 pieces, 50,798 pages, largest piece 256 |
+| Cut counters, first prefill stage | | computed round: 24 of 42 closings cut; cached rounds: 0 of 78 (9-page tails) |
+
+- All criteria logged at 19:1x hold: restores above 0 and no transfer or piece above 256 pages, the prefill cuts, no failure and
+  no "HiCache load_back failed", answers level with the control (falsifier: 20 under the control, `restores=0`, or a piece above
+  256). **The bounded landing and the pieced host restore pass.** The comb-g arm `w8kvsg` `j-48269a52-51aa-411f-b676` is still
+  running.
+- Both arms 13 to 16 right above the 542 to 545 band of the uncapped form: the capped decode pool changes the form, so the
+  comparison that counts is the pair.
+- Harness: the recipe's diagnostic log filter dropped the two counter lines (they are in the fully archived server log, where I
+  read them). `raiden-landing` and `raiden-cut` added to the filter of my recipe file; both arms re-rendered, three container
+  scripts each pass `bash -n`.
+
+**Fused draft kernels at 56 and 48 lanes (comb-f `e309465fc5`, 54 / 38 pools, cap 16, 1,500 s).**
+
+| Run | Lanes | tok/s per chip | req/s | p90 / p50 | TTFT mean / p90 s | Full-batch rate mean (p10) | Median step ms | Time above the median | Client cache-read share |
+|---|---|---|---|---|---|---|---|---|---|
+| `w8h56` `j-4c909461-619b-415d-9315` (host tree, control) | 56 | 33,136 | 1.891 | 122.3 / 152.5 | 8.5 / 17.8 | 2,248 (1,702) | 18.95 | 9.1% | 96.48% |
+| `w8f56` `j-320b28db-e890-4eda-bb9d` | 56 | 34,874 | 1.986 | 134.7 / 163.0 | 7.3 / 15.5 | 2,387 (1,872) | 18.15 | 13.1% | 96.57% |
+| Gain | | +5.2% | +5.0% | +10.1% / +6.9% | −14% / −13% | +6.2% | −4.2% | | |
+| `w8f48` `j-3f48e379-0c65-4dda-abc2` | 48 | 31,526 | 1.796 | 142.7 / 181.1 | 4.2 / 7.8 | 2,301 (1,779) | 18.06 | 12.3% | 96.68% |
+
+- Predictions held: 56 lanes requests/s +3% to +8% and p90 +5% to +12% (got +5.0%, +10.1%); 48 lanes p90 135 to 145 at 31.5K to
+  33K (got 142.7 at 31,526). Second same-hour pair for the fused draft kernels (+7.1% at 64 lanes, +5.0% at 56): a gain of
+  5% to 7% in requests/s, sign settled, size from two pairs.
+- Against SP+EP `w8sepp` (37,770 at p90 143.5, 64 lanes): PP with fused draft is at 92% of its throughput at 56 lanes (p90 134.7)
+  and at 83% at the same p90 (48 lanes, 142.7). SP+EP ran its draft unfused, so this row is not yet a like-for-like comparison.
+
+**Submitted 20:15 to 20:18 UTC (us-west8), predictions in the entry above.** `mh-spep64` `j-ec36aaed-0159-4c67-91eb`,
+`mh-pp64` `j-eca9005b-bed0-44b5-9708` (unchanged tree, matched knobs); `w8kvch` `j-ab99436c-63b3-4315-a035`,
+`w8kvch256` `j-ceaedd19-75a8-4c18-a451` (comb-h, PP, recall checks); `w8kvchs128k` `j-eb6129b7-76db-4354-8a93`,
+`w8kvchs256k` `j-de88939e-ad24-4dd9-b004` (comb-h, SP+EP, fast checks). Deleted after collection (mine): `w8pm16`, `w8h56`,
+`w8kvwb2`, `w8f56`, `w8f48`, `w8kvsh`, `w8kvsl`; `dcsepp` `j-8d54d8e8-036c-4fd5-b4db` deleted while pending on the default
+cluster (its question was answered by `w8sepp`).
+
+**Amendment to the prediction for the matched PP arm (before it runs).** A decode that keeps nothing takes the whole prompt from
+the prefill every turn: 2 requests/s of 140K tokens is 280K tokens a second, in 256-page parts with one transfer in flight.
+`ndf56` landed 164K tokens a second or less as single copies and lost 29%. The comb-h recall check gives the cost directly
+(seconds a cached 130K prompt, one at a time: 2.2 to 2.4 s when the decode restores its own copy). Reading rule: above 4 s a
+cached prompt in `w8kvch`, the landing caps the decode under 2 requests/s and the 1.75 to 1.95 prediction is withdrawn before
+the wave; then the transfers in flight (now 1) are the first thing to raise, as SP+EP lands over 12 slots.
