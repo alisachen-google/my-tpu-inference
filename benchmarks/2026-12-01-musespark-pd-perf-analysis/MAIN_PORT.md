@@ -15519,3 +15519,38 @@ of the excess in `spec_ops` waiting and 28% in pool writes (`index_copy`).
   answers from the code; the fix follows from it.
 - The predictions written at 17:0x for `w8d54` (copies down a third, tail under 11%) stand as written and are now a weaker test:
   fewer evictions also mean fewer restores, which are landings from host.
+
+### 2026-12-22 17:22 UTC: what a pipeline landing does that an SP+EP landing does not: one copy of up to 3 GB a rank through a 4 GiB pinned staging pool
+
+From the background agent's read of `wt-pd-pphost` (`f2eaf5ec5e`), the lines checked by me (read = from code, measured = from a log):
+
+| | SP+EP prefill to TP8 decode | PP8 prefill to TP8 decode |
+|---|---|---|
+| Decode caches the requests it serves | no: `dram_offload_hooks.py:436` sets `skip_radix_cache_insert` (read). Nothing to back up: 0 device-to-host copies | yes, with HiCache backups at eviction and a restore of the host-cached prefix in one host-to-device call at pre-allocation (`raiden_transfer.py:269`, read) |
+| A landing | pieces of 8,192 tokens or more (32 pages, 32 MB a rank) as the chunked prefill goes (`sender.py:330`, read) | **one native transfer for the whole request**, from all eight stages into all eight ranks; the only cap is tpu-sync's 2^20 copy-plan entries (`pool_transfer.py:746` `max_transfer_pages = 0`, `:1281`, read) |
+| Staging a rank | 6 slots of 8 of 16 layers | 3 slots of 3,072 MB + 3 of 3,103 MB for the window engine (measured, the running `w8c64` log: "slot budget max_blocks=3072 slot=3072.0MB slots=3", "staging=leases") |
+| libtpu's pinned host staging pool | 4 GiB (`TPU_PREMAPPED_BUFFER_SIZE`, `agentic.py:133`) | the same 4 GiB |
+
+- `index_copy` is not the landing: it is the overlap relay's store (`future_map.py:36`), and it waits for uploaded inputs like
+  `spec_ops` does. My "pool writes of 364 ms" (16:18) were relay stores waiting, not page writes.
+- `spec_ops` waits for the step's `verify_plan` upload (`spec_utils.py:49`, read). Nothing in Python orders that small upload against
+  a bulk copy on the same rank (read). A 728,576-token prompt is 2.8 GB a rank in one copy; the longest stall of `nc56` (2.1 s) has
+  that prompt pre-allocated in the same second (measured).
+- Dose on `nc56` (measured, `repro/preallocexcess.py`): stall time per 2 s bucket by the largest prompt pre-allocated in it: 0 ms
+  under 100K tokens, 25 ms, 51 ms, 129 ms at 400K and over (69% of the stall time in 41% of the buckets). Of the 30 longest steps 23
+  have a prompt of 400K or more pre-allocated within 4 s (44% of all buckets do). `nse16` has 213 intervals with 500K or more
+  tokens landed and no time in steps of 10x the median: volume in small pieces does not stall a decode.
+- Inferred, not shown: that the wait is the pinned pool being full or held by the one copy. tpu-sync's internals are not on this VM.
+
+**So the landing differs in the size of one copy, not in what it moves, and SP+EP's way (small pieces) is the one without the tail.**
+
+Two tests, cheapest first:
+
+| Test | Change | If the copy size against the pinned pool is the cause | Falsifier |
+|---|---|---|---|
+| A. configuration (us-west8, same-hour pair, 64 lanes cap 16, host tree, decode cache 24 / store 50 GB to leave memory) | decode `TPU_PREMAPPED_BUFFER_SIZE` 16 GiB against 4 GiB | time above the median under 8% of stepping time (15.1% on nap at 64 lanes), steps of 10x the median under 2% (8.8%); full-batch rate +5% or more; requests/s +4% or more | time above the median within 2 points of the control |
+| B. code (agent, then unit tests and the forced-recall check before any AgentX run) | a native pipeline transfer and the decode's prefix restore go in parts of a bounded number of pages, as SP+EP's do | the same, without the extra pinned memory | as A, on its own pair |
+
+- A can fail while B works (if the one copy holds the rank's host link whatever the pool's size), so B is built either way.
+- Memory for A: 16 GiB pinned a rank is +96 GiB on the decode pod (859 GiB with 30 / 62 pools); 24 / 50 gives back about 150.
+  The control runs the same 24 / 50.
