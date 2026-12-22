@@ -14816,7 +14816,7 @@ Controls are the base tree `240c24ee9b` with the same settings and HC=62 in the 
 Predictions owed from the last wave, written before any of their results: `nstk60` (60 lanes, stack): between `nstk56` and `nstk`;
 `nstk56c20` (cap 20): requests/s +1% to +5% on `nstk56`; `n2dstk8` (1P:2D, 72 lanes cap 8): 1.5–1.9 requests/s at p90 above 150.
 
-### 2026-12-22 13:45 UTC: where the PP prefill's device time goes, against SP+EP on the same cluster: half of it is the lockstep hand-off
+### 2026-12-22 13:28 UTC: where the PP prefill's device time goes, against SP+EP on the same cluster: half of it is the lockstep hand-off
 
 Measured, nap, timed phases. PP = `npcmb56` (56 lanes, cap 16, store 11.04M + slots; best PP screen so far: 31,542 tok/s per chip,
 1.790 requests/s). SP+EP = `nse16` (64 lanes, cap 16: 36,099, 2.005). Scripts: `repro/ppprog.py`, `repro/ppdev.py`, `repro/ppseq.py`
@@ -14872,7 +14872,7 @@ The buffered hand-off moves activations, not KV pages, so it is not a KV cache c
 points where they agree on pushes, so the forced-recall check runs beside the screens, and no number from `nbuf64`/`nbe64`
 is adopted before `nkvbe` passes.
 
-### 2026-12-22 14:05 UTC: full-length PP points on us-west8 (new best), rest of waves 3–4, why SP+EP's store order loses on PP
+### 2026-12-22 13:34 UTC: full-length PP points on us-west8 (new best), rest of waves 3–4, why SP+EP's store order loses on PP
 
 **us-west8, 2,700 s, tree `240c24ee9b`, measured (one run each; on the dash through `w8_publish.sh`):**
 
@@ -14937,3 +14937,33 @@ agent; traces of `nx2`, `nbl`, `nx1`; replay of each run's traced pushes and off
   would decline them); its gain there is at most 0.4 to 0.6 point. Not pursued.
 - Decision: PP keeps its order; the cache-hit gap to SP+EP is closed by capacity (host pool, store), not by copying the order.
   Branch `muse-main-pd-pp-spep2` @ `2afa945525` (X1 + shared trigger code, one new store test) is kept for reference, not used.
+
+### 2026-12-22 13:50 UTC: window fix passes the growing-prompt check; draft-kernel pair; its screens start
+
+**Growing-prompt forced recall, base tree control `nkvbg` (`240c24ee9b`) against the window fix `nkvwing` (`d4e8668e5b`)**, 24 prompts
+of 130K, 6 rounds, each round appends 100 pairs. Measured.
+
+| | Base `nkvbg` | Window fix `nkvwing` |
+|---|---|---|
+| Right, computed round | 74.3% (107 of 144) | 80.6% |
+| Right, cached rounds 2 to 6 | 80.6 / 77.1 / 75.7 / 80.6 / 75.7%, pooled 77.9% (561 of 720) | 77.8 / 77.8 / 79.2 / 73.6 / 68.8%, pooled 75.4% |
+| Wrong of stated, cached rounds | 11.5% | 11.0% |
+| Seconds a cached round, mean | 6.2 / 18.6 / 4.7 / 4.4 / 4.4 | 4.3 to 5.9 |
+| Store answers at bootstrap | offered 91, not stored 23, window missing 19 | 119 offers, 118 pulls, 20 resumed at a kept window |
+| Pushes stored; tracebacks, exceptions | 137 of 137; 0 | 137 of 137; 0 |
+
+- Answers: pooled cached-round difference −2.5 points at a standard error of 2.2 (720 asked items an arm): inside the noise; wrong
+  of stated equal. Mechanism clause passed earlier. **The window fix passes.** The base control shows what it removes: 19 offers
+  lost to a missing window and one round at 18.6 s (computed again).
+- AgentX screens of the fix: `nwin64`, `nwin56` (tree `d4e8668e5b`, settings `S4`, HC=62), against `nc64`/`nc56`. Prediction:
+  admissions lost to a missing window fall to a third or less (control: 2.5M to 2.9M tokens a screen), found +0.3 to +0.6 point,
+  requests/s 0% to +3%. Falsifier: tokens lost to a missing window not below the control's.
+
+**Fused draft kernels behind PP8, nap pair at 56 lanes** (both arms carry the rejected copy-ahead; relative reading only):
+`ppdkf56` 29,528 tok/s per chip, 1.654 requests/s, p90/p50 94.1/138.7, full-batch rate 131.1 tok/s a row; control `ppdkc56` 29,455,
+1.632, 89.9/128.7, 124.9. Rows +5.0%, interactivity p90 +4.7% and p50 +7.8%, tok/s per chip +0.2%. Prediction (rows +8% to +16%,
+tok/s +2% to +6%) missed on both: the decode gets faster, the throughput does not move because at 56 lanes the prefill is the
+limit. 256K rounds `j-add3c92c-c8b4-4d15-b91c`: computed round 80.6% right (58 of 72), cached rounds pooled 68.1% (147 of 216),
+wrong of stated 25.0%, 0 errors; older 256K references are 69% to 78% in both rounds; the 12.5-point drop inside this run
+(2.2 standard errors) is not explained yet and the agent that owns the gates is reading the byte check and the per-prompt
+sources. Not adopted until that is answered.
