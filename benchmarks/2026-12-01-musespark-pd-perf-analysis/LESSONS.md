@@ -2427,3 +2427,38 @@ While sixteen runs booted I read the saved decode logs launch by launch (`repro/
 
 Next: the agent's reading of the pipeline landing path on the decode; the same-tree SP+EP control (`w8sepp`, `dcsepp`); the cache
 split arms read with `steptail.py` and `fencesum.py`; the forced-recall check of the write-back lock fix (`dckvwb2`).
+
+## AD. 2026-12-22 17:20 to 20:20 UTC: the two prefills never ran the same setup; a recall check that recalls nothing; one rank is not the decode
+
+What happened. The same-tree control (`w8sepp`) cleared the code base. Fused draft kernels gave +7.1% requests/s at 64 lanes and
++5.0% at 56 in two same-hour pairs. The pinned staging pool (16 against 4 GiB) left throughput where it was. Then the user asked
+for the comparison itself to be made honest: write-back on the PP prefill, a PP decode that keeps no served request, and nothing
+different between the two runs but the prefill kernel.
+
+Why (read from the engines' own logs).
+- A diff of the two engines' `server_args` and launch environment showed 20 prefill arguments, 3 decode arguments and a dozen
+  offload variables apart: host cache 78 / 0.28 against 80 / 0.30, write_through against write_back, 32 against 16 running
+  requests, 24 against 12 transfer slots, free-ahead and backup knobs set on one side only, and a decode that kept served requests
+  on one side only. Every "PP is at N% of SP+EP" of the last days mixes the kernel with all of these.
+- Cache hit rate is not where the gap is: the client's own counts give 96.4% for SP+EP and 95.5% to 96.7% for PP.
+- `w8kvland` and `w8kvwb2` ran with the AgentX host pools: "proposed 0, stored 0". A check in which nothing is pushed says
+  nothing about what comes back.
+- Test A's tail share fell from 21.0% to 8.6% of stepping time, on two different ranks; three earlier runs with one setting
+  spread from 10.3% to 17.2%.
+
+Lessons.
+1. **A kernel comparison starts from one knob table.** Rule: both arms are launched by one script from one table (`matched.sh`),
+   the dry renders are diffed (`mdiff.py`) before submission, and the engines' `server_args` lines are diffed after boot; what
+   stays different is listed with the result. Tuning of one side is a separate arm, never the baseline.
+2. **Before reading a check's answers, read that the checked path ran.** Rule: a recall check is scored only after its log
+   shows pushes stored and recalls done (and, for the landing, parts cut); otherwise it is void and the settings are fixed.
+   The reference form is a named variable set, not retyped.
+3. **A tail statistic from one rank is a sample of one.** Rule: compare the same rank across runs, or all eight; a difference
+   inside the spread of repeated runs is reported as undecided.
+4. **Say "throughput unchanged" when that is what was measured.** I wrote "changed nothing" for test A with a tail number that
+   had moved; the sentence must name the statistic.
+
+Next: the comb-h recall checks (PP 130K and 256K forms, SP+EP 128K and 256K) with the landing counters read for the landing
+rate; the knobs-only pair on the unchanged tree (`mh-spep64`, `mh-pp64`); after 00:00 UTC the matched wave on comb-h. The open
+risk is known from `ndf56`: a decode that keeps nothing takes the whole prompt from the prefill every turn, so the landing
+(256-page parts, one transfer in flight) has to carry about 280K tokens a second at 2 requests/s.
