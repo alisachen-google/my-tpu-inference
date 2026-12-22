@@ -15701,7 +15701,7 @@ SP+EP, 64 lanes, cap 16, us-west8, same settings, 35 minutes apart (measured, on
 
 | Run | Tree | tok/s per chip | Requests/s | p90 / p50 interactivity | TTFT mean / p90 s | Full-batch rate, mean (p10) | Median step ms | `spec_ops` / draft mean ms | Step time above the median |
 |---|---|---|---|---|---|---|---|---|---|
-| `w8se64` `j-307c58a7-eb39-425c-95c4` | old, `d8e228c05f` | 35,948 | 2.013 | 140.8 / 160.6 | 12.0 / 26.7 | 2,436 (2,122) | n/a | n/a / 1.69 | n/a |
+| `w8se64` `j-307c58a7-eb39-425c-95c4` | old, `d8e228c05f` | 35,948 | 2.013 | 140.8 / 160.6 | 12.0 / 26.7 | 2,436 (2,122) | 18.90 | not read / 1.69 | 4.5% |
 | `w8sepp` `j-daf7f1ae-89c0-45e9-a5e6` | PP host tree, `f2eaf5ec5e` (+124 commits) | 37,770 | 2.109 | 143.5 / 159.7 | 9.8 / 23.3 | 2,457 (2,190) | 18.81 | 0.32 / 1.60 | 4.4% |
 | Gain of the PP tree | | +5.1% | +4.8% | +1.9% / -0.6% | -18% / -13% | +0.9% (+3.2%) | | | |
 
