@@ -15409,3 +15409,61 @@ reference of the same cluster: `w8sepp` against `w8se64`; `dcsepp` against `dcse
 - Making room (64 chips of mine a cluster): deleted `w8d68` `j-6fe734a6-481d-4449-a5eb` (the 68/24 arm, 14 minutes into its
   boot), `dcd68l56` `j-39f8b898-a75e-4dcc-861b` (in the queue) and `dcd44l56` `j-c1bda4fc-fa93-4be0-bf0b` (admitted, no pod yet).
   The 44/48 and 54/38 arms at 64 lanes and the 54/38 pair at 56 lanes stay.
+
+### 2026-12-22 17:00 UTC: the PP decode's programs are not slower: its median step equals SP+EP's; the deficit is a tail of stalls, and the PP decode copies device KV to host 235 to 300 times a minute where SP+EP's copies none
+
+Per-launch timeline of the decode's full-batch step on one chip (`repro/steptail.py`, `repro/steptl.py`; existing logs, measured):
+
+| Full-batch step period (16 rows, consecutive steps) | SP+EP `nse16` | PP `nc56` | PP `nc64` |
+|---|---|---|---|
+| Median | 18.96 ms | 18.99 ms | 19.09 ms |
+| Mean | 19.76 ms | 21.53 ms | 22.48 ms |
+| p99 / longest | 40.8 ms / 0.21 s | 67.2 ms / 2.13 s | 77.9 ms / 1.69 s |
+| Time above the median, share of stepping time | 4.0% | 11.8% | 15.1% |
+| of it in steps of 10x the median or more (190 ms and up) | 0.1% | 5.9% | 8.8% |
+| of it in steps of 3x to 10x | 1.7% | 3.3% | 3.0% |
+
+- **Correction of 16:38 and 16:5x.** Target program 16.8 to 17.0 ms and draft program 1.52 to 1.56 ms a step on both; `spec_ops` runs
+  0.08 ms at p90 on both. The "1.59 against 0.35 ms" means of `spec_ops` and "2.09 against 1.62" of the draft program were means
+  over a tail. The code base (16:5x) cannot be what slows a typical step: there is nothing slower in a typical step. The same-tree
+  control still runs, for the throughput baseline.
+- In the long steps the chip is idle or a small program sits waiting: `spec_ops` "ran" 1.1 to 1.6 s in four of the five longest
+  steps of `nc56`, a pool write (`index_copy`) 1.6 s in the fifth. In the longest (14:33:45.56 to 14:33:47.69) all eight ranks stop
+  at the same instants: nothing issued for 507 ms, then `spec_ops` waits 0.55 s on six ranks and 1.57 s on the two ranks of chip
+  1x0x0, and the others wait for those two. A small program that waits is waiting for the chip's host link, not computing.
+
+What uses the host link (`repro/fencesum.py`, the "KV free fence" minute lines of rank 0, timed phase; measured):
+
+| Per minute, decode rank 0 | SP+EP `nse16` | PP `nc56` | PP `nc64` |
+|---|---|---|---|
+| Device-to-host KV copies (host backups of evicted nodes) | **0** | **245** | **316** |
+| Pages freed | 18,862 | 27,031 | 42,540 |
+| Device syncs / longest | 12.6 / 46 ms | 33.6 / 319 ms | 39.0 / 350 ms |
+| Forwards formed after the previous one had finished | 210 | 180 | 375 |
+| Pool writes over 128 ms in the phase (16:18 entry) | 131 | 355 | 1,444 |
+
+- Behind SP+EP the decode evicts without copying anything: what its host RAM holds arrived from the prefill host to host (the
+  offload's pushes land in the decode's own host pool: 22.1M tokens landed, 30.0M reused by 12:30), and it restores from there.
+  Behind PP the pushed branches are in stage layout, which the decode cannot read (`stage_layout_store.py`), so the decode keeps a
+  second pool of its own and pays for every page in it with a device-to-host copy at eviction, then a host-to-device load when the
+  conversation returns. That is the one mechanism the two decodes do not share.
+- Three things raise the copy traffic behind PP: (a) the decode evicts 1.4 to 2.3 times as many pages, because requests hold their
+  pre-allocation while the pipeline works on them (54% to 62% of the chip pool reserved and empty at times; SP+EP 17%); (b) every
+  eviction is a copy; (c) a 30 GB host pool under pressure drops host copies of what is on the chip, so the next eviction copies the
+  same pages again.
+- This agrees with what was already seen: the decode's copy-ahead window (more device-to-host copies) made the step 16% longer;
+  freeing at finish (every prompt lands whole) made it 52% longer; the step slows with the traffic on the link, in either direction.
+
+**What the runs in flight now tell, read with these two tools:** the cache-split arms (44/48, 54/38 against 30/62) test (c): with
+more host room the copies of what is on the chip survive, so copies a minute should fall and the tail with them. New predictions for
+`w8d54` against `w8c64`: device-to-host copies a minute down by a third or more; time above the median under 11% (15.1% on nap);
+falsifier: copies within 10% and the tail unchanged. `dcnost` (no store) tells whether store landings matter to the tail (they
+are host to host and should not). `dcsebf` is moot for the step (kept for its answer on the draft pool's cost in chip memory).
+
+**Fix candidates, in order of how much of the mechanism they remove:**
+1. The decode's host copy comes from the landing, not from the chip: a transfer from a pipeline prefill already passes through
+   host staging in the decode rank's own layout; keeping those bytes as the node's host copy makes evictions free, as behind SP+EP.
+   Only tokens generated on the decode lack a copy, and those can be dropped (the next turn's prompt carries them).
+2. Pre-allocate late: reserve chip pages when the pipeline is about to send, not at arrival; the slot limit (closed: noise) only
+   moved the wait because the prefill does not start a request until the decode has reserved for it.
+3. Order the host link: a step's inputs ahead of bulk copies, bulk copies in pieces.
