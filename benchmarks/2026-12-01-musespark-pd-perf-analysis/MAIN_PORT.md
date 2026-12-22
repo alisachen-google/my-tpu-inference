@@ -13900,3 +13900,30 @@ For the 143 evicted ones: the store evicted the session 93 s after its push (p50
   to a missing window, and one request of a session was admitted with nothing while a pull for the same session was 4 s from landing
   (645K tokens computed again; once in 36 pulls, but 20% of requests arrive within 5 s of another request of their session, so it grows with
   the number of pulls).
+
+### 2026-12-22 07:07 UTC: SP+EP's eviction and store rules against PP's (user: "do the same thing for pp")
+
+The user's words: "Our eviction and store mechanism should match what we did for ep+sp prefill; Please look into eviction and store eviction
+for ep+sp and do the same thing for pp". Read from the code (tree 240c24ee9b, `sglang_tpu/disaggregation/decode_dram_offload`):
+
+| Rule | SP+EP (`prefill_dram_victim_pusher.py`, `decode_dram_victim_receiver.py`, `decode_dram_prefix_offerer.py`) | PP (`stage_prefill_ops.py`, `stage_layout_store.py`) |
+|---|---|---|
+| When a session is pushed | host free under 65,536 tokens (or under 4 windows); candidates are sessions whole in host RAM, which with write-back means sessions that left the chips; coldest first; 4 in flight | a lead: cold sessions are pushed until free + already-pushed room reaches the lead (5.3M before, 2.78M at 240c24ee9b); with write-through every session is in host RAM at once |
+| The prefill's own copy after a stored push | marked next victim: first out in every eviction order | stays where it is in the order; only counted as room |
+| What the prefill knows of the decode | per node, which decode holds the path; a grown session pushes only its new tail; a decode that lost the prefix declines and the prefill forgets it | marked covered on a stored push and never unmarked by a store eviction |
+| The store | the decode's own radix host pool: same layout, also the decode's cache; 17.4M tokens | separate pools in the stages' layout: 7.48M tokens, beside the decode's own cache (30 GB a rank) |
+| What the store evicts | least recently used; a returning request's match refreshes the session, pinned during the read | a session a request took back goes first, then least recently used |
+| After a recall | the decode keeps the session; not pushed again at that length | the store drops it first; pushed again whole when it cools |
+
+SP+EP counters, `j-efe2a7fe-0e1e-42b7-8636` (1P:1D cap 20, whole run, measured): 1,288 pushes started, 1,217 stored, 517 of them tails that left
+out 75.8M tokens, 69 declined for a lost prefix; decode landed 41.8M tokens and reused 60.5M; 352 offers kept and 2,102 dropped because the
+prefill held as much; 202 pulls = 51.2M tokens. PP8 `j-800d0436-cc0f-4c98-9454` (timed phase): 1,807 stored pushes, 192.6M tokens written,
+20 useful pulls.
+
+- Reading: SP+EP pushes early and keeps what it pushed; that works because its store is larger than the host tier it copies (17.4M against
+  13.67M), the chips' 6.18M are a tier of their own under write-back, and a pushed session also serves the decode's own cache. In PP the store
+  (7.48M) is smaller than the host (10.6M) and the chips' content is in host RAM too. Expectation, to be tested by replay before any chip is
+  spent: SP+EP's rules copied as they are make the PP store a subset of the host (reach about 10.6M, as in the run that found 88.7%).
+- Replay requested from the background agent on this run's arrivals: as run; lead 2.78M and 1.6M; SP+EP's rules literally; SP+EP's store
+  rules with a bounded lead; next-victim only; the same with the store at 17.4M and 10.5M tokens (rule against size); and the prefill told
+  of the store's evictions. The variant closest to SP+EP's rules that is not worse than the lead fix gets built, unit tests first.
