@@ -15799,3 +15799,86 @@ submit script; a render without the knob is unchanged):
 
 The standard-form check `w8kvland` (no decode cap, tree without the counters) keeps running. The 60-lane run `w8f60`
 `j-1936793d-526a-4d80-87b7` was deleted in the queue after 16 minutes (mine) to give its chips to this check, which gates the fix.
+
+### 2026-12-22 20:15 UTC: one knob set for both prefill kernels (user's instruction); test A read; the mis-set recall check; next runs and their predictions
+
+**Instruction (user, 20:0x UTC).** (1) write-back on the PP prefill as well; (2) the PP decode treats served requests as the
+SP+EP decode does (it does not keep them); (3) between a PP run and an SP+EP run only the prefill kernel differs: every other
+setting the same, KV cache offload knobs included, as the starting point.
+
+**What differed until now** (read from the engines' own `server_args` and launch environment of `w8sepp`
+`j-daf7f1ae-89c0-45e9-a5e6` and `w8h56` `j-4c909461-619b-415d-9315`, 591 arguments each):
+
+| Setting | SP+EP | PP so far | In the matched set |
+|---|---|---|---|
+| Prefill host cache, GB a rank / window share | 80 / 0.30 | 78 / 0.28 | 80 / 0.30 |
+| Prefill write policy | write_back | write_through | write_back (tree default) |
+| Copy-ahead window, tokens | unset: 4 chunks = 32,768 | not running (write_through); 1,048,576 in the write-back recipe | 32,768 |
+| Free-ahead reserve, tokens | 262,144 | unset | 262,144 |
+| Backup past the write horizon; backup of backed window nodes | on; on | unset | on; on |
+| Prefill running requests | 16 | 32 | 16 |
+| Decode transfer slots | 12 | 24 | 12 |
+| Decode keeps served requests | no | yes | no (code) |
+| Decode host RAM for the prefill's extension, GB a rank | 84 (its HiCache, which holds only pushed sessions) | 38 store + 54 own cache | 72 store + 6 own cache (see below) |
+| Fused draft kernels on the decode | off (set) | off (host tree) or on (comb-f) | off on both; a second pair with the tree default (on) on both |
+| Recompute and cache-wait diagnostics | on | off | on |
+
+Left different, because the prefill program needs it: tp/ep/pp sizes, MoE backend, compile sizes, receive interval 1, overlap
+schedule off, static memory share 0.90 (0.95), chunk target, the bf16 draft KV pool the pipeline transfer needs (fp8 pages pack
+two heads a word), the pipeline transfer itself, and the stage push path of the PP offload, which has no SP+EP counterpart
+(push lead 1.6M tokens, 16 pages a window page, 3,072-page push cap, the store).
+
+- Decode host RAM cannot be made equal as a setting: the SP+EP decode has one pool (84 GB a rank, 874 GiB pod at the end of
+  `w8sepp`, measured), the PP decode a store plus its own cache, and a store GB costs 8.8 GiB of pod against 8.0. A 78 GB
+  store (sum 84) lands at 840 to 936 GiB by my two estimates of the base (limit 900). First runs: store 72 + cache 6 (estimate
+  787 to 883 GiB); read the pod's memory, then raise the store toward 76 (the same bytes as 84 GB of HiCache).
+- Launcher: `ubench-muse/matched.sh <spep|pp|ppt> <name> <lanes> <cap> <seconds>` (one knob table for both submit scripts);
+  `ubench-muse/mdiff.py` prints what two rendered recipes give each engine. Dry renders: SP+EP against PP differ only in the
+  rows named above. `ppt` = `pp` with the three values the PP recipe tuned (32 running, 24 slots, 1,048,576 copy-ahead).
+- Tree: `muse-main-pd-pp-comb-h` `ccba159c74` (`wt-pd-ppch`) = comb-g `24b407461a` (bounded landing, fused draft kernels,
+  host sizing, window fix) + the four write-back commits (`35f6e6e8ab`, `bc3d1422e4`, `b002a5986c`, `09d7285922`) + the decode
+  frees a finished request behind either prefill (`ccba159c74`). Cherry-picks applied without conflict. Unit tests, one file
+  at a time: recall 66, stage pair 86, copy-ahead 65, load pieces 14, copy bound 28, pool transfer 56 (6 skipped), launch
+  server 14: 329 passed, 0 failed. Not pushed.
+
+**Test A read (pinned staging pool 16 GiB against 4 GiB a decode rank, 64 lanes, host tree, 24 / 54 pools).**
+
+| | `w8pm4` `j-0500524c-fbdb-4887-8e7e` | `w8pm16` `j-0d908ced-7091-4989-bd46` | Change |
+|---|---|---|---|
+| tok/s per chip | 28,546 | 28,320 | −0.8% |
+| requests/s | 1.547 | 1.559 | +0.8% |
+| p90 / p50 interactivity | 97.1 / 133.6 | 97.2 / 135.8 | +0.1% / +1.6% |
+| full-batch rate, mean (p10) | 2,023 (1,314) | 2,017 (1,309) | −0.3% |
+| step period: median / p99 / max, ms | 19.30 / 150 / 1,859 | 19.28 / 51 / 838 | |
+| time above the median, share of stepping time | 21.0% (rank 0x0x0) | 8.6% (rank 1x1x0) | −12.4 points |
+
+- Predicted: time above the median under 8%, full-batch rate +5%, requests/s +4%. Got 8.6%, −0.3%, +0.8%. The falsifier
+  (within 2 points of the control) is not met either. **Not decided**: the two logs sample different ranks, and the same
+  settings gave 10.3% to 17.2% on three earlier runs, so 21.0 against 8.6 is inside what one rank against another shows.
+  Throughput did not move, which is the result that counts: the pinned pool is not the lever at 64 lanes. I told the user
+  "changed nothing"; the precise statement is "throughput unchanged, tail share undecided".
+- `w8h56` `j-4c909461-619b-415d-9315` (host tree 54 / 38, 56 lanes, second run): 33,136 tok/s per chip, 1.891 requests/s,
+  p90 / p50 122.3 / 152.5, TTFT 8.5 / 17.8 s, time above the median 9.1%. Against `w8d54l56` 33,484 / 1.903: −1.0% / −0.6%
+  (prediction "within 3%": held).
+
+**The mis-set recall check (my error).** `w8kvland` `j-7f8c6ae5-0be7-438e-a47c` ran with the AgentX pools (prefill host cache
+78 GB) instead of the reference form's 12 GB: nothing was pushed ("proposed 0, stored 0"), so its 524 of 720 right in cached
+rounds (0 failed, 0 tracebacks) says nothing about recall and is not comparable with the 542 to 545 band. The write-back check
+`w8kvwb2` `j-cd026bb8-67d1-4668-9492` has the same limit (prefill host cache 62 GB, "proposed 0"): rounds 118 / 109 / 106 /
+106 / 104 / 99, 0 failed, 0 tracebacks, the copy-ahead acknowledged in 1 to 2 ms; it shows the write-back prefill serves
+cached rounds, not that pushes survive it. Replacements with the reference form and a capped decode pool are running:
+`w8kvsh` `j-87f23946-fa47-4ac2-a883` (host tree), `w8kvsl` `j-9ecc9b46-10e3-401a-98a8` (bounded landing),
+`w8kvsg` `j-48269a52-51aa-411f-b676` (comb-g).
+
+**Cache hit rate, from the client's own counts (`usage_prompt_cache_read_tokens` over prompt tokens, timed phase).**
+SP+EP 96.39% (`w8sepp`) and 96.47% (`w8se64`); PP at 64 lanes 95.53% to 96.19% (`w8pm4`, `w8pm16`, `w8c64`, `w8d54`, `w8f64`);
+PP at 56 lanes 96.37% to 96.49%. Requests with 95% or more of the prompt cached: 74.6% to 74.7% against 75.0% to 77.1%.
+
+**Next runs and predictions.**
+
+| Run | What | Prediction | Falsifier |
+|---|---|---|---|
+| `w8kvch`, `w8kvch256` | comb-h, PP, recall checks in the reference 130K form (prefill host cache 12 GB, store 32) and the 256K form, with the matched write-back knobs | 0 failed prompts, tracebacks or assertions; pushes stored above 0 and pulled prefixes found; cached rounds within 10 of 542 to 545 of 720 (130K) and 62% to 78% (256K); `[raiden-landing]` largest at most 256 pages; device-to-host copies on the decode 0 | under 530 or under 62%; any failure; no push stored (then the check is void, not passed) |
+| `w8kvchs`, `w8kvchs256` | comb-h, SP+EP, the fast 128K and 256K checks (the write-back fix reaches its window) | level with the earlier SP+EP band of the same form, 0 failed | any failure; cached rounds 10+ right under the band |
+| `mh-spep64`, `mh-pp64` | host tree `f2eaf5ec5e` (no KV code change), matched knobs only, 64 lanes cap 16: PP keeps write_through and a decode that caches (46 + 38 GB) | SP+EP 2.00 to 2.20 requests/s (a replicate of 2.109: the noise); PP 1.45 to 1.62 (1.605 with its own knobs): the knobs alone do not close the gap, 16 running requests may cost a little | PP above 1.75 requests/s |
+| after 00:00 UTC, if the checks pass | comb-h, `spep` / `pp` / `ppt` at 64 lanes, fused draft kernels off on all three, then on for a second pair; 56 lanes next | PP: time above the median at most 8% of stepping time, device-to-host copies 0, full-batch rate +5% to +10%, 1.75 to 1.95 requests/s (83% to 92% of SP+EP) | PP under 1.65 requests/s with the stall share still above 10% |
