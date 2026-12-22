@@ -13776,3 +13776,5 @@ From `j-800d0436-cc0f-4c98-9454`'s prefill log (background agent's scripts `step
   kernel program, about 31 ms a call, 1.4 calls a step): if it is the host-to-chip load of cached KV (PP8 loads 72% of prompt tokens from host a
   request, SP+EP 38%), a larger chip pool would cut it. Being checked.
 - The reach agent stopped at its turn limit at 06:27 and was resumed with a narrow list: byte check, trio, what the custom kernel program is.
+- 06:31: the 20-slot variant `j-ea0a63ba-5231-4f0f-ba01` was evicted by a node drain at 06:25 in boot and re-queued by cdk; it would no longer
+  share its hour with the control, so I deleted it (second loss of this variant to a drain). Its 8 chips go to the PP8 trio.
