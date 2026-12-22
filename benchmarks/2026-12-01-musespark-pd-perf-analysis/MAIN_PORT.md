@@ -15562,3 +15562,32 @@ The default cluster has 116 spot chips, none free, and runs about two of my jobs
 after its pods were taken: the pair could no longer be same-hour), and the store-off probe `dcnost` `j-76837362-7c68-4564-b4cf`
 (queued; `ndf56` already shows the tail does not come from the decode's copies, and a store landing is host to host). Left there:
 `dcc56` (running) with `dcd54l56`, the same-tree control pair `dcsepp` / `dcse64`, and the write-back check `dckvwb2`.
+
+### 2026-12-22 18:02 UTC: test A submitted; fix B built (bounded landing), unit-tested, recall checks next
+
+**Test A (pinned pool), us-west8, same minute** (64 lanes, cap 16, host tree `f2eaf5ec5e`, decode cache 24 / store 54 GB a rank):
+`w8pm4` `j-0500524c-fbdb-4887-8e7e` (4 GiB) and `w8pm16` `j-0d908ced-7091-4989-bd46` (16 GiB a decode rank). The two recipes
+differ in the decode's `TPU_PREMAPPED_BUFFER_SIZE` and nothing else (field-by-field diff of the submitted recipes). Predictions as
+logged at 17:2x.
+
+**Fix B**, branch `muse-main-pd-pp-landparts` (worktree `wt-pd-ppland`, on `f2eaf5ec5e`, not pushed), two commits:
+
+| Commit | What |
+|---|---|
+| `a041122c0f` | The decode names the pages of one transfer in its KV request (256 MiB a rank: `copy_bound.DECODE_COPY_BYTES`, one constant, no switch); the pipeline producer cuts a request's closing transfer into parts of that many pages (the existing `_cap_closing`, which until now only applied tpu-sync's 2^20 copy-plan limit); the decode takes the parts in order, one in flight a room, the closing transfer (window, ring and state halves) last; each landing renews the room's deadlines on both sides |
+| `04e74c0f7d` | The decode's restore of its host-cached prefix goes host to device in pieces of as many pages, one in flight; the request stays behind the restore gate until the last lands |
+
+- At 1 MiB a page a rank: a 130K-token prompt lands as 2 transfers, a 740K one as 12 (was 1 each).
+- Unit tests (CPU, container): 39 new in two files; whole offload / raiden / pipeline set 1,264 passed, 19 failed on the new tree
+  against 1,225 passed, 19 failed on the base, the same 19 (62 shared files).
+- Read, not run: SP+EP and non-pipeline runs are untouched (`RaidenPoolTransfer` exists only under
+  `SGLANG_RAIDEN_PIPELINE_TRANSFER`; `load` keeps its single call unless that is on and the role is decode).
+- Not done: slots stay 3 x 3,072 MB a rank (the decode cannot know at build time that its producer cuts), so no memory comes back.
+- Costs to watch: a rendezvous a part (TTFT of long prompts), and a long room holds its slot for all its parts.
+
+**Recall checks before any AgentX run of fix B** (us-west8):
+
+| Check | Settings | Passes if | Falsifier |
+|---|---|---|---|
+| `w8kvland`: one at a time, 24 prompts of 130K growing 100 pairs a round, 6 rounds, pool 1M | lead 1.6M, store 62 GB, 16 pages a window, HC 78 / 0.28 | right answers within 10 of the 542 to 545 of 720 band; every request lands as 2 or more transfers; no failed request, traceback, room timeout or "consumers disagree" | under 530 right, or any failed request or timeout |
+| `w8kvland256`: 8 at a time, 12 prompts of 256K, 4 rounds, pool 1M (the settings of the nap control `nkv256u`: HC 12, store 32, decode cache 40) | 5 parts a request, 8 rooms on 3 slots | cached rounds 62% to 78% right (control 73.1%, fused arm 69.4%), 0 failed, 0 tracebacks | cached rounds under 60%, any failed request, or a room that never completes |
