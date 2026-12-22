@@ -15214,3 +15214,78 @@ chunk target 300 ms, decode cache 6 GB, prefill HC=78 with window share 0.28):
   has passed its own check; the screens run beside the combination's checks and nothing is adopted before they pass.
 - comb-e unit tests: 294 passed, 8 skipped (comb-d 289).
 - SP+EP references for these hours: `nse16b`, `nse24b` (64 lanes, caps 16 and 24), started 15:09.
+
+### 2026-12-22 16:26 UTC: the nap queue lost its quota at 16:00; decode-frees-at-finish is −22% to −29%; the decode behind PP is slower per step and falls off a cliff at 64 lanes; next wave on us-west8
+
+**Capacity.** At 16:00 UTC the nap ubench queue's own quota went from 256 chips to 0 (bookings `r-68947`, `r-82bfa`, `r-dc626`, `r-44811`,
+`r-3e83d` and `torch-tpu` hold 527 of the cohort's 599; 596 reserved). Eleven of my runs were evicted during boot (the comb-d and
+comb-e screens, two SP+EP references, two checks) and re-queued as borrowers; a borrowing workload of this queue may take chips from
+other people's lower-priority jobs, so I deleted all thirteen that had not finished. `ndf64` ended on 8 borrowed chips at 16:14.
+`napfree.sh` now reads the queue's quota instead of assuming 256. Nothing of mine is on nap now.
+
+**Decode frees at finish (`df3516b924`, decode cache 6 GB), S4, measured, one run each:**
+
+| Lanes | Control | Decode frees | tok/s per chip | Requests/s | TTFT mean (s) | 16-row decode batches under 0.8 of the median | Prediction | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| 56 | `nc56` 32,211, 1.848 | `ndf56` 22,838, 1.264 | −29.1% | −31.6% | 9.1 → 20.9 | 19% → 36% (their mean 972 tok/s) | +3% to +8% | **failed; rejected** |
+| 64 | `nc64` 27,787, 1.544 | `ndf64` 21,757, 1.251 | −21.7% | −19.0% | 22.3 → 32.7 | 28% → 35% | 30K to 32K | **failed; rejected** |
+
+- Why: with the decode freeing a request's KV at finish, every turn's whole prompt (138K to 143K tokens) crosses from the prefill
+  again instead of the new tokens only. The forced-recall check had already shown it (a cached 130K prompt 6.2 to 6.7 s against
+  4.2 to 5.2 s); I weighted the saved chip-to-host copies above that and predicted a gain. comb-d and comb-e contain this change
+  and are not candidates. Early close does pass its check on this tree (`nkvdfe`: 88 of 88 stored, 71 of 71 pulls found, cached
+  rounds 79.2% right, wrong of stated 10.2%, 0 errors, cached prompt 5.5 to 6.0 s) but cannot repay a 22% to 29% loss.
+- Checks finished meanwhile (all 0 failed requests, 0 tracebacks): comb-d plain `nkvcd` 81.7% cached, wrong of stated 10.4%, paired
+  against `nkvdf` +0.96 (1.5 se); comb-d growing `nkvcdg` 78.3%, 12.3%, paired against `nkvbg` +0.12 (0.2 se). One request at a
+  time, growing prompts: base `nkvd1b` 545 of 720 right, comb-a `nkvd1a` 542, comb-c `nkvd1c` 543: **the one-at-a-time form repeats
+  to 3 answers of 720**, against a spread of 40 with eight at a time. It is the form to use from now on.
+
+**Where the decode behind a PP prefill loses, measured from the device launch events of the decode logs:**
+
+| Decode, timed phase | SP+EP `nse16` (64 lanes) | PP `nc56` (56 lanes) | PP `nc64` (64 lanes) | PP `ndf56` |
+|---|---|---|---|---|
+| Decode host cache (GB a rank) | 84 | 30 (+ stage store 62) | 30 (+ 62) | 6 (+ 62) |
+| 16-row step: target program / draft program / `spec_ops` (ms) | 17.24 / 1.62 / 0.35 | 17.08 / 2.09 / 1.59 | 16.4 to 17.3 / 2.4 to 2.7 / 1.53 | |
+| 16-row step, sum (ms) | 19.3 | 20.9 (+8%) | 20.7 to 21.5 | |
+| tok/s a row at 16 rows | 152.2 | 138.4 (−9%) | 129.8 (−15%) | 114.2 |
+| 16-row batches under 0.8 of the median | 3% | 19% | 28% | 36% |
+| `index_copy` (KV written into the pool), share of device time | 1.9% | 1.7% | 7.0% | |
+| `index_copy` launches over 128 ms | 131 (0.9%) | 355 (1.0%) | 1,444 (5.2%, 364 ms each) | |
+| Requests waiting for a pre-allocation, mean | 2.9 | 0.7 | 10.4 | 3.3 |
+| TTFT mean (s) | 12.2 | 9.1 | 22.3 | 20.9 |
+
+- The target program costs the same everywhere. What differs is the two small programs of every step: `spec_ops` (row selection
+  and draft inputs: integer work on host-fed inputs) takes 0.35 ms behind SP+EP and 1.5 to 1.6 ms behind PP; the draft program
+  1.62 against 2.1 to 2.7 ms. In the draft-kernel pair, which ran with decode copy-ahead on, they took 3.67 and 3.42 ms
+  (`ppdkc56`: 24.3 ms a step), and the fused draft program 7.09 ms (`ppdkf56`: 24.35 ms a step, the same). These programs get
+  slower with the amount of chip-to-host copying on the decode: they wait for host transfers.
+- The draft KV pool is bf16 behind PP (fp8 behind SP+EP, because the transfer cannot split fp8 token-major pages by head). That is
+  a second candidate for the 2 ms; the copy-ahead observation says copies matter at least as much.
+- At 64 lanes the PP decode also stalls on long pool writes: 1,444 launches of 364 ms in 21 minutes, one every 7 s.
+- **One cause fits all three: the decode's own host cache is 30 GB (7.3M tokens) behind PP and 84 GB (20M) behind SP+EP.** The
+  sessions' prompts are 7.7M tokens at 56 lanes and 9.2M at 64. Behind PP the prompt of a returning session is more often gone from
+  the decode: it is sent whole again (long writes, a transfer slot held longer, a pre-allocation of the whole prompt), and backed
+  up to the decode's host again (copy traffic on every step). SP+EP keeps every session. PP gives 62 GB a rank of the decode's
+  host RAM to the stage store and only 30 to the decode's own cache; the same prompt is then stored twice in two layouts.
+  The cliff between 56 and 64 lanes is where the prompts stop fitting in 7.3M tokens.
+- The prefill side: PP computes 11.7K to 11.9K new tokens a second at its limit; at 56 lanes with the 13.7M host pool it computes
+  9.9K with an engine queue of 0.8: not prefill-bound there. At 64 lanes on the base tree it is (11.8K a second, found 94.7%).
+
+**Wave on us-west8** (cdk jobs, 1,500 s, cap 16, host-pool tree `f2eaf5ec5e`, HC=78 with window share 0.28, lead 1.6M, window
+pages 16, chunk target 300 ms). Decode cache + stage store kept at 92 GB a rank (the level of S4):
+
+| Run | Lanes | Decode cache / stage store (GB) | Prediction | Falsifier |
+|---|---|---|---|---|
+| `w8c64` | 64 | 30 / 62 (control) | as `nh64` relative to the others | |
+| `w8d44` | 64 | 44 / 48 | requests/s +8% to +20% on the control; pool writes over 128 ms down by 3x or more; `spec_ops` under 1.0 ms; found −0 to −0.5 points | requests/s under +3% |
+| `w8d54` | 64 | 54 / 38 | at least `w8d44` unless found falls by more than 1 point | |
+| `w8d68` | 64 | 68 / 24 | decode step 19.3 to 19.8 ms at 16 rows; found −0.5 to −1.5 points; net sign unknown | |
+| `w8c56` | 56 | 30 / 62 (control) | | |
+| `w8d54l56` | 56 | 54 / 38 | tok/s a row at 16 rows 145 or more (control about 138); requests/s +2% to +6% | row rate not above the control |
+| `w8f64` | 64 | 54 / 38, tree comb-f `e309465fc5` (host sizing + window fix + fused draft kernels) | step not above `w8d54`'s; requests/s within 3% of it | |
+| `w8se64` | 64 | SP+EP reference, cap 16 | | |
+
+- If both `w8d44` and `w8d54` miss +3%, the decode's cache size is not what makes the 64-lane cliff, and the bf16 draft pool and
+  the transfer path are next.
+- comb-f unit tests: 294 passed, 8 skipped. Its parts each passed the forced-recall checks (host sizing, window fix, fused draft
+  kernels; comb-b, which holds all three, passed plain and growing).
