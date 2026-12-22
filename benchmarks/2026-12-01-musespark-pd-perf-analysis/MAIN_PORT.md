@@ -15772,3 +15772,30 @@ prefill pool 1M; measured), against the two nap runs of the same check (`nkv256u
 Freed chips, us-west8: `w8f60` `j-1936793d-526a-4d80-87b7` (comb-f, 60 lanes, cap 16, 54 / 38, 1,500 s), to find where PP's curve turns with the
 fused kernels, in the same hour as `w8f56` and `w8f48`. Prediction: between `w8f56` and `w8f64` on both axes (requests/s 1.80 to
 1.95). If it is 2% or more above `w8f56` in requests/s, the turn is past 60 lanes and 56 is not PP's best point.
+
+### 2026-12-22 19:12 UTC: bounded landing: counters added, restore-path check submitted
+
+Commit `b4b1008671` on `muse-main-pd-pp-landparts` (agent; CPU tests only: the two new test files pass 28 and 14, nine existing
+transfer and host-cache files 323 passed, 0 failed), at most one line a minute, none when all counts are zero:
+
+- decode rank 0: `[raiden-landing] rooms= transfers= pages= largest= multi= | restores= pieces= pages= largest=`
+- first prefill stage: `[raiden-cut] closings= cut= parts=`
+
+Read from the code by the agent (not run): in a cached round the closing transfer carries only the pages after the decode's
+prefix (window tail and new tokens, about 20K tokens at most) and the cut applies only above 256 pages (65,536 tokens), so the
+cached rounds of both recall checks are untouched by the first commit; and capping the decode's chip pool at 1,048,576 tokens
+makes a round-major check of 24 x 131K evict every prompt to the decode's host cache (write_back backup, then demotion) and
+restore it at the next round's pre-allocation (`init_load_back` to `RaidenKVTransfer.load`).
+
+**`w8kvland2` `j-7ad38f95-1fdf-448e-8b70`** (us-west8; tree `wt-pd-ppland` @ `b4b1008671`; the one-at-a-time check, 24 prompts of
+130K growing 100 pairs a round, 6 rounds, prefill pool 1M, **decode pool 1,048,576 tokens** through the new `DPOOL` knob of the
+submit script; a render without the knob is unchanged):
+
+| Passes if | Falsifier |
+|---|---|
+| the decode line shows `restores` above zero with `largest` of 256 or less, and rooms with `multi` above zero and `largest` of 256 or less in the computed round; the prefill line shows cut closings | `restores=0` (the check did not reach the path), or a transfer or piece above 256 pages |
+| no failed request, traceback, tree assertion, room timeout or "HiCache load_back failed" | any of them |
+| right answers level with a control on the host tree under the same decode cap (to be run when chips free; paired a prompt), and not more than 15 under the standard form's 542 to 545 of 720 | 20 or more answers under the control |
+
+The standard-form check `w8kvland` (no decode cap, tree without the counters) keeps running. The 60-lane run `w8f60`
+`j-1936793d-526a-4d80-87b7` was deleted in the queue after 16 minutes (mine) to give its chips to this check, which gates the fix.
