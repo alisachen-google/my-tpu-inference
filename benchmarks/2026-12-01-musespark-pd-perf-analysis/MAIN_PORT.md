@@ -13778,3 +13778,35 @@ From `j-800d0436-cc0f-4c98-9454`'s prefill log (background agent's scripts `step
 - The reach agent stopped at its turn limit at 06:27 and was resumed with a narrow list: byte check, trio, what the custom kernel program is.
 - 06:31: the 20-slot variant `j-ea0a63ba-5231-4f0f-ba01` was evicted by a node drain at 06:25 in boot and re-queued by cdk; it would no longer
   share its hour with the control, so I deleted it (second loss of this variant to a drain). Its 8 chips go to the PP8 trio.
+
+### 2026-12-22 06:35 UTC: PP8 prefill capacity is set by giant recomputes: a model that reproduces the run, and what it asks for
+
+Correction to the entry above: the stages are not all busy. From the background agent's item 3 on `j-800d0436-cc0f-4c98-9454` (measured unless marked):
+
+| Share of stage time | |
+|---|---|
+| Forward running | 74% to 76% |
+| Waiting for the slowest stage of the step (longest 174 ms, mean 156, shortest 138) | 9% |
+| The hand-off between stages (`pp_permute`, 12 ms a step; this is the "custom kernel" program, its count follows steps, not host hits) | 6% |
+| Steps far longer than their longest forward | about 10% |
+| Loading cached KV from host to chips (longer steps when a prompt is loaded) | 1.2% (33 s of 2,729 s) |
+
+- Kernel fit on the six measured points (within 3%): stage ms = 21 + rows x (0.00879 + 1.693e-7 x prefix tokens). On this run's admissions it gives
+  2,116 s of forward = 78% of the phase (measured 74% to 76%), so the forwards are explained. 85% of the variable time (1,557 s) is the 183 giant
+  recomputes (8.5 s of pipeline each); a regular turn (3,749 new tokens behind 138K) costs 0.12 s.
+- Capacity model (estimate): requests/s = 0.76 / (0.12 + g x 8.5), g = giant recomputes per admission. At the measured g = 6.2% it gives 1.18
+  against 1.09 measured.
+
+| Giants per 100 admissions | Prefill capacity, requests/s (estimate) | Where that is |
+|---|---|---|
+| 6.2 | 1.2 | `j-800d0436-cc0f-4c98-9454` as run |
+| 2.3 to 3.0 | 2.0 to 2.4 | what the replay predicts for the push-lead fix at 1P:1D, 64 lanes |
+| 1.45 | 3.1 | SP+EP's rate of giants (its prefill saturates at an estimated 3.2 to 3.4) |
+| 1.0 | 3.7 | what a 1P:2D point above the SP+EP curve needs (about 3.6 requests/s on 12 chips) |
+
+- A larger chip pool is not worth a new layer partition: about 1% of pipeline time and 0.0 points of found share in the replay.
+- A longer chunk target recovers part of the 33 ms fixed cost of a 207 ms step: target 300 about +5%, 400 about +8% (estimates from the fit), with
+  a short turn's pass through the eight stages growing from 1.8 s to 2.7 s and 3.5 s.
+- So the order of value on the prefill is: giants per admission first (push lead, store size, then the host budget by stage: the prefill pod
+  stood at 731 GiB of 900 at 62 GB a stage, the last stage with the draft pool is the one that runs out), then the 10% of long steps (not yet
+  explained), then the chunk target.
