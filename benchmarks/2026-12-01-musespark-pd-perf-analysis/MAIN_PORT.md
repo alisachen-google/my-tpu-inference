@@ -15502,3 +15502,20 @@ lines, 2 s samples, timed phase; measured):
   prompts too, at 164K tokens a second, and its step went to 31.8 ms. **So a token landed from the pipeline prefill costs the decode
   far more than a token landed from SP+EP**, and the PP decode's own cache (with its device-to-host copies) is what keeps the landed
   volume down. The landing path of a pipeline transfer on the decode is the thing to read next (background agent, read-only).
+
+### 2026-12-22 17:07 UTC: the stall tail does not need the device-to-host copies: the PP decode that freed at finish made none and has the same tail
+
+`ndf56` (PP, decode frees at finish, 56 lanes; saved log, measured): device-to-host copies **0** a minute; median full-batch step
+19.15 ms, mean 22.29 ms, **time above the median 14.1%** of stepping time (SP+EP 4.0%; PP with its own cache 11.8% at 56 lanes), 56%
+of the excess in `spec_ops` waiting and 28% in pool writes (`index_copy`).
+
+- This takes back the 17:0x sentence that the device-to-host copy is the one mechanism the two decodes do not share. With no copy at
+  all the tail is as large. What every PP run has and no SP+EP run has is **KV landing from a pipeline transfer**: behind SP+EP 260K
+  tokens a second land with 131 pool writes over 128 ms in the phase; behind PP 164K tokens a second (`ndf56`) or less land with a
+  tail three times as large.
+- So fix candidate 1 (host copy from the landing) would not remove the tail by itself; it would remove the copies and leave the
+  landings. The first question is now what a pipeline landing does on the decode that an SP+EP landing does not: number of pieces,
+  the `index_copy` scatter, device syncs (13 to 39 a minute, longest 282 to 350 ms; SP+EP 12.6, longest 46 ms). The agent's report
+  answers from the code; the fix follows from it.
+- The predictions written at 17:0x for `w8d54` (copies down a third, tail under 11%) stand as written and are now a weaker test:
+  fewer evictions also mean fewer restores, which are landings from host.
