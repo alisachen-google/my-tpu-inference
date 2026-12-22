@@ -13578,3 +13578,87 @@ us-west8, same hour, 1P:1D cap 16, 64 lanes, PP8 prefill with the decode-DRAM of
   request (12.0K against 4.7K uncached): its reach (about 21M tokens: chips 2.8M, host 10.6M, store 7.5M) is under the working set of 64 lanes
   (27.5M), where the SP+EP prefill's 55M is above it. Reach is what is left, and it is memory: 170 GiB of the prefill's host RAM is unused because
   every stage is sized by the last one.
+
+### 2026-12-22 05:52 UTC: long-transfer limit 3 at cap 32: +3.1% tok/s per chip, +5.3% requests (one same-hour pair); second pair and two variants running
+
+us-west8, same hour, 1P:1D cap 32, 64 lanes, fused bf16 draft, commit-16 kernel, 2,700 s, 0 failed. Only difference:
+`SGLANG_DECODE_MAX_LONG_TRANSFER_REQS=3` (the launcher leaves it unset, which means 12).
+
+| | Control `j-a1212756-7c0d-4836-9bd3` | Long limit 3 `j-7ba7c85e-960b-429d-afb2` | Gain |
+|---|---|---|---|
+| tok/s per chip | 37,587 | 38,758 | **+3.1%** |
+| Requests in the phase | 5,999 | 6,316 | **+5.3%** |
+| p90 / p50 | 89.6 / 103.1 | 89.1 / 100.6 | -0.6% / -2.4% |
+| First-token wait, mean / p90 (s) | 7.6 / 18.8 | 5.2 / 11.8 | -32% / -37% |
+| Decode rows running, mean | 21.6 | 23.1 | +6.9% |
+| Requests waiting for pre-allocation, mean | 6.06 | 3.57 | -41% |
+| Rows free, pool 95% full, requests waiting (share of phase) | 18.6% | 16.9% | -1.7 points |
+| Rows free, pool under 95%, requests waiting | 10.7% | 9.6% | -1.1 points |
+| At cap | 22.2% | 25.5% | +3.3 points |
+| Prefill idle before a host load with a request waiting | 8.1% | 5.2% | -2.9 points |
+
+- Predictions: requests +2% to +6% (met), tok/s +1% to +5% (met), pool-full state from 17% to under 8% (**not met**: 16.9%). The throughput moved
+  as predicted and the state I named as its cause hardly did, so the gain is not explained yet. One pair gives the sign only.
+- The third run (20 short slots, `j-7e4abea0-7c03-4cdf-9031`) was lost: node eviction at 04:49 in warm-up, cdk's retry failed within five
+  minutes (cause not found), deleted.
+- **Wave 2**, submitted 05:41, all cap 32, 64 lanes: control `j-f74be2bc-2c7d-405c-815d`, long 3 `j-ac14dc44-7f39-4967-91e3`, long 3 with the
+  short bound at 7,168 tokens `j-2ba6c144-db8c-448d-a2cc` (the setting of the 2026-12-19 slot gain), 20 short slots with long 3
+  `j-ea0a63ba-5231-4f0f-ba01`. Predictions: long 3 over control requests +2% to +7% (falsifier: within 1.5% or below, then the first pair was
+  noise and the default stays); short bound 7,168 over long 3 within -1% to +2% (adopt only at +1.5% or more); 20 slots over long 3 within
+  -2% to +2% (adopt only at +1.5% or more).
+- nap: the chain's long-3 run `n32g3` is in boot; the control before it (`n32l64`) was cut at 41.3 min of its timed phase.
+
+### 2026-12-22 05:52 UTC: why the PP8 prefill gives half: it is saturated, and each request needs 3.1 times the new tokens (cache reach)
+
+Question: PP8 prefill 19,479 tok/s per chip against 38K to 39K for SP+EP at 1P:1D cap 16, 64 lanes.
+
+**1. Kernel alone** (PP8 stage `j-b7f35e1b-8e34-4971-ad4b`, one run; SP+EP from README 14.4; tok/s a host, every stage busy):
+
+| Case | PP8 | SP+EP | PP8 / SP+EP |
+|---|---|---|---|
+| New prompt, nothing cached | 88.4K (8,192 rows a stage in 92.7 ms) | about 37K (4,096 rows, 13.7 ms an 8-layer step) | 2.3x |
+| 150K cached, 4,096 new rows | 25.5K | 19.8K (interpolated) | 1.3x |
+| 150K cached, 8,192 / 2,048 / 1,024 new rows | 27.2K / 22.4K / 17.8K | | |
+| 400K cached, 8,192 new rows | 13.1K | | |
+
+**2. The same kernels inside the AgentX runs** (`repro/ppbusy.py`: device launch events over the timed phase; measured):
+
+| | PP8 `j-800d0436-cc0f-4c98-9454` (us-west8) | SP+EP `j-471b8079-9af7-4fc3-aac7` (cap 16, default cluster) | SP+EP `j-efe2a7fe-0e1e-42b7-8636` (cap 20, us-west8) |
+|---|---|---|---|
+| Devices with a forward in flight | **89.0%** (82% to 91%) | 63.2% | 63.6% |
+| New tokens computed | 47.5M | 29.3M | 30.4M |
+| New tokens a second of the phase | 17.4K | 10.7K | 11.2K |
+| New tokens a second with a forward in flight | 19.6K | 17.0K | 17.5K |
+| Steps a second; new tokens a step | 4.96; 3,510 | 1.80; 5,955 | 1.84; 6,059 |
+| Requests waiting at the prefill (admission + engine queue) | **25.1 + 13.1** of 64 lanes | 3.7 + 3.8 | 3.5 + 3.9 |
+| Prompt tokens found on chips / loaded from host / computed | 16.7% / 72.2% / 11.2% | 57.9% / 38.6% / 3.5% | 58.3% / 38.0% / 3.7% |
+| Requests completed | 2,964 | 5,783 | 5,849 |
+| New tokens a request | **16.0K** | 5.1K | 5.2K |
+| Requests with more than 50K uncached (client's count) | 126 = 4.3%, 25.1M tokens, 199K each | 79 = 1.4%, 8.3M, 105K each | 85 = 1.5%, 8.9M, 105K each |
+| Uncached a request: giant prompts / all others | 8.5K / 3.5K | 1.4K / 3.6K | 1.5K / 3.7K |
+| First-token wait, mean (s) | 40.6 | 11.8 | 10.8 |
+
+- **The PP8 prefill is the bound of its run**: 17.4K new tokens a second / 16.0K a request = 1.09 requests a second; measured 1.086.
+- It computes 1.6 times the new tokens a second the SP+EP prefill computes (which is idle a third of the time) and 1.12 to 1.15 times per busy
+  second, not the 1.3x of the kernel alone: its steps are smaller (3,510 tokens against 5,955) and its work sits at longer contexts.
+- **Each request needs 3.1 times the new tokens**, and all of the excess is giant recomputes: three times as frequent and twice as large. Turns
+  that find their conversation cost the same on both (3.5K to 3.7K). 1.6 / 3.1 = 0.52, which is the measured ratio (19.5K against 38K to 39K).
+- Cause of the giant recomputes: reach. PP8 keeps about 21M tokens (chips 2.8M, host 10.6M, stores on the decode 7.5M) under a working set of
+  27.5M at 64 lanes; SP+EP keeps 55M. PP8 finds 16.7% of prompt tokens on chips against 58%.
+- A loop makes it worse: with 38 of 64 lanes parked at the prefill, a conversation's turns come further apart, so more of them return after
+  their state was evicted.
+- Consequence for the high-throughput region: with reach fixed, PP8 would need about 11K new tokens a second at SP+EP's request rate and has
+  17.4K, so the prefill would stop being the bound, as it is not for SP+EP today (decode chip memory is). At 1P:1D that gives SP+EP's level,
+  not more. PP8's spare prefill capacity can pay only where one prefill feeds more decodes (1P:2D, 1P:3D). Estimate, not a measurement.
+- Not done: the lane-by-lane time budget of the PP8 run (stopped by the user's next request).
+- **Test of the cause**, `j-fd135028-2d29-483b-8787` (PP8, cap 16, 40 lanes, us-west8, submitted 05:51): 40 lanes hold about 17M tokens, under
+  the reach. Predictions: requests with more than 50K uncached at 3.5 per 100 or fewer (from 4.3 by the client's count, 6.2 by the prefill's),
+  first-token wait under 15 s, tok/s per chip 22K to 27K (above 19,479 at 64 lanes). Falsifier: giant recomputes still at 4 per 100 or more,
+  or tok/s per chip at or under 19.5K.
+
+### 2026-12-22 05:52 UTC: dash `d-98daa381-510e-4d1f-8641`: the P/D frontier is two sheets by prefill kind
+
+- `alisachen-muse-tpu7x-pd-frontier-spep-prefill`: the 65 jobs of the old sheet, all SP+EP prefill.
+- `alisachen-muse-tpu7x-pd-frontier-pp8-prefill`: `j-800d0436-cc0f-4c98-9454` (19,479 at p90 103.9; result replayed with `w8_publish.sh`). One
+  point so far; the control of that pair is older code and dominated, left off.
+- `alisachen-muse-tpu7x-pd-best-frontier` taken off the dash (the tag stays on its jobs; `cdk dash add-sheet` brings it back).
