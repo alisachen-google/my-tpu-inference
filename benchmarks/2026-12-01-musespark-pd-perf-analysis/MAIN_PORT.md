@@ -15643,3 +15643,9 @@ Judged against what was logged:
 - Until then PP's best point is at 56 lanes, not 64: comparing PP at 64 lanes against SP+EP at 64 overstates the gap.
 
 Deleted after collection (mine): the four jobs above.
+
+### 2026-12-22 18:11 UTC: default cluster, 56 lanes with the larger decode cache
+
+`dcd54l56` `j-ca0cb2a8-1060-4978-b33a` (56 lanes, cap 16, decode cache 54 / store 38, timed 17:37 to 18:02 UTC; measured): 33,433 tok/s
+per chip, 1.908 requests/s, p90 / p50 interactivity 119.7 / 150.4, TTFT 8.0 / 17.4 s; step time above the median 8.8%; 210
+device-to-host copies a minute. Its control `dcc56` is still running, so no gain is read yet. Deleted after collection (mine).
