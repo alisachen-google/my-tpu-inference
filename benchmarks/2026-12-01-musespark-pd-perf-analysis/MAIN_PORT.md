@@ -14627,3 +14627,28 @@ per GB of the setting, so the store cannot grow further without taking from the 
 reach is the host pool plus two stores (32.7M tokens against a working set of about 41M at 96 lanes; 27.5M at 64). Prediction: the
 prefill becomes the limit; requests/s 1.9 to 2.4, 22K to 28K per serving chip, p90 110 to 140, found 94% or more. Falsifier: requests/s
 under 1.6 (the single PP prefill carries no more than at 1P:1D): then 1P:2D is closed for PP at these sizes.
+
+### 2026-12-22 11:56 UTC: forced recall with the decode copy-ahead setting (`nkvdg`, nap): client side passes, engine-side counters lost; repeated
+
+240c24ee9b with `SGLANG_TPU_HICACHE_WRITE_BACK_COPY_AHEAD_TOKENS=1572864` on the decode (boot line "HiCache write_back copy-ahead:
+1572864 tokens copied to host ahead of eviction" on the decode ranks), 24 prompts of 130K tokens, 4 rounds. Measured:
+
+| Clause | Result | Control and earlier checks |
+|---|---|---|
+| Cached prompts served from cache (client's cached tokens) | 72 of 72: 130,219 mean in round 2, 130,304 in rounds 3 and 4 | 72 of 72 |
+| Seconds a cached prompt | 5.3, 4.3, 4.1 (round 1 computed: 25.5) | 3.9 to 4.2 |
+| Request errors | 0 | 0 |
+| Right of asked, cached rounds / computed round | 77.1% / 80.6% | 76.6% to 84.3% / 72.9% to 77.1% |
+| Wrong of stated, cached rounds | 12.8% (49 of 382) | 9.6% to 10.9% in five checks |
+| Engine side: pushes stored, host evictions with a copy, pulls, tracebacks | **not measured for the cached rounds** | |
+
+- The engine-side clauses are missing through my own collection: the pods' last log upload was at 11:48 UTC, inside round 1, and I
+  overwrote the live capture of the offload lines with the shorter bucket extract (the second time today). Up to 11:48 there is no
+  traceback, exception or failed registration on either engine. `kvcollect.sh` now merges the two sources and truncates neither.
+- Wrong of stated is the highest of the six checks, about 1.5 standard errors above their mean (binomial, 382 statements): not a
+  finding by itself, but this setting changes when the decode copies KV to host, so it does not pass on one run. Repeat `nkvdg2`
+  started 11:58 with the live capture. Pass = the control's clauses on the engine side and wrong of stated pooled over both runs
+  within 2 standard errors of the five earlier checks (10.3%); otherwise the setting gets a byte comparison of its host copies before
+  any use.
+- The AgentX screens that carry the setting (`ndg`, `nstk*`, `nall2`, the draft-kernel pair) were started before this check ended;
+  their numbers are read as performance only and nothing with the setting is adopted before the repeat passes. Jobset deleted (mine).
