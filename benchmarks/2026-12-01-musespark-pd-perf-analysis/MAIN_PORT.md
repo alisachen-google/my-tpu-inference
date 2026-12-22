@@ -15341,3 +15341,12 @@ free plus evictable pages, so a stage pool read as 68% locked against 31%, a req
 the pipeline ran lone chunks (hand-off program 82 against 52 ms). Fix on `muse-main-pd-pp-wb2` (`c8aee0da73`: the copy holds its
 victim by the pending mark, not the path); tests being finished; no device run yet. Its check (one request at a time) and a
 same-hour pair come before any use.
+
+### 2026-12-22 16:35 UTC: two more default-cluster runs, the cache split at cap 24
+
+| Run | Lanes, cap | Decode cache / stage store (GB) | Prediction | Falsifier |
+|---|---|---|---|---|
+| `dcc64c24` | 64, 24 | 30 / 62 (control) | | |
+| `dcd54c24` | 64, 24 | 54 / 38 | requests/s +8% or more on the control; full-batch rate +5% or more | requests/s under +3% |
+
+Ids: `dcc64c24` `j-4cc85188-a060-4e0b-abff`, `dcd54c24` `j-99ecd0d7-dcb2-4624-a3b9`.
