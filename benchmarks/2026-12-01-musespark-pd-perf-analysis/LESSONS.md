@@ -2295,3 +2295,26 @@ What happened is in `PD_VS_AGGREGATED_GAP.md` 25.17 and `MAIN_PORT.md` (2026-12-
    quarter of the SP+EP prefill, because it misses whole giant prompts and one giant holds the pipeline. The control without the offload (a third
    of the SP+EP prefill at 1P:1D) already said the gap was larger than the offload could close. Rule: size the gap with the control before
    building; say in the plan what the fix can and cannot recover.
+
+## Z. 2026-12-21 evening to 2026-12-22: two of my own conclusions were artefacts of how I measured; the shipped draft can run fused
+
+What happened is in `PD_VS_AGGREGATED_GAP.md` 25.18 and `MAIN_PORT.md` (2026-12-21 17:58 to 2026-12-22). Why, and what I do differently:
+
+1. **"The prefill is saturated" came from a counter that does not measure spare time.** The scheduler loop's idle second a minute stays near 1
+   whatever the load, because a loop with nothing to form still polls. The device ran forwards 65% of the time and the waiting queue was empty half
+   the time. On the wrong reading I dropped the cap-32 runs with more lanes from a booked window and wrote "closed for tokens" in the report.
+   Rule: saturation of an engine is read from two things together, its device's busy share and its queue's empty share. Before closing a lever on
+   "X is the limit", write the lane budget (`repro/lanebudget.py`): where each lane is, time-weighted. A stage holding few lanes is not the limit.
+2. **An accuracy check ran a different draft than the one under test.** The long-prompt launcher passed no draft setting, so all kernel accuracy runs
+   used the fp8 fused draft; "commit 16 costs 3 points" was the draft's effect on that kernel. Rule: an accuracy run prints the settings that
+   decide the answer (draft dtype, fused or not, verify width) in its first log lines, and the scorer refuses to pair runs whose lines differ.
+3. **A compliance rule removed a kernel, and the kernel could be kept by changing what it reads.** "Serve the draft as it ships" forbade the fp8
+   draft our fused kernels needed. The rule constrains weights, not programs: the same fused programs reading bf16 tiles gave +3% to +11% tok/s and
+   +6% to +22% p90 with the best long-prompt score of all arms. Rule: when a rule takes a feature away, ask which part of the feature the rule is
+   about before running without it.
+4. **Runs queued for hours become invalid at midnight without anyone deciding it.** Five jobs submitted at 19:04 to 19:28 UTC were still queued at
+   22:36; admitted then, their timed phase would have crossed 00:00 UTC. With credentials expired at 20:45 the planned delete could not run. Rule:
+   after 19:00 UTC queue nothing on a cluster with a waiting line; arm the wave for 00:02 instead (`repro/midnight.sh`), and check the credentials'
+   age before leaving a deadline-bound action to a later hour.
+5. **nap results cannot go on a dash.** Seven points measured there had to be re-run on a cdk cluster to be shown. Rule: a point meant for the
+   frontier is measured on a cdk cluster first; nap is for pairs and checks.
