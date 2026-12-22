@@ -15936,3 +15936,25 @@ the prefill every turn: 2 requests/s of 140K tokens is 280K tokens a second, in 
 (seconds a cached 130K prompt, one at a time: 2.2 to 2.4 s when the decode restores its own copy). Reading rule: above 4 s a
 cached prompt in `w8kvch`, the landing caps the decode under 2 requests/s and the 1.75 to 1.95 prediction is withdrawn before
 the wave; then the transfers in flight (now 1) are the first thing to raise, as SP+EP lands over 12 slots.
+
+### 2026-12-22 20:47 UTC: the comb-g arm of the restore-path check passes too
+
+`w8kvsg` `j-48269a52-51aa-411f-b676` (comb-g `24b407461a`: bounded landing + fused draft kernels + host sizing + window fix;
+same form as `w8kvsh` and `w8kvsl`; cold boot 62 minutes).
+
+| | Control `w8kvsh` | comb-g `w8kvsg` |
+|---|---|---|
+| Failed prompts / tracebacks / assertions | 0 / 0 / 0 | 0 / 0 / 0 |
+| Pushes proposed / stored | 136 / 136 | 141 / 141 |
+| Right in cached rounds, of 720 | 558 | 556 (119, 111, 116, 116, 94) |
+| Paired over the 24 prompts | | −0.08 right a prompt (se 0.59); 10 lower, 3 equal, 11 higher |
+| Seconds a cached prompt, rounds 2 to 6 | 2.4, 5.1, 2.3, 2.2, 2.3 | 2.2, 2.0, 2.0, 2.0, 2.0 |
+| Landing counters, decode rank 0 | | computed round: 25 rooms in 49 transfers, 12,249 pages, largest 256, 24 rooms in two parts; cached rounds: 118 rooms, 119 host restores in 261 pieces, 60,574 pages, largest piece 256 |
+| Cut counters, first prefill stage | | computed round: 24 of 44 closings cut; cached rounds: 0 of 90 |
+
+- Criteria hold (restores above 0, nothing above 256 pages, cuts made, no failure, answers level with the control: 2 of 720
+  apart, far from the falsifier of 20). Round 6 alone is 26 under the control's (94 against 120) and rounds 2, 4 and 5 are 9
+  above: the fused draft changes which prompt gets which answer, not how many are right (same pattern as the 256K fused
+  against unfused pair of 15:14). **Bounded landing is cleared for AgentX on both trees.** Deleted after scoring (mine).
+- All six runs of 20:15 were admitted between 20:30 and 20:45 UTC; `w8kvch` `j-ab99436c-63b3-4315-a035` went through one
+  `WaitingForRetry` before its pods started.
