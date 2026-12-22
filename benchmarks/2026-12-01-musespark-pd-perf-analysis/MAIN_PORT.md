@@ -13461,3 +13461,42 @@ Commit-16 kernel, fused bf16 draft (`d8e228c05f`), SP+EP prefill with the decode
 - The memory half has no knob: the pool is the decode's chip memory (2.3 GB left a device after it). What would free it is reserving a cold
   prompt's pages when its KV is ready to move instead of when it enters the prefill's queue; the stack's own policy for that is not usable with
   this transfer (noted 2026-12-19). Sized at most +8% rows (the 17% state); not started before the lane and slot runs say what binds first.
+
+### 2026-12-22 03:18 UTC: 72 lanes at cap 32 lose 6% (falsifier met); today's launcher never set the long-transfer limit of 3 that the slot gain was measured with
+
+**72 against 64 lanes, cap 32, us-west8, adjacent hours** (fused draft, commit 16; one run each):
+
+| | 64 lanes `j-950b928a-5763-4ccb-9fcf` | 72 lanes `j-85fbae30-56f9-48a9-b0d7` | Change |
+|---|---|---|---|
+| tok/s per chip | 37,983 | 35,787 | -5.8% |
+| Requests per chip-s | 0.2819 | 0.2479 | -12.1% |
+| Input a request | 134.3K | 143.1K | +6.6% |
+| p90 / p50 | 88.5 / 102.0 | 91.1 / 104.9 | +2.9% |
+| First-token wait, mean / p90 (s) | 6.7 / 15.6 | 16.8 / 45.5 | 2.5x |
+| Cache read; uncached tokens in the phase | 96.50%; 28.8M | 96.15%; 29.8M | |
+| Requests with more than 50K uncached tokens | 85 (8.7M) | 90 (11.6M); new conversations 8.9M against 5.7M | |
+| Decode: rows free with requests waiting for pre-allocation | 29.1% of the phase (12 to 16 waiting) | **56.8%** (30 to 32 waiting) | |
+| Decode: pool reserved for KV not yet arrived, in those states | 25% to 30% | 39% to 44% | |
+| Decode: mean rows running | 22.4 | 18.9 | -16% |
+| Prefill: forward running | 67.0% | 66.1% | |
+| Prefill: idle with a request waiting while the next batch loads from host | 7.1% | **19.8%** | |
+| Prefill: waiting queue; requests waiting for the decode | 3.3; 5.3 | 8.8; 18.7 | |
+
+- My prediction (+0% to +5% tok/s) was wrong and the falsifier I wrote for "the lanes are the limit" is met. More lanes lose at cap 32 as they did
+  at cap 16. The 80-lane run `j-b5d2c7e9-1680-4a07-8b44` was deleted while booting: its answer is known.
+- Neither engine is short of compute at 72 lanes (the prefill's forward runs 66% of the time, the decode has 13 rows free on average). Both are
+  short of **chip memory for KV**: the decode's pool is full of reservations for cold prompts, and the prefill, holding fewer of the lanes'
+  prompts on its chips, waits on loads from host with requests queued. A P/D pair has to hold a lane's KV on both engines; an aggregated engine
+  with the same chips and lanes per chip holds it once. That is the structural cost of P/D at the high-throughput end of a 150K-token workload.
+- **Correction of the 02:5x entry and a gap in today's settings.** I wrote "14.1 of 12 + 3 in transfer" and "long limit 3 unchanged". The launcher
+  (`nap_1p1d_lpf.sh`) sets only `SGLANG_DECODE_MAX_TRANSFER_REQS=12`; unset, the long limit equals the short one (12) and the short bound is
+  16,384. The eight pairs that measured the slot change at +5.3% (2026-12-19) all ran with **long limit 3 and bound 7,168**, passed by hand. Every
+  run since 2026-12-20, the dash points included, let up to 12 cold prompts reserve decode memory at once. In `j-950b928a-5763-4ccb-9fcf` more than
+  3 long transfers are in flight 17% of the phase, the same share as the pool-full state.
+- Same-hour trio on us-west8, cap 32, 64 lanes, submitted 03:17: control `j-a1212756-7c0d-4836-9bd3` (12 / 12), long limit 3
+  `j-7ba7c85e-960b-429d-afb2`, limit 20 with long limit 3 `j-7e4abea0-7c03-4cdf-9031`. The limit-20 run of 02:36 (`j-3dfdf26c-c179-4cc4-b175`,
+  which would have had long limit 20) was deleted before it served.
+- Prediction for long limit 3: the pool-full state with rows free falls from 17% to under 8% of the phase; requests +2% to +6%, tok/s +1% to +5%
+  against the same-hour control; cold prompts wait longer for a first token. Falsifier: requests within 1.5% of the control or below it.
+  If it holds, the limit becomes the tree's default (a quarter of the short limit) and the frontier points are measured again with it.
+- nap: `n32l64` was preempted again; the one-at-a-time chain behind it now holds the long-limit pair (`repro/napserial2.sh`).
