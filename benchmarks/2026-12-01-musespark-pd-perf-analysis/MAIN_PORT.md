@@ -15554,3 +15554,11 @@ Two tests, cheapest first:
 - A can fail while B works (if the one copy holds the rank's host link whatever the pool's size), so B is built either way.
 - Memory for A: 16 GiB pinned a rank is +96 GiB on the decode pod (859 GiB with 30 / 62 pools); 24 / 50 gives back about 150.
   The control runs the same 24 / 50.
+
+### 2026-12-22 17:23 UTC: default-cluster queue trimmed
+
+The default cluster has 116 spot chips, none free, and runs about two of my jobs at a time. Deleted (mine): the cap-24 pair
+`dcc64c24` `j-4cc85188-a060-4e0b-abff` (4 minutes into its boot) and `dcd54c24` `j-99ecd0d7-dcb2-4624-a3b9` (back in the queue
+after its pods were taken: the pair could no longer be same-hour), and the store-off probe `dcnost` `j-76837362-7c68-4564-b4cf`
+(queued; `ndf56` already shows the tail does not come from the decode's copies, and a store landing is host to host). Left there:
+`dcc56` (running) with `dcd54l56`, the same-tree control pair `dcsepp` / `dcse64`, and the write-back check `dckvwb2`.
