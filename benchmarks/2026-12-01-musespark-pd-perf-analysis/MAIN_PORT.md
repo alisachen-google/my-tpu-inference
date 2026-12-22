@@ -15061,3 +15061,63 @@ Nap, 24 prompts of 130K, 8 at a time, `HC=12 SGB=32`; measured. Plain = identica
   `nfstk56d` 28,922, 1.538, 86.0/124.9, 14.5/35.7. −10.9% tok/s per chip, −13.5% requests/s: the fourth pair against the
   copy-ahead, and the first at full length. `nfstk56` is the best PP run on nap so far: 87% to 90% of the SP+EP references there
   (36,099 to 37,499).
+
+### 2026-12-22 15:03 UTC: early close cannot run on today's PP tree (engine guard); write-back costs 30 ms a tick; host pool with S4: +5% to +6%; buffered hand-off alone is healthy
+
+**Early close: both runs and its check failed; cause read from the log.** `nec64` (early close) and `nbe64` (early close + buffered
+hand-off) served 11 requests and failed 562 and 563; the forced-recall check `nkvbe` (both switches) served round 1 and failed all
+72 cached-round requests with HTTP 500. The prefill log says why, on every stage:
+`RaidenKVManager message handling error: A decode prefix (decode radix cache) moves in a pipeline-parallel prefill's closing
+transfer only; unset ... SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE`. The PP decode keeps finished requests in its radix cache, the
+transfer then skips the prefix the decode holds, and that is only implemented for the closing transfer. The 2026-12-06 gain of
+early close (+3% to +4.5%) was measured before the PP offload work.
+- My error: I launched six more AgentX runs with early close (`nhe56`, `nhe64`, `nheb64`, `nheb64c24`, `nheb72c24`, `nheb56`) before
+  its check had finished, on the judgment that a transfer-timing switch is not a KV cache change. It is one here. Cost: 48 chips
+  for 10 to 65 minutes of boot; all six deleted before their timed phase. Rule for me from now on: a switch on the prefill-to-decode
+  transfer path gets the forced-recall check first, like any KV cache change.
+- **The decode-frees-at-finish change removes the blocker**: with it the decode holds no prefix of its own, so no decode prefix
+  moves in any transfer. Check started: `nkvdfe` (tree `df3516b924`, early close on). Prediction: passes like `nkvdf`; then early
+  close goes into the decode-frees screens. Falsifier: the same guard fires (then another path still marks a decode prefix).
+
+**Buffered hand-off alone (`nbuf64`) is healthy** in its timed phase since 14:51: recalls complete, no failed request in the tail I
+read. Warm-up, rough (log tails of 27 to 106 s): new tokens computed a second 19.6K buffered against 15.2K lockstep. Relaunched on
+the host-pool tree without early close: `nhb56`, `nhb64` (cap 16), `nhb64c24`, `nhb72c24` (cap 24). Its checks: `nkvbuf` (plain),
+`nkvbufg` (growing). The screens run beside the checks; nothing is adopted before both pass. Cost known from the boot log: the
+buffered hand-off reserves 9.88 GB of the KV budget on every stage.
+
+**Write-back on the PP prefill is slower with S4.** `nwstk56` (write-back tree `c27c416415` + S4, 56 lanes) 26,851 tok/s per chip,
+1.480 requests/s, p90 126.6, TTFT 19.0 s, found 96.2%; `nwstk64` 25,939, 1.454, p90 117.5, TTFT 25.5 s. Same hour, base tree + S4:
+`nfstk56` 32,466, 1.779, found 95.5%; `nc64` 27,787, 1.544, found 94.7%. So −17% requests/s at 56 lanes and −6% at 64, for +0.7
+point found. My prediction (56 lanes 32K to 35K, 64 lanes 27K to 30K) failed.
+
+| Prefill device time, 13:57 to 14:19 (`repro/ppprog.py`) | Write-back `nwstk56` | Base `nfstk56` |
+|---|---|---|
+| Hand-off program: share of device time, mean a launch | 60.0%, 82.4 ms | 49.2%, 52.2 ms |
+| Stage forwards: share, mean a launch | 31.8%, 83.9 ms | 40.2%, 82.5 ms |
+| Batch lines a second | 3.39 | 4.31 |
+| New tokens computed a second | 8.2K | 11.7K |
+| Found on chips, tokens a batch sequence | 7.8K | 9.3K |
+
+- The forwards are unchanged per launch on every device; every wave launch waits 30 ms longer. Under the lockstep wave one stage
+  that is late on its host delays all eight. Write-back also did not raise what the chips hold, which is what it is for.
+- Decision: write-back stays out of the candidate tree until this is fixed. A background agent has the diagnosis and the fix
+  (new branch `muse-main-pd-pp-wb2` from `c27c416415`; per-tick evidence first, then unit tests, the check, a same-hour pair).
+- **comb-d built** without the write-back commits: `muse-main-pd-pp-comb-d` @ `d05e200ff2` (`wt-pd-ppcd`) = host sizing + window fix
+  + decode frees at finish. Unit tests: 289 passed in seven of eight runs; the first run had 1 failure that I did not capture,
+  while two log scans were loading the VM. Not reproduced in six repeats. Open: catch it under load (a timing-sensitive test or
+  a race; the second would be a defect). Checks started: `nkvcd` (plain), `nkvcdg` (growing).
+- comb-b growing check `nkvcbg`: passes. Cached rounds 77.1% right (555 of 720), wrong of stated 11.2%; paired against the base
+  control −0.25 right of 30 a prompt (se 0.81); resumed at a kept window 79.2% right (8 requests tied). The 72.1% of `nkvcag`
+  did not repeat on the larger tree: noise.
+
+**Host pool 13.7M with S4 (wave 6, same-hour controls; 1,500 s, cap 16, measured; `nh56`, `nc56`, `nh56c24`, `nh2d96` still to come):**
+
+| Run | Lanes | tok/s per chip | Requests/s | p90 / p50 | TTFT mean (s) | Found | Host evicted | Prediction | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| `nc64` base, HC=62 | 64 | 27,787 | 1.544 | 103.4 / 138.9 | 22.3 | 94.7% | 44.1M | control | |
+| `nh64` host tree, HC=78, share 0.28 | 64 | 29,372 (+5.7%) | 1.624 (+5.2%) | 102.6 / 141.7 | 19.7 | 95.7% (+1.0) | 23.1M | found +1.5 to +3, requests/s +5% to +15% | requests/s held at the low end; found short of the range, falsifier (+0.5) not reached |
+| `nh64f25` HC=79, share 0.25 | 64 | 29,425 (+0.2% on `nh64`) | 1.621 | 96.1 / 136.1 | 19.5 | 96.0% (+0.3) | 19.9M | found +0.3 to +0.8 on `nh64` | held at the edge; no throughput |
+| `nh48` host tree | 48 | 31,083 | 1.778 | 140.6 / 178.6 | 4.3 | 96.5% | 11.7M | 31K to 34K at p90 120 to 135 | held (p90 higher than predicted) |
+
+- The host pool's gain with S4 is a third of the +17.4% it gave at the default lead and store: the lead and the larger store had
+  already taken part of the same loss. At 64 lanes found is now 95.7% to 96.0% against SP+EP's 96.7%.
