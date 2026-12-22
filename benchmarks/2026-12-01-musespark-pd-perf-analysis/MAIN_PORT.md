@@ -13434,3 +13434,30 @@ Commit-16 kernel, fused bf16 draft (`d8e228c05f`), SP+EP prefill with the decode
 - Moved to us-west8 at 02:32 (the default cluster had not admitted them in 2.5 hours; the four queued copies there were deleted, none had started):
   1P:2D cap 6 `j-a6004413-ebed-4137-8a17`, cap 4 `j-7623f97a-087f-4e71-adff`; PP8 reach pair `j-800d0436-cc0f-4c98-9454` (`6b4983d2c0`) against
   `j-5bd147a0-d641-4b00-a800` (`137f1df334`). 1P:2D cap 8 `j-751074b8-5e79-482a-989b` was admitted on the default cluster at 02:22 and stays there.
+
+### 2026-12-22 02:40 UTC: at cap 32 the decode has rows free and requests waiting at its door 29% of the phase: 17% for chip memory, 12% for transfer slots
+
+`repro/decpool.py` (rank-0 "Decode batch" lines of the timed phase, time-weighted; decode chip pool 6,614,784 tokens in every run):
+
+| State of the decode | cap 32 `j-950b928a-5763-4ccb-9fcf` | cap 24 `j-cd30f37c-71c0-4c16-92f5` | cap 16 `j-471b8079-9af7-4fc3-aac7` |
+|---|---|---|---|
+| Rows free, nobody waiting for pre-allocation (underfed) | 47.8% (18.7 running) | 36.2% (13.4) | 23.7% (8.3) |
+| Rows free, requests waiting, pool 95% full or more | **17.2%** (22.0 running, 15.7 waiting, pre-allocations 25% of the pool) | 5.8% | 1.8% |
+| Rows free, requests waiting, pool under 95% | **11.9%** (18.6 running, 12.5 waiting, 14.1 in transfer of 15 slots) | 9.8% | 8.5% |
+| At cap | 23.2% | 48.1% | 66.0% |
+| Mean rows running; waiting for pre-allocation; decode queue | 22.4; 5.1; 1.6 | 18.8; 4.8; 5.6 | 13.5; 4.8; 11.3 |
+| Pool used, mean | 75.6% | 72.1% | 67.3% |
+
+- The 5 lanes "waiting for the decode's pre-allocation" of the lane budget are not a steady wait: they come in bursts of 12 to 16 requests. At
+  cap 32 two different things hold them while 10 to 13 rows are free: the pool is full (17% of the phase; a quarter of it reserved for KV that
+  has not arrived), or all transfer slots are taken (12%; 14.1 of 12 + 3 in transfer, pool at 85%).
+- The rest of the time below cap (48%) nobody waits at the decode: it is underfed, which more lanes can change, but more lanes also deepen the
+  bursts. That is what the 72- and 80-lane runs measure.
+- Upper bound of filling the free rows whenever a request waits (if the prefill delivered): 0.172 x 10.0 + 0.119 x 13.4 = 3.3 rows on 22.4, +15%.
+- Test of the slot half, submitted 02:36 on us-west8: `j-3dfdf26c-c179-4cc4-b175` (cap 32, 64 lanes, short-transfer limit 20 instead of 12; long
+  limit 3 unchanged, so cold prompts reserve no more pool than before). Control: `j-950b928a-5763-4ccb-9fcf`, two hours earlier on the same
+  cluster: sign only. Prediction: the slot-bound state falls from 11.9% to under 6%, part of it turning pool-bound; requests +0% to +4%, tok/s
+  +0% to +3%. Falsifier of "slots matter at cap 32": requests within 1.5% of the control or below.
+- The memory half has no knob: the pool is the decode's chip memory (2.3 GB left a device after it). What would free it is reserving a cold
+  prompt's pages when its KV is ready to move instead of when it enters the prefill's queue; the stack's own policy for that is not usable with
+  this transfer (noted 2026-12-19). Sized at most +8% rows (the 17% state); not started before the lane and slot runs say what binds first.
