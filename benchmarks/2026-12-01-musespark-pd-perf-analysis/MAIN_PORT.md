@@ -14938,7 +14938,7 @@ agent; traces of `nx2`, `nbl`, `nx1`; replay of each run's traced pushes and off
 - Decision: PP keeps its order; the cache-hit gap to SP+EP is closed by capacity (host pool, store), not by copying the order.
   Branch `muse-main-pd-pp-spep2` @ `2afa945525` (X1 + shared trigger code, one new store test) is kept for reference, not used.
 
-### 2026-12-22 13:50 UTC: window fix passes the growing-prompt check; draft-kernel pair; its screens start
+### 2026-12-22 13:42 UTC: window fix passes the growing-prompt check; draft-kernel pair; its screens start
 
 **Growing-prompt forced recall, base tree control `nkvbg` (`240c24ee9b`) against the window fix `nkvwing` (`d4e8668e5b`)**, 24 prompts
 of 130K, 6 rounds, each round appends 100 pairs. Measured.
