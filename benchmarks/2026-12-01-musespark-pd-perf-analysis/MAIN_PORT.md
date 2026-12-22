@@ -13937,3 +13937,39 @@ prefill held as much; 202 pulls = 51.2M tokens. PP8 `j-800d0436-cc0f-4c98-9454` 
   finished jobs. Not waiting: collecting finished runs from their output folders, the replay of SP+EP's rules, the audits.
 - At 07:32 by the output folders: the trio and the forced recall have not started (no output yet), the PP 40-lane run and the three cap-32 runs
   have not written results yet.
+
+### 2026-12-22 07:53 UTC: PP8 at 40 lanes: 28,445 tok/s per chip at p90 147.7; found share 96.5% from the host pool alone
+
+`j-fd135028-2d29-483b-8787` (us-west8, 1P:1D, cap 16, 40 lanes, tree 6b4983d2c0, decode without the fused draft kernels, 24 transfer slots;
+measured, one run), against the 64-lane run of the same tree `j-800d0436-cc0f-4c98-9454` (same cluster, three hours earlier: not a pair):
+
+| | 64 lanes | 40 lanes | Change |
+|---|---|---|---|
+| Tok/s per chip | 19,479 | 28,445 | +46.0% |
+| Requests/s | 1.086 | 1.510 | +39.0% |
+| Interactivity p90 / p50 | 103.9 / 139.2 | 147.7 / 201.0 | +42.2% / +44.4% |
+| TTFT mean | 40.6 s | 4.1 s | -89.9% |
+| Prompt tokens found | 88.7% | 96.5% | +7.8 points |
+| Admissions missing more than 50K, per 100 | 6.2 | 1.7 (71; 32 of them new prompts) | -72% |
+| New tokens computed per request | 16.0K | 5.2K | -67.5% |
+| Prefill devices with a forward in flight | 89.0% | 50.6% | |
+| Host tokens dropped by the prefill | 50.6M | 18.9M | |
+| Useful pulls from the store | 20 | 1 | |
+| Decode rows running (cap 16) | 8.8 | 8.7; at cap 12.1% of the phase | |
+
+- Prediction (written 05:42): 22K to 27K tok/s per chip, at most 3.5 giants per 100, TTFT under 15 s; I had added that I expected the low end
+  because the reach figure it rested on was wrong. Result above the range. What I had wrong: the host pool alone (10.6M tokens) covers 40
+  lanes; the store added nothing here either (1 pull; it had already evicted 88% of what the host dropped, turnover 136 s).
+- Reading: the 64-lane point was dominated on both axes. At 40 lanes neither engine is the limit (prefill 50.6% busy, decode 8.7 of 16 rows,
+  14.4 of 40 lanes inside the server): the run is short of lanes. So PP8's throughput rises with lanes until the prefill's reach breaks,
+  somewhere between 40 and 64 with the host alone; the store working as an extension moves that point up. The same p90 on SP+EP is 39,070
+  (`j-471b8079-9af7-4fc3-aac7`, 64 lanes, default cluster): PP8 is at 73% of it with a decode that still lacks its draft kernels
+  (142 tok/s a row at 16 rows here, 158 behind SP+EP).
+- Next PP points without any code change: 48 and 56 lanes on this tree; with the push-lead fix 64 and above. To publish and tag this point
+  the credentials are needed.
+
+### 2026-12-22 07:53 UTC: the short-bound variant lost its prefill pod at 07:30:51 (fourth node eviction of the night on us-west8)
+
+`j-2ba6c144-db8c-448d-a2cc` (cap 32, long limit 3, short bound 7,168): the client aborted at 1,662 s with 416 of 4,155 requests failed, all
+connection errors to the prefill pod from 07:30:51; the prefill's log ends at 07:29:59 with no traceback. No data point; its first 26 minutes
+can be read against the control on an equal window.
