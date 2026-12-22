@@ -14002,3 +14002,43 @@ us-west8, cap 32, 64 lanes, same hour (timed phases 07:02:54 to 07:48:16 and 07:
 - Predictions, from the 40-lane run scaled by lanes (a lane's cycle was 26.5 s there) and bent for the decode's slower rows: 48 lanes 31K to
   34.5K tok/s per chip at p90 135 to 147, found 95.5% or more; 56 lanes 33K to 38K at p90 120 to 138, found 94.5% or more. Falsifiers: 48 lanes
   under 29.5K or found under 94%; 56 lanes under the 48-lane run.
+
+### 2026-12-22 08:12 UTC: SP+EP's eviction and store rules replayed on the PP8 prefill: a literal copy loses; two of its four rules carry over
+
+The user's request: PP's eviction and store mechanism should match SP+EP's. Replayed first (estimates; 1P:1D, 64 lanes, arrivals of two PP runs,
+two replay variants each; anything under 1 point is noise; scripts `replay3.py`, `cand9.py`, `cand10.py` in the agent's scratch):
+
+| Rule set on the PP8 prefill | Prompt tokens found | Against the lead fix at the same lead |
+|---|---|---|
+| As run (6b4983d2c0, lead 5.3M) | 89.8% | -4.1 points |
+| Lead fix (240c24ee9b, lead 2.78M) | 93.9% | 0 |
+| Lead fix, lead 1.6M | 94.9% | 0 |
+| SP+EP literal (push when the host is nearly full; store keeps what a request matched) | 85.0% | -8.9 |
+| SP+EP store order, held rules and next-victim, lead kept bounded at 2.78M | 88.9% | -5.0 |
+| Lead fix + SP+EP's store order only | 88.4% | -5.5 |
+| Lead fix + SP+EP's next-victim only | 93.9% | 0.0 |
+| Lead fix + SP+EP's held rules only | 94.1% | +0.2 |
+| Lead fix + next-victim + held rules | 94.3% | +0.4 |
+| Lead fix + prefill told of store evictions | 93.9% | 0.0 |
+
+- By store size: at 17.4M tokens (SP+EP's) every rule set reads 95.5% to 96.2%; at 10.5M SP+EP's rules still lose 1.8 to 4.9 points and the
+  lead fix gains 1.4; at 7.48M (what the PP decode holds) the table above. SP+EP's rules work on SP+EP because its store (17.4M) is larger than
+  the prefill's host pool (13.67M); the store adds reach only by that excess. The decode behind PP8 holds eight stage stores of 50 GB for 7.48M.
+- Which rule costs what: the store's eviction order alone is -5.5 (it keeps the copies of sessions the prefill still holds and drops the cold
+  ones, the ones only the store has); the unbounded trigger about -4 more; next-victim 0.0; held rules +0.2.
+- Check of the model on SP+EP itself (`j-efe2a7fe-0e1e-42b7-8636` arrivals): found 96.4% / 96.5% against 96.6% live; push and pull counts are
+  rougher (stored pushes 40% to 60% high, pulled tokens about half). The as-run PP case reads 1.2 to 2.0 points above the live 88.7%.
+- My earlier follow-up "tell the prefill of store evictions" is dropped: under the lead fix the notice fired 114K times in replay, always for
+  branches the host had already dropped or a request had taken back. It mattered only under the old lead.
+- Corrections to my rule table of 07:07: both prefills use the same candidate test; SP+EP sets its pushed length when a push starts (a declined
+  push is not retried at that length, PP retries); the PP store already lands only the pages it lacks when a branch is pushed again.
+
+Decision: build the two rules that carry over (next-victim, held rules) on the lead fix as the adoption candidate, and build SP+EP's store order
+on top of it as a test arm for one live same-hour comparison at 64 lanes, since the replay is an estimate and the request was explicit.
+Prediction (replay): the store-order arm finds 4 to 6 points less than the candidate and gives 15% to 35% less tok/s per chip; falsifier: within
+1.5 points of found share, in which case the replay is wrong about the store order and one mechanism for both prefills is adopted.
+
+Store windows (measured, decode log): with the store full it used 157 of 365 window slots at p50 (192 max) at 40 lanes
+(`j-fd135028-2d29-483b-8787`) and 104 (169 max) at 64 lanes (`j-800d0436-cc0f-4c98-9454`). The recipe's one window per 80 pages was set from
+an 84-lane run that ran out at one per 128; on these runs about half of the window memory (43% of the store) is idle. One per 128 pages would
+hold 34,816 pages (+19%) in the same memory. Held as a sizing arm after the rule comparison.
