@@ -14089,3 +14089,21 @@ Pool sizes read from the engine logs of the same night on us-west8 (measured):
   minutes earlier): found +0.5 to +1.5 points, admissions missing more than 50K down by 15% to 35%, decode pod at 840 to 850 GiB, window slots
   not exhausted (used under 337 with pages below capacity). Falsifiers: found lower than the 7.48M run, or the pod above 870 GiB, or windows full
   while pages are free.
+
+### 2026-12-22 08:40 UTC: forced recall on the lead fix without the byte check: passed
+
+`j-a4952523-51f3-4b5a-9cfa` (us-west8, tree 240c24ee9b, 24 prompts of 130K, 4 rounds, 8 at a time, prefill host 12 GB a stage so every
+prompt leaves the prefill between rounds; measured, one run; job deleted after collection):
+
+| Clause (predicted 06:5x) | Result | |
+|---|---|---|
+| Every push stored, at most 2 stale | 88 of 88 stored, 0 stale, push p50 0.54 s | pass |
+| At least 68 of 72 cached-round offers pulled | 72 offered, 72 pull decisions, 71 completed and found at admission (1.0 s p50) | pass |
+| At most 2 of 72 cached-round requests missing more than 50K | client's cached tokens a prompt: 130,219, 130,304, 130,304 of 130,374 | pass |
+| Cached answers within 3 points of the computed round, or above | computed 79.9%; cached 79.2%, 77.8%, 84.7% | pass |
+| Host evictions with a live store copy | 81 of 81 (10.6M tokens) | |
+
+- The same tree with the byte check (`j-bf32f86d-5edb-44c1-bede`) had 30 of 58 offers pulled and 20 of 72 cached-round requests recomputed:
+  that was the check's own cost (a push took 6.3 s there, 0.54 s here; a round 50 s there, 4 to 5 s here), as attributed. Both halves now
+  stand for 240c24ee9b: bytes identical (26,367 pages, 0 mismatched) and recall complete without the check.
+- No sibling admitted without its prefix during a pull (0 of 72).
