@@ -14815,3 +14815,59 @@ Controls are the base tree `240c24ee9b` with the same settings and HC=62 in the 
 
 Predictions owed from the last wave, written before any of their results: `nstk60` (60 lanes, stack): between `nstk56` and `nstk`;
 `nstk56c20` (cap 20): requests/s +1% to +5% on `nstk56`; `n2dstk8` (1P:2D, 72 lanes cap 8): 1.5–1.9 requests/s at p90 above 150.
+
+### 2026-12-22 13:45 UTC: where the PP prefill's device time goes, against SP+EP on the same cluster: half of it is the lockstep hand-off
+
+Measured, nap, timed phases. PP = `npcmb56` (56 lanes, cap 16, store 11.04M + slots; best PP screen so far: 31,542 tok/s per chip,
+1.790 requests/s). SP+EP = `nse16` (64 lanes, cap 16: 36,099, 2.005). Scripts: `repro/ppprog.py`, `repro/ppdev.py`, `repro/ppseq.py`
+(device launch events; a device runs one program at a time, so a program's time starts at the later of its launch and the previous
+completion on that device).
+
+| Prefill, per timed phase | PP `npcmb56` | SP+EP `nse16` |
+|---|---|---|
+| Requests/s | 1.790 | 2.005 |
+| Found share of the prompt | 95.4% | 96.7% |
+| Tokens computed a request | 6,020 | 4,770 |
+| Steps a second; tokens a step | 4.93; 2,349 | 1.69; 5,596 |
+| Found on chips / loaded from host, tokens a request | 28.6K / 96.5K | 74.1K / 52.0K |
+| Device time in the stage forward (compiled graph) | 43.0% | 55.3% |
+| Device time in the 8-device hand-off kernel | 46.0% (two launches a step, 45–51 ms each) | none (a `sub` launch that reads as 10.2%: a wait on a collective, not read further) |
+| Device time with nothing running | 10.5% | 34.4% |
+| Tokens computed per second of stage forward | 27.0K | 17.1K |
+| Tokens computed per second of the phase | 11.6K | 9.5K |
+
+- **The PP stage forward is 1.6 times faster per token than the SP+EP prefill forward** (27.0K against 17.1K tokens a second of
+  forward), in serving, on this workload. The earlier kernel-only comparison said the same.
+- **But the PP stages spend more time in the hand-off than in the forward.** `tt_jit_call_custom_kernel_custom_kernel` completes
+  at the same millisecond on all eight devices, twice a step: it is the lockstep collective-permute wave (`pp_wave.py`), and its
+  time is waiting for the slowest stage of the tick. Same finding as journal entry 27 (2026-12-02: "every rank waits about half
+  the time"), now over a whole timed phase and with a number: 46.0% of device time, on every stage alike (43.4% to 50.1%).
+  A tick lasts as long as the largest of the eight micro-batches in the pipeline: the forward programs run 49 ms (3,341 a
+  stage), 113 ms (1,548) and 142 ms (531), mean 87 ms, and the mean tick is 183 ms.
+- **The SP+EP prefill is idle a third of the time at 2.0 requests/s; the PP prefill has 10% left at 1.79.** The PP prefill is the
+  binding resource of the PP engine at 56 lanes and above; the SP+EP engine at 64 lanes is not prefill-bound.
+- Per request the PP prefill spends about 500 ms of device time (240 forward + 257 hand-off wait), the SP+EP prefill 327 ms.
+  Without the lockstep wait the PP prefill would need 240 to 290 ms a request: capacity of 3.4 requests/s and more, above SP+EP.
+- The earlier reading "PP prefill forward 60% to 64% busy" (`ppbusy.py`) counted a forward as running from its launch, i.e.
+  with part of the wait behind the previous hand-off. The split above supersedes it.
+
+**What past work says about this** (grep of the journal before proposing):
+- Entry 27, levers: order the batches by cost (the `lpf` policy does part of that), and a buffered hand-off.
+- Entry 68 (2026-12-06, 48 lanes, cap 16, 1 h, gsc): `SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF=1` −1.2% (one run, "does nothing
+  here"); `SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE=1` +4.8%, confirmed at +3% to +4.5% across the curve in entry 69.
+- **Neither switch is in today's PP runs**: the recipe on the main-branch port does not set early close, and the buffered
+  hand-off was left off after the one null run. At 48 lanes then the prefill was not the binding resource; at 56 to 64 lanes
+  today it is, so the null result does not carry over.
+
+**Predictions, wave 7** (base tree `240c24ee9b`, settings `S4`, 64 lanes cap 16, against `nc64` of the same hour):
+
+| Run | Change on the prefill | Prediction | Falsifier |
+|---|---|---|---|
+| `nec64` | early close | TTFT mean −1 to −2 s; requests/s +3% to +5% | requests/s under +1% |
+| `nbuf64` | buffered hand-off | hand-off kernel share of device time under 15% (from 46%); prefill steps a second +25% or more; requests/s +10% to +30%; TTFT mean under 20 s | hand-off share above 35%, or requests/s under +3% |
+| `nbe64` | both | at least the better of the two | below both single arms |
+| `nkvbe` | both, forced recall (24 prompts of 130K, 4 rounds) | all pushes stored, every cached round recalled, right answers within the band of the other checks, no errors | any clause missed |
+
+The buffered hand-off moves activations, not KV pages, so it is not a KV cache change; but it changes when the stages reach the
+points where they agree on pushes, so the forced-recall check runs beside the screens, and no number from `nbuf64`/`nbe64`
+is adopted before `nkvbe` passes.
