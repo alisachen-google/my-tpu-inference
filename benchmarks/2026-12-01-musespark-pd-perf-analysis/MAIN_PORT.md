@@ -15121,3 +15121,43 @@ point found. My prediction (56 lanes 32K to 35K, 64 lanes 27K to 30K) failed.
 
 - The host pool's gain with S4 is a third of the +17.4% it gave at the default lead and store: the lead and the larger store had
   already taken part of the same loss. At 64 lanes found is now 95.7% to 96.0% against SP+EP's 96.7%.
+
+### 2026-12-22 15:14 UTC: rest of the host-pool wave; the unfused 256K control clears the draft kernels' answer gate; an 86 GB store does not fit
+
+**Host pool 13.7M with S4, 56 lanes and 1P:2D** (nap, 1,500 s, measured, same-hour control `nc56`):
+
+| Run | Lanes, cap | tok/s per chip | Requests/s | p90 / p50 | TTFT mean (s) | Found | Decode at cap | Prediction | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| `nc56` base | 56, 16 | 32,211 | 1.848 | 113.2 / 149.2 | 9.1 | 95.4% | 47% of lines, 138.4 tok/s a row | control | |
+| `nh56` host tree | 56, 16 | 32,529 (+1.0%) | 1.854 (+0.3%) | 111.3 / 147.4 | 8.8 | 96.2% (+0.8) | 50%, 137.4 | found +0.5 to +1.5; 32K to 34K | held; throughput inside the noise: at 56 lanes the host pool is not what limits |
+| `nh56c24` host tree, cap 24 | 56, 24 | 32,829 (+0.9% on `nh56`) | 1.916 (+3.3%) | 88.3 / 116.3 | 6.0 | 96.1% | 3% at 24 rows | requests/s +2% to +6%, p90 80 to 90 | held |
+| `nh2d96` host tree, 1P:2D | 96, 16 | 25,441 (12 serving chips) | 2.454 | 176.9 / 259.1 | 22.2 | 93.6% | 1% | 2.0 to 2.5 requests/s | held; per chip it is far under 1P:1D |
+
+- Where PP stands on nap now: 32.2K to 32.8K tok/s per chip at p90 88 to 113 (56 lanes), three runs within 2%. SP+EP there:
+  36,099 at 142.8, 36,776 at 119.4, 37,499 at 108.4. PP is at 87% to 89% in throughput at equal or better interactivity.
+- Requests/s: PP 1.85 to 1.92 against SP+EP 2.01 to 2.19. At 64 lanes PP falls to 1.54 to 1.62 with TTFT 20 s: the prefill is
+  the limit there. The remaining levers act on the prefill tick (buffered hand-off) and then on the decode.
+
+**256K rounds, fused against unfused draft kernels, same cluster and settings** (`nkv256f`, `nkv256u`; 12 prompts, 4 rounds; measured):
+
+| | Unfused `nkv256u` | Fused `nkv256f` |
+|---|---|---|
+| Right, computed round | 63.9% (46 of 72) | 56.9% (41 of 72) |
+| Right, cached rounds | 73.1% (158 of 216) | 69.4% (150 of 216) |
+| Wrong of stated, cached rounds | 19.8% | 22.3% |
+| Failed requests, tracebacks | 0, 0 | 0, 0 |
+
+- Paired over the 12 prompts, cached rounds: fused − unfused = −0.67 right of 18 a prompt (se 0.99). Computed round −0.42 of 6
+  (se 0.54). No difference.
+- Prediction held (unfused cached rounds 62% to 75%); falsifier not reached. The earlier "computed above cached" shape
+  (80.6% against 68.1% on us-west8) is reversed here in both arms: it was the spread of this check, not a recall defect.
+- **The fused draft kernels pass their answer gates** (GSM8K, 130K, 256K, byte checks). What still holds them back is the
+  missing throughput gain while the prefill is the limit, and the 6 ms draft step at 16 full-window rows.
+
+**Store size after the decode frees at finish: my estimate was wrong.** I had written that the change frees 24 GB a rank for the
+store (store 86 GB). The recipe's own test states the bound: decode cache + stage store at most 84 GB a rank on a host that stands
+at about 150 GB without them; pod history shows 250 GiB at ready with a 6 GB decode cache and an empty store, and the store is
+touched as it fills (8 to 8.8 GiB per GB of setting). At 86 GB the full store puts the pod at 940 to 1,000 GiB against a 900 GiB
+limit. `ndf56s86` and `ndf64s86` were deleted during boot, before any request. The decode cache at 30 GB was never full
+(about 160 of 240 GiB touched), so the real room is about 8 GB a rank (store 70 GB, estimate), to be set after `ndf64`'s pod
+memory is read at its end.
