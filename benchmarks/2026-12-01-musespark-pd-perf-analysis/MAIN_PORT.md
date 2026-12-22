@@ -14590,3 +14590,21 @@ all inside the queue's own quota of 256 chips, nothing borrowed). Predictions:
 `nstk48` and `nse20` also archive their compile caches (11 GB an engine) to their outputs; the nap launcher can now start a run from
 such an archive (`UB_CC_FROM=<run>`, a read-only mount of that run's outputs; `ubench_port.py`, `ub_run.sh`). If the boot falls from 55
 to 63 minutes to about 30, a full 2,700 s run fits the 120-minute limit (estimate; not yet shown).
+
+### 2026-12-22 11:22 UTC: forced recall on X2 at its last commit (`nkvx2c`, nap): pass
+
+Tree `muse-main-pd-pp-spep-store` @ `1e78067e4f` (SP+EP's rule set on the PP stage store, bounded lead 1,025,408), 24 prompts of 130K
+tokens, 4 rounds, prefill chip pool 1M tokens and host pool 12 GB so that every cached round must come back from the decode. Measured:
+
+| Clause | Result | Control `j-a4952523-51f3-4b5a-9cfa` and the earlier X2 commit (`nkvx2b`) |
+|---|---|---|
+| Pushes started / stored | 24 / 24 | 24 / 24 (`nkvx2b`) |
+| Host evictions with a stored copy | 81 of 81 | 81 of 81 |
+| Cached prompts recalled from the decode | 72 of 72, 1.0 s from decision to landed, cached 130,304 of 130,374 tokens each | 72 of 72 |
+| Seconds a cached prompt | 3.9 to 4.2 (round 1 computed: 25.6) | 4.0 to 4.2 |
+| Right of asked, cached rounds / computed round | 79.4% / 75.7% | 76.6% / 75.0% |
+| Wrong of stated, cached rounds | 10.9% | 9.6% |
+| Tracebacks, failed registrations, unfinished pulls | 0, 0, 0 | 0 |
+
+The commit added since `nkvx2b` (a failed push keeps the pushed length when the decode offered the branch whole meanwhile) changes
+nothing here. The AgentX screen of X2 (`nx2`, at 638a6adfc4) is in its warm-up. Jobset and configmap deleted (mine).
