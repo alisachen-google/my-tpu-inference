@@ -15309,3 +15309,35 @@ Default cluster wave (same tree and settings, 1,500 s, cap 16; run noise there i
 
 Default cluster ids: `dcc56` `j-40b3e11d-c769-476b-ba7c`, `dcd44l56` `j-c1bda4fc-fa93-4be0-bf0b`, `dcd54l56` `j-ca0cb2a8-1060-4978-b33a`,
 `dcd68l56` `j-39f8b898-a75e-4dcc-861b`, `dcc72` `j-dbc4811b-0811-4039-8ec3`, `dcd54l72` `j-e55f85a2-2d7e-4c98-a0d7`.
+
+### 2026-12-22 16:35 UTC: the decode is at its cap with requests waiting 58% to 78% of the time: PP at 64 lanes is decode-bound, not prefill-bound
+
+Seconds of the timed phase by decode state (`repro/decstate.py` on the decode's batch lines; measured):
+
+| Decode state | SP+EP `nse16` (64 lanes) | PP `nc56` (56) | PP `nc64` (64) | PP host pool `nh64` (64) | PP decode-frees `ndf56` (56) |
+|---|---|---|---|---|---|
+| At cap, requests waiting | 66.6% | 58.2% | 65.5% | **78.1%** | 61.5% |
+| Below cap, requests waiting for a pre-allocation | 9.6% | 7.1% | 21.3% | 14.8% | 14.0% |
+| Below cap, transfers in flight, none waiting (waits on the prefill) | 19.0% | 32.8% | 11.4% | 2.1% | 24.0% |
+| Below cap, nothing on the way (waits on the client) | 4.4% | 0.8% | 1.7% | 4.9% | 0.4% |
+| Rows running, time mean (of 16) | 12.6 | 12.9 | 12.6 | 14.1 | 11.9 |
+| Lanes inside the server, mean | 38.5 of 64 | 29.7 of 56 | 50.1 of 64 | 50.9 of 64 | 38.5 of 56 |
+| Full-batch rate, mean tok/s (16 rows) | 2,436 | 2,215 | 2,077 | 2,071 | 1,828 |
+| Requests/s | 2.005 | 1.848 | 1.544 | 1.624 | 1.264 |
+
+- With the 13.7M host pool at 64 lanes the PP decode is full with requests waiting 78% of the time and waits on the prefill 2% of
+  the time. **The prefill is not the limit there; the decode is, and it runs its full batch at 2,071 tok/s against SP+EP's 2,436
+  (−15.0%).** Requests/s are −19.0%. At 56 lanes the full-batch rate is −9.1% and the decode waits on the prefill a third of the time
+  (lanes are short, not capacity: 26 of 56 lanes are with the client).
+- This replaces my 15:30 statement that the prefill bounds the engine at 64 lanes. It computes its usual 10K to 12K new tokens a
+  second there because that is what it is fed.
+- So matching SP+EP at 64 lanes and above is a matter of the decode's full-batch rate: the two small programs of each step (+1.6 ms,
+  8%), the long pool writes (5% of device time at 64 lanes), and then the cap. The us-west8 and default-cluster waves test the first
+  two through the decode's cache size; `w8f64` adds the fused draft kernels without copy-ahead.
+
+**Write-back on the PP prefill, cause found by the background agent** (from the existing logs, `nwstk56` against `nfstk56`): a
+copy-ahead window copy takes a request-style lock on its victim and every ancestor until the copy is acknowledged; admission counts
+free plus evictable pages, so a stage pool read as 68% locked against 31%, a request waited 10.3 s for admission against 1.9 s, and
+the pipeline ran lone chunks (hand-off program 82 against 52 ms). Fix on `muse-main-pd-pp-wb2` (`c8aee0da73`: the copy holds its
+victim by the pending mark, not the path); tests being finished; no device run yet. Its check (one request at a time) and a
+same-hour pair come before any use.
