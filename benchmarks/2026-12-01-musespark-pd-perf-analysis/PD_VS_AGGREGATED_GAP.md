@@ -2485,3 +2485,97 @@ the recompute estimate priced a prefix by its last chunk.
   small caps (estimate). A parity question on a 4-token request is open.
 - Dash: sheet `alisachen-muse-tpu7x-pd-k16-bf16draft` on `d-98daa381-510e-4d1f-8641` holds the two default-cluster points; phx and nap runs are
   not in the cdk database.
+
+### 25.18 The shipped draft runs fused: P/D is above the sheet from p90 180 up; the prefill is not the limit at 64 lanes (2026-12-22, 00:40 UTC)
+
+Same conventions as 25.17. Every run here: commit-16 decode kernel (`910da546cb`), draft at its shipped precision (bf16), SP+EP prefill with the
+decode-DRAM offload. "Fused" adds the DFlash2 draft kernels reading bf16 weights (`muse-main-pd-draft-bf16` @ `d8e228c05f`, local): the same
+fused programs as before with bf16 tiles, chosen by the draft's dtype, no new switch, no change to the draft's weights.
+
+#### Two statements of 25.17 are withdrawn
+
+| Statement in 25.17 | What the measurement says |
+|---|---|
+| "Commit 16 is about 3 points under ours on the long-prompt check" | Those runs used the fp8 fused draft (the check passed no draft setting). With the bf16 draft in every arm commit 16 is level with ours: 81.9%, 84.0% against 80.4%, 82.5% (576 answers a run). |
+| "What caps throughput at 1P:1D: the prefill passes about 300K prompt tokens a second"; "more lanes do not help" | The prefill is not backlogged at 64 lanes (below). The 300K is what 64 lanes ask for, not what the prefill can pass. The lane runs that lost were at caps 16 to 24 and on other kernels. |
+
+#### Long-prompt accuracy with the shipped draft (nap, 24 prompts of 130K edited part-way, 4 rounds, paired by prompt)
+
+| Decode kernel | Draft | Right of 576 | Wrong of stated | Difference of 6 against the reference (t) |
+|---|---|---|---|---|
+| Ours | bf16, unfused | 80.4%, 82.5% | 9.0%, 10.9% | -0.24 (-1.2), -0.11 (-0.7) |
+| Commit 16 | bf16, unfused | 81.9%, 84.0% | 10.1%, 9.4% | -0.15 (-0.9), -0.02 (-0.2) |
+| Commit 16 | bf16, fused | 86.5%, 85.9% | 9.3%, 9.7% | +0.12 (+1.3), +0.09 (+0.8) |
+| PR 3020 head | bf16, unfused | 67.7% | 18.1% | -1.00 (-5.3) |
+
+GSM8K with the fused bf16 draft: 97.73% at 4-token verify, 97.57% at 8. The head's error is the kernel's, not the draft's.
+
+#### Fused against unfused, same hour (nap, 45 minutes, measured)
+
+| Layout, cap, lanes, verify | Unfused: tok/s per chip, p90 | Fused: tok/s per chip, p90 | Gain: tok/s, requests, p90 | Fused against the sheet at its p90 (interpolated) |
+|---|---|---|---|---|
+| 1P:1D, 16, 64, 4 (30 min) | 37,701, 143.1 (`d16u`) | 38,750, 151.0 (`d16fa`, `d16fb`) | +2.8%, +4.4%, +5.5% | -1.9% |
+| 1P:1D, 12, 56, 4 | 36,264, 169.8 (`d12u`) | 38,341, 180.0 (`d12f`) | +5.7%, +6.7%, +6.0% | +5.5% |
+| 1P:2D, 8, 72, 4 | no control | 33,589, 227.5 (`d8f`) | | +9.3% |
+| 1P:2D, 6, 68, 4 | 31,668, 242.9 (`d6u`) | 33,390, 259.9 (`d6f`) | +5.4%, +4.6%, +7.0% | +24.1% |
+| 1P:2D, 4, 64, 4 | 27,361; 28,201, 279.6; 280.6 (`d4u`, `d4ub`) | 30,746; 30,606, 318.4; 322.7 (`d4f`, `d4fb`) | +10.4%, +14.0%, +14.4% (two pairs) | +32.8% |
+| 1P:3D, 2, 64, 8 | 21,950, 406.5 (`d2u8b`) | 23,116, 456.5 (`d2f8`) | +5.3%, +9.2%, +12.3% | +54.7% |
+| 1P:3D, 1, 40, 8 | 13,041, 473.5 (`d1u8b`) | 14,504, 579.3 (`d1f8`) | +11.2%, +14.7%, +22.3% | past the sheet's last point (15,213 at 451.9) |
+
+- One pair a setting except cap 4 (two): the sign is the same on all three metrics in every pair; sizes are single-pair estimates.
+- On the default cdk cluster (recorded, on the dash): `j-471b8079-9af7-4fc3-aac7`, 1P:1D cap 16, 64 lanes, fused: **39,070 tok/s per chip**, 0.2644
+  requests per chip-s, p90 / p50 148.7 / 167.9, first-token wait 11.8 s. Against the best earlier dash point at this cap (`j-b28a2421-90d8-4838-84de`,
+  fp8 draft): +3.9% tok/s, +6.8% p90. Against the sheet at 148.7: -1.5%.
+- Where P/D stands against the sheet with a compliant draft: above from p90 180 up (+5% to +55%), 1.5% to 1.9% under at 149 to 151, and without a
+  measured fused point below p90 140, where 25.17's unfused runs were 10% under.
+
+#### Where the 64 lanes are (`repro/pfgaps.py`, `repro/lanebudget.py`; one run each, measured from batch lines and device events)
+
+| Time-weighted lanes | Cap 16 (`j-471b8079-9af7-4fc3-aac7`) | Cap 32 (`h5c32l64`) |
+|---|---|---|
+| Between requests, on the client | 26.2 | 27.6 |
+| Prefill waiting queue | 4.1 | 3.4 |
+| Waiting for the decode's pre-allocation | 5.0 | 5.0 |
+| Transfer in flight | 2.3 | 2.1 |
+| Decode queue | 11.3 | 1.6 |
+| Streaming | 13.0 | 21.9 |
+
+| Prefill's first chip | Cap 16 | Cap 32 |
+|---|---|---|
+| Forward running | 64.3% | 66.1% |
+| Idle with a request waiting, next batch loads from host | 8.8% | 7.3% |
+| Idle with a request waiting, no host load | 0.3% | 0.4% |
+| Idle with nothing known waiting | 26.1% | 23.7% |
+| Waiting queue empty | 52% of the time | 51% |
+
+- The prefill's device runs two thirds of the time and has nothing waiting half the time. Eviction for new pages does not idle it. The one wait with
+  a request queued is the load from host of the batch that was picked: removing it is worth about 2% (estimate), and deferring such loads lost 3% on
+  2026-12-13. No prefill change follows.
+- At cap 32 nothing server-side is full: 22 of 32 decode rows run, 5 lanes wait for pre-allocation, 28 are on the client between turns. The setting
+  not yet measured is cap 24 to 32 with more lanes and more transfer slots on this kernel and draft; it is running (`n32l64`, `n32l72`, `n32l80`,
+  `n32l64m20`, `n32l72m20`, `n24l72` on nap; recorded caps 20, 24, 32 on `bodaborg-tpu7x-cdk`).
+- Bound with today's engines (estimate): a decode at cap 32 passes about 94K tok/s per chip of its own and a prefill about 75K when fed; balanced,
+  that is about 41.7K per chip against 39.1K measured at 1:1 and the sheet's best 42,507.
+
+#### PP8 prefill with the decode-DRAM offload: why it missed, and the change under test
+
+| Evidence from `w3ppd8` (25.17's AgentX run) | |
+|---|---|
+| Tokens the stores were offered that the prefill still held | 108.5M of 154.6M (70%): the stores mostly held copies |
+| Admissions missing more than 50K tokens | 93, with 80% of what was computed; 69 of them stored and evicted from the store before the session returned |
+| Stores at the end | all 272 window slots used at 71% of the pages: the windows, not the pages, were the limit |
+| Steps carrying one sequence | 96% of 25,930 |
+
+Changes on `muse-main-pd-pp-reach` @ `6b4983d2c0` (local): only the cold end of the prefill's host pool is pushed; a request takes its branch back
+and the store evicts that first; one window a 32K stretch; short turns join the step of a prompt prefilled in chunks.
+
+| Check | Result |
+|---|---|
+| Replay of `w3ppd8`'s arrivals through the real store classes (`repro/reach_sim.py`) | found 85.8% (run: 86.6%) to 94.8%; requests missing more than 50K: 149 to 42 (prediction, not a run) |
+| Forced recall, `rkv2n` | 70 of 70 pushes stored, 8.3M recalled tokens all used; 8 of 72 cached requests computed again |
+| Forced recall after the lead went to half the pool, `rkv4n` | 89 of 89 pushes stored, 72 of 72 offers pulled, 9.4M recalled tokens used, none computed again; answers not scored (credentials expired before the client log was read) |
+| AgentX pair, 1P:1D cap 16, 64 lanes | running: `j-48bb30e9-a5b9-4884-8e7d` (new) against `j-e6d06fbe-c007-482e-b648` (before the changes) |
+
+Predictions for the pair, written before it: found 94% or more against about 90%; tok/s per chip +15% or more. Falsifiers: found within 1 point, or
+throughput within 3%. Even at +15% the PP8 prefill stays far under the SP+EP prefill in AgentX (25.17: a quarter); it needs reach (per-stage host
+budget, a layer partition that frees stage 7's chip memory) before its faster forward counts.
