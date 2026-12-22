@@ -14242,3 +14242,58 @@ measured, one run):
   `j-e350f2b6-6bd2-4c22-acbb`, then the 256K rounds; the AgentX pair at 56 lanes follows all three.
 - Step time: 2.2 ms less a step at 16 rows of about 20 ms: the decode's at-cap rate should rise about 10%, as on SP+EP.
 - Scratch disk was at 537 MB free at 09:26; my engine-log copies of Dec 19 and 20 removed (analyses are in this log), 7.5 GB free.
+
+### 2026-12-22 09:42 UTC: reach fix at 64 lanes: +20.0% tok/s per chip; found 91.6%, under the prediction; second cause measured: pre-allocations hold the decode's pool
+
+Same-hour pair on us-west8, 1P:1D, cap 16, 64 lanes (measured, one run each; timed phases 08:41:22 to 09:26:52 and 08:40:28 to 09:25:58):
+
+| | Control `j-122c1705-c700-485c-ae12` (6b4983d2c0) | Lead fix `j-e3507635-00ba-4475-8d64` (240c24ee9b) | Change |
+|---|---|---|---|
+| Tok/s per chip | 19,651 | 23,586 | +20.0% |
+| Requests/s | 1.080 | 1.276 | +18.1% |
+| Interactivity p90 / p50 | 105.2 / 141.6 | 96.2 / 134.4 | -8.6% / -5.1% |
+| TTFT mean / p90 | 43.4 / 111.8 s | 32.9 / 79.8 s | -24.2% / -28.6% |
+| Prompt tokens found | 88.5% | 91.6% | +3.1 points |
+| Admissions missing more than 50K, per 100 | 6.5 (191) | 4.9 (171) | -24% |
+| Host drops with a live store copy | 32% | 95% | |
+| Useful pulls, tokens | 18, 5.9M | 149, 31.6M (all found at admission) | |
+| Tokens written into the store | 213.3M | 132.9M | -38% |
+| Store turnover | 96 s | 154 s | |
+| Prefill devices with a forward in flight | 90.3% | 81.3% | |
+| Decode rows running (cap 16) | 8.3 | 10.4 | |
+
+- The control replicates the run of five hours earlier (19,479; found 88.7%) within 1%.
+- Predictions (06:5x): found 93.5% to 95%: **missed (91.6%; my falsifier was under 92%)**; giants 2.2 to 3.2 per 100: missed (4.9); pulls 130
+  to 330: met; live copy at the host drop 80% or more: met (95%); store writes under 80M: missed (132.9M); tok/s +20% to +60%: met at the edge.
+- What the miss says. The fix did what it was built for: the store now holds what the host drops (95%), and every pull lands. The misses
+  moved one tier down: 98 of the 171 are prompts the store itself evicted after the host had dropped them (store eviction 161 s after the push,
+  return 322 s). Host and store together do not hold a 64-lane working set for five minutes: the store takes 132.9M tokens in the phase
+  against 71.1M the host drops, so about half of what it writes is for sessions the host never dropped. The replay read this case 2.3 points
+  high (93.9%). Size and waste of the store are the next reach levers: larger store (running), smaller lead (running), write_back and the
+  prefill's unused host RAM (170 GiB).
+
+**Second cause, new (measured from the decode's scheduler lines, timed phase):**
+
+| Run | Decode chip pool held by pre-allocations: mean | p90 | Time at 0.8 or more | Rows running then | Rows running when under 0.5 | Waiting for pre-allocation |
+|---|---|---|---|---|---|---|
+| PP 64 lanes, control | 0.51 | 0.90 | 24% | 3.1 of 16 | 9.1 | 20.7 |
+| PP 64 lanes, lead fix | 0.39 | 0.87 | 20% | 2.9 of 16 | 11.4 | 16.9 |
+| PP 40 lanes `j-fd135028-2d29-483b-8787` | 0.13 | 0.27 | 0% | | 7.7 | 0.0 |
+| SP+EP cap 20, 64 lanes `j-efe2a7fe-0e1e-42b7-8636` | 0.16 | 0.46 | 0% | | 14.3 | 4.2 |
+| SP+EP cap 32, 64 lanes `j-f74be2bc-2c7d-405c-815d` | 0.16 | 0.47 | 2% | | 18.0 | 4.0 |
+
+- In the lead-fix run the decode is below cap with requests waiting for pre-allocation 40.8% of the phase, and in 40.5% neither slot limit is
+  full: what holds them is the decode's memory. A pre-allocation reserves chip pages for the whole prompt from the bootstrap until the KV
+  arrives, which includes the whole wait in the pipeline; with 24 slots and no limit on long transfers the reservations reach 87% to 90% of
+  the 6.54M-token pool (sample at 09:07:03: 19 transfers, 6 long, 2 rows running, 46 requests waiting). 75% of all empty running slots of the
+  phase fall in this state.
+- This is the 2026-12-19 transfer-slot lesson, in its memory form: SP+EP runs 12 slots and stays at 0.16. The arms with 12 slots, 3 long and
+  the 7,168 short bound are already running (default cluster pair `j-b32d4280-8e95-420d-933d` / `j-936cfa44-f3c9-4a65-8e79`, nap `npsl`).
+  I raise my prediction for them: tok/s +8% to +25% (was +3% to +10%); falsifier unchanged.
+- Jobs published and deleted after collection (mine): `j-122c1705-c700-485c-ae12`, `j-e3507635-00ba-4475-8d64`. Not tagged to the PP
+  sheet: the 40-lane point dominates both.
+
+Submitted 09:42 on us-west8: `pp2d8` = `j-f50d21d3-fd12-476c-bd71`: PP 1P:2D, cap 8, 72 lanes, tree 240c24ee9b, 12 slots + 3 long + short
+bound 7,168 (16 chips with the recipe's padding pod). Reference: SP+EP `j-030bf46f-19c5-4633-bb2c` 33,927 at p90 226.4, 2.883 requests/s.
+Prediction: 26K to 34K tok/s per chip at p90 215 to 235, found 93% to 96% (two stores), pre-allocations under 0.3 of each decode's pool at
+the mean. Falsifiers: under 24K, or found under 92%.
