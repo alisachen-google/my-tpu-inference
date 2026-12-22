@@ -14197,3 +14197,27 @@ Reading:
   candidate does, that expectation is wrong and the literal trigger is safe at small pools.
 - Nap wave: `npl80` failed at start (its prefill pod's assigned node was not available, terminated by the queue's node controller), deleted
   and resubmitted 09:04.
+
+### 2026-12-22 09:17 UTC: write_back under PP built; a lighter last stage proposed; three more nap runs (predictions)
+
+Agent report (CPU only; estimates unless marked):
+- **write_back on the PP prefill**: branch `muse-main-pd-pp-wb` @ `c27c416415` (worktree wt-pd-ppwb, on 240c24ee9b, about 110 lines + 7 tests;
+  same test failures as base). The only blocker was one gate that switched the copy-ahead window off under pipeline parallelism; without the
+  window every eviction waits for a blocking copy on all eight stages. Now every stage keeps the window (1,048,576 tokens: measured reloads
+  are 175K tokens at the median, 789K at most, and the default 32,768 would leave 74% to 82% of evicted tokens past the window), decisions read
+  only state all stages agree on, and a cold branch whose beginning a warmer branch holds on the chips gets that beginning copied so it can
+  be pushed. The PP recipe of that tree runs write_back, as SP+EP's does.
+- **Chip pool**: every stage takes the minimum over stages, and stage 7 (draft model and head) is the minimum: 2,784,512 tokens. With
+  `SGLANG_PP_LAYER_PARTITION=8,8,8,8,8,8,8,6` (today 7,8,8,8,8,8,8,7) the estimate is 4.2M to 4.3M with step time unchanged (measured on one
+  lone step: stage 0, the 7-layer one, is the lightest at 88 ms against 92 to 103).
+- **Replay**: neither moves the found share at 64 lanes under the PP path's rules (95.1% either way; the store already catches what the host
+  drops). What they change is host reloads (47% of found tokens are loaded from host today) and, under SP+EP's rules, reach.
+
+Submitted on nap 09:16:
+- `nplp`: lead-fix tree with the 8,8,8,8,8,8,8,6 partition, 64 lanes, cap 16, 1,500 s. Prediction against `npc`: chip pool 4.0M to 4.5M at
+  boot, share of found tokens loaded from host down from 47% to under 40%, requests/s 0% to +4%. Falsifiers: boot fails the stage-pool
+  check, pool outside 4.0M to 4.5M, or steps of 8,192 tokens more than 5% slower.
+- `nkvlp`: forced recall with that partition (answers on 130K prompts: computed round inside 74% to 85%, recall clauses as
+  `j-a4952523-51f3-4b5a-9cfa`).
+- `nkvwb`: forced recall on the write_back tree. Prediction: every stage logs the 1,048,576-token window at boot, the four recall clauses
+  hold, no hang. Falsifiers: a stage without the window line, a ready-count or digest assertion, a hang, 5 or more cached-round recomputes.
