@@ -13735,3 +13735,23 @@ Decode, tokens a second per running row over the timed phase (`repro/decrate.py`
   the decode's read (at 20 GB a rank the tokens to transfer a request rise 66%).
 - **Fix list for the PP8 P/D**: A. push lead (built, byte check booting); B. fused draft kernels on the decode behind PP8 (to build); C. transfer
   slots and the other PP tunables (lanes, cap, chunk target, running requests), tuned after A and B.
+
+### 2026-12-22 06:23 UTC: PP8 at 1P:2D, replayed: reach lets it meet the SP+EP point, not pass it; the pipeline's tokens per second decides
+
+Background agent's replay on the arrivals of two SP+EP 1P:2D runs (`j-a6004413-ebed-4137-8a17`, 68 lanes; `hi2d8k84`, 84 lanes), one store a decode.
+The replay reads 0.9 to 1.6 points high on the three PP runs it was checked on; other lane counts are emulated by scaling the pools (estimate).
+
+| Lanes | Lead 5.3M (as run) | Lead 2.78M (fix, default) | Lead 1.6M + store 57 GB | + store 60 GB + host pool +32% |
+|---|---|---|---|---|
+| 68 | 95.7% | 96.2% | 96.4% | 96.7% |
+| 72 | | 96.1% to 96.3% | 96.4% to 96.5% | 96.6% to 96.8% |
+| 84 | 94.1% | 94.7% to 95.7% | 96.0% to 96.2% | 96.3% to 96.5% |
+| 100 | | 91.8% to 93.5% | 93.5% to 95.3% | 95.9% to 96.1% |
+
+- After the offset: about 95% at 72 lanes, 94.5% to 95% at 84, 92% to 94% at 100 with what fits today; SP+EP reads 96.7% on both runs. The second
+  decode's store is worth 2 to 4 points.
+- So at 1P:2D PP8 would compute about 7.3K tokens a request against SP+EP's 4.8K to 5.0K. At SP+EP's 2.68 requests/s that is 19.6K new tokens a
+  second, all the pipeline delivers with a forward in flight today (19.6K). No headroom: to pass the SP+EP curve the pipeline has to compute
+  more per second. First observation: a step takes about 196 ms whatever it carries (1,024 to 2,048 new tokens 194 ms, 8,192 tokens 196 ms).
+  Whether that is the equal-cost chunk at long context or idle stages is being measured before anything is built.
+- Plan unchanged in order (A reach, B fused draft kernels on the decode, C tuning); the tuning now includes the chunk target and step packing.
