@@ -14058,3 +14058,34 @@ Reading the code for the build showed that SP+EP's held rule cannot be added to 
 - Race in shipped code, found while reading: a request takes a branch back while its push is in flight and the landing has already committed;
   the prefill then records the branch as covered although the store has just handed it back, and a leaf that does not grow is never proposed
   again. Fixed in the candidate as its own commit with a test.
+
+### 2026-12-22 08:32 UTC: user instruction: PP and SP+EP must have the same decode-DRAM offload mechanism and the same cache hit rate
+
+Pool sizes read from the engine logs of the same night on us-west8 (measured):
+
+| Tier | SP+EP prefill P/D | PP8 prefill P/D |
+|---|---|---|
+| Prefill chips | 6,179,584 tokens | 2,784,512 (every stage; set by stage 7: 9.47 GB free against 24.41 GB on stages 1 to 6) |
+| Prefill host pool | 13,671,936 (HC 80) | 10,595,840 (HC 62; 80 does not fit the pod) |
+| Write policy | write_back: chips and host hold different tokens | write_through: the chips' tokens are also in the host pool |
+| Decode-side store | 17,394,176 (the decode's own host pool, 84 GB a rank) | 7,475,200 (stage store, 50 GB a rank, 43% of it sliding windows) |
+| Prefill-side reach | 19.9M | 10.6M |
+| Prompt tokens found, 64 lanes | 96.6% | 88.7% as run; 96.5% at 40 lanes |
+
+- Decode pod memory of the PP runs now running: 741 GiB at 50 GB a rank (`j-e3507635-00ba-4475-8d64`), 783 GiB at 57
+  (`j-65bbe02d-aa29-4905-839f`); limit 900: about 6 GiB a unit. The largest store that fits is about 11M tokens (62 GB a rank, one window
+  per 128 pages, about 844 GiB): the size of the prefill's host pool, not 17.4M.
+- Arithmetic on these sizes. Under SP+EP's rules the store mirrors the host tier (it pushes on without a bound and keeps what requests
+  match), so reach is chips + the larger of host and store: SP+EP 6.2 + 17.4 = 23.6M; PP 11M (13.8M if write_back ran under PP). Under the
+  PP path's rules (the store keeps what the prefill has let go) reach is host + store: 21.6M (24.4M with write_back). So SP+EP's rules
+  copied to PP cannot give SP+EP's hit rate at 64 lanes at any size the pods hold; the rule set that can be shared with the same hit rate is
+  the PP path's, which is also the user's own principle for the decode's DRAM (the prefill's extension, apart from the decode's cache).
+- Plan: (1) PP to SP+EP's hit rate with its rules and larger pools: larger re-proportioned store (submitted below), write_back under PP and a
+  lighter last stage (agent, CPU first); (2) SP+EP's whole rule set on PP built and run once at the same hour, as the check of the arithmetic
+  (agent, tree `wt-pd-ppspep`); (3) one policy for both prefills in code, storage behind it differing; SP+EP moved onto it only after pairs
+  show no loss on its recorded points.
+- Submitted 08:31: `bst1` = `j-b6ce984d-48ca-4c4f-a678` (us-west8, 1P:1D, 64 lanes, cap 16, tree 240c24ee9b, store 62 GB a rank with one
+  window per 128 pages = 43,136 pages, 11.04M tokens). Prediction against `j-e3507635-00ba-4475-8d64` (same tree, 7.48M store, started 35
+  minutes earlier): found +0.5 to +1.5 points, admissions missing more than 50K down by 15% to 35%, decode pod at 840 to 850 GiB, window slots
+  not exhausted (used under 337 with pages below capacity). Falsifiers: found lower than the 7.48M run, or the pod above 870 GiB, or windows full
+  while pages are free.
