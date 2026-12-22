@@ -13401,3 +13401,36 @@ Attribution from logs (`repro/pfgaps.py`, `repro/lanebudget.py`), prefill first 
   9.4M recalled tokens used, the only large misses are the 24 cold first rounds. The 8 recomputed requests of `rkv2n` are gone. Answers not scored.
 - Upstream commit comment 216347277 corrected: its long-prompt table was measured with the fp8 draft; added the bf16-draft table (ours 80.4%, 82.5%;
   up to `8801f9dbf9` 81.9%, 84.0%; head 67.7%).
+
+### 2026-12-22 02:34 UTC: seven recorded points with the fused shipped draft; caps 20 to 32 at 64 lanes serve 6% to 7% more requests than the sheet and 8% to 9% fewer tokens
+
+Commit-16 kernel, fused bf16 draft (`d8e228c05f`), SP+EP prefill with the decode-DRAM offload, 2,700 s timed, 0 failed requests in each. Cluster: w8 =
+`bodaborg-tpu7x-cdk` (us-west8), dc = default. One run a setting. The sheet is interpolated at the run's p90.
+
+| Job | Cluster | Layout, cap, lanes, verify | tok/s per chip | Requests per chip-s | Input a request | p90 / p50 | First-token wait (s) | Against the sheet: tok/s, requests |
+|---|---|---|---|---|---|---|---|---|
+| `j-950b928a-5763-4ccb-9fcf` | w8 | 1P:1D, 32, 64, 4 | 37,983 | 0.2819 | 134.3K | 88.5 / 102.0 | 6.7 | below the sheet's range (its first point is p90 106.6) |
+| `j-cd30f37c-71c0-4c16-92f5` | w8 | 1P:1D, 24, 64, 4 | 38,662 | 0.2764 | 139.1K | 106.8 / 119.5 | 8.7 | -9.0%, **+7.1%** |
+| `j-efe2a7fe-0e1e-42b7-8636` | w8 | 1P:1D, 20, 64, 4 | 38,192 | 0.2681 | 141.7K | 119.2 / 134.7 | 10.8 | -8.3%, +6.2% |
+| `j-471b8079-9af7-4fc3-aac7` (yesterday) | dc | 1P:1D, 16, 64, 4 | 39,070 | 0.2644 | 146.9K | 148.7 / 167.9 | 11.8 | -1.5%, +10.4% |
+| `j-f2cacc68-614b-4543-9c8b` | dc | 1P:1D, 12, 56, 4 | 37,859 | 0.2428 | 155.2K | 180.6 / 200.0 | 8.9 | **+4.4%**, +9.5% |
+| `j-cc141baa-de18-4a47-9531` | w8 | 1P:3D, 2, 64, 8 | 23,151 | 0.1451 | 158.7K | 453.4 / 528.2 | 12.6 | **+53%**, +53% |
+| `j-01b05a13-f7ae-4a80-9605` | w8 | 1P:3D, 1, 40, 8 | 13,916 | 0.0888 | 156.3K | 566.7 / 701.4 | 10.2 | past the sheet's last point (7,366 at 561.0): 1.9x |
+
+- **Dash:** all seven are on `alisachen-muse-tpu7x-pd-k16-bf16draft`. On `alisachen-muse-tpu7x-pd-best-frontier`: cap 16, cap 12 and the two 1P:3D points
+  (the caps 20 to 32 points are below cap 16 in both tok/s and p90, so they are not frontier points in the dash's metric).
+- **us-west8 works for this recipe** (weights, boot, 45 minutes; boot to serving in about 35 minutes with the compile archive). Its bench pods cannot
+  read the cdk database secret (as on gsc), so the job records no result: `repro/w8_publish.sh <job id>` replays the job's own `result-updater`
+  payloads from the VM.
+- The nap numbers of yesterday reproduce on recorded clusters: cap 2 23,116 at 456.5 (nap) against 23,151 at 453.4; cap 12 38,341 at 180.0 against
+  37,859 at 180.6; cap 1 14,504 at 579.3 against 13,916 at 566.7 (-4%).
+- **High-throughput end, read in both units.** From cap 12 to cap 32 tok/s per chip is flat (37.9K to 39.1K) while requests per chip-s rise 16%
+  (0.2428 to 0.2819) and the input a request falls 13% (155K to 134K). Against the sheet's best point (42,507 at 106.6: 0.2581 requests per chip-s
+  of 163.7K tokens on 4 chips, 32 lanes) cap 24 serves 7.1% more requests at the same p90 and first-token wait (8.7 s against 6.4 s) and 9.0% fewer
+  tokens. The token gap is the size of the requests an 8-chip run reaches, not serving speed (section 24 of the report: a run with twice the lanes
+  goes twice as deep into the conversation list, and the faster it turns requests over the deeper it goes).
+- What can still raise tok/s per chip there: more lanes at cap 32 if the caches hold them (the 72-lane run `j-85fbae30-56f9-48a9-b0d7` ends about
+  03:00; 80 lanes `j-b5d2c7e9-1680-4a07-8b44` queued). Prediction unchanged: 72 lanes +0% to +5% tok/s.
+- Moved to us-west8 at 02:32 (the default cluster had not admitted them in 2.5 hours; the four queued copies there were deleted, none had started):
+  1P:2D cap 6 `j-a6004413-ebed-4137-8a17`, cap 4 `j-7623f97a-087f-4e71-adff`; PP8 reach pair `j-800d0436-cc0f-4c98-9454` (`6b4983d2c0`) against
+  `j-5bd147a0-d641-4b00-a800` (`137f1df334`). 1P:2D cap 8 `j-751074b8-5e79-482a-989b` was admitted on the default cluster at 02:22 and stays there.
