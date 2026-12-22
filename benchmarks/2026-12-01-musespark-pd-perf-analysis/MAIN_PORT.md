@@ -15161,3 +15161,56 @@ touched as it fills (8 to 8.8 GiB per GB of setting). At 86 GB the full store pu
 limit. `ndf56s86` and `ndf64s86` were deleted during boot, before any request. The decode cache at 30 GB was never full
 (about 160 of 240 GiB touched), so the real room is about 8 GB a rank (store 70 GB, estimate), to be set after `ndf64`'s pod
 memory is read at its end.
+
+### 2026-12-22 15:30 UTC: the buffered hand-off is slower (−16%), prediction failed; what the tick really waits for; next wave on the tree without write-back
+
+**`nbuf64` (base tree + S4 + buffered hand-off, 64 lanes) against `nc64` (same settings, lockstep, 25 minutes earlier); measured:**
+
+| | Lockstep `nc64` | Buffered `nbuf64` | Change |
+|---|---|---|---|
+| tok/s per chip | 27,787 | 23,414 | −15.7% |
+| Requests/s | 1.544 | 1.298 | −15.9% |
+| TTFT mean / p90 (s) | 22.3 / 48.5 | 32.4 / 77.7 | |
+| Found | 94.7% | 94.9% | |
+| Prefill steps a second; new tokens a step | 3.92; 3,011 | 3.99; 2,386 | −21% tokens a step |
+| New tokens computed a second | 11.8K | 9.5K | −19% |
+| Found on chips / loaded from host (timed phase) | 44.1M / 253.2M | 32.2M / 219.3M | chips −27% |
+| Device time: stage forward | 45.1% (111 ms a launch) | 36.4% (90 ms) | |
+| Device time: lockstep wave | 39.3% | 0.0% | gone, as predicted |
+| Device time: `mul` + `index_copy` (the buffered send and receive) | 0.0% | 23.6% (12.8 ms × 138K, 21.3 ms × 39K) | |
+| Device time with nothing running | 15.3% | 40.0% | |
+
+- **Prediction failed** (requests/s +10% to +30%; falsifier under +3%). The wave program did vanish, but the stages did not use the
+  time: they are idle 40% and wait in the buffered receive another 24%, and they run as many steps a second as before with
+  smaller steps. My 13:28 inference ("without the lockstep wait the PP prefill needs 240 to 290 ms a request") was wrong: the wave's
+  time was not transport cost that a different transport removes. The stages are coupled by the flow itself: every micro-batch
+  passes all eight stages in order, so a stage waits for its upstream whatever the transport.
+- Also against it: the buffered hand-off takes 9.88 GB of KV budget on every stage (chips hold 27% fewer found tokens).
+- The rough warm-up reading I launched on (19.6K against 15.2K tokens a second, log tails of 27 to 106 s) was not a measurement.
+  On it I had started 11 more runs with the buffered hand-off; all deleted during boot (88 chips for 15 to 25 minutes). One
+  same-hour pair at 56 lanes stays (`nbuf56`, `nc56b`) as the second sample.
+- **What bounds the PP prefill, restated from the numbers:** it computes 11.6K to 11.8K new tokens a second at saturation with
+  chunk target 182 ms (4.93 steps × 2,349) and 300 ms (3.92 × 3,011) alike, so the chunk target moves the step, not the capacity.
+  The capacity in requests is that rate over the tokens computed a request, and those follow the found share: 4.6% of a 131K
+  prompt is 6,020 tokens (PP at 95.4%), 3.3% is 4,770 (SP+EP at 96.7%). **One point of found share is about a fifth of the PP
+  prefill's work.** That is why the host pool gave +5.2% requests/s for +1.0 point at 64 lanes. The levers that remain on the
+  prefill are therefore found share (capacity: host pool done, store bounded by the decode's memory, the decode's freed cache)
+  and tokens a second of the pipeline (not found today).
+
+**Next wave, started 15:24 to 15:28** (nap, 1,500 s; trees without write-back; settings: lead 1.6M, window pages 16, store 68 GB,
+chunk target 300 ms, decode cache 6 GB, prefill HC=78 with window share 0.28):
+
+| Run | Tree | Lanes, cap | Prediction | Falsifier |
+|---|---|---|---|---|
+| `ncd56` | comb-d `d05e200ff2` (host sizing + window fix + decode frees at finish) | 56, 16 | requests/s +3% to +8% on `nc56b` (same hour); 33.5K to 35K tok/s per chip; decode chip-to-host copies near 0 | not above the control |
+| `ncd64` | comb-d | 64, 16 | 30K to 32K | under `nh64`'s 29.4K |
+| `ncd60c20` | comb-d | 60, 20 | 1.9 to 2.0 requests/s, 33K to 35K at p90 95 to 105 | under 1.85 requests/s |
+| `ncd64c24` | comb-d | 64, 24 | 1.75 to 1.95 requests/s | under 1.62 (`nh64`) |
+| `ndf64c24` | decode frees at finish only | 64, 24 | between `nc64` and `ncd64c24` | |
+| `nce56`, `nce64c24` | comb-e `dae0312a60` (comb-d + fused draft kernels) | 56, 16 and 64, 24 | decode rows +4% to +6% on the comb-d arm, p90 +4% to +8%, tok/s per chip 0% to +3% | rows not above comb-d |
+
+- Checks beside them: `nkvcd`, `nkvcdg` (comb-d plain and growing), `nkvce` (comb-e plain), `nkvcde` (comb-d + early close),
+  `nkvdfe` (decode frees + early close), and the one-at-a-time and byte-level checks started earlier. Each component of comb-d
+  has passed its own check; the screens run beside the combination's checks and nothing is adopted before they pass.
+- comb-e unit tests: 294 passed, 8 skipped (comb-d 289).
+- SP+EP references for these hours: `nse16b`, `nse24b` (64 lanes, caps 16 and 24), started 15:09.
