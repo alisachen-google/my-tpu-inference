@@ -15289,3 +15289,20 @@ pages 16, chunk target 300 ms). Decode cache + stage store kept at 92 GB a rank 
   the transfer path are next.
 - comb-f unit tests: 294 passed, 8 skipped. Its parts each passed the forced-recall checks (host sizing, window fix, fused draft
   kernels; comb-b, which holds all three, passed plain and growing).
+
+### 2026-12-22 16:36 UTC: us-west8 wave submitted; a second wave on the default cdk cluster (spot nodes)
+
+us-west8 (all admitted or queued at priority `cdk-p0`): `w8c64` `j-b5d9c0b9-d33a-4ae0-be9b`, `w8d44` `j-30967db2-1156-4ab7-9f8f`,
+`w8d54` `j-96d10178-0a7a-4d01-a9bb`, `w8d68` `j-6fe734a6-481d-4449-a5eb`, `w8c56` `j-f350b170-4ec6-4bb6-b05d`,
+`w8d54l56` `j-8665dbdf-6fc3-45c2-9342`, `w8f64` `j-1f832d18-0fe4-4558-bb43`, `w8se64` `j-307c58a7-eb39-425c-95c4`.
+
+Default cluster wave (same tree and settings, 1,500 s, cap 16; run noise there is about 3%, so only effects of 8% and more read):
+
+| Run | Lanes | Decode cache / stage store (GB) | Prediction | Falsifier |
+|---|---|---|---|---|
+| `dcc56` | 56 | 30 / 62 (control) | | |
+| `dcd44l56` | 56 | 44 / 48 | tok/s a row at 16 rows +4% to +10% on the control; requests/s +2% to +6% | row rate not above the control |
+| `dcd54l56` | 56 | 54 / 38 | as `dcd44l56` or better | |
+| `dcd68l56` | 56 | 68 / 24 | row rate within 3% of SP+EP's 152 a row; found −0.5 to −1.5 points | |
+| `dcc72` | 72 | 30 / 62 (control) | under the 64-lane control (the cliff) | |
+| `dcd54l72` | 72 | 54 / 38 | requests/s +10% or more on `dcc72` | under +3% |
