@@ -14871,3 +14871,69 @@ completion on that device).
 The buffered hand-off moves activations, not KV pages, so it is not a KV cache change; but it changes when the stages reach the
 points where they agree on pushes, so the forced-recall check runs beside the screens, and no number from `nbuf64`/`nbe64`
 is adopted before `nkvbe` passes.
+
+### 2026-12-22 14:05 UTC: full-length PP points on us-west8 (new best), rest of waves 3–4, why SP+EP's store order loses on PP
+
+**us-west8, 2,700 s, tree `240c24ee9b`, measured (one run each; on the dash through `w8_publish.sh`):**
+
+| Run | Layout, lanes, cap | Settings | tok/s per chip | Requests/s | Interactivity p90 / p50 | TTFT mean / p90 (s) | PP sheet |
+|---|---|---|---|---|---|---|---|
+| `cmb56` `j-8ce1e66e-738a-48da-9c6a` | 1P:1D, 56, 16 | lead 1.6M, store 11.04M, slots | **33,507** | 1.846 | 119.9 / 149.6 | 8.6 / 18.9 | tagged: best PP throughput |
+| `cmb1` `j-6e399112-8bf9-4a99-8c10` | 1P:1D, 64, 16 | same | 29,546 | 1.539 | 88.0 / 126.9 | 21.4 / 44.5 | not tagged (dominated by `cmb56`) |
+| `pp2d8` `j-f50d21d3-fd12-476c-bd71` | 1P:2D, 72, 8 | store 50 GB, default lead, slots | 24,001 (12 serving chips) | 2.080 | 204.7 / 253.4 | 19.2 / 51.1 | tagged: high-interactivity end |
+
+- PP sheet now: 24,001 at p90 204.7; 28,445 at 147.7; 30,588 at 131.0; 33,507 at 119.9. `j-800d0436-cc0f-4c98-9454` (19,479 at
+  103.9) is dominated and untagged. SP+EP on the same cluster: 38,192 at 119.2 (cap 20): PP at 88% at p90 120 (was 80% at 131).
+- `cmb56`'s decode: at cap 61% of the phase; below cap with requests waiting for pre-allocation 14.4% (6.1% of capacity empty),
+  below cap with transfers in flight 23.3% (9.5% empty). 56 lanes is where the settings work; at 64 the prefill saturates
+  (TTFT 21 s).
+- Fused draft kernels behind PP8, GSM8K at 8,192 tokens `j-e350f2b6-6bd2-4c22-acbb`: 97.57% (1,287 of 1,319), 0 errors. Passes.
+  256K rounds `j-add3c92c-c8b4-4d15-b91c` still running. Jobs deleted after collection (mine).
+
+**Nap, rest of waves 3–4** (1,500 s; every `nstk*` carries the rejected copy-ahead and reads about 8% low: compare among them only):
+
+| Run | Lanes, cap | tok/s per chip | Requests/s | p90 / p50 | TTFT mean (s) | Found | Prediction | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| `nstk48` | 48, 16 | 29,387 | 1.700 | 123.0 / 161.3 | 5.4 | 96.0% | 32–34K | missed (copy-ahead) |
+| `nstk56` | 56, 16 | 28,463 | 1.584 | 89.9 / 128.9 | 14.0 | 95.2% | 30–34K | missed (copy-ahead) |
+| `nstk` | 64, 16 | 24,453 | 1.346 | 84.4 / 124.3 | 28.2 | 94.5% | 27–30K | missed (copy-ahead) |
+| `nstk72` | 72, 16 | 24,253 | 1.355 | 93.6 / 129.5 | 36.5 | 92.7% | below the 64-lane run | held (level; found −1.8 points) |
+| `nstk48c24` | 48, 24 | 28,898 | 1.698 | 98.0 / 138.2 | 4.5 | 96.0% | 0 to +3% on `nstk48` | −1.7% (noise) |
+| `nstk56c24` | 56, 24 | 28,819 | 1.678 | 71.0 / 101.7 | 9.4 | 95.2% | +2% to +6% requests/s on `nstk56` | +5.9%: held |
+| `nplpl` vs `nbl2` | 64, 16 | 24,400 vs 24,112 (+1.2%) | 1.401 vs 1.369 | 101.7 vs 104.4 | 27.5 vs 27.7 | 93.6% vs 93.6% | found within 0.5 point | held: last stage 6 layers is neutral under write_through; chips hold 87.0M of the found tokens against 49.0M |
+| `ntgt450` | 64, 16 | cut by the 120-minute limit before its export | | | | | | no data |
+
+- Requests/s does not rise from 56 to 72 lanes (1.58, 1.35, 1.36) while found falls: above 56 lanes the PP prefill is the limit.
+- Cap 24 helps where the decode is at cap (56 lanes), not at 48.
+
+**Why SP+EP's store order loses on PP (`nx2`, −2.5 points found): a rule that does not carry over, not a port defect** (background
+agent; traces of `nx2`, `nbl`, `nx1`; replay of each run's traced pushes and offers through the real `StageLayoutStore` of each tree).
+
+- The whole gap is one audit category: "pushed and stored; the store evicted it after the host dropped it": 61 admissions,
+  13.2M tokens in `nx2` (4.8% of prompt tokens) against 24, 6.0M in `nbl` (2.1%). Measured.
+- Swapping only the store's eviction order on fixed events moves found by the whole gap (estimate): `nx2`'s events 90.93% under
+  its own order, 93.51% under the base order; `nbl`'s 93.27% under its own, 90.05% under X2's.
+- Cause: under SP+EP's order a returning request's match refreshes the stored branch and the prefill leaves it on the decode.
+  On PP the store (7.5M to 11M tokens) sits beside a 10.6M host and both are below the working set (27.5M), so every stored page
+  that copies what the host still holds displaces an only copy. In `nx2` 37% of the store was unpinned duplicates last used by
+  a match (base 11%), and only 19.5% unpinned sole copies (base 50.5%). SP+EP's three pools sum to about 31.7M: duplicates cost
+  little there. One case: session `bc494e3557a8`, 490K tokens, stored 12:04:00, dropped by the host 12:04:26, evicted from the
+  store 12:05:41 while two just-returned branches the host held in full stayed; it came back at 12:07:44 and was computed again.
+- A clairvoyant order on the same pushes finds 94.3% to 94.8% (estimate): **no eviction order reaches SP+EP's 96.3% to 96.7%;
+  what remains is capacity.** That is the prefill host pool (13.7M, +2.8 points measured once) and the store.
+
+| Part | SP+EP | PP (base, kept) | Same? |
+|---|---|---|---|
+| Push trigger | host free under 65,536 tokens | host free under a lead (1.6M in the runs) | one rule (push while free room is under a lead), constant per prefill: SP+EP's constant never pushes on PP |
+| What is pushed | the tail beyond the prefix the decode is recorded to hold | the whole branch is named, the store reads only the pages it lacks | same in effect |
+| Which branch | coldest host-backed leaf not pushed at this length | coldest leaves within the lead that the decode does not hold | same order |
+| Store eviction order | least recently used; a match refreshes | least recently pushed; a branch handed back to the prefill goes first | **different, on purpose** (the measured 2.6 points) |
+| After a recall | the decode keeps the session; the prefill's copy is the next host victim | the prefill takes the branch back and pushes it again when it cools | different; the next-victim mark alone is neutral (`nx1` 93.6% vs 93.5%) |
+| Recall offer and resume point | deepest prefix whole in host with its window | deepest stored page with a window (window fix `d4e8668e5b` adds the superseded windows) | same code path |
+| In-flight limit | 4 pushes, 4 landings | 4 and 4 | same; never reached |
+| Decode's own requests | not cached (freed at finish) | cached, copied to the decode's host cache at eviction | **different, a defect**: fix `df3516b924`, check running |
+
+- Moving SP+EP to the PP order is not a store-only change (SP+EP pushes tails, and a decode that drops matched branches first
+  would decline them); its gain there is at most 0.4 to 0.6 point. Not pursued.
+- Decision: PP keeps its order; the cache-hit gap to SP+EP is closed by capacity (host pool, store), not by copying the order.
+  Branch `muse-main-pd-pp-spep2` @ `2afa945525` (X1 + shared trigger code, one new store test) is kept for reference, not used.
