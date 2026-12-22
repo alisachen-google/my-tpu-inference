@@ -2579,3 +2579,84 @@ and the store evicts that first; one window a 32K stretch; short turns join the 
 Predictions for the pair, written before it: found 94% or more against about 90%; tok/s per chip +15% or more. Falsifiers: found within 1 point, or
 throughput within 3%. Even at +15% the PP8 prefill stays far under the SP+EP prefill in AgentX (25.17: a quarter); it needs reach (per-stage host
 budget, a layer partition that frees stage 7's chip memory) before its faster forward counts.
+
+### 25.19 The recorded frontier with the shipped draft fused; the PP8 prefill gives half, and why: giant recomputes, a decode without its draft kernels, and an offload that holds the wrong sessions (2026-12-22, 07:10 UTC)
+
+**The SP+EP frontier as recorded.** One run a point, all measured, commit-16 decode kernel with the fused draft kernels on the shipped bf16
+draft, SP+EP prefill with the decode-DRAM offload. "Sheet" is the aggregated sheet `kaimaeda-muse-dflash2-pallas-pareto-aa4b57268c`
+interpolated between its two neighbouring points at the same p90 (an interpolation, not a run). The cap 16 point ran on the default cluster,
+the others on us-west8: the points are not a same-cluster comparison with each other.
+
+| Layout | Cap | Job | Tok/s per chip | p90 interactivity | Sheet at that p90 | P/D against the sheet |
+|---|---|---|---|---|---|---|
+| 1P:1D | 32 | `j-950b928a-5763-4ccb-9fcf` | 37,983 | 88.5 | outside the sheet (below its lowest p90, 106.6) | n/a |
+| 1P:1D | 24 | `j-cd30f37c-71c0-4c16-92f5` | 38,662 | 106.8 | 42,493 | -9.0% |
+| 1P:1D | 20 | `j-efe2a7fe-0e1e-42b7-8636` | 38,192 | 119.2 | 41,655 | -8.3% |
+| 1P:1D | 16 | `j-471b8079-9af7-4fc3-aac7` | 39,070 | 148.7 | 39,660 | -1.5% |
+| 1P:1D | 12 | `j-f2cacc68-614b-4543-9c8b` | 37,859 | 180.6 | 36,260 | +4.4% |
+| 1P:2D | 8 | `j-030bf46f-19c5-4633-bb2c` | 33,927 | 226.4 | 30,859 | +9.9% |
+| 1P:2D | 6 | `j-a6004413-ebed-4137-8a17` | 32,949 | 259.8 | 26,921 | +22.4% |
+| 1P:2D | 4 | `j-7623f97a-087f-4e71-adff` | 30,048 | 317.1 | 23,384 | +28.5% |
+| 1P:3D | 2 | `j-cc141baa-de18-4a47-9531` | 23,151 | 453.4 | 15,125 | +53.1% |
+| 1P:3D | 1 | `j-01b05a13-f7ae-4a80-9605` | 13,916 | 566.7 | outside the sheet (above its highest, 561.0) | n/a |
+
+P/D is under the sheet below p90 150, level with it at 150 and above it from 180 up, by more the further right. Dash
+`d-98daa381-510e-4d1f-8641` now shows P/D as two sheets, by prefill kind: `alisachen-muse-tpu7x-pd-frontier-spep-prefill` and
+`alisachen-muse-tpu7x-pd-frontier-pp8-prefill`.
+
+**A limit on long transfers at cap 32** (us-west8, same hour, one pair: sign only). The launcher never set the decode's limit on long
+transfers, so long prompts could take all 12 transfer slots. With the limit at 3 (`j-7ba7c85e-960b-429d-afb2` against
+`j-a1212756-7c0d-4836-9bd3`): tok/s per chip 37,587 to 38,758 (+3.1%), requests 5,999 to 6,316 (+5.3%), TTFT mean 7.6 to 5.2 s, rows running
+21.6 to 23.1. The predicted mechanism (pool-full time 17% to under 8%) did not show (18.6% to 16.9%), so the gain is not explained yet; a second
+pair is running.
+
+**The PP8 prefill gives half: 19,479 tok/s per chip against 38K to 39K at 1P:1D, cap 16, 64 lanes** (`j-800d0436-cc0f-4c98-9454`, us-west8).
+
+| | PP8 prefill | SP+EP prefill | Kind |
+|---|---|---|---|
+| Kernel alone, new tokens/s at context 0 | 88.4K | about 37K | measured (`j-b7f35e1b-8e34-4971-ad4b`; SP+EP from section 14.4) |
+| Kernel alone, 4,096 rows behind 150K cached | 25.5K | 19.8K | measured / interpolated |
+| In the run: devices with a forward in flight | 89.0% | 62.8% to 78.2% | measured (`repro/ppbusy.py`) |
+| In the run: new tokens per busy second | 19.6K | 16.9K to 19.1K | measured |
+| In the run: new tokens computed per request | 16.0K | 5.1K to 5.6K | measured |
+| Requests missing more than 50K tokens | 4.3% of requests, 199K tokens each | 1.4% to 1.5%, 105K each | measured (client counts) |
+| Prompt tokens found | 88.7% | 96.3% to 96.7% | measured |
+
+The kernel's 1.3x to 2.3x becomes 1.03x to 1.15x in the run because the work shifts to recomputing whole long prompts at deep context, and it
+computes 3.1 times the tokens a request. Each giant recompute takes 8.5 s of the whole pipeline; a regular turn 0.12 s. Capacity (estimate,
+from a kernel fit that reproduces the run's forward time within 4 points): requests/s = 0.76 / (0.12 + g x 8.5), g = giants per admission:
+1.2 at the measured 6.2 per 100 (run: 1.09), 2.0 to 2.4 at 2.3 to 3.0 per 100, 3.1 at SP+EP's 1.45, 3.7 at 1.0. The SP+EP prefill saturates at
+an estimated 3.2 to 3.4 and is never the limit at one or two decodes today.
+
+**Why PP8 misses: the offload behind it holds the wrong sessions** (audit of the same run, prefill and decode traces joined by push,
+session and request; `repro/offaudit.py`; measured).
+
+| | |
+|---|---|
+| Pushes begun / stored | 1,867 / 1,807 (58 failed to register, 2 declined) |
+| Store | 7.48M tokens, full all phase; 192.6M tokens written into it (4.1 times what the prefill computed); rewritten every 106 s |
+| Host drops on the prefill | 50.6M tokens; the store still held a copy of 38% at the drop |
+| The prefill's own record at those drops | "stored" for 912 of 927: it is never told what the store evicts |
+| Offers to 2,967 returning requests | 1,263, of which 1,243 added nothing (the prefill still held as much) |
+| Pulls | 20, all found at admission, 2.0 s each |
+| Requests missing more than 50K | 183 (37.5M tokens): 143 pushed, stored and evicted by the store before the return (89% of the tokens); 33 new prompts; 5 pages held without their window; 2 other |
+
+Bytes and mechanics are right (byte check of the fix tree `j-bf32f86d-5edb-44c1-bede`: 26,367 pages verified, 0 mismatched; recalled rounds
+80.6% to 82.6% right against 74.3% computed). The policy is wrong: every finished turn was pushed 13 s after it ended, so the store was a
+rolling copy of the host and evicted a session (93 s after its push) before the host did (113 s); the session returned at 309 s.
+
+**Two more causes, on the decode.** Behind a PP8 prefill the decode ran without the fused draft kernels, because the recipe applied them
+only when the prefill was not PP (the draft KV pool is bf16 there): 128.5 tok/s a row at 16 rows against 158.2 behind SP+EP, 256 against 409
+at 1 to 4 rows; its device was empty 33.5% of the time against 4.3%. And the PP runs gave the decode 24 transfer slots: requests in transfer
+held 53.9% of its chip pool (16.8% behind SP+EP).
+
+**State of the fixes.** A: push only what is about to leave the host (`muse-main-pd-pp-budget` @ 240c24ee9b); replay 93.8% to 94.6% found at
+the default, 95.3% to 95.5% with a shorter lead and a 57 GB store (predictions); live trio `j-122c1705-c700-485c-ae12` (control),
+`j-e3507635-00ba-4475-8d64`, `j-65bbe02d-aa29-4905-839f` and a forced recall without the byte check `j-a4952523-51f3-4b5a-9cfa` are queued.
+B: fused draft kernels reading the bf16 pool (`muse-main-pd-pp-draftk` @ a217153ba9), unit tests pass, device and accuracy gates next.
+C: configuration (slots, lanes, caps, chunk target) after A and B.
+
+**Where PP8 can pass SP+EP (estimate).** At 1P:1D the decode is the limit for SP+EP, so a fixed PP8 can tie there. A point above the curve
+needs a layout where the prefill is the limit, 1P:2D at caps 8 to 16 with 84 to 120 lanes, and about 3.6 requests/s from the prefill: giants at
+or under 1 per 100 admissions. The replay gives PP8 about 95% found at 72 to 84 lanes with two decodes against SP+EP's 96.7%: it meets that
+point, and passes it only with more reach (the host budget by stage, the store's share of the decode's RAM) or cheaper giants.

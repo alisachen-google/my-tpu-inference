@@ -2318,3 +2318,37 @@ What happened is in `PD_VS_AGGREGATED_GAP.md` 25.18 and `MAIN_PORT.md` (2026-12-
    age before leaving a deadline-bound action to a later hour.
 5. **nap results cannot go on a dash.** Seven points measured there had to be re-run on a cdk cluster to be shown. Rule: a point meant for the
    frontier is measured on a cdk cluster first; nap is for pairs and checks.
+
+
+## AA. 2026-12-22: the offload moved bytes correctly and held the wrong sessions; a counter cannot see what its owner is not told
+
+What happened is in `PD_VS_AGGREGATED_GAP.md` 25.19 and `MAIN_PORT.md` (2026-12-22 02:00 to 07:10). Why, and what I do differently:
+
+1. **A second tier that copies early is not an extension.** To be safe against losing a session, the prefill pushed every finished turn at once.
+   The store then held what the host still had, was rewritten every 106 s (4.1 times the prefill's own compute in writes), and evicted a session
+   before the host did. Recall worked 20 times in 2,967 requests. Rule: for any second tier, measure three things before tuning its size:
+   overlap (share of its content the first tier still holds), turnover time, and the time until a dropped item is asked for again. Overlap near
+   100% or turnover shorter than the return time means the policy is wrong, not the size.
+2. **The counter that said "0.2% evicted without a copy" was kept by the side that is never told of the event.** The prefill marks a session
+   stored when its push is acknowledged and never unmarks it; the decode's trace says 61% of host-dropped tokens had no copy left. I used that
+   counter as the falsifier of a fix. Rule: a two-sided mechanism is judged from both sides' traces joined by id (`repro/offaudit.py`); a counter
+   counts only what its owner observes, and I write next to each counter who observes the event.
+3. **I added pools that overlap and called the sum "reach".** I told the user PP8 kept about 21M tokens in reach; the union was 12.6M. Rule:
+   reach is a union: state the overlap with the number, or do not give the number.
+4. **A faster kernel did not make a faster prefill.** 1.3x to 2.3x alone, 1.03x to 1.15x in the run: the mix moved to whole-prompt recomputes at
+   deep context, and tokens computed per request (16.0K against 5.1K) decided the result. Rule: compare two prefills first by tokens computed
+   per request, then by tokens per second; give capacity as requests per second from the mix, not from the kernel.
+5. **A guard written for one constraint switched a feature off in another mode.** The recipe applied the fused draft kernels only when the
+   prefill was not PP, for an fp8 reason that no longer held, and the decode behind PP ran 19% to 37% slower a row for a day unnoticed. I had
+   told the user that run used the fused kernels. Rule: when a mode is added, diff each engine's effective settings against the reference
+   mode's and list the device programs that actually run (`repro/devprog.py`) before reading its throughput.
+6. **A check's own overhead changed what it checked.** With the byte check on, a push took 6.3 s instead of 1.0 s and the pusher fell behind,
+   so the recall counts of that run said nothing about the change; the falsifier had been written from a run without the check. Rule: a
+   falsifier names its reference run, and the reference has the same instrumentation.
+7. **Two predictions missed on mechanism while the headline moved as predicted** (reach branch: found share 88.7% against 94% predicted,
+   throughput +48% from short turns sharing a step; long-transfer limit: +3.1% without the pool-full time moving). Both are logged as "not
+   explained", and neither was built on before the mechanism was read. Keep doing that.
+
+Next: judge the trio with the decode-side audit (live-copy share at the host drop, store writes, pulls, giants per 100); then tell the prefill
+what the store evicts, count requests that recompute while a pull for their session is landing, and tune the PP configuration with the decode's
+draft kernels in.
