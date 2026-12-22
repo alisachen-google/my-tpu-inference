@@ -13380,3 +13380,24 @@ Attribution from logs (`repro/pfgaps.py`, `repro/lanebudget.py`), prefill first 
   transfer limit 20: requests +0% to +4%. Falsifier of "the lanes are the limit": 72 lanes at cap 32 below 64 lanes in tok/s.
 - Bound with today's engines (estimate): a decode at cap 32 passes about 94K tok/s per chip of its own, a prefill about 75K; balanced (5 prefills
   to 4 decodes) that is 41.7K per chip against 38K to 39K at 1:1.
+
+### 2026-12-22 00:49 UTC: wave after midnight submitted on three clusters; nap is reclaimed by its owners, so one run at a time there
+
+| Cluster | Runs (fused bf16 draft on commit 16 unless said) | State at 00:50 |
+|---|---|---|
+| `bodaborg-tpu7x-cdk` (us-west8, first use) | `j-cd30f37c-71c0-4c16-92f5` (1P:1D cap 24, 64 lanes), `j-efe2a7fe-0e1e-42b7-8636` (cap 20), `j-950b928a-5763-4ccb-9fcf` (cap 32), `j-cc141baa-de18-4a47-9531` (1P:3D cap 2, 8 tokens, 64 lanes), `j-01b05a13-f7ae-4a80-9605` (1P:3D cap 1, 8 tokens, 40 lanes) | all admitted within 10 minutes (first-workload guarantee); weights fetched, servers up, `j-cc141baa-de18-4a47-9531` in warm-up at 00:46 |
+| | `j-85fbae30-56f9-48a9-b0d7` (cap 32, **72 lanes**), added 00:48 | queued; 64 chips of mine there, the 2x2x1 pool is full (288 chips) with 39 workloads waiting |
+| default cdk | `j-f2cacc68-614b-4543-9c8b` (cap 12, 56 lanes) | running |
+| | `j-751074b8-5e79-482a-989b` (1P:2D cap 8, 72 lanes), `j-0f8874a7-9955-41b9-9e33` (cap 6, 68), `j-020b67ac-a2f4-4e68-9ab6` (cap 4, 64) | queued |
+| | PP8 reach pair, 1P:1D cap 16, 64 lanes: `j-48bb30e9-a5b9-4884-8e7d` (`6b4983d2c0`), `j-e6d06fbe-c007-482e-b648` (`137f1df334`) | queued |
+| nap | `n32l64` (cap 32, 64 lanes) | preempted at 00:44 after 40 minutes, re-admitted, restarted |
+
+- nap: three reservations (`r-007ea`, `r-104b0`, `r-f4b95`) took their chips back between 00:36 and 00:44; all six of my runs were preempted
+  ("reclamation within cohort"). The queue has no quota of its own tonight. Following my rule for borrowed chips I deleted the five waiting runs
+  (`n32l72`, `n32l80`, `n32l64m20`, `n32l72m20`, `n24l72`) and chained three of them one at a time behind `n32l64` (`repro/napserial.sh`).
+- The lanes question (cap 32, 72 against 64 lanes) therefore goes to the us-west8 cluster, where both runs are recorded:
+  `j-85fbae30-56f9-48a9-b0d7` against `j-950b928a-5763-4ccb-9fcf`. Not the same hour (about one hour apart): sign only.
+- `rkv4n` (PP8 reach, forced recall with the lead at half the pool), counters from the live capture: 89 of 89 pushes stored, 72 of 72 offers pulled,
+  9.4M recalled tokens used, the only large misses are the 24 cold first rounds. The 8 recomputed requests of `rkv2n` are gone. Answers not scored.
+- Upstream commit comment 216347277 corrected: its long-prompt table was measured with the fp8 draft; added the bf16-draft table (ours 80.4%, 82.5%;
+  up to `8801f9dbf9` 81.9%, 84.0%; head 67.7%).
