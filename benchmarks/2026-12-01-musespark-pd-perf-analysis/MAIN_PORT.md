@@ -13755,3 +13755,24 @@ The replay reads 0.9 to 1.6 points high on the three PP runs it was checked on; 
   more per second. First observation: a step takes about 196 ms whatever it carries (1,024 to 2,048 new tokens 194 ms, 8,192 tokens 196 ms).
   Whether that is the equal-cost chunk at long context or idle stages is being measured before anything is built.
 - Plan unchanged in order (A reach, B fused draft kernels on the decode, C tuning); the tuning now includes the chunk target and step packing.
+
+### 2026-12-22 06:31 UTC: the PP8 pipeline is not idling: its 196 ms step is giant prompts at deep context in all eight stages
+
+From `j-800d0436-cc0f-4c98-9454`'s prefill log (background agent's scripts `stepcost.py`, `devtime.py`, `tickmax.py` in `tmp/ppbudget-scratch`; measured):
+
+| | Value |
+|---|---|
+| Step cadence | 196 ms + 0.5 ms per 1,000 new tokens (201 ms mean); 13,543 steps |
+| Per stage device: forward running / other programs / nothing | 74.0% / 22.3% / 3.8% |
+| Within a step: longest, mean, shortest stage forward | 174 / 156 / 138 ms; the step ends 12 ms after the longest |
+| Forward by rows on the first stage | 1,024: 41 ms; 2,048: 166 ms; 3,072: 149 ms; 4,096: 155 ms; 5,120: 158 ms |
+| Steps of 1,024 to 2,048 new tokens | 40% of steps, 23% of new tokens |
+
+- Reading: every stage is busy in every step, so there is no stage waiting on a slower one to recover. Chunks are cut to equal cost (182 ms
+  target), and a 2,048-row chunk that takes 166 ms is one behind about 400K tokens of context: the steps are filled by giant prompts being
+  recomputed, eight consecutive chunks of the same prompt in the eight stages. The pipeline computes 23.5K new tokens per second of forward on
+  this mix (kernel alone: 13.1K at 400K context, 25.5K at 150K).
+- What is recoverable on the prefill: (a) the giant recomputes themselves (fix A); (b) the 22% of device time in other programs (one custom
+  kernel program, about 31 ms a call, 1.4 calls a step): if it is the host-to-chip load of cached KV (PP8 loads 72% of prompt tokens from host a
+  request, SP+EP 38%), a larger chip pool would cut it. Being checked.
+- The reach agent stopped at its turn limit at 06:27 and was resumed with a narrow list: byte check, trio, what the custom kernel program is.
