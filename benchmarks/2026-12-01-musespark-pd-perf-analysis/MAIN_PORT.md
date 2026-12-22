@@ -13829,3 +13829,74 @@ Correction to the entry above: the stages are not all busy. From the background 
   200 ms, other steps 205 ms.
 - So two second-order items, about 5% of the phase each: the decode's slots starving the prefill (part of the config item C, and smaller once
   the decode has its draft kernels), and the stall when a long cached prompt is loaded from host (about 1 s each).
+
+### 2026-12-22 06:48 UTC: byte check of the push-lead fix passed; PP8 trio submitted (predictions)
+
+- Byte check `j-bf32f86d-5edb-44c1-bede` (tree 240c24ee9b, forced recall, 4 rounds x 24 prompts of 130K, measured by the background agent):
+  26,367 pages verified, 0 mismatched, no exception. Answers right: round 1 (computed) 74.3%, cached rounds 82.6%, 80.6%, 81.9%. With the byte
+  check on, a push takes 6.3 s (1.0 s without) and the one pusher cannot keep up with a 2.05M-token pool: 53 of 54 pushes stored, of 58 offers
+  30 pulled, 21 late, 6 too slow; 7, 7 and 6 of 24 cached-round requests recomputed. The base showed the same pattern under the byte check
+  (`nppoffbyte`, 2026-12-21), so the mechanism counts of this check say nothing about the change; a forced recall without the byte check follows.
+- Trio at 1P:1D, cap 16, 64 lanes, 2,700 s, us-west8, same hour, cold boots alike: `bud0` = 6b4983d2c0 (control, lead 5.3M), `bud1` = 240c24ee9b
+  (lead = chip pool, 2.78M), `bud2` = 240c24ee9b with lead 1.6M and store 57 GB a rank.
+- Predictions for `bud1` against `bud0` (the agent's, written 05:35): prompt tokens found 93.5% to 95% (control 88.7% +- 1); admissions missing
+  more than 50K from 6.2 to 2.2 to 3.2 per 100; pulls from 36 to 130 to 330; tok/s per chip +20% to +60%. Mine, from the audit below: host-dropped
+  tokens with a live copy in the store at the drop, by the decode's trace, from 38% to 80% or more; tokens written into the store from 192.6M to
+  under 80M. Falsifiers: found share under 92%; live-copy share under 60%; found share 93% or more with tok/s per chip under +5%.
+- `bud2` against `bud1`: found share +0.5 to +1.5 points, tok/s per chip 0% to +10%; falsifier: found share lower than `bud1`.
+- Trio job ids: `bud0` `j-122c1705-c700-485c-ae12`, `bud1` `j-e3507635-00ba-4475-8d64`, `bud2` `j-65bbe02d-aa29-4905-839f` (submitted 06:48 to 06:49 UTC).
+- Forced recall of 240c24ee9b without the byte check, like for like with `rkv4n` (6b4983d2c0: 89 of 89 pushes stored, 72 of 72 offers pulled):
+  `bkv2`. Predicted: every push stored (at most 2 stale), at least 68 of 72 cached-round offers pulled, at most 2 of 72 cached-round requests
+  missing more than 50K, cached-round answers within 3 points of the computed round or above. Falsifier: 5 or more cached-round recomputes, or
+  more than 4 offers late or too slow: then the shorter lead loses prompts the pusher cannot move in time.
+- `bkv2` = `j-a4952523-51f3-4b5a-9cfa` (8 lanes as the reference; its rendered recipe differs from the byte check's only by the byte-check switch).
+  A first copy submitted with 64 lanes by mistake, `j-d2115f14-55ab-4226-b7ea`, was deleted in the queue.
+
+### 2026-12-22 06:51 UTC: 1P:2D cap 8 recorded (SP+EP): 33,927 tok/s per chip at p90 226.4
+
+`j-030bf46f-19c5-4633-bb2c` (us-west8, 1P:2D, cap 8, 72 lanes, fused setup; measured, one run): 7,871 requests, 2.883 requests/s, 33,927 tok/s per
+chip, interactivity p90/p50 226.4/263.1, TTFT mean/p90 10.2/27.2 s. Aggregated sheet interpolated at p90 226.4: 30,861, so +9.9% (the sheet value
+is interpolated between its 155.9 and 260.9 points). Decode running 5.7 of 8 on average, at cap 48.2% of the phase. Published and tagged onto
+`alisachen-muse-tpu7x-pd-frontier-spep-prefill`.
+
+### 2026-12-22 06:51 UTC: audit of the offload and recall behind the PP8 prefill: bytes and pulls are right, the store holds the wrong sessions
+
+Asked by the user: when PP computes too much, does the offload really offload and is the KV cache recalled correctly? Audit of
+`j-800d0436-cc0f-4c98-9454` (1P:1D, cap 16, 64 lanes, tree 6b4983d2c0), timed phase, joining the prefill's and the decode's event traces by push
+number, session and request (`repro/offaudit.py`, `repro/pullrace.py`; all measured).
+
+| Step | Count | Reading |
+|---|---|---|
+| Pushes begun / stored | 1,867 / 1,807 | 58 failed to register the read on the prefill (`registration_failed`), 2 declined by the decode; lengths agree on all 1,809 the decode saw |
+| Store size | 29,200 pages = 7.48M tokens | never over capacity; full all phase (median 29,037 pages used) |
+| Tokens written into the store | 192.6M new + 82.0M already there | 4.1 times what the prefill computed (47.5M); the store turns over 25.8 times, once every 106 s |
+| Age of a page when the store evicts it | p50 49 s, p90 147 s after its session's last push | |
+| Host drops on the prefill | 927 events, 50.6M tokens | at the moment of the drop the store still had a copy for 38% (19.2M); it had already evicted 61% (30.8M) |
+| The prefill's own record at those drops | "stored" for 912 of 927 | the prefill is never told what the store evicts: its counter of tokens evicted without a stored copy (0.2%) is wrong by two orders |
+| What the store answered a returning request | offered 1,263; not stored 1,538; pages held but window missing 152; push still landing 14 | of 2,967 admissions |
+| Of the 1,263 offers | 1,243 added nothing (the prefill still held as much), 20 added more than 50K | all 20 pulled |
+| Pulls | 20 done, 2.0 s each, 5.0M tokens | all 20 pulled prefixes were found at admission |
+
+Where the 183 admissions missing more than 50K tokens come from (37.5M tokens):
+
+| Cause | Admissions | Tokens | Share |
+|---|---|---|---|
+| Pushed and stored; the store evicted it before the host dropped it | 80 | 17.3M | 46% |
+| Pushed and stored; the store evicted it after the host dropped it, before the session returned | 63 | 16.0M | 43% |
+| New prompt: the session never had this prefix | 33 | 2.8M | 8% |
+| The store held pages but could not offer them (window missing) | 5 | 1.1M | 3% |
+| Never pushed / other | 2 | 0.3M | 1% |
+
+For the 143 evicted ones: the store evicted the session 93 s after its push (p50), the host dropped it at 113 s, the session returned at 309 s.
+
+- Reading: the bytes and the mechanics are right (97% of pushes stored, every useful offer pulled and used; byte check of the fix: 26,367 pages,
+  0 mismatched). The policy is wrong: the store is not an extension of the prefill's host, it is a 106-second rolling copy of it. Every finished
+  turn is pushed 13 s after it ends, a session whose pages the store dropped is written again in full on its next turn (2,600 pages for a
+  660K-token session, 9% of the store), so the store is rewritten every 106 s and evicts a session before the host does. When the host then
+  drops it, there is no copy anywhere, and the prefill does not know.
+- Three defects, in order of size: (1) push timing and the store's turnover: 89% of the large-miss tokens; the push-lead fix (240c24ee9b)
+  addresses it, measured by the trio. (2) The prefill has no knowledge of the store's evictions, so its eviction counter cannot be used to
+  judge the trio and host drops cannot prefer sessions that still have a copy. (3) Smaller: 58 pushes fail registration, 152 offers are lost
+  to a missing window, and one request of a session was admitted with nothing while a pull for the same session was 4 s from landing
+  (645K tokens computed again; once in 36 pulls, but 20% of requests arrive within 5 s of another request of their session, so it grows with
+  the number of pulls).
