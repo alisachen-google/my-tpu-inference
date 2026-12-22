@@ -13706,3 +13706,32 @@ SP+EP prefill over the timed phase (`repro/ppbusy.py`, us-west8, measured):
 - Order of work: (1) push-lead fix: byte check `j-bf32f86d-5edb-44c1-bede`, then the same-hour pair at 64 lanes; (2) replay of the best feasible
   memory settings at 1P:1D and at 1P:2D with 72 to 100 lanes (decides whether 1P:2D runs are worth chips); (3) PP points with the fixed tree at
   1P:1D caps 12 to 32 beside the pair, then 1P:2D if (2) supports it. Each point goes on sheet `alisachen-muse-tpu7x-pd-frontier-pp8-prefill`.
+
+### 2026-12-22 06:21 UTC: second cause of the low PP curve: the decode behind a PP8 prefill drafts without the fused kernels (19% to 37% fewer tokens a row)
+
+Decode, tokens a second per running row over the timed phase (`repro/decrate.py`, from the decode's batch lines; measured):
+
+| Rows running | Behind PP8 `j-800d0436-cc0f-4c98-9454` | Behind SP+EP `j-471b8079-9af7-4fc3-aac7` | Behind SP+EP `j-efe2a7fe-0e1e-42b7-8636` | PP8 against SP+EP |
+|---|---|---|---|---|
+| 1 to 4 | 256.0 | 408.9 | 406.8 | -37% |
+| 5 to 8 | 200.1 | 271.2 | 271.1 | -26% |
+| 9 to 12 | 149.4 | 206.4 | 200.1 | -25% to -28% |
+| 13 to 15 | 124.0 | 170.4 | 153.4 | -19% to -27% |
+| 16 | 128.5 | 158.2 | 143.6 (cap 20 run) | -19% |
+
+- Device programs of the decode (`repro/devprog.py`): behind SP+EP `block_spec_worker` + `dflash_draft_worker` + `unquant` (62 steps/s, device empty 4.3%
+  of the phase); behind PP8 `spec_ops` x2 + `dflash` + a second draft program + `unquant` x2 (47.6 steps/s, device empty 33.5%: 13.2% in 149,571 gaps
+  of 2.4 ms, one a step, the rest mostly the decode waiting for the prefill).
+- Cause (recipe config `benchmark/tpu/recipe/configs/muse_spark/agentic.py`): behind a PP8 prefill the draft's KV pool is bf16
+  (`_PP_DRAFT_KV_DTYPE`: the draft KV crosses from 8 heads on one TensorCore to one head a decode rank, and fp8 pages pack two heads a word), and
+  the fused DFlash2 step kernels are switched on only when the prefill is not PP ("validated on an fp8 draft pool only"). The PP trees also lack
+  `d8e228c05f` (fused kernels on bf16 draft weights); they do have the commit-16 decode kernel.
+- This explains why the PP8 point sits at p90 103.9 at cap 16 with 8.8 rows running, where SP+EP at cap 16 gives 148.7 with 13.5.
+- Third item, config: the PP runs give the decode 24 transfer slots; 18.6 requests were in transfer holding 54% of the decode's chip pool
+  (SP+EP: 7.8 and 17%), most of them parked behind the saturated prefill.
+- Reach replay with every memory setting at its best feasible value together (background agent, replay validated at 88.5% to 89.9% against 88.7%
+  live): 95.3% to 95.5% found (lead 1.6M, store 57 GB a rank); 96.0% to 96.2% only if the prefill's host pool can grow by a third (HC 66 and 72
+  ran out of host memory before; not yet examined). SP+EP's tie point is about 96.3%. The decode's own HiCache must stay: it supplies 36 points of
+  the decode's read (at 20 GB a rank the tokens to transfer a request rise 66%).
+- **Fix list for the PP8 P/D**: A. push lead (built, byte check booting); B. fused draft kernels on the decode behind PP8 (to build); C. transfer
+  slots and the other PP tunables (lanes, cap, chunk target, running requests), tuned after A and B.
