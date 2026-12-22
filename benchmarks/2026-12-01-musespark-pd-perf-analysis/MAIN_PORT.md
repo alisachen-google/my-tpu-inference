@@ -14608,3 +14608,22 @@ tokens, 4 rounds, prefill chip pool 1M tokens and host pool 12 GB so that every 
 
 The commit added since `nkvx2b` (a failed push keeps the pushed length when the decode offered the branch whole meanwhile) changes
 nothing here. The AgentX screen of X2 (`nx2`, at 638a6adfc4) is in its warm-up. Jobset and configmap deleted (mine).
+
+### 2026-12-22 11:25 UTC: where the larger-store screen still loses; memory limits of both pods; a 1P:2D stack screen started
+
+**`npst` (store 11.04M tokens, 64 lanes, found 94.4%), what remains (measured):**
+- Admissions missing more than 50K: 58, 9.6M tokens. Stored but no window to resume from 2.9M (30%: the window fix's target), evicted
+  by the store 3.5M (37%; the store now evicts a branch 407 s after its push, the session returns after 660 s), new prompts 2.1M (22%,
+  not recoverable), other 1.1M.
+- Decode at 16 rows 40% of the time: plain step 22.4 ms, mean 26.2 ms; steps that take in a request 94.1 ms (4.0% of steps, 14.5% of
+  the time). If every step were plain: 16.8% more steps a second (the copy-ahead setting's target). With no request waiting for
+  pre-allocation the mean is 22.5 ms.
+
+**Pod memory (Cloud Monitoring, non-evictable, limit 900 GiB):** PP decode 753 GiB at a 50 GB store and 859 GiB at 62 GB: about 8.8 GiB
+per GB of the setting, so the store cannot grow further without taking from the decode's own cache. PP prefill 730 GiB in both runs:
+170 GiB idle, as estimated (per-stage host sizing is being built).
+
+**`n2dstk` (nap, 11:25): 1P:2D with the stack, 96 lanes, cap 16, 12 serving chips.** Each decode carries its own stage store, so the
+reach is the host pool plus two stores (32.7M tokens against a working set of about 41M at 96 lanes; 27.5M at 64). Prediction: the
+prefill becomes the limit; requests/s 1.9 to 2.4, 22K to 28K per serving chip, p90 110 to 140, found 94% or more. Falsifier: requests/s
+under 1.6 (the single PP prefill carries no more than at 1P:1D): then 1P:2D is closed for PP at these sizes.
