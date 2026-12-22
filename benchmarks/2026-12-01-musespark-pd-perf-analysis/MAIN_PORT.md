@@ -14424,3 +14424,44 @@ HC=66 and how to size the stages (branch `muse-main-pd-pp-host` if code is neede
 Submitted 10:13 to 10:15: `cmb56` = `j-8ce1e66e-738a-48da-9c6a` (us-west8, queued): the combined settings (lead 1.6M, store 11.04M,
 12 slots + 3 long) at 56 lanes, replacing the lost run. Prediction: 31K to 35K tok/s per chip at p90 105 to 125, found 95.5% or more.
 On nap, 1,500 s screens of the same settings: `npcmb` (64 lanes), `npcmb56` (56 lanes), to read against `npc`.
+
+### 2026-12-22 10:24 UTC: forced-recall checks: candidate tree, SP+EP rules with a bounded lead, write_back and the lighter last stage pass; SP+EP's trigger taken literally never pushes on PP
+
+Five checks on nap (24 prompts of 130K tokens, round 1 computed, rounds 2 to 4 must come back from the decode's store; pools shrunk so
+nothing fits the prefill; measured, one run each). Control on record: `j-a4952523-51f3-4b5a-9cfa` (240c24ee9b): 88 pushes, 71 of 72
+recalled, computed 79.9%, cached 80.6% pooled.
+
+| Check (nap run) | Tree | Pushes stored | Host evictions with a stored copy | Recalled of 72 cached prompts | Seconds a cached prompt | Right of asked, computed round | Right of asked, cached rounds | Wrong of stated, cached |
+|---|---|---|---|---|---|---|---|---|
+| `nkvx1` candidate X1 | `5d9c70d350` | 88 of 88 | 81 of 81 | 70 (2 pulls refused for host room, recomputed) | 4.1 to 5.3 | 77.1% | 78.2% | 10.6% |
+| `nkvx2b` SP+EP store and held rules, lead 1,025,408 | `638a6adfc4` | 24 of 24 | 81 of 81 | 72 | 4.0 to 4.2 | 75.0% | 76.6% | 9.6% |
+| `nkvx2s` the same with SP+EP's trigger | `638a6adfc4` | **0 started** | 0 of 62 | **0** (every prompt recomputed, 24.6 s) | 24.6 | 75.0% | 77.8% | 10.2% |
+| `nkvlp` layer split 8,8,8,8,8,8,8,6 | `240c24ee9b` | (log cut) | (log cut) | 72 by the client (cached 130,304 on each) | 3.9 to 4.1 | 72.9% | 81.0% | 10.5% |
+| `nkvwb` write_back on the PP prefill | `c27c416415` | 88 of 88 | 80 of 80 | 71 | 4.0 to 4.7 | 77.1% | 84.3% | 10.1% |
+
+- **SP+EP's trigger does not carry over (prediction: 5 to 30 of 72 recomputed; measured: 72 of 72, and for a different reason than I
+  gave).** SP+EP pushes once fewer than 65,536 host tokens are free. A PP stage frees a whole branch at an eviction (130K tokens here,
+  145K to 700K in AgentX), so free room never stays under 65,536 and no push ever starts; 7.4M tokens left the host with no copy. The
+  rule both prefills can share is "push the coldest branches while free host room is under a lead", with the lead a setting of the
+  prefill: 65,536 is SP+EP's value, and the PP prefill needs one larger than its largest branch (1.0M here, 1.6M in AgentX). That is what
+  the shared function in `638a6adfc4` takes as its parameter; the unset default must not be SP+EP's value on PP. Decision: the
+  unbounded arm is dropped from the AgentX comparison.
+- With a bounded lead SP+EP's store and held rules work on PP: 24 pushes in place of 88 (a returning request leaves its branch on the
+  decode, so nothing is pushed twice), every cached prompt recalled, nothing forgotten.
+- X1: two pulls refused for host room (`recall_no_memory=2`) against one unfinished pull in the control; its report's falsifier
+  ("more cached-round recomputes than the control") is met by the letter at 2 against 1 of 72, which this size cannot tell from chance.
+  Recorded, not adopted on this evidence alone; the AgentX screen decides.
+- write_back: every stage logs the 1,048,576-token copy-ahead at boot, recalls and answers as the control. Cleared for AgentX.
+- Layer split: the last stage's free chip memory rises from 18.40 to 25.61 GB and stage 0's falls from 30.61 to 23.46 GB (pools are
+  pinned to 1M tokens in this check, so the pool size reads from the AgentX screen `nplp`). Answers in band on the cached rounds; the
+  computed round at 72.9% is 1 point under the band of earlier runs (74% to 85%), one run.
+- Answers: all five within the spread of earlier runs on the wrong-of-stated measure (9.6% to 10.6%; control 9.9%).
+- Jobsets and launcher configmaps of the five checks deleted (mine).
+
+AgentX screens started on nap 10:23 (64 lanes, cap 16, 1,500 s, lead 1.6M on every arm, read against `nbl`):
+`nbl` 240c24ee9b (control), `nx1` X1, `nx2` SP+EP rules @ `638a6adfc4` (the commit its check ran), `nwbl` write_back tree,
+`nall` write_back tree + layer split 8,8,8,8,8,8,8,6 + store 11.04M + 12 slots, 3 long.
+Predictions against `nbl`: `nx1` requests/s -2% to +4% (next-victim marking saves host room, no reach change), found within 0.5
+points; `nx2` found 2 to 4 points lower and requests/s 8% to 25% lower (replay: 91.8% to 93.0% against 95.3%), falsifier: found within
+1 point of `nbl`, in which case SP+EP's rule set becomes the one mechanism; `nwbl` found within 0.5 points, host-loaded share of
+found tokens down from about 80% to under 65%, requests/s 0% to +6%; `nall` found 95.5% or more and requests/s +15% to +35%.
