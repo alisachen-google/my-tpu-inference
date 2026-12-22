@@ -15290,7 +15290,7 @@ pages 16, chunk target 300 ms). Decode cache + stage store kept at 92 GB a rank 
 - comb-f unit tests: 294 passed, 8 skipped. Its parts each passed the forced-recall checks (host sizing, window fix, fused draft
   kernels; comb-b, which holds all three, passed plain and growing).
 
-### 2026-12-22 16:36 UTC: us-west8 wave submitted; a second wave on the default cdk cluster (spot nodes)
+### 2026-12-22 16:24 UTC: us-west8 wave submitted; a second wave on the default cdk cluster (spot nodes)
 
 us-west8 (all admitted or queued at priority `cdk-p0`): `w8c64` `j-b5d9c0b9-d33a-4ae0-be9b`, `w8d44` `j-30967db2-1156-4ab7-9f8f`,
 `w8d54` `j-96d10178-0a7a-4d01-a9bb`, `w8d68` `j-6fe734a6-481d-4449-a5eb`, `w8c56` `j-f350b170-4ec6-4bb6-b05d`,
@@ -15306,3 +15306,6 @@ Default cluster wave (same tree and settings, 1,500 s, cap 16; run noise there i
 | `dcd68l56` | 56 | 68 / 24 | row rate within 3% of SP+EP's 152 a row; found −0.5 to −1.5 points | |
 | `dcc72` | 72 | 30 / 62 (control) | under the 64-lane control (the cliff) | |
 | `dcd54l72` | 72 | 54 / 38 | requests/s +10% or more on `dcc72` | under +3% |
+
+Default cluster ids: `dcc56` `j-40b3e11d-c769-476b-ba7c`, `dcd44l56` `j-c1bda4fc-fa93-4be0-bf0b`, `dcd54l56` `j-ca0cb2a8-1060-4978-b33a`,
+`dcd68l56` `j-39f8b898-a75e-4dcc-861b`, `dcc72` `j-dbc4811b-0811-4039-8ec3`, `dcd54l72` `j-e55f85a2-2d7e-4c98-a0d7`.
