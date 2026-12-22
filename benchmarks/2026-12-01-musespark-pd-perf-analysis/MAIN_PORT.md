@@ -15694,3 +15694,35 @@ are being removed once their logs are saved.
 
 Correction to the 18:0x entry: PP falling from 56 to 64 lanes was not new; the same fall was measured on nap earlier today (1.85 to
 1.92 against 1.54 to 1.62 requests/s). us-west8 confirms it and adds the decode-side counts.
+
+### 2026-12-22 18:34 UTC: the code base is not the cause: SP+EP on the PP tree is as fast or faster
+
+SP+EP, 64 lanes, cap 16, us-west8, same settings, 35 minutes apart (measured, one run each):
+
+| Run | Tree | tok/s per chip | Requests/s | p90 / p50 interactivity | TTFT mean / p90 s | Full-batch rate, mean (p10) | Median step ms | `spec_ops` / draft mean ms | Step time above the median |
+|---|---|---|---|---|---|---|---|---|---|
+| `w8se64` `j-307c58a7-eb39-425c-95c4` | old, `d8e228c05f` | 35,948 | 2.013 | 140.8 / 160.6 | 12.0 / 26.7 | 2,436 (2,122) | n/a | n/a / 1.69 | n/a |
+| `w8sepp` `j-daf7f1ae-89c0-45e9-a5e6` | PP host tree, `f2eaf5ec5e` (+124 commits) | 37,770 | 2.109 | 143.5 / 159.7 | 9.8 / 23.3 | 2,457 (2,190) | 18.81 | 0.32 / 1.60 | 4.4% |
+| Gain of the PP tree | | +5.1% | +4.8% | +1.9% / -0.6% | -18% / -13% | +0.9% (+3.2%) | | | |
+
+- Logged at 16:5x: "if the code base is the cause, `spec_ops` 1.2 ms or more and draft 2.0 ms or more, full-batch rate and requests
+  5% or more under the old-tree reference; if not, within 3%". **Not the cause**: `spec_ops` 0.32 ms, draft 1.60 ms, full-batch rate
+  +0.9%, requests/s +4.8% (one pair: at least not slower). The 69 upstream commits cost the decode nothing; no bisect.
+- **So the whole PP deficit is the prefill program's own path**, and on the same tree and cluster it reads:
+
+| 64 lanes, cap 16, us-west8, PP tree | tok/s per chip | Requests/s | p90 interactivity | Of SP+EP tok/s per chip |
+|---|---|---|---|---|
+| SP+EP `w8sepp` | 37,770 | 2.109 | 143.5 | 100% |
+| PP, 30 / 62 `w8c64` | 28,400 | 1.557 | 95.0 | 75.2% |
+| PP, 54 / 38 `w8d54` | 29,326 | 1.605 | 100.5 | 77.6% |
+| PP comb-f, 54 / 38 `w8f64` | 30,970 | 1.719 | 112.1 | 82.0% |
+| PP, 56 lanes, 54 / 38 `w8d54l56` | 33,484 | 1.903 | 122.6 | 88.7% |
+
+- The same SP+EP decode on the same tree: 4.4% of stepping time above the median, 0.1% in steps of 10x the median, relay stores of
+  128 ms or more 0.27% of device time. The PP decode beside it: 11% to 22%, 5.7% to 15.4%, 5.2% to 6.1%. Same decode code, same
+  hour: what differs is how the KV arrives.
+
+Moves: `w8sepp` deleted after collection (mine). The write-back fix's recall check moved to us-west8 on the freed chips:
+`w8kvwb2` `j-cd026bb8-67d1-4668-9492` (tree `wt-pd-ppwb2` @ `f369916b58`, same settings and criteria as logged for `dckvwb2`);
+`dckvwb2` `j-941ff34e-b349-4bf1-8622` and `dcse64` `j-fc87f576-f777-4ff0-8479` deleted in the default cluster's queue (mine; 54
+workloads pending there, and the us-west8 pair already answers the same-tree question). `dcsepp` runs on.
