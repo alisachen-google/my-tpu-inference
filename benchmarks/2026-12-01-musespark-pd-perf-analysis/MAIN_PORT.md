@@ -13662,3 +13662,23 @@ Question: PP8 prefill 19,479 tok/s per chip against 38K to 39K for SP+EP at 1P:1
 - `alisachen-muse-tpu7x-pd-frontier-pp8-prefill`: `j-800d0436-cc0f-4c98-9454` (19,479 at p90 103.9; result replayed with `w8_publish.sh`). One
   point so far; the control of that pair is older code and dominated, left off.
 - `alisachen-muse-tpu7x-pd-best-frontier` taken off the dash (the tag stays on its jobs; `cdk dash add-sheet` brings it back).
+
+### 2026-12-22 05:54 UTC: PP8 reach is about 12.6M tokens, not 21M: the stores on the decode hold copies of what the prefill's host holds (background agent's finding; fix built, not yet run live)
+
+From the logs of `j-800d0436-cc0f-4c98-9454` (measured unless marked replay):
+
+- Of 48.0M missing tokens, 32.6M (175 admissions) are conversations the prefill's host had dropped and the store no longer had. 135 of the 141
+  lost prefixes over 50K had been pushed and stored: the store evicted them first (median 74 s after the push), the host dropped them at 129 s,
+  the conversation came back after 328 s.
+- Cause: the push lead of half the host pool (5.3M of 10.6M tokens) covers every idle conversation at 64 lanes, so every finished turn is pushed
+  13 s after it (median); 97.6% of the offered tokens were still in the prefill's own pools; 36 pulls in the whole run. The store duplicates the
+  host. Reach without duplicates is chips plus host, about 12.6M tokens. My figure of 21M added the three pools as if they held different things.
+- Replay of this layout with the real store class (reproduces 88.5% to 89.9% against 88.7% live, and 85.9% to 88.3% against 87.9% for the
+  control): push lead = chip pool (2.78M) gives 93.8% to 94.6% found; lead 1.6M 95.0% to 95.3%; one ideal 21M pool 95.9%; ceiling 96.8%. A larger
+  store, more host or a larger chip pool each add under 0.5 points on top. Only what is pushed matters.
+- Built: `muse-main-pd-pp-budget` @ `240c24ee9b` (local): default lead = the smaller of half the host pool and the chip pool. 9 new unit tests;
+  1,206 pass against 1,197 on the base, the same 15 failures on both. Forced-recall and byte check `j-bf32f86d-5edb-44c1-bede` booting (evicted
+  once by a node drain at 05:47). Then a same-hour pair against `6b4983d2c0` at 64 lanes.
+- **Premise of my 40-lane test corrected before its result**: 40 lanes hold about 17M tokens, which is over 12.6M, so that run does not put
+  the working set inside the reach. The prediction and falsifier of 05:5x stay as written; I now expect it nearer the low end (giant recomputes
+  down, not to the floor). The 48-lane run is cancelled (never submitted); its chips go to the pair.
