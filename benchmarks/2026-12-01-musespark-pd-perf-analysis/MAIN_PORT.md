@@ -13523,3 +13523,17 @@ Rank-0 decode lines of the timed phase, grouped by long transfers in flight (tim
 - This is a correlation in three runs; the same-hour trio at cap 32 (submitted 03:17) is the test.
 - `j-751074b8-5e79-482a-989b` (1P:2D cap 8, default cluster) was evicted by Kueue at 03:18 after 56 minutes and ended Failed (not retried by
   cdk). Deleted. The point is resubmitted on us-west8 when the two 1P:2D runs there end (`repro/after1p2d.sh`).
+
+### 2026-12-22 04:21 UTC: 1P:2D caps 6 and 4 recorded: +22% and +29% over the sheet
+
+us-west8, commit-16 kernel, fused bf16 draft, SP+EP prefill with the decode-DRAM offload, 2,700 s, 0 failed; 12 chips counted; one run each.
+
+| Job | Cap, lanes, verify | tok/s per chip | Requests per chip-s | Input a request | p90 / p50 | First-token wait (s) | Against the sheet (interpolated) | nap run of yesterday |
+|---|---|---|---|---|---|---|---|---|
+| `j-a6004413-ebed-4137-8a17` | 6, 68, 4 | 32,949 | 0.2234 | 146.9K | 259.8 / 295.4 | 10.7 | **+22.4%** (26,921) | 33,390 at 259.9 |
+| `j-7623f97a-087f-4e71-adff` | 4, 64, 4 | 30,048 | 0.1894 | 157.7K | 317.1 / 357.7 | 13.2 | **+28.5%** (23,384) | 30,746 at 318.4 |
+
+- Both on `alisachen-muse-tpu7x-pd-best-frontier` and `alisachen-muse-tpu7x-pd-k16-bf16draft`. The frontier sheet now carries the fused setup at
+  p90 149, 181, 260, 317, 453 and 567. Missing: 1P:2D cap 8 (`j-030bf46f-19c5-4633-bb2c`, submitted 04:15 on us-west8 after the default
+  cluster's copy was preempted).
+- Recorded runs read 1% to 2% under yesterday's nap runs at the same settings (other cluster, one run each).
