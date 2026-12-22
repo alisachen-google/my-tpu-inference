@@ -15215,7 +15215,7 @@ chunk target 300 ms, decode cache 6 GB, prefill HC=78 with window share 0.28):
 - comb-e unit tests: 294 passed, 8 skipped (comb-d 289).
 - SP+EP references for these hours: `nse16b`, `nse24b` (64 lanes, caps 16 and 24), started 15:09.
 
-### 2026-12-22 16:26 UTC: the nap queue lost its quota at 16:00; decode-frees-at-finish is −22% to −29%; the decode behind PP is slower per step and falls off a cliff at 64 lanes; next wave on us-west8
+### 2026-12-22 16:18 UTC: the nap queue lost its quota at 16:00; decode-frees-at-finish is −22% to −29%; the decode behind PP is slower per step and falls off a cliff at 64 lanes; next wave on us-west8
 
 **Capacity.** At 16:00 UTC the nap ubench queue's own quota went from 256 chips to 0 (bookings `r-68947`, `r-82bfa`, `r-dc626`, `r-44811`,
 `r-3e83d` and `torch-tpu` hold 527 of the cohort's 599; 596 reserved). Eleven of my runs were evicted during boot (the comb-d and
