@@ -14537,3 +14537,56 @@ held, 4.9M tokens.
 TTFT 30.4 / 62.4 s, found 92.2%, 4.1 admissions per 100 missing more than 50K, prefill in a forward 78.2%, decode 8.6 of 16 rows,
 pre-allocations holding 0.31 of the decode pool at the mean and 0.88 at p90, 27% of full-batch seconds under 0.8 of the median rate. The
 same tree on us-west8 over 2,700 s gave 23,586 and 91.6% (`j-e3507635-00ba-4475-8d64`): the short screen reproduces the full run.
+
+### 2026-12-22 11:18 UTC: first nap wave (eight 1,500 s screens, same hour): the larger store and the 300 ms chunk target gain, the slots and 80 lanes do not
+
+All 1P:1D on 8 chips, PP8 prefill, tree 240c24ee9b with its default lead (1.0M), 64 lanes and cap 16 unless said, timed phases between
+10:20 and 11:02 UTC on nap. Measured, one run each: against the control this is one same-hour pair per arm, so a sign and a mechanism,
+not a size. Gain columns are against `npc`.
+
+| Arm (nap run) | Tok/s per chip | Gain | Requests/s | Gain | p90 / p50 | TTFT mean / p90 s | Found | Admissions missing over 50K | Prefill in a forward | Decode rows | Prediction | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Control `npc` | 23,031 | | 1.326 | | 107.7 / 145.6 | 30.4 / 62.4 | 92.2% | 83 | 78.2% | 8.6 | | |
+| Chunk target 300 ms `npt300` | 24,448 | +6.2% | 1.408 | +6.2% | 107.9 / 146.1 | 27.7 / 55.2 | 92.5% | 81 | 78.2% | 8.6 | requests/s +2% to +8% | held |
+| Store 11.04M tokens (62 GB, 16 pages a window page) `npst` | 25,086 | +8.9% | 1.410 | +6.3% | 98.7 / 134.9 | 26.5 / 53.4 | 94.4% | 58 | 66.6% | 9.3 | found +0.5 to +1.5 points, tok/s +3% to +12% | held; found +2.2 points, above the range |
+| Slots 12, 3 long, short under 7,168 `npsl` | 23,511 | +2.1% | 1.358 | +2.4% | 103.9 / 143.7 | 28.9 / 61.8 | 92.7% | 74 | 75.2% | 8.6 | +8% to +25% (falsifier under -3%) | not confirmed: inside the noise |
+| Decode's own cache 40 GB `npd40` | 24,019 | +4.3% | 1.360 | +2.6% | 102.5 / 142.5 | 26.7 / 56.1 | 92.5% | 87 | 75.2% | 8.8 | | sign positive, inside the noise |
+| Cap 24 `npc24` | 24,183 | +5.0% | 1.460 | +10.1% | 79.6 / 106.1 | 23.7 / 53.8 | 92.1% | 93 | 77.7% | 9.6 | | more requests, lower interactivity, as a cap does |
+| Last stage 6 layers `nplp` (timed 14 minutes later) | 20,484 | -11.1% | 1.205 | -9.1% | 109.1 / 149.3 | 34.3 / 91.0 | 90.6% | 83 | 82.0% | 7.6 | chip pool 4.0M to 4.5M (held: 4.13M), requests/s 0% to +4% | falsified in this pair |
+| 80 lanes `npl80` | 13,684 | -40.6% | 0.859 | -35.2% | 122.8 / 193.5 | 80.4 / 245.8 | 83.7% | 86 | 90.9% | 6.2 | | past the knee |
+
+- **Chunk target 300 ms**: 3,709 new tokens a step against 2,904 and 3.90 steps a second against 4.85, with the same share of time in a
+  forward: the same device time computes more, as the fixed cost a step predicted.
+- **Larger store**: the store turns over every 296 s instead of 151 s; 142 pulls bring back 29.8M tokens (control 73 and 15.6M); the
+  prefill spends 66.6% of its time in a forward instead of 78.2%. Reach is still the first lever at 64 lanes.
+- **Slots**: pre-allocations hold 0.28 of the decode pool at the mean (control 0.31) and the full-batch rate does not move (129.4
+  against 129.5 tok/s a row): the stalls are not the pool held by pre-allocations. This agrees with the cause found since (host copies
+  at an eviction); my raised prediction was wrong.
+- **Last stage 6 layers**: the chip pool grows as predicted (2.78M to 4.13M tokens; stage 0 keeps 9.3 GB free), tokens found on the
+  chips rise from 51M to 84M, but only 76% of host evictions had a stored copy (control 91%) and the found share fell 1.6 points. With
+  larger chips the host pool fills the same way but the default lead no longer covers the eviction rate. Not adopted on this evidence;
+  a clean pair with the 1.6M lead is running (`nbl2` against `nplpl`).
+- **80 lanes**: 45 requests wait for pre-allocation, the prefill is in a forward 90.9% of the time and the found share is 83.7%: the
+  working set is past what host pool and store hold. The knee is at or below 64 lanes for these sizes.
+- All eight jobsets and their configmaps deleted (mine).
+
+**us-west8 lost `j-b6ce984d-48ca-4c4f-a678`** (larger store on the default lead): node lost at 09:59 and again at 11:04
+(DeletionByTaintManager), the third start failed while pending. No data; `npst` covers the arm.
+
+**Nap runs started 11:08 to 11:17** (1,500 s; "stack" = lead 1.6M + store 11.04M + chunk target 300 ms + decode copy-ahead 1,572,864;
+all inside the queue's own quota of 256 chips, nothing borrowed). Predictions:
+
+| Run | What | Prediction | Falsifier |
+|---|---|---|---|
+| `nbl2`, `nplpl` | lead 1.6M control, and the same with the last stage at 6 layers | found within 0.5 points of each other, requests/s -2% to +4% | found 1 point lower again: the partition is dropped |
+| `nstk` | stack, 64 lanes | 27K to 30K per chip, found 95% to 96.5% | under 25.1K (the store alone) |
+| `nstk56`, `nstk48` | stack, 56 and 48 lanes | 56: 30K to 34K at p90 105 to 125; 48: 32K to 34K at p90 120 to 135, found 96% to 97% | 48 lanes under 30K |
+| `nstk72` | stack, 72 lanes | under the 64-lane stack (the knee does not move past 64) | above it by more than 3% |
+| `nstk48c24`, `nstk56c24` | stack at cap 24 | 48 lanes: 0% to +3% on cap 16 (the decode is at its cap 18% of the time); 56 lanes: +2% to +6% | |
+| `ntgt450` | chunk target 450 ms on the 1.6M lead | requests/s +4% to +10% on `nbl2` | under +2%: the gain is spent by 300 ms |
+| `nstk2` | stack + decode cache 40 GB + slots | 0% to +5% on `nstk` | under -3% |
+| `nse16`, `nse20`, `nse24` | SP+EP reference (fused bf16 draft, tree d8e228c05f) at 64 lanes, caps 16, 20, 24 | 35K to 39K per chip; the reference for every PP screen on this cluster | |
+
+`nstk48` and `nse20` also archive their compile caches (11 GB an engine) to their outputs; the nap launcher can now start a run from
+such an archive (`UB_CC_FROM=<run>`, a read-only mount of that run's outputs; `ubench_port.py`, `ub_run.sh`). If the boot falls from 55
+to 63 minutes to about 30, a full 2,700 s run fits the 120-minute limit (estimate; not yet shown).
