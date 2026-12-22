@@ -2397,3 +2397,33 @@ What happened is in `MAIN_PORT.md` (2026-12-22 13:34 to 16:32 UTC). Measured on 
 Next: the decode-cache split (us-west8 and default-cluster waves, `MAIN_PORT.md` 16:18 and 16:24); if it holds, size both pools inside
 the pod's memory, re-run the lanes and caps on it against SP+EP of the same hour, then ask whether the decode can read a returning
 prompt from the stage store in its own host RAM instead of holding a second copy.
+
+## AC. 2026-12-22 16:40 to 17:10 UTC: four readings of mine fell to logs I already had; the decode's programs are as fast behind PP, its tail is not
+
+While sixteen runs booted I read the saved decode logs launch by launch (`repro/steptail.py`, `steptl.py`, `steplong.py`,
+`fencesum.py`). What changed:
+
+| What I had written | What the logs say (measured) |
+|---|---|
+| "The decode behind PP runs two small programs slower: `spec_ops` 1.59 against 0.35 ms, draft 2.09 against 1.62 ms" | Median full-batch step 18.96 (SP+EP) / 18.99 / 19.09 ms (PP 56 / 64 lanes). The programs are as fast. Time above the median: 4.0% / 11.8% / 15.1% of stepping time, in stalls of 0.2 to 2 s in which a small program waits on all eight ranks |
+| "PP and SP+EP differ in the settings listed" | They also differ in the code: the SP+EP references ran a tree 69 upstream commits older than the PP trees |
+| "PP parks 54% to 62% of the decode's pool in pre-allocations, SP+EP 17%" | Peaks against a mean. Like for like the means are 0.18 to 0.25 against 0.14 |
+| "The device-to-host copy is the one mechanism the two decodes do not share" (245 to 316 a minute against 0) | The PP run whose decode made no copy at all (`ndf56`) has the same tail (14.1%). What only PP has is KV landing from a pipeline transfer |
+
+1. **A mean over a tail is not a slower program.** I compared mean launch times and named two programs. The median and the share of
+   time above it take one script and tell a uniform slowdown (a kernel, a dtype, a code change) from stalls (traffic, a wait). Rule:
+   before naming a slow program, print its median, its p90 and the time above the median.
+2. **Diff the trees, not only the settings.** Two days of "PP against SP+EP" compared two code bases. Rule: a reference and its
+   candidate run the same tree with one difference; when they cannot, the first control is the reference's mode on the candidate's
+   tree (`cmp-recipe` shows only the tree).
+3. **Compare the same statistic on both sides.** Peak against mean made a 4-point difference look like 40. Rule: the table has the
+   same columns for both runs before any sentence is written from it.
+4. **Before writing "the one mechanism", look for a run that lacks it.** `ndf56` had been collected an hour earlier and falsified the
+   claim in one command. Rule: for every proposed cause, name the saved run in which the cause is absent and read the effect there
+   first; launch a probe only if no such run exists.
+5. **Read what is on disk before launching what takes 70 minutes.** Three of today's probes (`dcsebf`, the 68/24 arm, the 72-lane
+   pair) were answered or outranked by saved logs within half an hour of their submission; two were deleted in the queue, one 14
+   minutes into its boot.
+
+Next: the agent's reading of the pipeline landing path on the decode; the same-tree SP+EP control (`w8sepp`, `dcsepp`); the cache
+split arms read with `steptail.py` and `fencesum.py`; the forced-recall check of the write-back lock fix (`dckvwb2`).
