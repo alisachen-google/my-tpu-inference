@@ -14297,3 +14297,71 @@ Submitted 09:42 on us-west8: `pp2d8` = `j-f50d21d3-fd12-476c-bd71`: PP 1P:2D, ca
 bound 7,168 (16 chips with the recipe's padding pod). Reference: SP+EP `j-030bf46f-19c5-4633-bb2c` 33,927 at p90 226.4, 2.883 requests/s.
 Prediction: 26K to 34K tok/s per chip at p90 215 to 235, found 93% to 96% (two stores), pre-allocations under 0.3 of each decode's pool at
 the mean. Falsifiers: under 24K, or found under 92%.
+
+### 2026-12-22 10:03 UTC: smaller lead + larger store: 26,807 tok/s per chip at 64 lanes (+36% over the control); the PP decode stalls between steps at 64 lanes
+
+Third run of the same-hour trio on us-west8, 1P:1D, cap 16, 64 lanes (measured, one run each):
+
+| | Control `j-122c1705-c700-485c-ae12` | Lead fix `j-e3507635-00ba-4475-8d64` | Lead 1.6M, store 57 GB a rank `j-65bbe02d-aa29-4905-839f` | Change, third against second |
+|---|---|---|---|---|
+| Tok/s per chip | 19,651 | 23,586 | 26,807 | +13.7% (+36.4% against the control) |
+| Requests/s | 1.080 | 1.276 | 1.440 | +12.9% |
+| Interactivity p90 / p50 | 105.2 / 141.6 | 96.2 / 134.4 | 92.5 / 131.2 | -3.8% / -2.4% |
+| TTFT mean / p90 | 43.4 / 111.8 s | 32.9 / 79.8 s | 25.8 / 54.5 s | -21.6% / -31.7% |
+| Prompt tokens found | 88.5% | 91.6% | 94.1% | +2.5 points |
+| Admissions missing more than 50K, per 100 | 6.5 | 4.9 | 3.2 (127) | -35% |
+| Host drops with a live store copy | 32% | 95% | 96% | |
+| Useful pulls, tokens | 18, 5.9M | 149, 31.6M | 252, 49.5M | |
+| Store size, tokens written, turnover | 7.48M, 213.3M, 96 s | 7.48M, 132.9M, 154 s | 8.52M, 95.2M, 244 s | |
+| Prefill devices with a forward in flight | 90.3% | 81.3% | 70.1% | |
+| Decode rows running (cap 16) | 8.3 | 10.4 | 12.2 | |
+| Waiting for pre-allocation, mean | 24.3 | 20.1 | 14.1 | |
+
+- Prediction (third against second): found +0.5 to +1.5 points, tok/s 0% to +10%. Both came in above the range (+2.5 points, +13.7%).
+  The lead was the larger of the two changes on paper (store writes fall from 132.9M to 95.2M tokens, so a page lives 244 s in place of
+  154 s); the run cannot separate it from the 14% larger store. `j-b6ce984d-48ca-4c4f-a678` (larger store alone) does.
+- What is left of the misses (127 admissions, 20.7M tokens): store evicted it after the host dropped it 29 (8.7M), **store held the pages
+  but had no window to resume from 30 (5.3M)**, new prompts 48 (4.1M), never pushed 8, other 12. The window case is now a quarter of the
+  loss and rises with the pulls (365 such answers at bootstrap against 205 and 135): next thing to read in the store code.
+- The prefill is no longer the limit at this point: its devices are in a forward 70% of the time. The decode is at cap in 51% of its
+  scheduler lines.
+- Published and deleted after collection (mine): `j-65bbe02d-aa29-4905-839f`.
+
+**The PP decode loses about a fifth of its full-batch time to host gaps between steps (measured from the device-program lines of one
+decode device, timed phase, steps at 16 rows only):**
+
+| Run | Steps at 16 rows | Step ms p50 | p99 | Mean | A plain step | Steps in which a request joins | Rate lost against plain steps |
+|---|---|---|---|---|---|---|---|
+| PP, 64 lanes `j-65bbe02d-aa29-4905-839f` | 63,606 | 19.3 | 235.0 | 26.9 | 22.7 | 93.4 ms (4.1% of steps, 14.1% of the time) | 18.4% |
+| PP, 40 lanes `j-fd135028-2d29-483b-8787` | 15,218 | 18.9 | 63.8 | 22.7 | 21.0 | 25.0 ms | 7.9% |
+| SP+EP, 64 lanes `j-2b1d28d3-58dd-46a3-8c5c` (default cluster, Dec 21) | 92,815 | 19.1 | 47.8 | 20.6 | 19.8 | 29.2 ms | 3.8% |
+
+- The median step is the same on all three (19 ms): the kernels are not the difference. In the 64-lane PP run 324 s of 1,712 s at a full
+  batch are gaps of over 20 ms between the end of one step and the first program of the next (93 s in gaps of 100 to 300 ms, 135 s in
+  gaps of 300 ms to 1 s): the scheduler thread is doing something else.
+- Tok/s a row at 16 rows: 125.5, 125.7 and 126.2 in the three 64-lane runs, 142.0 at 40 lanes, 151.4 on SP+EP (which also has the fused
+  draft kernels). With no request waiting for pre-allocation the 64-lane runs make 2,213 to 2,321 tok/s at a full batch, as the 40-lane run
+  does (2,272); with one or more waiting, 1,870 to 1,960. This is why p90 falls to 92 to 105 at 64 lanes when the 40-lane run held 148 at
+  the same cap.
+- Candidates, none confirmed: evictions with a write to host RAM while the decode pre-allocates against a pool that is 0.96 to 0.99 full
+  (the PP decode counts 12,590 DMA reads of chip pages in the phase, the SP+EP decode 0), store work on the scheduler thread (offers,
+  pushes, pulls), or the pre-allocation queue re-examined every pass. An agent is finding which from the logs and code and building the
+  fix (branch `muse-main-pd-pp-decgap`). Worth, if removed: about +18% at a full batch, about +9% tok/s per chip at this point and p90
+  back near 120 to 140 (estimates).
+
+**Trees for one mechanism (agent report, CPU only):** candidate X1 = `muse-main-pd-pp-held` @ `5d9c70d350`; SP+EP's rule set on PP, X2 =
+`muse-main-pd-pp-spep-store` @ `1e78067e4f` (one commit after the one its forced-recall checks run: a push that ends unstored keeps
+the pushed length when the decode offered the branch whole meanwhile). Unit tests over the whole TPU directory, same failing list on all
+three: base 3,202 passed / 93 failed / 26 collection errors; X1 3,212 / 93 / 26; X2 3,220 / 93 / 26. In X2 both prefills call one
+function for when to push, one for the request leaf, one in-flight cap and one next-victim helper; the pick, the held bookkeeping, the
+forget signal and the storage stay parallel code (PP proposes under content keys that eight stages vote on; SP+EP all-reduces one leaf).
+With SGLANG_PD_OFFLOAD_PUSH_FREE_TOKENS unset X2 runs SP+EP's trigger (push every cold leaf once the host is nearly full). Moving SP+EP
+onto the stage store is feasible in structure, retires about 1,900 lines of validated code and takes away the decode matching pushed
+pages as its own prefix; not started.
+
+Submitted 10:01 to 10:03:
+- `cmb1` = `j-6e399112-8bf9-4a99-8c10` (us-west8, 240c24ee9b, 64 lanes, cap 16): lead 1.6M + store 62 GB a rank with one window per
+  16 pages (11.04M tokens) + 12 transfer slots, 3 long, short bound 7,168. Prediction: found 95% to 96.5%, 28K to 32K tok/s per chip,
+  pre-allocations under 0.3 of the decode pool at the mean, p90 unchanged (92 to 100) because the decode gaps remain. Falsifier: under
+  26K, or found under 94.1%.
+- `nkvx2c` (nap): forced recall on X2 @ `1e78067e4f` with lead 1,025,408, so the commit an AgentX run would use has its own check.
