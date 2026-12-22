@@ -13537,3 +13537,44 @@ us-west8, commit-16 kernel, fused bf16 draft, SP+EP prefill with the decode-DRAM
   p90 149, 181, 260, 317, 453 and 567. Missing: 1P:2D cap 8 (`j-030bf46f-19c5-4633-bb2c`, submitted 04:15 on us-west8 after the default
   cluster's copy was preempted).
 - Recorded runs read 1% to 2% under yesterday's nap runs at the same settings (other cluster, one run each).
+
+### 2026-12-22 04:41 UTC: PP8 reach pair: +48% tok/s per chip over the PP8 control, from shared pipeline steps, not from reach (found share unchanged)
+
+us-west8, same hour, 1P:1D cap 16, 64 lanes, PP8 prefill with the decode-DRAM offload (HC 62, stage store 50 GB a rank), commit-16 decode kernel,
+2,700 s, 0 failed requests. New = `muse-main-pd-pp-reach` @ `6b4983d2c0`, control = `muse-main-pd-pp-offload` @ `137f1df334`.
+
+| | Control `j-5bd147a0-d641-4b00-a800` | New `j-800d0436-cc0f-4c98-9454` | Gain |
+|---|---|---|---|
+| tok/s per chip | 13,175 | 19,479 | **+47.8%** |
+| Requests per chip-s | 0.0855 | 0.1371 | **+60.4%** |
+| p90 / p50 | 99.5 / 143.5 | 103.9 / 139.2 | +4.4% / -3.0% |
+| First-token wait, mean / p90 (s) | 85.9 / 222.1 | 40.6 / 112.9 | -53% / -49% |
+| Wait from arrival to admission, turns missing 8K tokens or less, mean / p90 (s) | 25.1 / 79 | 6.7 / 6 | -73% / -92% |
+| Prompt tokens found (prefill's own count) | 87.9% | 88.7% | +0.8 points |
+| Cache read (client's count) | 92.21% | 91.60% | -0.6 points |
+| Admissions missing more than 50K tokens, per 100 | 6.6 | 6.2 | -6% |
+| Prefill steps with two or more sequences | 4.4% | 14.4% | 3.3x |
+| Uncached tokens computed in the phase | 22.2M | 35.5M | +60% |
+| Decode stores at the end: pages used; windows used | 94%; 100% | 98%; 24% | |
+| Store pages landed; evicted in the phase | 421K; 388K | 954K; 925K | |
+
+**Predictions against the outcome** (written 2026-12-21 18:24):
+
+| Prediction | Outcome |
+|---|---|
+| tok/s per chip +15% or more | met: +47.8% |
+| Steps with two or more sequences 10% or more | met: 14.4% |
+| Found 94% or more against about 90% | **not met**: 88.7% against 87.9%; my falsifier (within 1 point) is met |
+| Giant misses per 100 admissions halved | **not met**: 6.2 against 6.6 |
+
+- So the gain is real and same-hour, but its cause is not the one I built most of the branch for. Short turns joining the step of a prompt
+  prefilled in chunks (one of the five changes) cut their wait from 25 s to 7 s and let the pipeline compute 60% more new tokens in the same time.
+  The store changes freed the window slots (24% used against 100%) and did not raise what is found: the stores are full of pages (98%) and turn
+  over about 30 times in 45 minutes (954K pages landed in a store of 29K).
+- The replay predicted found 85.8% to 94.8%. It replayed the arrivals of a 1P:2D run with two decodes' stores; this pair is 1P:1D with one. The
+  prediction was not checked against the layout it was run on.
+- **PP8 against the SP+EP prefill now:** 19,479 against 38K to 39K at the same layout (same night, other runs): half, from a quarter to a third
+  before. PP8 computes more new tokens a second than the SP+EP prefill does in its runs (13.0K against 10.7K) and needs 2.5 times as many per
+  request (12.0K against 4.7K uncached): its reach (about 21M tokens: chips 2.8M, host 10.6M, store 7.5M) is under the working set of 64 lanes
+  (27.5M), where the SP+EP prefill's 55M is above it. Reach is what is left, and it is memory: 170 GiB of the prefill's host RAM is unused because
+  every stage is sized by the last one.
