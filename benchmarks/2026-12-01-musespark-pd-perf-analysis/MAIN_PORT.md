@@ -14709,3 +14709,11 @@ runs (2,700 s, 56 lanes, stack with and without the decode copy-ahead) started 1
 boot under 40 minutes; falsifier: the engines compile from scratch (no "restored" line) or the boot stays over 50 minutes.
 Also started: the write-back tree with lead 1.6M, store 11.04M and chunk target 300 ms at 56 and 64 lanes (`nwstk56`, `nwstk64`);
 prediction 64 lanes 27K to 30K with found 95.5% or more, 56 lanes 32K to 35K.
+
+### 2026-12-22 12:34 UTC: `nstk2` (stack + decode cache 40 GB + slots) did not run: the two decode pools do not fit together
+
+My error in the arm, not a result: a 62 GB store and a 40 GB decode cache need about 947 GiB on the decode pod (859 GiB measured at
+62 + 30, 8.8 GiB per GB), over the 900 GiB limit; I started the arm five minutes before I had read the pod memory. The decode came up
+holding 569 GiB and answered every store question with `no_store`; all 67 warm-up requests failed and the client aborted. No data.
+Follow-up for the code: a store that cannot be allocated should stop the engine at boot with the sizes in the message, not serve
+without it. Decode cache 40 GB stays testable only with the 50 GB store (`npd40`: +4.3%, inside the noise). Jobset deleted (mine).
