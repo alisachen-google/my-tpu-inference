@@ -15055,5 +15055,9 @@ Nap, 24 prompts of 130K, 8 at a time, `HC=12 SGB=32`; measured. Plain = identica
 - Other results: `nstk60` 26,066 tok/s per chip, 1.413 requests/s, p90 84.1, found 94.2%; `nstk56c20` 28,327, 1.598, p90 72.0,
   found 95.5% (both with the rejected copy-ahead; cap 20 at 56 lanes: requests/s +0.9% on `nstk56`, between cap 16 and cap 24);
   `n2dstk8` (1P:2D cap 8, 72 lanes, stack) 22,837 per serving chip, 2.032 requests/s, p90 183.1; `n2dstk` cut by the 120-minute
-  limit; `nfstk56d` (2,700 s, 56 lanes, stack without copy-ahead... both full-length runs booted cold) 28,922, 1.538 requests/s,
-  p90 86.0, TTFT 14.5 s.
+  limit.
+- **Full-length pair of the copy-ahead (2,700 s, 56 lanes, cap 16, base tree, lead 1.6M, store 11.04M, chunk target 300 ms; both
+  booted cold):** without it `nfstk56` **32,466 tok/s per chip**, 1.779 requests/s, p90/p50 106.1/148.2, TTFT 9.9/21.3 s; with it
+  `nfstk56d` 28,922, 1.538, 86.0/124.9, 14.5/35.7. −10.9% tok/s per chip, −13.5% requests/s: the fourth pair against the
+  copy-ahead, and the first at full length. `nfstk56` is the best PP run on nap so far: 87% to 90% of the SP+EP references there
+  (36,099 to 37,499).
