@@ -2352,3 +2352,48 @@ What happened is in `PD_VS_AGGREGATED_GAP.md` 25.19 and `MAIN_PORT.md` (2026-12-
 Next: judge the trio with the decode-side audit (live-copy share at the host drop, store writes, pulls, giants per 100); then tell the prefill
 what the store evicts, count requests that recompute while a pull for their session is landing, and tune the PP configuration with the decode's
 draft kernels in.
+
+## AB. 2026-12-22 afternoon: three levers I predicted would gain lost 16% to 29%; the gap sits on the decode, where I had not looked
+
+What happened is in `MAIN_PORT.md` (2026-12-22 13:34 to 16:32 UTC). Measured on nap, one 1,500 s run each, same-day controls.
+
+| Lever on the PP prefill P/D engine | Predicted | Measured | Why it lost (from the trace) |
+|---|---|---|---|
+| Buffered hand-off instead of the lockstep wave (`nbuf64`) | requests/s +10% to +30% | −15.9% | The wave program vanished (39% → 0% of device time) but the stages did not use the time: idle 40%, buffered send and receive 24%, the same steps a second with fewer tokens a step, and 9.9 GB of KV budget a stage gone. The stages are coupled by the flow, not by the transport. |
+| Decode frees a request's KV at finish (`ndf56`, `ndf64`) | +3% to +8% | −29%, −22% | Every turn's whole prompt (140K tokens) crosses from the prefill again. On the decode the two small programs of a step went from 2.1 + 1.6 ms to 8.0 + 5.8 ms, 36% of full batches ran under 0.8 of the median. |
+| Early close on the base tree (`nec64`, `nbe64`) | +3% to +5% | all cached requests failed | An engine guard: a decode that keeps prefixes takes them in the closing transfer only. |
+| Host pool 13.7M on the prefill (`nh64`, `nh56`) | found +0.5 to +1.5 points | +5.2% requests/s at 64 lanes, +0.3% at 56 | Held: at 64 lanes the prefill's host pool limits, at 56 it does not. |
+
+1. **I read a share of device time as a cost that a different mechanism would remove.** "46% of prefill device time in the hand-off
+   program" was waiting that the pipeline's flow imposes; I computed a capacity "without the wait" and launched on it. Rule: before
+   calling a share of time removable, name what the device would do instead and what feeds it; if the answer is "the same work, sooner",
+   show where the extra work is queued. Here the prefill's own queue held 0.8 to 2.2 requests: there was nothing to do sooner.
+2. **A check told me the price and I left it out of the prediction.** The forced-recall check of the decode-frees change showed a cached
+   130K prompt at 6.2 to 6.7 s against 4.2 to 5.2 s. I predicted a gain from the copies it saves and did not multiply 1.5 to 2 s by
+   1.8 requests a second. Rule: every per-request cost a check shows goes into the prediction as seconds a request times requests a
+   second, next to the gain, before any replay is launched.
+3. **I launched waves on levers before their first result.** Eleven runs with the buffered hand-off started from a log tail of a warm-up
+   (deleted in boot: 88 chips for 15 to 25 minutes), six with early close before its check (48 chips for 10 to 65 minutes), seven on trees
+   holding the decode-frees change before its first screen. "Use as many parallel jobs as possible" means many *independent* questions at
+   once, not many runs stacked on one unconfirmed answer. Rule: an unconfirmed lever gets one same-hour pair (and its check if it touches
+   the transfer path); runs that stack on it wait for that pair.
+4. **I compared the prefills for a day and never the decodes.** Both engines use the same decode code, so I assumed the same decode. Its
+   settings differ: 30 GB of own host cache behind PP (the stage store takes 62) against 84 GB behind SP+EP, and a bf16 draft KV pool
+   against fp8. The decode log's device events show a 16-row step of 20.9 ms against 19.3 ms and, at 64 lanes, 1,444 pool writes of 364 ms
+   against 131. The rule of lesson AA.5 (diff each engine's effective settings against the reference mode and list the programs that
+   run) I had applied to the draft kernels only. Rule: the comparison table of two engines has one row per device program per role,
+   prefill and decode, before any lever is proposed.
+5. **Requests/s that falls when lanes rise is not a capacity limit.** PP gave 1.85 requests/s at 56 lanes and 1.54 at 64. I had filed
+   that as "prefill-bound at 64 lanes" because the prefill computed its usual 11.8K tokens a second; but its micro-batches were at 44% of
+   the tick and 13 requests were waiting for the decode's pre-allocation, not for the prefill. Rule: a stage is the limit only if its
+   own queue is the long one; a throughput that drops with load means something is being redone (here: prompts sent whole again).
+6. **A queue's quota can go to zero without notice.** The nap queue's own 256 chips became 0 at 16:00 UTC; my script computed "free" from
+   a constant. Eleven booting runs were evicted. Rule: scripts read the quota they depend on; a wave that needs 70 minutes of boot is not
+   started on capacity whose owner can change at the hour without a look at the bookings (`kubectl get clusterqueue`: any `r-` queue
+   with nominal quota is a booking in force).
+7. **The eight-at-a-time accuracy check has a spread of 40 answers in 720; one at a time it repeats to 3.** Three trees gave 545, 542
+   and 543. The earlier "borderline" verdicts were the check's noise. Rule: accuracy gates run one request at a time.
+
+Next: the decode-cache split (us-west8 and default-cluster waves, `MAIN_PORT.md` 16:18 and 16:24); if it holds, size both pools inside
+the pod's memory, re-run the lanes and caps on it against SP+EP of the same hour, then ask whether the decode can read a returning
+prompt from the stage store in its own host RAM instead of holding a second copy.
