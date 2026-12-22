@@ -13810,3 +13810,22 @@ Correction to the entry above: the stages are not all busy. From the background 
 - So the order of value on the prefill is: giants per admission first (push lead, store size, then the host budget by stage: the prefill pod
   stood at 731 GiB of 900 at 62 GB a stage, the last stage with the draft pool is the one that runs out), then the 10% of long steps (not yet
   explained), then the chunk target.
+
+### 2026-12-22 06:37 UTC: the PP8 pipeline's long steps: half are the prefill out of admitted work, half are host loads of long prompts
+
+`j-800d0436-cc0f-4c98-9454`, first stage device, timed phase (`repro/longtick2.py`, `repro/pushtick.py`; measured):
+
+| Step length | Steps | Share of the phase | Time over the median step (188 ms) |
+|---|---|---|---|
+| under 0.26 s | 12,144 | 75.5% | 115 s |
+| 0.26 to 0.4 s | 937 | 9.9% | 94 s |
+| 0.4 to 1 s | 334 | 7.4% | 138 s |
+| 1 to 5 s | 128 | 7.2% | 173 s |
+
+- Steps over 0.4 s cost 311 s over the median, 11.4% of the phase. By the scheduler lines around them: engine queue empty 229 steps, 151 s
+  (the batch line shows 23 requests waiting for the decode's bootstrap at the same time: the prefill is out of admitted work while lanes wait
+  on the decode's slots); queue not empty with a host load above 50K tokens 132 steps, 107 s; the rest 53 s.
+- Pushes to the stage store do not slow the pipeline: 1,869 pushes of 2.24 s each (1.5 in flight on average), steps overlapping a push
+  200 ms, other steps 205 ms.
+- So two second-order items, about 5% of the phase each: the decode's slots starving the prefill (part of the config item C, and smaller once
+  the decode has its draft kernels), and the stall when a long cached prompt is loaded from host (about 1 s each).
