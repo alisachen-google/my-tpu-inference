@@ -14107,3 +14107,24 @@ prompt leaves the prefill between rounds; measured, one run; job deleted after c
   that was the check's own cost (a push took 6.3 s there, 0.54 s here; a round 50 s there, 4 to 5 s here), as attributed. Both halves now
   stand for 240c24ee9b: bytes identical (26,367 pages, 0 mismatched) and recall complete without the check.
 - No sibling admitted without its prefix during a pull (0 of 72).
+
+### 2026-12-22 08:42 UTC: replay at the largest store the PP decode holds (11.04M tokens): SP+EP's rules stay 2 to 8 points under the PP path's
+
+Replay estimates (64 lanes, arrivals of two PP runs, two variants each; differences under about 2 points between variants are not separated;
+host pool 10.6M, store 43,136 pages with 337 windows; `cand11.py` in the agent's scratch). Mean of the four columns:
+
+| Prefill pools | PP path's rules, lead 2.78M | PP path's rules, lead 1.6M | SP+EP literal | SP+EP store order + held rule, lead 2.78M |
+|---|---|---|---|---|
+| Chips 2.78M inside the host pool (as PP runs) | 95.1% | 95.4% | 88.8% | 92.1% |
+| Chips 2.78M beside the host pool (write_back) | 95.3% | 95.5% | 89.8% | 92.6% |
+| Chips 5.5M beside the host pool | 95.7% | 95.7% | 91.7% | 93.4% |
+
+- Admissions recomputing more than 50K per 100, first row: 2.3 (PP path's rules), 6.3 (SP+EP literal), 4.1 (SP+EP store order, bounded lead).
+- The larger store is worth 0.7 to 2.0 points to the PP path's rules over the 7.48M store (which reproduces the earlier row); write_back then
+  adds 0.0 to 0.7. SP+EP's rules gain more from write_back (the chips are reach the store does not duplicate) and still do not come level.
+- SP+EP live is 96.6%; the replay's ceiling (prompts never seen) is 96.8%. So with every size lever the PP path's rules read about one point
+  under SP+EP. What is left after the sizes is the lead itself and the faults the audit listed (registration failures, the 786K push cap,
+  window_missing); to be measured on the runs now going.
+- The SP+EP trigger is not the same as a lead equal to the host pool (that pushes from the first request; SP+EP waits until under 65,536
+  tokens are free). The test tree gets SP+EP's trigger through one shared function, the lead staying a tunable.
+- Candidate tree so far: race fix committed (fe14c509d3); next-victim written, tests passing, not yet committed.
