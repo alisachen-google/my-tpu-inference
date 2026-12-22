@@ -13682,3 +13682,27 @@ From the logs of `j-800d0436-cc0f-4c98-9454` (measured unless marked replay):
 - **Premise of my 40-lane test corrected before its result**: 40 lanes hold about 17M tokens, which is over 12.6M, so that run does not put
   the working set inside the reach. The prediction and falsifier of 05:5x stay as written; I now expect it nearer the low end (giant recomputes
   down, not to the floor). The 48-lane run is cancelled (never submitted); its chips go to the pair.
+
+### 2026-12-22 06:07 UTC: user's goal: fix the PP prefill P/D and run PP points above the SP+EP curve. Where that is possible, from tonight's measurements
+
+SP+EP prefill over the timed phase (`repro/ppbusy.py`, us-west8, measured):
+
+| Run | Layout | Requests/s | Forward in flight | New tokens/s | Per busy second | New tokens a request | Waiting for admission |
+|---|---|---|---|---|---|---|---|
+| `j-7ba7c85e-960b-429d-afb2` | 1P:1D cap 32, 64 lanes | 2.31 | 62.8% | 11.8K | 18.8K | 5.1K | 3.4 |
+| `j-a6004413-ebed-4137-8a17` | 1P:2D cap 6, 68 lanes | 2.68 | 78.2% | 14.9K | 19.1K | 5.6K | 10.8 |
+| `j-7623f97a-087f-4e71-adff` | 1P:2D cap 4, 64 lanes | 2.28 | 70.7% | 12.4K | 17.5K | 5.4K | 15.6 |
+| `j-cc141baa-de18-4a47-9531` | 1P:3D cap 2, 64 lanes | 2.32 | 68.6% | 11.6K | 16.9K | 5.0K | 18.2 |
+| PP8 `j-800d0436-cc0f-4c98-9454` | 1P:1D cap 16, 64 lanes | 1.09 | 89.0% | 17.4K | 19.6K | 16.0K | 25.1 |
+
+- In situ the PP8 prefill computes 1.03 to 1.15 times the new tokens per busy second of the SP+EP prefill (kernel alone at 150K context: 1.3x).
+- The SP+EP prefill is not the bound in any layout on the frontier (63% to 78% busy; its queue is requests waiting for a decode slot). It would
+  saturate at about 3.2 to 3.4 requests/s.
+- So (estimates): at 1P:1D the PP8 prefill can tie the SP+EP curve, not pass it, and only with recompute a request near SP+EP's (found share
+  about 96.3%; the push-lead fix is replayed at 93.8% to 95.3%). It can pass the curve only where a prefill would be the bound: 1P:2D at caps 8
+  to 16 with 84 to 120 lanes (12 chips; 4 requests/s there would be about 48K tok/s per chip at p90 150 to 220, against 38K to 39K). That needs
+  SP+EP's recompute a request at those lane counts (reach: SP+EP 6.18M chips + 13.67M host + 17.4M a decode; PP8 2.8M + 10.6M + 8.9M) and more
+  compute per second than PP8 shows today.
+- Order of work: (1) push-lead fix: byte check `j-bf32f86d-5edb-44c1-bede`, then the same-hour pair at 64 lanes; (2) replay of the best feasible
+  memory settings at 1P:1D and at 1P:2D with 72 to 100 lanes (decides whether 1P:2D runs are worth chips); (3) PP points with the fixed tree at
+  1P:1D caps 12 to 32 beside the pair, then 1P:2D if (2) supports it. Each point goes on sheet `alisachen-muse-tpu7x-pd-frontier-pp8-prefill`.
