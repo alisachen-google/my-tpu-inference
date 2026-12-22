@@ -15005,3 +15005,55 @@ sources. Not adopted until that is answered.
 +5% requests/s (falsifier under +1%); buffered hand-off on top as written at 13:28 (hand-off share under 15%, requests/s +10%
 to +30%). New fact from the boot logs: the buffered hand-off reserves 9.88 GB of the KV budget on every stage, so the prefill
 chips hold fewer tokens with it; its found-on-chips share will be lower and that cost is part of its result.
+
+### 2026-12-22 14:32 UTC: forced-recall checks of the decode-frees-at-finish change and of the combined trees; an answer clause that the check cannot resolve; a sharper check started
+
+Nap, 24 prompts of 130K, 8 at a time, `HC=12 SGB=32`; measured. Plain = identical prompts, 4 rounds; growing = +100 pairs a round, 6 rounds.
+
+| Check | Tree | Pushes stored | Host evictions with a stored copy | Pulls done, prefix found at admission | Right, computed round | Right, cached rounds | Wrong of stated, cached | Not stated, cached | Seconds a cached prompt | Errors, tracebacks |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `nkvdf` plain | decode frees at finish `df3516b924` | 88 of 88 | 80 of 80 | 64, 64 of 64 | 79.2% | 76.4% (330 of 432) | 9.3% | 15.7% | 6.2 to 6.7 | 0 |
+| `nkvca` plain | comb-a `91767ba27f` | 88 of 88 | 80 of 80 | 71, 71 of 71 | 71.5% | 76.4% (330 of 432) | 11.5% | 13.7% | 4.2 to 4.9 | 0 |
+| `nkvcb` plain | comb-b `c23281b95d` | 88 of 88 | 72 of 72 | 63, 63 of 63 | 79.2% | 72.7% (314 of 432) | 13.3% | 16.2% | 5.6 to 5.8 | 0 |
+| `nkvcag` growing | comb-a | 135 of 135 | 127 of 127 | 118, 118 of 118; 20 resumed at a kept window; 1 lost to a missing window (base: 19) | 80.6% | 72.1% (519 of 720) | 10.2% | 19.7% | 4.5 to 5.5 | 0 |
+| `nkvbg` growing (control) | base `240c24ee9b` | 137 of 137 | 122 of 129 | 100, 100 of 100 | 74.3% | 77.9% (561 of 720) | 11.5% | 11.9% | 4.4 to 18.6 | 0 |
+
+- **Mechanism clauses pass in all four.** The `no_store` answers in the trace are the once-a-minute health request (prompt 0), on
+  the base tree as well.
+- **Decode frees at finish: passes** (answers equal to the plain references: `nkvwin` 79.2% and 9.3%). A cached 130K prompt takes
+  6.2 to 6.7 s against 4.2 to 5.2 s: the decode now receives the whole prompt by transfer, as behind SP+EP. That cost is part of
+  the AgentX result. Screens started 14:15: `ndf56`, `ndf64` (store 62 GB, decode cache 6 GB), `ndf56s86`, `ndf64s86` (the freed
+  24 GB a rank given to the store: 86 GB, about 15.3M tokens). Predictions: chip-to-host copies on the decode fall from about
+  11K a run to near 0; full-batch rate 145 tok/s a row or more (control 131 to 136; falsifier under 138); requests/s +2% to +6%
+  at 56 lanes and 0% to +3% at 64 (the prefill limits there); store 86 GB: found +1.0 to +1.5 points at 64 lanes (falsifier under
+  +0.5), requests/s +3% to +6%. Named risk: more tokens in transfer per request.
+- **comb-a, answer clause: not settled.** Plain: equal to the reference (paired over the 24 prompts against `nkvdf`: 0.00 right a
+  prompt, se 0.65). Growing: 72.1% against the control's 77.9%; paired over the prompts −1.75 right of 30 (se 0.94, 1.9 se). The
+  loss is all "not stated" (the 500-token answer ends before all six values); wrong of stated is the control's. By how the
+  cached prefix was served (`repro/kvpair.py`): recalled to the end of the stored branch 74.2% right, 10.0% wrong of stated
+  (95 requests); resumed at a kept window 68.5%, 11.9% (18 requests); window fix alone (`nkvwing`) 75.4%, 10.3% and 76.3%, 11.2%.
+  No class carries wrong values.
+- **The check is too noisy for this question.** The computed round runs the same prompts through the same arithmetic on every
+  tree and still gives 103, 107, 114, 114, 116, 116 right of 144 in six runs (71.5% to 80.6%): with 8 requests at a time the
+  batches differ run to run and the 500-token answers take different paths. Computed-to-cached inside one run ranges from
+  −8.5 to +4.9 points on trees without the draft kernels. Consequence for the fused draft kernels: their 256K drop (−12.5
+  points on 72 and 216 items) is inside this spread, and by construction the draft cannot change an answer (the target model
+  verifies every token; the draft changes only how many are accepted, and accept length is equal). Their hold now rests on the
+  missing throughput gain and the 6 ms draft step at 16 full-window rows, not on answers.
+- **Sharper check started 14:28** (`KVCONC=1`: one request at a time, so every batch is one row and the run is repeatable):
+  growing prompts on the base tree (`nkvd1b`), comb-a (`nkvd1a`) and comb-c (`nkvd1c`). Read: the kept answer text of each
+  (round, prompt) compared across trees. Prediction if the stored KV is right: the computed round is identical across trees
+  for nearly every prompt, and the cached rounds agree as often as the computed round does (within 10 points), with the paired
+  right-answer difference inside 2 se. Falsifier: cached-round agreement more than 20 points under the computed round's, or a
+  paired difference beyond 2 se again. Also started: a byte-level check of comb-c (`nkvcco`, every pushed page compared) and
+  its plain and growing checks (`nkvcc`, `nkvccg`).
+- **comb-c built**: `muse-main-pd-pp-comb-c` @ `c4bad6359c` (`wt-pd-ppcc`) = comb-a + decode frees at finish, without the draft
+  kernels. Unit tests: 296 passed (comb-a 296).
+- **Slip, corrected in 3 minutes:** at 14:15 I launched six runs from a chip count I had worked out instead of read; the queue
+  went to 264 with 8 borrowed. I deleted the newest run (one minute old) and it read 256 / 0 at 14:19. `napfree.sh` now reads
+  the free quota before every launch.
+- Other results: `nstk60` 26,066 tok/s per chip, 1.413 requests/s, p90 84.1, found 94.2%; `nstk56c20` 28,327, 1.598, p90 72.0,
+  found 95.5% (both with the rejected copy-ahead; cap 20 at 56 lanes: requests/s +0.9% on `nstk56`, between cap 16 and cap 24);
+  `n2dstk8` (1P:2D cap 8, 72 lanes, stack) 22,837 per serving chip, 2.032 requests/s, p90 183.1; `n2dstk` cut by the 120-minute
+  limit; `nfstk56d` (2,700 s, 56 lanes, stack without copy-ahead... both full-length runs booted cold) 28,922, 1.538 requests/s,
+  p90 86.0, TTFT 14.5 s.
