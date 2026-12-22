@@ -14717,3 +14717,101 @@ My error in the arm, not a result: a 62 GB store and a 40 GB decode cache need a
 holding 569 GiB and answered every store question with `no_store`; all 67 warm-up requests failed and the client aborted. No data.
 Follow-up for the code: a store that cannot be allocated should stop the engine at boot with the sizes in the message, not serve
 without it. Decode cache 40 GB stays testable only with the 50 GB store (`npd40`: +4.3%, inside the noise). Jobset deleted (mine).
+
+### 2026-12-22 13:00 UTC: third nap wave, first results. Decode copy-ahead rejected; SP+EP same-cluster references; prefill host pool 13.7M tokens
+
+All nap, 1P:1D, 1,500 s screens, one run each (sign only), measured.
+
+**SP+EP reference on the same cluster and day** (64 lanes, tree `d8e228c05f`, timed 12:18–12:45):
+
+| Run | Cap | tok/s per chip | Requests/s | Interactivity p90 / p50 | TTFT mean / p90 (s) |
+|---|---|---|---|---|---|
+| `nse16` | 16 | 36,099 | 2.005 | 142.8 / 161.4 | 12.2 / 27.5 |
+| `nse20` | 20 | 36,776 | 2.102 | 119.4 / 135.0 | 9.3 / 22.8 |
+| `nse24` | 24 | 37,499 | 2.186 | 108.4 / 122.3 | 6.9 / 18.1 |
+
+Prediction was 35–39K: held. This is the line the PP runs on nap are read against (never the cdk-cluster numbers).
+
+**Decode copy-ahead (`DCA=1572864`, commit `0ba3b77281`'s setting): rejected, three pairs, all the same sign.**
+
+| Pair (arm vs control) | tok/s per chip | Full-batch rate, tok/s a row | Interactivity p90 | Found |
+|---|---|---|---|---|
+| `ndg` vs `nbl` (64 lanes, lead 1.6M) | 23,378 vs 24,415 (−4.2%) | 121.7 vs 131.1 (−7.2%) | 94.8 vs 104.4 | 93.2% vs 93.5% |
+| `nall2` vs `nall` (64 lanes, write-back + store + slots) | 24,549 vs 27,431 (−10.5%) | 116.8 vs 128.9 (−9.4%) | 83.6 vs 97.7 | 95.1% vs 95.6% |
+| `nstk56` vs `npcmb56` (56 lanes; arm also has chunk target 300, control has slots) | 28,463 vs 31,542 (−9.8%) | 125.1 vs 136.2 (−8.1%) | 89.9 vs 109.0 | 95.2% vs 95.4% |
+
+- Prediction was a full-batch rate of 141–147 tok/s a row (falsifier: under 135). Measured 121.7: falsified.
+- What the setting did do: steps that carry a chip-to-host copy fell from 16.8% of the step time (`npst`) to 5.7% (`ndg`). But the
+  copies did not go away, they moved out of the eviction into the copy-ahead, which runs on the same scheduler thread between steps
+  (plain step mean 26.0 ms in `ndg` against 22.4 ms in `npst`; p50 19.5 ms, p99 219 ms). The decode still copies about a prompt of
+  finished KV to host per admission. Moving a copy is not removing it.
+- Consequence: every `nstk*` run of this wave carries the setting and is about 8% low on the decode; they are read against each
+  other only (lanes and cap), not as the level of the stack. Forced-recall repeat `nkvdg2` deleted unfinished (moot). Branch
+  `muse-main-pd-pp-decgap` is not adopted.
+
+**The copy itself is the defect: the PP decode caches its own finished requests; the SP+EP decode does not.** `_decode_add`
+(`dram_offload_hooks.py`) sets `skip_radix_cache_insert` only when there is no pipeline prefill. Behind SP+EP a finished request's
+KV is freed; behind PP it stays in the decode's radix cache and is copied to the decode's own host cache (30 GB a rank) when a
+pre-allocation needs its pages. That is a second difference of mechanism between the two prefills, and it is against the principle
+that the decode's host RAM is the prefill's extension. Change: commit `df3516b924` on `muse-main-pd-pp-decfree` (from `240c24ee9b`):
+one rule for both prefills, test for both; 66 passed as on the base.
+- What it costs: today the PP decode finds 91.6% of a prompt in its own cache and receives 8.4% by transfer; with the change it
+  receives the whole prompt from the prefill each turn, as the SP+EP decode does (which lands about 88% of its prompt tokens by
+  transfer). Unknown: whether eight pipeline stages send a 140K prompt as fast as the SP+EP prefill does.
+- What it frees: no chip-to-host copies on the decode's scheduler thread; 24 GB a rank of decode host RAM for the stages' store
+  (62 → about 86 GB a rank: 11.0M → about 15.3M tokens).
+- Prediction for an AgentX screen (after the forced-recall check `nkvdf`, running): full-batch rate 131 → 145–155 tok/s a row;
+  requests in transfer up from 8 to 12–20; requests/s between −10% and +10% with the store unchanged (two opposite effects, sign
+  unknown), +5% to +15% with the freed RAM given to the store. Falsifier of the mechanism: full-batch rate under 138. If requests/s
+  falls more than 10% the transfer from eight stages is the limit and the next step is the transfer path, not putting the cache back.
+
+**Prefill host pool from the RAM the pod left idle (background agent, branch `muse-main-pd-pp-host`, `f2eaf5ec5e`).**
+- Cause of the old limit (HC 62–64): with a fixed `--hicache-size` each of the 8 ranks got an equal eighth of the free host memory,
+  and only the last stage builds the draft's window sidecar (20,480 bytes a token) outside `hicache_size`, so it alone overran its
+  eighth. `SGLANG_RAIDEN_HOST_POOL_GB=96` is the transfer staging budget of the node, not the HiCache pool: my earlier reading
+  (96 GB reserved a stage) was wrong.
+- Change: under pipeline parallelism with a fixed size, each rank's share of the host budget follows its need (one collective before
+  any pool is built). Equal needs give the equal split exactly; no PP or a ratio: no change. Nothing under `sglang_tpu` (compile key
+  unchanged). Tests: 12 pass in `test_hicache_auto_size.py` (7 new); six related files 55 failures before and after.
+- `nhost78` (HC=78, window share 0.28, 64 lanes cap 16, default lead and store, timed 12:19–12:44): every stage holds 13,711,104
+  tokens (+29.4%; SP+EP's prefill holds 13.67M); prefill pod peak 850.2 GiB of 900 (control 729.8); 0 restarts, 0 errors.
+
+| Metric | `npc` (HC=62, two hours earlier) | `nhost78` (HC=78) | Change |
+|---|---|---|---|
+| tok/s per chip | 23,031 | 27,034 | +17.4% |
+| Requests/s | 1.326 | 1.502 | +13.3% |
+| Found | 92.2% | 95.0% | +2.8 points |
+| Host-evicted tokens | 35.3M | 21.2M | −40% |
+| Admissions missing more than 50K | 83 (14.7M tokens) | 55 (7.9M) | −46% tokens |
+| Interactivity p90 | 107.7 | 97.6 | −9% |
+| TTFT mean / p90 (s) | 30.4 / 62.4 | 23.5 / 48.2 | −23% / −23% |
+
+  One pair, two hours apart: sign only. The agent's found-share prediction (95.9–96.1%, from the replay) missed: 95.0%.
+
+**Transfer slots, default cluster pair** (2,700 s, 64 lanes cap 16, same hour): `dsl12` `j-936cfa44-f3c9-4a65-8e79` 24,029 tok/s
+per chip, 1.310 requests/s against control `dslc` `j-b32d4280-8e95-420d-933d` 25,156, 1.345 (−4.5%, −2.6%). With the nap pair
+(+2.1%) the slot setting is noise on PP: closed, not part of the settings.
+
+**Compile archive on nap: does not carry across settings.** `nfstk56`/`nfstk56d` restored `nstk48`'s archive and still compiled
+(prefill 30–46, decode 70–239 compiles in the part of the log kept). The compile key (`sglang_tpu/compile_cache.py`) takes every
+`envs.` field read in the hashed sources that is not in `_ENV_FIELDS_NOT_KEYED`, and the rank-to-device assignment: the host-side
+offload settings I sweep (push lead, store GB, window pages, copy-ahead) are all keyed. So an archive helps only a run with the same
+settings on the same device order. Fix to make (in the combined tree, one cold compile): list the host-side offload settings as not
+keyed; they change no compiled program.
+
+### 2026-12-22 13:02 UTC: predictions, wave 6 (host-RAM tree `f2eaf5ec5e` with the settings that survived)
+
+Settings `S4` = lead 1.6M, window pages 16, store 62 GB, chunk target 300 ms; no copy-ahead, no slots. HC=78, window share 0.28.
+Controls are the base tree `240c24ee9b` with the same settings and HC=62 in the same hour.
+
+| Run | What | Prediction | Falsifier |
+|---|---|---|---|
+| `nh64` vs `nc64` | 64 lanes cap 16 | found +1.5 to +3 points (96–97%); requests/s +5% to +15% | found gain under +0.5 point, or requests/s under +2% |
+| `nh56` vs `nc56` | 56 lanes cap 16 | found +0.5 to +1.5 points; 32–34K tok/s per chip | tok/s per chip not above the control |
+| `nh56c24` | 56 lanes cap 24 | requests/s +2% to +6% on `nh56`, p90 80–90 | requests/s below `nh56` |
+| `nh48` | 48 lanes cap 16 | 31–34K at p90 120–135 | under 30K |
+| `nh64f25` | HC=79, window share 0.25 (14.47M tokens, estimate) | found +0.3 to +0.8 point on `nh64`; prefill pod under 860 GiB | a stage fails its pool, or pod above 860 GiB |
+| `nh2d96` | 1P:2D, 96 lanes cap 16, 12 serving chips | 2.0–2.5 requests/s | under 1.7 |
+
+Predictions owed from the last wave, written before any of their results: `nstk60` (60 lanes, stack): between `nstk56` and `nstk`;
+`nstk56c20` (cap 20): requests/s +1% to +5% on `nstk56`; `n2dstk8` (1P:2D, 72 lanes cap 8): 1.5–1.9 requests/s at p90 above 150.
