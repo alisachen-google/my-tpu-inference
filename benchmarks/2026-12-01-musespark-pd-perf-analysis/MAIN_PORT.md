@@ -16772,3 +16772,26 @@ Saturated 600 s (08:53 to 09:03; before 08:53 the queue is empty and the run is 
 `SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF=1` and partition `8,8,8,8,8,8,8,6` (first boot of the per-stage reserve).
 Prediction: prefill pool line 2.7M tokens or more, no memory error, 0 failed prompts, 520 to 545 of 720, "holds" lines for the
 cached prompts. Falsifier: pool under 2.5M, a memory error, a failed prompt, under 515.
+
+### 2026-12-23 10:41 UTC: GLM pattern at 1P:1D, 40 lanes (nap, one pair); combined tree passes its recall check
+
+**40 lanes, cap 16, 908 s, PP comb-ix, 8 chips (measured):**
+
+| Run | Setup | requests/s | tok/s per chip | p90/p50 | TTFT mean/p90 | bootstrap | prefill queue | decode rows | waiting pre-allocation |
+|---|---|---|---|---|---|---|---|---|---|
+| `q-c1b` | matched PP control | 1.636 | 23,072 | 114.9/171.5 | 5.4/10.5 | 7.9 | 5.5 | 8.7 | 0.4 |
+| `q-g1b` | GLM pattern, settings only (offload off) | 1.814 | 26,677 | 163.0/244.0 | 3.0/5.5 | 3.6 | 9.3 | 7.0 | 0.0 |
+| gain | | **+10.9%** | **+15.6%** | **+41.9% / +42.3%** | **−44% / −48%** | | | | |
+
+Prediction (+20% requests/s) not reached; the falsifier (under +8%) not met. Throughput gain is a little above nap's pair
+spread (about 7%); the interactivity and TTFT gains are far outside it. Decode rows fall (8.7 to 7.0) while requests/s rise:
+requests leave sooner. Again the prefill's own queue grows (5.5 to 9.3): prefill-bound.
+
+**`k-kb`** (`j-62adb991-8b8d-49b2-8fbc`): combined tree `4936a4b42f`, buffered hand-off on, partition `8,8,8,8,8,8,8,6`,
+130K growing check: **0 failed, 567 of 720 right (78.8%)**, wrong of stated 9.0%; "holds" line for every cached prompt;
+160 pushes stored, 0 stale, 119 recalls all found; no traceback. The start-up "OOM Summary: Fragmentation" lines (2 on the
+prefill, 16 on the decode) are identical in `k-keep` without the buffered hand-off: not from this change. Cached rounds took
+2.1 to 2.2 s a prompt. Prediction held, except that the pool line could not be read: the check caps the prefill pool at 1M.
+The uncapped pool is read from the first AgentX boot, `g-kb1` (default cluster, 1P:1D, 64 lanes, archive from `k-kb`).
+Prediction for `g-kb1` against `g-c1`: pool 2.7M tokens or more, +25% requests/s or more, stage wait share down, 0 errors.
+Falsifier: pool under 2.5M, a memory error, or under +10%.
