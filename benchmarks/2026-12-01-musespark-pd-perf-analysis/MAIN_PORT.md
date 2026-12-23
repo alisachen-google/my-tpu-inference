@@ -15958,3 +15958,43 @@ same form as `w8kvsh` and `w8kvsl`; cold boot 62 minutes).
   against unfused pair of 15:14). **Bounded landing is cleared for AgentX on both trees.** Deleted after scoring (mine).
 - All six runs of 20:15 were admitted between 20:30 and 20:45 UTC; `w8kvch` `j-ab99436c-63b3-4315-a035` went through one
   `WaitingForRetry` before its pods started.
+
+### 2026-12-23 00:08 UTC: comb-h recall checks read; two gsc bookings (128 chips each); the matched wave and an accuracy bisect go into the first
+
+**Bookings (user, 00:00 UTC).** `r-04969` 2026-12-22 23:00 to 2026-12-23 02:00 UTC and `r-86d26` 02:00 to 05:00 UTC, 128 chips each,
+namespaces on `bodaborg-tpu7x-gsc-phx`. "We should use gsc cluster as much as possible." The first hour of `r-04969` passed
+before I knew of it. The weights bucket had no binding for either namespace; the user approved read access for both at 00:05
+(objectViewer + legacyBucketReader for each namespace's default service account; 4 members added, 76 to 80, nothing else changed).
+`matched.sh` takes `MRUN` (runner) now; `ubench-muse/mphx.sh <namespace> <plan>` submits a plan into a booking.
+
+**comb-h recall checks (us-west8, all four: 0 failed prompts, 0 tracebacks, 0 assertions).**
+
+| Check | Result | Reference | Verdict |
+|---|---|---|---|
+| `w8kvch` `j-ab99436c-63b3-4315-a035`, PP, 130K one at a time, six rounds | cached rounds 527 of 720 (109, 107, 110, 104, 97); pushes 162 / 162 stored; 2.8 to 2.9 s a cached prompt | 542 to 545 (decode keeps the prefix, uncapped); 558 / 558 / 556 with the capped decode pool; 2.2 to 2.4 s | **3 under my falsifier line (530)**, 15 to 18 under the band |
+| `w8kvch256` `j-ceaedd19-75a8-4c18-a451`, PP, 256K, eight at a time | cached rounds 154 of 216 (71.3%); computed 51 of 72; pushes 48 / 48 of 63 proposed; 10.8 to 12.8 s a cached prompt | 73.1% and 69.4% (controls), band 62% to 78% | passes |
+| `w8kvchs128k` `j-eb6129b7-76db-4354-8a93`, SP+EP, 128K | computed 32 of 48, cached 36 of 48; 1.2 s a cached prompt | 35 to 40 and 34 to 40 (13 earlier runs) | cached round in band; computed round 3 under it |
+| `w8kvchs256k` `j-de88939e-ad24-4dd9-b004`, SP+EP, 256K | computed 22 of 36, cached 28 of 36; 1.5 s a cached prompt | | no failure; cached above computed |
+
+- The 130K form is not passed by its logged criterion. No same-form control exists for a decode that keeps nothing (every
+  cached round lands the whole prompt from the prefill), so the band may not apply; that is a question, not an excuse:
+  **comb-h is not adoptable until the bisect below places the 15.** The computed round is 118 of 144 in every PP run of this
+  form, so the difference is in what the cached rounds read.
+- The reading rule of 20:2x (above 4 s a cached prompt: withdraw the throughput prediction) is not met: 2.8 to 2.9 s. But
+  the same prompt takes 1.2 s behind the SP+EP prefill: a cached 130K turn costs 2.3 times as long through the PP prefill.
+- Judgment call, stated: the booking ends at 02:00 UTC and a cold boot there is about 60 minutes, so the matched AgentX arms
+  on comb-h run **now as provisional measurements** next to the bisect, not after it. Nothing from them is published or
+  adopted while the 130K question is open.
+
+**Wave in `r-04969` (16 runs, 128 chips, submitted from 00:07 UTC; `mphx.r-04969.plan`).** All on one cluster in one hour.
+
+| Runs | What | Prediction | Falsifier |
+|---|---|---|---|
+| `m-spep64`, `m-spep64b`; `m-pp64`, `m-pp64b`; `m-ppt64` | comb-h, 64 lanes cap 16, 1,500 s, fused draft off: SP+EP twice, PP matched twice, PP with its three tuned values | PP matched at 83% to 92% of SP+EP in requests/s; time above the median at most 8% of stepping time; device-to-host copies on the decode 0; the two replicates of an arm within 3% | PP under 78% with the stall share above 10% |
+| `m-spep64f`, `m-pp64f`, `m-ppt64f` | the same with the fused draft kernels (tree default) on both | each arm +3% to +8% requests/s over its unfused twin | under +1% on both |
+| `m-spep56`, `m-pp56` | 56 lanes | PP at 88% to 96% of SP+EP | under 85% |
+| `kb-host`, `kb-cg`, `kb-cgw`, `kb-ch`, `kb-ch2`, `kb-df` | the 130K reference form on six trees: host `f2eaf5ec5e`, comb-g `24b407461a`, comb-g + write-back `09d7285922`, comb-h `ccba159c74` twice, decode-frees alone `df3516b924` | host and comb-g 540 to 560; the two comb-h within 5 of each other and of 527; the 15 arrive with the decode that keeps nothing (`kb-df` near 527, `kb-cgw` near the band) | `kb-cgw` under 535 (then write-back costs answers); comb-h replicates 10+ apart (then the form is noisier than I assumed) |
+
+- Risk: a run still going at 02:00 UTC is killed. 1,500 s timed + about 10 minutes of warm-up needs engines ready by 01:20.
+- us-west8: `mh-spep64`, `mh-pp64` being collected; the six finished jobs there are deleted after that (mine). No new
+  us-west8 submissions while the bookings last (reserved chips first; 50 workloads were pending there).
