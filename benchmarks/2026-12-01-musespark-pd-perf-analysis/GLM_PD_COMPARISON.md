@@ -176,3 +176,31 @@ Kernel currency: the Muse PP stage program is byte-identical to the head of PR #
 | Decode chips against its conversations | 2.7x, keeps every prefix | 0.7x, keeps none |
 | Decode host memory | unused | 84 GB a rank lent to the prefill |
 | Measured gain of the offload | not run (code present, switched off) | +16.2% tok/s at 1P:1D 56 lanes (one pair); +10.9% tok/s, +8.6% requests/s at 1P:2D 60 lanes (3 against 2 runs) |
+
+## 8. Kernel against kernel, like for like (2026-12-23 06:02 UTC; helper analysis, extracts in `tmp/kern-cmp/`)
+
+One stage step of 4,096 new tokens. FLOP and byte counts are **estimates** from the model configs; the bounds use the figures in
+our notes (2.36 PFLOP/s fp8, 3.5 TB/s), not a hardware document. GLM's 67 ms is a batch interval with its queue non-empty
+(an upper bound on its slowest stage; its logs carry no device events) and it ran at DVFS p-state 7, which we do not use.
+
+| | Muse (8-layer stage, 140K prefix) | GLM (6-layer stage, 125K prefix) |
+|---|---|---|
+| Time | 150 ms (fit on 1,889 single-sequence steps of `m-pp56`, measured) | at most 67 ms (measured) |
+| Work | 85.0 TFLOP, about 74 GB | 22.2 TFLOP, about 55 GB |
+| of which scales with the prefix | 37.6 TFLOP (44%): 2 full-attention layers a stage | 2.1 TFLOP (9%): indexer over pooled keys |
+| Achieved | 567 TFLOP/s, 0.49 TB/s | at least 331 TFLOP/s, at least 0.82 TB/s |
+| Against the bound | 24% MXU, 14% HBM; 2.6x to 2.9x over the sum of floors | at least 14% MXU, 23% HBM; at most 2.7x |
+
+- **Like for like the Muse stage kernel is not behind:** 3.8x the FLOPs in 2.2x the time, the same distance from the floors.
+  GLM's step is shorter because its model does less: 34 of 45 layers keep a fixed-size state and its 11 sparse layers attend about
+  2,051 selected tokens.
+- **Where ours has room (4,096 rows at 140K = 150 ms; estimates):** prefix attention 93.6 ms at 17% of MXU peak, key-chunk loop
+  rewrite at most 21 ms (`batched_rpa/transposed.py:208-252`, same precision); the non-prefix part 57.7 ms against a 37.7 ms
+  floor, at most 20 ms, not located (needs an xprof of one stage step); larger steps at a long prefix 5% to 13% of forward time
+  (54% of steps run in the 1,024-row bucket, the fixed term is 18.4% of forward time, padding 5.8%). Layer partition, fusing and
+  re-reading the prefix: nothing to gain.
+- Per-stage fit (measured): fixed 14.8 to 19.1 ms, 7.9 to 10.3 µs a row, 1.62e-7 to 1.65e-7 ms a (new × prefix) token pair; rms
+  residual 3.6 to 4.2 ms. Every stage holds exactly 2 full-attention layers. Note: the stage-7 column of `pp56.steps.tsv` is
+  misaligned (6 extra forwards on the last device); re-join with `kern-cmp/r2.py` before using it.
+- Nothing in GLM's kernel is portable to ours (natively traced decoder, stock fp8 experts); what carries over is pipeline policy:
+  fixed chunks and the hand-over pattern.
