@@ -16206,3 +16206,29 @@ New branch `muse-main-pd-pp-comb-i` @ `bc6f2c1067` = comb-h + the copy size as a
   sequence): they are provisional until `k-c64` / `k-c32` pass.
 - The plan stays open until 02:03 UTC and will be edited from the first window's results (fused draft on or off; which
   trees).
+
+### 2026-12-23 01:28 UTC: accuracy bisect in `r-04969`: the matched tree answers as comb-g does (same cluster, same form)
+
+130K one-at-a-time form, six rounds, 24 prompts, phx cluster, one run each (JobSets `kb-*` in `r-04969`; no failed prompt,
+no traceback, no exception in any; every push stored: 141 or 162 of the same number proposed).
+
+| Run | Tree | Round 1 (computed) | Rounds 2 to 6 right of 144 | Cached rounds, right of 720 | Seconds a cached prompt |
+|---|---|---|---|---|---|
+| `kb-cg` | comb-g `24b407461a` (decode keeps, bounded landing) | 105 | 118, 103, 111, 110, 90 | 532 | 2.2 to 2.3 |
+| `kb-cgw` | + write-back `09d7285922` | 105 | 118, 96, 111, 110, 90 | 525 | 2.3 to 2.4 |
+| `kb-ch` | + decode frees at finish, comb-h `ccba159c74` | 105 | 118, 100, 111, 110, 90 | 529 | 2.8 to 2.9 |
+| `kb-ch2` | comb-h again | 105 | 118, 103, 111, 110, 90 | 532 | 2.8 to 2.9 |
+| `kb-df` | decode frees alone `df3516b924` (older base) | 105 | 118, 104, 117, 108, 98 | 545 | 2.8; round 3 recomputed (cached 32,704 of 131,780, 5.7 s) |
+| `kb-host` | unchanged tree `f2eaf5ec5e` | still compiling at 01:26 | | | |
+
+- **comb-h = comb-g in this form:** four of the five cached rounds give the same count in all of comb-g, comb-g + write-back
+  and both comb-h runs (118, 111, 110, 90); only round 3 moves (96 to 103), and it moves between the two comb-h replicates
+  too (100, 103). Replicate spread 3 of 720. Neither write-back nor the decode that keeps nothing costs answers.
+- **My falsifier line (530) and the band (542 to 545) were not comparable**: they came from another cluster and other knob
+  values; here every tree sits at 525 to 532, comb-g included, and the computed round is 105 here against 118 on us-west8
+  for the same tree. Rule already in LESSONS, broken by me once more: counts of this check compare only within one cluster
+  and one form. The us-west8 result of comb-h (527) is in line with this one.
+- Open until `kb-host` reports: whether the unchanged tree also sits near 530 on this cluster. If it does, the accuracy
+  question on comb-h is closed; if it sits 15+ higher, the difference came in with comb-f or comb-g (host sizing, window fix,
+  fused draft default, bounded landing), not with the two changes of this week.
+- The decode that keeps nothing costs 0.5 s a cached 130K turn in this form (2.8 against 2.3 s): the whole prompt crosses.
