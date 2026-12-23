@@ -16735,3 +16735,40 @@ sub-agent sharing a prefix with a running request.
 compile). Prediction: `g-keep1` +10% requests/s or more on `g-c1`, over half of requests find their prefix on the decode,
 decode stalled 16-row lines down, store pushes and recalls at the control's level, 0 errors. Falsifier: under +3%, errors,
 or the store's found share down by more than 2 points.
+
+### 2026-12-23 09:35 UTC: what bounds the PP prefill once the hand-over wait is gone (`q-glm` against `q-ctl`, helper analysis; extracts `tmp/pfbound/`)
+
+Saturated 600 s (08:53 to 09:03; before 08:53 the queue is empty and the run is client-limited). M = measured, E = estimated.
+
+| | `q-ctl` | `q-glm` |
+|---|---|---|
+| Requests/s in the saturated window (M) | 2.18 | 2.30 |
+| Bootstrap wait, mean (E) | about 8.5 s | about 0.1 s |
+| Prefill queue wait, mean (M) | 2.4 s | 10.0 s |
+| Prompt tokens: on chips / from host / computed (M) | 8.7K / 125.7K / 5.0K | 14.8K / 120.5K / 6.6K |
+| Stage computing its own forward (M, mean of 8 stages) | 35% | 51.6% |
+| Stage waiting for the wave's slowest forward (M) | 36.5% | 32.9% |
+| Hand-off permute (M) | 15.0% | 7.7% |
+| Host and launch gaps (M) | 10.1% | 7.0% |
+| No new chunk at stage 0 while the queue is non-empty (M) | 123 s | 51 s (47 s at pool usage ≥ 0.8) |
+| Client TTFT p50 / mean / p90 (M) | 14.1 / 17.2 / 33.4 s | 7.6 / 16.2 / 40.0 s |
+
+- **The prefill is compute-bound in lockstep waves, not admission-gated.** A wave lasts as long as its slowest chunk
+  (mean wave 279 ms = slowest forward 238 + hand-off 22 + host 20; mean forward 177 ms), so each stage computes half the time
+  and waits a third of it. Step budget binds (47% of steps token-full, 19% time-full); the pool binds about 9% of the time;
+  the running cap does not.
+- **The decode did hold the prefix:** 94% to 98% of later turns (E, bound), 56.5 pages = 14.5K tokens crossing on average
+  against 124K in the control (M); misses match decode evictions, not routing. `#transfer-req` 13 against 8 is bookkeeping
+  (pre-allocation at arrival counts requests still queued on the prefill).
+- **Offload off cost the prefill compute:** 53 requests with 16K or more uncached carry 4.13M of 9.14M computed tokens
+  (control 2.12M); the same conversations hit the store in the control. The prefill's host tier is full (13.65M of 13.67M).
+- Ranked (E): (1) buffered hand-off instead of the lockstep wave: replaying the measured chunk sequence at depth 2 gives
+  **+36% chunks/s**; (2) stop recomputing lost prefixes (store back on, i.e. the keep branch): about +14%; (3) unlock the
+  prefix the decode holds when the last chunk finishes: at most +9%, about 100 lines, highest KV risk. Prefix attention
+  (58% of forward time) is the floor after that.
+
+**Combined tree `muse-main-pd-pp-keep-buf` @ `4936a4b42f`** (local; keep branch + the per-stage buffered reserve commit):
+`test_pp_buffered.py` 52 passed, `test_decode_dram_offload_chip_prefix.py` 15 passed. **`k-kb`** = its 130K recall check with
+`SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF=1` and partition `8,8,8,8,8,8,8,6` (first boot of the per-stage reserve).
+Prediction: prefill pool line 2.7M tokens or more, no memory error, 0 failed prompts, 520 to 545 of 720, "holds" lines for the
+cached prompts. Falsifier: pool under 2.5M, a memory error, a failed prompt, under 515.
