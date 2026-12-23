@@ -16232,3 +16232,42 @@ no traceback, no exception in any; every push stored: 141 or 162 of the same num
   question on comb-h is closed; if it sits 15+ higher, the difference came in with comb-f or comb-g (host sizing, window fix,
   fused draft default, bounded landing), not with the two changes of this week.
 - The decode that keeps nothing costs 0.5 s a cached 130K turn in this form (2.8 against 2.3 s): the whole prompt crosses.
+
+### 2026-12-23 01:52 UTC: first window's state at its end; second window's final plan (written before its runs); new target: 2x
+
+**New target from the user (01:48 UTC): P/D with the PP prefill at 2x today's P/D throughput**, by breaking the runtime into
+pieces, ranking them and removing them. Today's P/D: 37.6K to 38K tokens/s a chip, 2.11 requests/s on 8 chips (SP+EP, 64
+lanes, cap 16) = 0.26 requests a chip-second; the target is 0.53.
+
+**First window `r-04969`, what it will leave** (it ends at 02:00):
+- `m-spep64b` (the SP+EP reference) lost its decode node 100 s into the timed phase (`EvictedDueToNodeFailures`,
+  node `gke-tpu-eabe7652-fhsz` NotReady at 01:24) and restarted from the beginning: no reference at 64 lanes with the
+  fused draft kernels off from this window. Not a serving failure.
+- Usable: `m-pp56` (PP comb-h, 56 lanes, full 25 minutes), `m-ppt64` and `m-spep64f` (cut after about 17 minutes),
+  five of the six recall checks. `m-pp64b`, `m-pp64f`, `m-ppt64f` never reached a timed phase (PP cold boots of 90+
+  minutes on some slices).
+- **Early read of `m-pp56`, one decode device, 535 s of the timed phase**: forward 66.1% of device time (12.2 ms a
+  forward: the batch is often under 16 rows), post-step programs 19.2%, draft and verify 5.9%, no program 6.7%. Gaps of 40
+  ms or more between forwards: 998, 15.7% of the phase, and inside them it is post-step programs that are "running" (8.5
+  points) with no pool write (0.2 points) and no join (12.3 of the 15.7 points have none). The decode's own counters: 0
+  deferred DMA reads (211 a minute on the unchanged tree), 300 landing copies a minute of up to 256 pages. So comb-h
+  removed the write-back copies and the restores, and the gaps did not go: a step program waits while a landing copy is
+  on the link. **My 00:0x prediction's falsifier (gap share above 10%) is already met at 56 lanes.** The size of the
+  copy is the remaining suspect, which is what the second window measures.
+
+**Second window `r-86d26`, final plan (15 runs, 128 chips; replaces the 01:1x table; every run boots from an archive):**
+
+| Runs | What | Prediction | Falsifier |
+|---|---|---|---|
+| `n-spep64`, `n-spep64b`; `n-pp64`, `n-pp64b` | references, 64 lanes, fused draft off: SP+EP twice, PP comb-h twice | PP at 78% to 88% of SP+EP in requests/s (lowered from 83% to 92% by the read above; the 00:0x one stays on the record as missed if so) | |
+| `n-spep64f`, `n-pp64f` | the same pair with the fused draft kernels on (the tree's default) | +3% to +8% on each arm | |
+| `n-c128`, `n-c64`, `n-c32`, `n-c16` | PP, one copy onto the decode's chips of 128 / 64 / 32 / 16 MiB (256 is `n-pp64`); comb-h + a measurement-only override outside the compiled package (`abc8fe21ce`, not for merge; the tunable itself is `bc6f2c1067`) | the gap share falls with the size; requests/s best at 64 or 32 MiB, and 16 MiB pays for it in rendezvous (32 parts for a 130K prompt) | the gap share does not move with the size, or requests/s falls at every smaller size |
+| `k-c64`, `k-c16`, `k-c32x` | recall checks of the smaller copies (130K form at 64 and 16 MiB, 256K form at 32 MiB) | as comb-h in the same form on this cluster (525 to 532 of 720 in the 130K form) | any failed prompt, or 10+ under comb-h |
+| `n-host64` | the unchanged tree with the matched knobs | comb-h (`n-pp64`) +5% to +15% requests/s over it | |
+| `n-p1d3` | **for the 2x target: one PP prefill feeding three decodes** (16 chips, 192 lanes, the PP recipe's own prefill values) | no number predicted: decision rule. Requests a chip-second at 1.2x `n-pp64`'s or more = the prefill has room and the layout is a lever; under 1.0x = the prefill is the limit and its chip-seconds a request come first | |
+
+- The smaller-copy AgentX arms run beside their recall checks (the window does not hold two boots in sequence): provisional
+  until the checks pass.
+- Tool fix made for `n-p1d3`: the archive restore took a pod's role from its index inside its child Job, so the third
+  engine of a four-engine run would have restored the prefill's archive (a miss, a cold compile). It now uses the index
+  over the whole JobSet, as the recipe does.
