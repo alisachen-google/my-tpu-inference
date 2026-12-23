@@ -104,3 +104,75 @@ per concurrency, but older and never run past 36 lanes).
 
 Not verified: the P/D recipe source (read from submitted JobSets), the meaning of `acc-safe`, answer accuracy on
 either side, run-to-run spread on the GLM dash, linear interpolation between widely spaced aggregated points.
+
+## 7. Update 2026-12-23: published GLM P/D curve against Muse Spark P/D, pair by pair
+
+Sources. GLM: InferenceX API (`/api/v1/benchmarks?model=glm5.3flash`, run date 2026-12-16, fp8, TPU7x, P/D with a PP8 prefill; 7
+points), **measured by the publisher**. Engine-level GLM numbers: lkchen's development runs of the same configuration on cdk
+(`j-1846258a-347e-466f-a44b`, `j-a8cd0237-b328-426a-a8ea`, `j-44bc1f25-cb3d-4090-8c33`), read-only, **measured**. Muse:
+our runs, **measured**, one run each unless said. Chip-seconds a request = chips ÷ requests/s.
+
+### 7.1 Two pairs
+
+| Pair | Run | Layout, lanes | tok/s per chip | Requests per chip-second | p90 / p50 interactivity | TTFT p50 |
+|---|---|---|---|---|---|---|
+| High throughput | GLM published | 1P:2D, 128 | 54,702 | 0.414 | 111.5 / 146.0 | 2.2 s |
+| | Muse `j-cd30f37c-71c0-4c16-92f5` | 1P:1D cap 24, 64 | 38,662 | 0.276 | 106.8 | 8.7 s (mean) |
+| | **GLM ahead by** | | **+41%** | **+50%** | equal | |
+| Mid curve | GLM published | 1P:3D, 120 | 43,055 | 0.314 | 157.7 | |
+| | Muse `j-471b8079-9af7-4fc3-aac7` | 1P:1D cap 16, 64 | 39,070 | 0.264 | 148.7 | |
+| | **GLM ahead by** | | **+10%** | **+19%** | near | |
+
+At p90 interactivity 250 to 320, Muse is 1.5x to 2.6x ahead (GLM's 1P:3D points at 24 to 48 lanes: 11,677 to 21,846).
+
+### 7.2 Where the chip-seconds go (high-throughput pair)
+
+| Chip-seconds a request | GLM 1P:2D | Muse 1P:1D | Gap |
+|---|---|---|---|
+| Prefill engine | 0.80 | 1.81 (1.17 busy) | 1.01 |
+| Decode engines | 1.61 | 1.81 (1.72 busy) | 0.20 |
+| Total | 2.41 | 3.62 | 1.21 |
+
+The gap is the prefill. One GLM prefill engine feeds two decodes at 4.97 requests/s; a Muse prefill serves 2.2.
+
+### 7.3 Prefill against prefill (both PP8)
+
+| | GLM PP8 prefill | Muse PP8 prefill (`m-pp56`) | Ratio |
+|---|---|---|---|
+| Requests/s an engine | 4.97 | 1.54 | 3.2x |
+| New tokens computed a second | 30.2K (57K to 61K when queued) | 7.9K (23K at the p90 second) | 3.8x |
+| Chip-seconds a request | 0.80 | 2.60 | 3.2x |
+| One stage step | 67 ms for 4,096 tokens | 150 ms for 4,096 tokens at a 140K prefix (**estimate** from our fit) | 2.2x |
+| Prefix found on chips / from host, a request | 104K / 21K | 22K / 116K | |
+| Chip pool | 15.9M tokens | 2.78M tokens a stage | 5.7x |
+| Hand-off between stages | buffered | lockstep | |
+| Chunks | fixed 4,096 | dynamic, mean 2,324 | |
+| TTFT p50 | 2.2 s | 12.2 s | |
+| KV moved to the decode a request | 4 pages at the median (decode keeps the prefix) | the whole prompt (~4,096 pages) | ~1000x |
+
+Kernel currency: the Muse PP stage program is byte-identical to the head of PR #3020 (checked 2026-12-23 02:26 UTC).
+
+### 7.4 Ranked reasons for the gap (revised 2026-12-23 03:30 UTC)
+
+1. **The Muse PP pipeline is starved by the hand-over to the decode, GLM's is not** (measured). In `m-pp56` a request waits 4.9 s for
+   the decode handshake and 3.0 s in transfer; the pipeline holds 2.3 chunks over 8 stages and its queue is empty at 71% of
+   launches. GLM's decode keeps the prefix, so the transfer is the tail only. On the Muse PP decode, freeing at finish cost 22% to
+   29% (2026-12-22, one pair at each of two lane counts).
+2. **KV size** (measured): Muse 31 to 33 KB a token, GLM ~6.3 KB (45 layers, 11 of them attention; the rest carry fixed-size state).
+   GLM's chips hold 2.7x its live conversations on the decode and its prefill cache holds 3.3x; Muse 0.7x and 2.1x. This is why
+   GLM needs no decode-DRAM offload and Muse gains 9% to 16% from it.
+3. **Stage step** (estimate): 2.2x slower per 4,096 tokens at a long prefix; a perfectly fed Muse pipeline tops out near 27K to 29K
+   new tokens/s, GLM's served rate and half its queued rate.
+4. **Decode** (measured): cost a row-step is equal; GLM accepts 3.0 tokens a row-step against 2.5. Worth 0.19 chip-seconds.
+5. Not a reason: the hand-off transport by itself. The buffered hand-off lost 15.9% on Muse on 2026-12-22 (one same-hour pair).
+
+### 7.5 Why GLM runs without decode-DRAM offload
+
+| | GLM | Muse |
+|---|---|---|
+| Host KV a token | ~6.3 KB | ~31 to 33 KB |
+| Prefill cache (chips + host) against live context | 56M tokens, 3.3x | 19.9M tokens, 2.1x |
+| Found share against its ceiling | 0.955 of 0.969 | 0.947 to 0.967 |
+| Decode chips against its conversations | 2.7x, keeps every prefix | 0.7x, keeps none |
+| Decode host memory | unused | 84 GB a rank lent to the prefill |
+| Measured gain of the offload | not run (code present, switched off) | +16.2% tok/s at 1P:1D 56 lanes (one pair); +10.9% tok/s, +8.6% requests/s at 1P:2D 60 lanes (3 against 2 runs) |
