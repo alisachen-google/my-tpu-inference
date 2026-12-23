@@ -16614,3 +16614,21 @@ Hyperdisk quota, 219,902 GB, is full; the pod only says "VolumeBinding ... conte
 claim's events). Deleted at 06:26 and resubmitted as `g-glm2` = `j-c35d7f5f-3073-43cd-8815` on `premium-rwo:640Gi` (SSD quota
 had 2,986 GB free); by then no whole node was free, so it waits in the queue and will start later than its control: the
 `g-glm2` against `g-ctl` comparison is same-day, not same-hour.
+
+### 2026-12-23 07:10 UTC: GLM pattern moves to nap; decode keeps served prompts on its chips with the offload on (branch, unit-tested)
+
+- `g-glm2` (`j-c35d7f5f-3073-43cd-8815`) was admitted and preempted twice within 25 minutes (fair-share priority, others
+  queued) and each cycle created 2,560 GB of SSD volumes: deleted at 07:09. `g-ctl` and `g-kv` keep running there.
+- **Branch `muse-main-pd-pp-decode-keep` @ `f671554b98`** (local, from comb-ix; helper): on the decode of a pipeline prefill
+  the offload no longer sets `skip_radix_cache_insert`, so a served prompt stays in the decode's chip radix cache; at eviction
+  the leaf is freed, never written to the decode's host tier (`dram_offload_hooks.py:468`, `:755`, `radix_host_ops.py:554`),
+  and the write-back copy-ahead window is off for it (`:395`). The stage store on the decode's host is untouched (own pools
+  and index). 61 lines of non-test code; new test file 15 passed; 17 existing files identical base against branch; one test
+  rewritten (it asserted the old rule). Not run on chips. Not traced: draft KV and DFlash aux under a kept prefix.
+- **Nap runs after the current wave frees its chips (900 s timed phase, 32 MiB copies, draft off; predictions):**
+
+| Run | Layout / tree | Difference | Prediction | Falsifier |
+|---|---|---|---|---|
+| `q-ctl` | 1P:2D, 64 lanes, cap 16, comb-ix | matched PP setup | 1.6 to 2.0 requests/s; decodes below their cap | |
+| `q-glm` | same | GLM pattern, settings only: offload off, decode keeps, no host tier, no slot limit, 6 coordinating threads, prefill 32 running (cold compile: may be cut by the 120-minute limit; then the warm-up window and the archive are what it gives) | +25% requests/s or more on `q-ctl`; pages landed p50 under 50; TTFT mean under 10 s | under +10%, p50 pages over 100, failed requests |
+| `k-keep` | 1P:1D recall check, 130K growing, six rounds, branch `f671554b98` | decode keeps on chips with the offload on | 0 failed prompts; 525 to 545 of 720; "this decode holds" lines in rounds 2 to 6; decode `hicache_backup_tokens_total` 0; stage push/landing counters present | a failed prompt, under 515, no "holds" line, or a non-zero backup counter |
