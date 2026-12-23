@@ -16988,3 +16988,23 @@ pre-allocated to leaving bootstrap 1.85 / 6.0; leaving bootstrap to first chunk 
 
 1 and 2 together: 3.34 requests/s (E), above `q-s80`'s 3.239. Both are in the wave now running. Not verified: the
 `q-c80` wave split; hand-off internals (their lines are not in the diag filter); `q-s80`'s per-request split.
+
+### 2026-12-23 15:43 UTC: 1P:2D, 80 lanes, second wave: the slot limit and the offer vote are gone, the wait moved into the prefill's own queue (nap, measured, one run each; timed phases 14:48 to 15:38, not overlapping)
+
+| Run | Timed (UTC) | Setup | requests/s | tok/s per chip | p90/p50 | TTFT mean/p90 | bootstrap | prefill queue | waiting pre-allocation | in transfer |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `q-s80` | 13:30 to 13:45 | SP+EP | 3.239 | 32,094 | 183.8/271.7 | 6.0/18.5 | 22.1 | 18.5 | 0.2 | 8.4 |
+| `q-s80b` | 14:48 to 15:03 | SP+EP replicate | 3.256 | 32,758 | 189.9/272.7 | 5.5/16.5 | 22.1 | 18.1 | 0.4 | 7.5 |
+| `q-kb80` | 13:27 to 13:42 | PP keep + buffered, 12 slots, 16 running | 2.797 | 26,814 | 186.7/284.9 | 11.4/25.2 | 22.5 | 15.8 | 6.8 | 8.3 |
+| `q-kb80m` | 15:22 to 15:38 | same, no slot limit, 32 running | 2.846 | 26,918 | 211.1/307.8 | 11.3/23.5 | 11.1 | 29.4 | 0.2 | 13.5 |
+| `q-kbc80` | 15:16 to 15:32 | + covered-offer `c45bc6b5f1` | 2.777 | 26,431 | 201.6/302.8 | 11.2/24.5 | 9.4 | 30.3 | 0.3 | 13.4 |
+
+- SP+EP replicates agree within 0.5% requests/s and 2% tok/s per chip: the reference is 3.25 requests/s, 32.4K.
+- `q-kb80m` against `q-kb80`: requests/s +1.8% (predicted +5% to +10%: not reached; falsifier not met), **p90 interactivity
+  +13%, p50 +8%**; waiting for pre-allocation 6.8 to 0.2 as predicted, bootstrap halved; the same 11 s of TTFT now sits in
+  the prefill's engine queue (15.8 to 29.4 requests). The helper's caveat held: the freed wait reappeared in the queue.
+- `q-kbc80` against `q-kb80m`: requests/s −2.4%, bootstrap 9.4 against 11.1 (predicted a third lower: not reached), found
+  share 94.9% against 94.7%, stale 2 against 1, 0 errors. **Covered-offer: neutral here**, not adopted, not rejected.
+- **PP is at 87% of SP+EP in requests/s, 83% in tok/s per chip, with 11% higher p90 interactivity, at twice the TTFT.**
+  With about 30 requests queued at the prefill engine, the pipeline's own throughput is now the limit: the open items are
+  the helper's 3 and 4 (admitted work not launched: loop size 8, pool; pipeline latency), to be measured on `q-kb80m`.
