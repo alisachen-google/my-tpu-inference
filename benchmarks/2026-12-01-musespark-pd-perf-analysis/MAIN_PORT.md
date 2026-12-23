@@ -17041,3 +17041,16 @@ not the work. Both runs have five light minutes, then a saturated stretch (66% o
 | `q-kb80m2` | none (replicate of `q-kb80m`) | within 5% of 2.846 requests/s | |
 | `q-kb80d3` | `--pp-async-batch-depth 3` (loop cap 8 to 10; new hook `PAXA`) | +3% to +6% requests/s on `q-kb80m2`; forwards/s up; pool unchanged at boot | under 0%, pool below 2.7M, errors |
 | `q-kb80w6` | 6 coordinating threads on the decodes (`SGLANG_RAIDEN_PIPELINE_COORD_WORKERS=6`; neutral at 1P:1D where the decode cap gated) | hold after the last chunk shorter; prefill "in transfer" down a quarter; +3% to +8% requests/s | in transfer unchanged |
+
+### 2026-12-23 16:06 UTC: ruled out without a run: unlocking the decode-held prefix when a request enters transfer
+
+Asked a helper to implement it; it stopped before changing code, with a probe on a real write-back tree in the container:
+- A request holds one path lock on the node its prompt ends on (counted on every ancestor); by transfer entry the sent
+  tail is a chain of tree nodes below the unsent prefix; eviction is leaf-first. Dropping the prefix's count by hand made
+  the ledger report 12 tokens evictable and `evict(12)` freed 0: the change would only make admission overestimate the pool.
+- Second obstacle: the PP prefill scheduler never learns the decode's prefix length (`req.disagg_decode_prefix_len` stays 0
+  with the raiden sender).
+- A correct version needs request-owned chunks until release and a re-match at release, in shared `prefill.py` and
+  `common.py`: not small, and it loses mid-prefill sharing. **Not pursued.** The lever left on this loss is the hold itself
+  (2.5 s against 0.62 s): all eight senders plus the release decision travelling down the pipeline; `q-kb80w6` tests the
+  sender side.
