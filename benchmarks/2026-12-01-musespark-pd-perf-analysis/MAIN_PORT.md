@@ -17008,3 +17008,36 @@ pre-allocated to leaving bootstrap 1.85 / 6.0; leaving bootstrap to first chunk 
 - **PP is at 87% of SP+EP in requests/s, 83% in tok/s per chip, with 11% higher p90 interactivity, at twice the TTFT.**
   With about 30 requests queued at the prefill engine, the pipeline's own throughput is now the limit: the open items are
   the helper's 3 and 4 (admitted work not launched: loop size 8, pool; pipeline latency), to be measured on `q-kb80m`.
+
+### 2026-12-23 15:57 UTC: `q-kb80m` broken down (helper, `tmp/pfbound2/` `pipe3.py`, `gapclass3.py`, `sat.py`, `sat2.py`); next wave
+
+`q-kb80m` computes the same prefill tokens/s as `q-kb80` (17,085 against 17,018, measured): the slot limit moved the wait,
+not the work. Both runs have five light minutes, then a saturated stretch (66% of requests, TTFT 14.2 s against 5.7 s).
+
+| Saturated stretch (measured) | `q-kb80m` | `q-kb80` |
+|---|---|---|
+| stage in a forward, mean of 8 | 56.1% | 55.4% |
+| stage waiting on upstream data | 20.3% | 15.5% |
+| stage idle | 23.2% | 28.1% |
+| tokens per forward | 6,323 | 6,131 |
+| micro-batches in flight, mean; share of time at 8 | 6.82; 48.9% | 6.56; 44.9% |
+| pipeline latency / sum of 8 forwards, ms | 2,087 / 1,359 | 1,960 / 1,318 |
+| stage 0 idle: queue above 0 and nothing launched | 24.8% of wall | 22.9% |
+| stage 0 idle: 8 in flight | 16.7% | 15.0% |
+
+- Of the 24.8%: 13.9 with the chip pool 85% locked or more, 10.9 with it under 85% (not explained by the logs: a log line
+  per batch-formation pass is needed). Pool locked 75% on average: requests in transfer about 37% of the pool (estimate),
+  requests in the pipeline about 29% (estimate), evictable cached prefixes about 25% (measured).
+- A request holds its pool **2.5 s after its last chunk** (SP+EP 0.62 s; measured): the release waits for all eight stage
+  senders plus a vote round (`_pp_pd_get_prefill_transferred_ids`, `scheduler_pp_mixin.py:992`).
+- Stage 0 spends 11.1% of wall loading prefixes back from host; `evict_for_alloc` 66 s of the run, fence syncs 31 s.
+- Chunk size is not the lever: saturated it is already 6.3K tokens a forward of the 8,192 ceiling.
+- My pool hypothesis: half right (finished requests are the largest holder, but only 13.9% of wall is idle behind it).
+
+**Wave (nap, 1P:2D, 80 lanes, 900 s, all on `4936a4b42f`, no slot limit, 32 running; predictions):**
+
+| Run | Change | Prediction | Falsifier |
+|---|---|---|---|
+| `q-kb80m2` | none (replicate of `q-kb80m`) | within 5% of 2.846 requests/s | |
+| `q-kb80d3` | `--pp-async-batch-depth 3` (loop cap 8 to 10; new hook `PAXA`) | +3% to +6% requests/s on `q-kb80m2`; forwards/s up; pool unchanged at boot | under 0%, pool below 2.7M, errors |
+| `q-kb80w6` | 6 coordinating threads on the decodes (`SGLANG_RAIDEN_PIPELINE_COORD_WORKERS=6`; neutral at 1P:1D where the decode cap gated) | hold after the last chunk shorter; prefill "in transfer" down a quarter; +3% to +8% requests/s | in transfer unchanged |
