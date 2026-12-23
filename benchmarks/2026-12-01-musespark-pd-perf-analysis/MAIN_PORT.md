@@ -16400,3 +16400,42 @@ Predictions (before any result):
   the hand-off changes what the stages read.
 - Boot: the stage forwards receive their input at the bucket size, so the compile archive may miss; a cold boot ends near
   04:15 and the window (05:00) then cuts the timed phases. A crash at the hand-off's self-test would show in the first 30 minutes.
+
+### 2026-12-23 03:31 UTC: the PP pipeline is starved, not slow; the hand-off share is a symptom; my buffered prediction ignored yesterday's −16%
+
+**Correction to the 02:48 entry.** I predicted +25% to +45% requests/s for the buffered hand-off (`b-pp64`) from the device-time shares
+(hand-off 53%). I had not re-read the 2026-12-22 15:30 entry: the same switch lost 15.9% in a same-hour pair (`nbuf64` against `nc64`),
+and lesson AB.1 says not to read a share of device time as a removable cost. The three buffered runs stay (nothing else could boot
+before 05:00) as the repeat on the matched tree; expectation now: no gain at 1P:1D.
+
+**Where the requests are (measured; first window, phx, one run each; means over the PP0 / decode batch lines of the timed phase):**
+
+| | SP+EP `m-spep64f` (64 lanes) | PP `m-pp56` (56 lanes) | PP `m-ppt64` (64 lanes) |
+|---|---|---|---|
+| Requests/s | 2.206 | 1.540 | 1.480 |
+| Prefill: waiting for the decode handshake (`#bootstrap-req`) | 1.7 (0.8 s a request) | 7.5 (4.9 s) | 12.9 (8.7 s) |
+| Prefill: in transfer (`#inflight-req`) | 1.6 (0.7 s) | 4.6 (3.0 s) | 4.6 (3.1 s) |
+| Prefill: ready (`#queue-req`) | 1.1 | 0.9, 0 at 71% of launches | 0.9 |
+| Prefill: new tokens/s; tokens a step | 11.9K; 5,476 | 7.9K; 2,324 | 8.0K; 2,420 |
+| Prefill: prefix a step on chips / from host | 95.8K / 46.3K | 9.8K / 52.9K | 8.4K / 54.0K |
+| Decode: rows running | 12.2 | 11.7 | 12.1 |
+| Decode: waiting to run / in transfer / waiting for pre-allocation | 12.5 / 2.9 / 1.1 | 6.5 / 8.6 / 5.8 | 11.1 / 7.4 / 11.4 |
+| Decode: tokens/s; batch lines in 1,400 s | 2,175; 2,199 | 1,653; 1,560 | 1,616; 1,481 |
+
+- The PP pipeline holds 2.3 chunks on average over one chunk's traversal of the 8 stages (`pp56.steps.tsv`); new tokens launched a
+  second: mean 7.9K, p90 23.0K, max 49K; cold-start chunks of 8,192 tokens log 35K to 53K tokens/s. Per wave on the critical path
+  (`pp56.wave.tsv`, 10,766 waves, 135.5 ms mean): slowest forward 86.0 ms (63.5%), transfer 13.3 ms (9.8%), host side 36.2 ms (26.7%;
+  2.8% of waves hold 42% of it). 12.8% of waves carry no forward at all.
+- So the stages wait because nothing is offered, and nothing is offered because requests sit before the pipeline (handshake) and
+  after it (transfer). With the PP prefill a request spends 3.0 s in transfer against 0.7 s, and the decode makes 29% fewer batch
+  lines with the same rows running.
+- What differs on the transfer: the decode of the PP run logs `Raiden KV transfer ready: 16 tensors, 5723 host pages ... loads in
+  pieces of 256 pages` and lands 54K to 66K MiB a minute a rank in 250 to 320 transfers (`[raiden-landing]`); the SP+EP decode
+  logs `67946 host pages ... loads in one copy`. The copy-size runs `n-c64`, `n-c32`, `n-c16` (in flight) test that piece size.
+- GLM does not pay this: its decode keeps the prefix (85% of requests find it there, 4 pages moved at the median). On our PP
+  decode, freeing at finish cost 22% to 29% (`ndf64`, `ndf56`, 2026-12-22); the matched setup frees, as SP+EP does.
+
+**Order of work from here:** (1) landing copy size (in flight); (2) the decode keeps the prefix where it fits (1P:2D: 32
+conversations ≈ 4.7M tokens against a 6.6M pool), for both arms or as the one difference if the user agrees; (3) chunk policy and
+hand-off once the pipeline is fed; (4) kernel: 150 ms against GLM's 67 ms for a 4,096-token step at a 140K prefix (estimate from the
+fit) caps a full pipeline near 27K to 29K new tokens/s.
