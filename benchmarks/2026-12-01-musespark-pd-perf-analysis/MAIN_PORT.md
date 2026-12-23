@@ -16858,3 +16858,30 @@ falsifier: under +3% requests/s and under +10% interactivity.
   2.81M; before the fix 1,021,696; without the buffered hand-off 2,784,512). Four allocation errors before the warm-up
   (11:07 and 11:31, one "Not enough free memory"), none in the run so far: PP7's missing cushion is the suspect; to be read
   again after the run.
+
+### 2026-12-23 12:18 UTC: `q-kb40`: keep + buffered hand-off at 40 lanes (nap, same wave as `q-c40` and `q-s40`; measured, one run)
+
+| Run | Setup | requests/s | tok/s per chip | p90/p50 | TTFT mean/p90 | bootstrap | prefill queue | in transfer |
+|---|---|---|---|---|---|---|---|---|
+| `q-s40` | SP+EP | 1.870 | 28,218 | 156.4/207.3 | 1.5/3.1 | 7.8 | 7.0 | 1.1 |
+| `q-c40` | PP control | 1.664 | 23,766 | 135.2/195.0 | 5.1/9.4 | 7.6 | 5.6 | 5.5 |
+| `q-kb40` | PP combined `4936a4b42f` (offload on, decode keeps, buffered hand-off) | 1.779 | 25,934 | 151.8/206.8 | 3.0/5.8 | 8.0 | 5.1 | 3.5 |
+| gain on `q-c40` | | **+6.9%** | **+9.1%** | +12.3% / +6.1% | −41% / −38% | | | |
+| `q-kb40` as share of `q-s40` | | 95% | 92% | 97% / 100% | 2.0x | | | |
+
+- Prediction (+20% requests/s) **failed**; the falsifier (under +8%) is met for requests/s. 0 errors, no allocation error
+  in the run, pool 2,807,040 on every stage, 224 pushes stored, 0 stale, found share 95.9% (control 95.8%).
+- Why so little: **40 lanes do not saturate the prefill** (queue 5, decode 7.2 rows of 16), so the buffered hand-off's
+  extra chunk capacity has nothing to serve; requests/s at 40 lanes is lanes ÷ turn time, and the turn time moved by the
+  TTFT (5.1 to 3.0 s). And the bootstrap queue did not fall (8.0 against 7.6; the offload-off pattern had 3.6): with the
+  offload on, rooms still wait for the store-offer vote. That is what branch `muse-main-pd-pp-covered-offer` removes.
+- Reading across the day at 40 lanes: PP control 84% to 89% of SP+EP; keep + buffered 92% to 95%; equal interactivity.
+  The remaining gap is the TTFT (3.0 s against 1.5 s) and the lane count the decode pool allows.
+
+**Next (nap, queued; predictions):**
+
+| Run | Layout | Tree / setup | Prediction | Falsifier |
+|---|---|---|---|---|
+| `q-c80` | 1P:2D, 80 lanes (40 a decode) | comb-ix control | 2.0 to 2.3 requests/s | |
+| `q-kb80` | 1P:2D, 80 lanes | combined `4936a4b42f`: the layout where the prefill is the limit and each decode's pool fits its conversations | +30% requests/s or more on `q-c80`; stage wait share down; over 85% of turns find their prefix | under +10%, errors |
+| `k-kbc` | 1P:1D recall check | `muse-main-pd-pp-keep-buf-cov` @ `c45bc6b5f1` (adds the covered-offer change; unit tests 22/15/66/26/86/59/52 passed) | 0 failed, 520 to 570 of 720, "holds" lines, `recall_filtered_offers` above 0 | a failed prompt, under 515 |
