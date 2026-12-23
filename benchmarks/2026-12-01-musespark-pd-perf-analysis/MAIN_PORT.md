@@ -16917,3 +16917,7 @@ pre-allocation), so a faster prefill pipeline has nowhere to send: the buffered 
   interactivity.**
 - The bootstrap queue stays at 8 with the offload on (`q-k40` 8.2, `q-kb40` 8.0; offload off 3.6): the store-offer vote.
   `k-kbc` (covered-offer on top) is the check for the tree that removes it.
+
+`q-s80` (submitted 12:37 UTC): **SP+EP at 1P:2D, 80 lanes**, matched setup, the reference for `q-kb80` and `q-c80` in the
+prefill-bound layout. Prediction: 2.2 to 2.8 requests/s (the SP+EP prefill at 64 lanes 1P:1D served 2.09 with the decode at
+its cap). PP's case is `q-kb80` at or above it; no falsifier (reference run).
