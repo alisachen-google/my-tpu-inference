@@ -16690,3 +16690,32 @@ Branch `muse-main-pd-pp-decode-keep` @ `f671554b98`, 130K growing, 24 prompts on
   with the decode pool capped at 1,048,576 tokens (about 7 prompts), so nearly every returning prompt finds its prefix
   dropped. Prediction: 0 failed, 525 to 560 right, few "holds" lines, no host copy, no traceback. Falsifier: a failed
   prompt, under 515, or a copy to the decode's host.
+
+### 2026-12-23 09:08 UTC: GLM hand-over pattern at 1P:2D on nap: the hand-over wait is gone, the prefill is the limit (measured, one run each, same 16 minutes)
+
+PP, comb-ix `abc8fe21ce`, 64 lanes, cap 16, 1P:2D (12 chips counted), 930 s, draft off, timed 08:48 to 09:04 UTC.
+
+| Run | Setup | requests/s | tok/s per chip | p90/p50 | TTFT mean/p90 | prefill bootstrap | prefill queue | decode waiting pre-allocation | decode rows |
+|---|---|---|---|---|---|---|---|---|---|
+| `q-ctl` | matched PP (offload on, decode frees, 12 slots) | 2.009 | 20,826 | 189.6/313.3 | 13.5/30.4 | 17.1 | 15.7 | 1.2 | 4.2 |
+| `q-glm` | GLM pattern, settings only (offload off, decode keeps, no host tier, no slot limit, 6 threads, prefill 32 running) | 2.155 | 23,000 | 241.9/378.9 | 12.1/24.1 | 3.1 | 29.6 | 0.0 | 3.5 |
+| gain | | **+7.3%** | **+10.4%** | **+27.6% / +20.9%** | −10% / −21% | | | | |
+
+- Prediction (+25% requests/s) **failed**; the falsifier (under +10% requests/s) is met. One pair on nap (control spread about
+  7%): the sign of the throughput gain is not established; the interactivity gain (+21% to +28%) is outside the spread.
+- What the pattern did do, as predicted: the bootstrap queue fell from 17.1 to 3.1 and nothing waits for pre-allocation.
+  The requests moved into the **prefill's own waiting queue (15.7 to 29.6)**: with the hand-over out of the way the PP
+  prefill engine serves about 2.1 requests/s and that is the limit. Decodes run 3.5 to 4.2 rows of 16.
+- `g-ctl` (default cluster, 1.916 requests/s) and `q-ctl` (nap, 2.009) agree on the 1P:2D control level.
+- Per chip, 1P:2D (20.8K to 23.0K) is below 1P:1D (26.7K, nap controls this morning): the second decode is idle capacity
+  while the prefill is the limit. The route to the SP+EP level is per-chip: the pattern at **1P:1D**, where the whole-prompt
+  landing costs the decode about a fifth of its time (0.30 ms per landed page) and the pool fits about 45 prompts.
+
+**Next on nap (1P:1D, 8 chips each, 900 s, archives warm; predictions):**
+
+| Run | Lanes | Setup | Prediction | Falsifier |
+|---|---|---|---|---|
+| `q-c1` | 64 | matched PP control | 1.5 to 1.65 requests/s | |
+| `q-g1` | 64 | GLM pattern (decode pool holds about 70% of the conversations: partial hits, drops without copies) | +15% requests/s or more on `q-c1`; over half of requests find their prefix; decode rows at 16 more often | under +5%, or failed requests |
+| `q-c1b` | 40 | matched PP control | 1.3 to 1.6 requests/s | |
+| `q-g1b` | 40 | GLM pattern (all conversations fit the decode pool) | +20% requests/s or more on `q-c1b`; over 85% find their prefix | under +8% |
