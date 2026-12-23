@@ -16548,3 +16548,21 @@ passed; the nine existing files of the touched modules pass as on the base tree.
   the pool line and for memory errors under load before any number is taken.
 - This branch and the covered-offer branch (`56c1b91366`) both start from comb-h and touch different files; a combined tree is one
   cherry-pick. Any edit under `sglang_tpu` costs one cold compile (about 25 minutes of boot).
+
+### 2026-12-23 05:38 UTC: nap wave on the transfer gate: coordinating threads and slots on top of 32 MiB copies (predictions before the runs)
+
+Capacity: no booking of ours is open; default cdk cluster 4 of 160 chips free, us-west8 0 of 384. nap `ubench-regression-tests`:
+nominal 256, 20 in use; the cohort has 39 chips unreserved, so four 8-chip runs fit without reclaiming from anyone. PP kernel
+re-checked against PR #3020's head (`3adf07f62c`, unchanged): identical.
+
+All four: PP, tree comb-ix `abc8fe21ce`, 64 lanes, cap 16, 1,200 s, draft kernels off, 32 MiB landing copies, compile archive of
+`n-c32`. New launcher hooks: `M_DEX=<K=V>` (decode engines only), `M_MT=<n>` (decode transfer slots).
+
+| Run | Difference | Prediction | Falsifier |
+|---|---|---|---|
+| `p-c32a`, `p-c32b` | none (control pair) | pair within 3% of each other | |
+| `p-w6` | `SGLANG_RAIDEN_PIPELINE_COORD_WORKERS=6` on the decode | requests/s +5% to +15% on the pair mean; decode's in-transfer count and the prefill's `#inflight-req` down by a third or more. Reason: one thread seats 2.7 parts a request at 115 to 234 ms each, 0.5 to 0.9 thread-seconds a second at 1.5 requests/s, so parts queue for it | under +2%, or in-transfer not lower |
+| `p-w6s24` | workers 6 and 24 transfer slots | 0% to +5% on `p-w6` (24 slots alone gave nothing in `m-ppt64`); rows running up, waiting for pre-allocation down | below `p-w6` by more than the pair spread |
+
+The setting is in the compile key (not in `_ENV_FIELDS_NOT_KEYED`), so the decode of the two worker runs compiles cold; nap stops a
+job at 120 minutes, hence 1,200 s. Numbers are compared inside this wave only (different cluster from the phx window).
