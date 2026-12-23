@@ -16673,3 +16673,20 @@ TTFT mean/p90 15.1/29.7 s, 2,931 requests, 0 errors. Prediction (1.6 to 2.0 requ
   not at 1P:1D (nap wave above). In transfer mean 10.3, waiting for pre-allocation 5.3.
 - So this is the layout where GLM's pattern (no slot limit, tail-only transfer) is predicted to pay; `q-glm` against `q-ctl`
   on nap is that test. Same-cluster reference for the GLM-pattern run on this cluster is lost (`g-glm2` preempted).
+
+### 2026-12-23 08:18 UTC: `k-keep`: the decode keeps served prompts on its chips with the offload on: recall check passes (measured, `j-69322fa5-2674-4423-9767`)
+
+Branch `muse-main-pd-pp-decode-keep` @ `f671554b98`, 130K growing, 24 prompts one at a time, six rounds, default cluster.
+
+- **0 failed prompts; cached rounds 532 of 720 right (73.9%)**, wrong of stated 12.6%, not stated 15.4% (band 525 to 545: held).
+- The decode held the prefix for **every cached prompt**: 128.8K to 131.8K tokens held, 8 or 9 pages received (the tail).
+- The stage store kept working beside it: 141 pushes stored, 0 stale; 99 store offers, 99 pulls completed, all 99 found at
+  admission; stored copy covers 100% of the prefill's host evictions; decode stage landing 162 of 163.
+- Decode host tier: no copy-ahead line and no write-back line in the decode's log; start line "the decode keeps the prompts
+  it served on its chips: an eviction frees them, none is copied to host RAM" present. The decode's metrics file was not
+  exported, so `hicache_backup_tokens_total` = 0 is **not read**, only inferred from the log.
+- No traceback, exception or tree assertion on either engine.
+- **Not exercised here:** eviction of a kept prefix (the decode pool held all 24 prompts). Next: `k-keepd`, the same check
+  with the decode pool capped at 1,048,576 tokens (about 7 prompts), so nearly every returning prompt finds its prefix
+  dropped. Prediction: 0 failed, 525 to 560 right, few "holds" lines, no host copy, no traceback. Falsifier: a failed
+  prompt, under 515, or a copy to the decode's host.
