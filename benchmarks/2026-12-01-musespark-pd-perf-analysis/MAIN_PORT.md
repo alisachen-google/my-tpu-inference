@@ -16833,3 +16833,7 @@ Falsifier: pool under 2.5M, a memory error, or under +10%.
 same-hour pair on a cluster with about 3% run noise: a positive sign, not a size. Unlike the settings-only pattern at 64
 lanes on nap (`q-g1`, neutral with the offload off), the branch keeps the store, so the partial hits at 64 lanes are not
 paid for with recomputed prefixes. The larger effect is expected at 40 lanes (`q-k40`, running).
+
+Default cluster, submitted 11:05 UTC, 1P:1D, 40 lanes, 1,500 s, same hour: `g-k40` (keep branch) against `g-c40` (comb-ix
+control), both from compile archives. Prediction: +10% requests/s or more and p90 interactivity +30% or more for `g-k40`;
+falsifier: under +3% requests/s and under +10% interactivity.
