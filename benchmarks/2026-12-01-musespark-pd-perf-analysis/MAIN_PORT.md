@@ -16719,3 +16719,13 @@ PP, comb-ix `abc8fe21ce`, 64 lanes, cap 16, 1P:2D (12 chips counted), 930 s, dra
 | `q-g1` | 64 | GLM pattern (decode pool holds about 70% of the conversations: partial hits, drops without copies) | +15% requests/s or more on `q-c1`; over half of requests find their prefix; decode rows at 16 more often | under +5%, or failed requests |
 | `q-c1b` | 40 | matched PP control | 1.3 to 1.6 requests/s | |
 | `q-g1b` | 40 | GLM pattern (all conversations fit the decode pool) | +20% requests/s or more on `q-c1b`; over 85% find their prefix | under +8% |
+
+### 2026-12-23 09:16 UTC: `k-keepd`: keep branch with the decode pool capped at 1,048,576 tokens: eviction of kept prefixes is safe (measured, `j-8b6f4c15-f683-403e-8e97`)
+
+Same 130K growing check, branch `f671554b98`, decode pool about 7 prompts for 24 prompts in rotation.
+**0 failed prompts; cached rounds 528 of 720 right (73.3%)**, wrong of stated 12.7%, not stated 16.0% (prediction 525 to 560: held).
+No "this decode holds" line: every returning prompt found its prefix dropped and took the whole prompt again, as intended for
+this form. 162 store pushes stored, 0 stale; 119 recalls, all found at admission; no traceback or tree assertion; the
+decode's log has no periodic copy-ahead activity. With `k-keep` (532 of 720, every prefix held) both paths of the branch
+are checked at 130K: **the branch is cleared for AgentX runs.** Not checked: 256K prompts, two decodes with routing, a
+sub-agent sharing a prefix with a running request.
