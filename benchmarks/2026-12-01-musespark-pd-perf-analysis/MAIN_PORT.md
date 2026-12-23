@@ -16837,3 +16837,24 @@ paid for with recomputed prefixes. The larger effect is expected at 40 lanes (`q
 Default cluster, submitted 11:05 UTC, 1P:1D, 40 lanes, 1,500 s, same hour: `g-k40` (keep branch) against `g-c40` (comb-ix
 control), both from compile archives. Prediction: +10% requests/s or more and p90 interactivity +30% or more for `g-k40`;
 falsifier: under +3% requests/s and under +10% interactivity.
+
+### 2026-12-23 12:06 UTC: 40 lanes at 1P:1D on nap: where PP stands against SP+EP (measured, one run each)
+
+| Run | Timed (UTC) | Setup | requests/s | tok/s per chip | p90/p50 | TTFT mean/p90 | decode rows | in transfer |
+|---|---|---|---|---|---|---|---|---|
+| `q-s40` | 11:27 to 11:43 | **SP+EP** matched | 1.870 | 28,218 | 156.4/207.3 | 1.5/3.1 | 7.0 | 1.1 |
+| `q-c40` | 11:45 to 12:00 | PP matched control | 1.664 | 23,766 | 135.2/195.0 | 5.1/9.4 | 8.2 | 5.5 |
+| `q-c1b` | 10:19 to 10:35 | PP matched control (earlier wave) | 1.636 | 23,072 | 114.9/171.5 | 5.4/10.5 | 8.7 | 5.4 |
+| `q-g1b` | 10:15 to 10:30 | PP, GLM pattern, settings only (earlier wave) | 1.814 | 26,677 | 163.0/244.0 | 3.0/5.5 | 7.0 | 4.1 |
+
+- The two PP controls, 85 minutes apart, agree within 1.7% (requests/s) and 3% (tok/s): at 40 lanes nap is steadier than at 64.
+- **PP control is at 89% of SP+EP in requests/s and 84% in tok/s per chip** (64 lanes on phx yesterday: 67%).
+- **PP with the GLM pattern is at 97% of SP+EP in requests/s, 95% in tok/s per chip, and above it in interactivity**
+  (p90 163.0 against 156.4, p50 244.0 against 207.3); TTFT 3.0 s against 1.5 s. Different waves on the same cluster, one run
+  each: a level, not a verdict. `q-k40` and `q-kb40` (same wave as `q-s40`) are the test.
+- Default cluster: `g-k40` and `g-c40` could not get model volumes (`SSD_TOTAL_GB` quota full, 586 GB left; Hyperdisk full
+  since the morning) and were deleted at 12:04. Until a quota frees, that cluster takes no new Muse job of ours.
+- **`g-kb1` first full boot of the per-stage buffered reserve: prefill pool 2,807,040 tokens on every stage** (prediction
+  2.81M; before the fix 1,021,696; without the buffered hand-off 2,784,512). Four allocation errors before the warm-up
+  (11:07 and 11:31, one "Not enough free memory"), none in the run so far: PP7's missing cushion is the suspect; to be read
+  again after the run.
