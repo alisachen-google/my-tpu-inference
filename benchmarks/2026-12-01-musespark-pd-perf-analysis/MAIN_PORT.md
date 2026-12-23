@@ -16566,3 +16566,44 @@ All four: PP, tree comb-ix `abc8fe21ce`, 64 lanes, cap 16, 1,200 s, draft kernel
 
 The setting is in the compile key (not in `_ENV_FIELDS_NOT_KEYED`), so the decode of the two worker runs compiles cold; nap stops a
 job at 120 minutes, hence 1,200 s. Numbers are compared inside this wave only (different cluster from the phx window).
+
+### 2026-12-23 06:05 UTC: GLM's hand-over pattern mapped onto Muse; first GLM-pattern run with its control and recall check (predictions before the runs)
+
+User (verbatim): "Please check how GML does waiting on the hand-over and follow the same pattern for our run".
+
+**GLM's hand-over, measured (`j-1846258a-347e-466f-a44b`, helper; extracts in `tmp/glm-handover/`) against ours (`n-pp64b`):**
+
+| Step | GLM | Ours |
+|---|---|---|
+| Requests/s | 4.93 (2.46 a decode) | 1.42 |
+| Prefill bootstrap queue | mean 1.08; p50 0.13 s | mean 20.1 |
+| In transfer on the prefill | 5.9; p50 1.06 s, p90 1.39 s | 4.35; 3.0 s |
+| Decode waiting for pre-allocation | 0 in every line | mean 17 |
+| Decode waiting queue (KV landed) | 0 | 12.3 (14 to 27 when the decode sits at its cap) |
+| Decode running / cap | 18.5 / 72 | 16 / 16 in steady state |
+| Decode chip pool; share used by running requests | 37.4M tokens; 0.11 | 6.6M; 0.82 to 0.95 |
+| Requests finding their prefix on the decode | 85% | 0 |
+| Pages landed a request (rank 0) | p50 4, mean 7.5, p99 67 | the whole prompt, about 551 pages |
+| Decode when its pool fills | drops kept prefixes (0.30 evictions a request, 2.9 ms each); no host tier | nothing kept |
+
+Corrections to what I told the user at 06:00: GLM **does** reshard (58,072 `raiden_pool_reshard_senders_dispatched` events);
+`SGLANG_RAIDEN_RESHARD`, `SGLANG_RAIDEN_PIPELINE_MAX_TRANSFER_PAGES`, `SGLANG_TPU_RAIDEN_COALESCE_PAGES` and
+`SGLANG_TPU_HICACHE_SKIP_RAW_ROWS` are read by no code (GLM's commit or ours). GLM's image has no transfer-slot limit. And in
+`n-pp64b` the decode sits at 16 of 16 rows with landed requests queued for most of the steady state: at 1P:1D cap 16 part of
+the prefill-side queueing is back-pressure from the decode, so the prefill has to be measured at 1P:2D.
+
+**What a GLM-pattern Muse run is:** the decode keeps served prompts on its chips and takes only the tail. In our tree the
+decode-DRAM offload sets `skip_radix_cache_insert` (`dram_offload_hooks.py:436-445`), so settings-only this exists **only with
+the offload off**; keeping prefixes with the offload on needs code. Launcher additions: `DNOHC=1` (decode without a host tier),
+`M_PFRUN`, `M_MT=0` (no slot limit), `M_DEX` list.
+
+**Runs (default cdk cluster, spot nodes, 1,500 s, tree comb-ix `abc8fe21ce`, 32 MiB copies, cold compile):**
+
+| Run | Layout | Difference | Prediction | Falsifier |
+|---|---|---|---|---|
+| `g-ctl` | 1P:2D, 64 lanes, cap 16 | matched PP setup (offload on, decode frees) | control; prefill-bound, 1.6 to 2.0 requests/s | |
+| `g-glm` | 1P:2D, 64 lanes, cap 16 | offload off, decode keeps prefixes and has no host tier, no slot limit, 6 coordinating threads, prefill 32 running | requests/s +25% or more on `g-ctl`; pages landed a request p50 under 50; TTFT mean under 10 s (control 20 s or more); prefill bootstrap mean under 3 | under +10%, or p50 pages over 100, or failed requests |
+| `g-kv` | 1P:1D recall check, 130K growing, six rounds | the `g-glm` settings | 0 failed prompts, 525 to 545 of 720, "this decode holds" lines in the cached rounds | a failed prompt, under 515, or no such line |
+
+Cost known in advance: without the offload the prefill loses its store on the decode's host (found share −1 to −2 points;
+the 2026-12 off-run was −4.1% at 1P:1D). 64 lanes at 1P:2D = 32 conversations a decode ≈ 4.7M of 6.6M tokens (1.4x; GLM has 4.3x).
