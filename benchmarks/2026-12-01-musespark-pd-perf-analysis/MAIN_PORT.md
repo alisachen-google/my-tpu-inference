@@ -16531,3 +16531,20 @@ passed; the nine existing files of the touched modules pass as on the base tree.
 **Window accounting (`r-86d26`, 128 chips, 02:00 to 05:00 UTC):** 15 runs; 11 with a result, 1 undetermined (`k-c32x`), 1 cut
 (`b-p1d2`), 1 not scored (`kb-buf`), 1 confounded (`b-pp64`). Three runs deleted at 02:46 to make room for the buffered runs
 (`n-host64`, `n-p1d3`, `n-c128`); in hindsight `n-p1d3` (lockstep 1P:3D) was the more informative use of those chips.
+
+### 2026-12-23 05:32 UTC: buffered hand-off: where the 9.88 GB goes, and a per-stage reserve that should restore the pool (local, untested live)
+
+- **Reserve, term by term (from code; 5 aux slots inferred as the only count that fits):** one transfer = 8,192 rows × (8,192 × 4 B
+  fp32 hidden + 5 × 8,192 × 2 B bf16 aux) = 0.875 GiB, the aux slots 71% of it; landing 7 × 0.875 = 6.125; outgoing 3 × 0.875 =
+  2.625; zero residuals 1.126; total 9.876 GiB. Check (measured): (2,784,512 − 1,021,696) tokens × 6,016 B = 9.877 GiB on PP7.
+- **No settings-only configuration reaches 2.78M (estimates):** send depth 1 → 1.18M; chunk 4,096 → 2.14M; partition
+  `8,8,8,8,8,8,8,6` → 2.05M (PP0 binds); `7,8,8,8,8,9,9,5` with depth 1 → 2.62M with two slower 9-layer stages.
+- **Code (helper, local, not pushed):** branch `muse-main-pd-pp-bufres` @ `44a98d449b` (worktree `wt-pd-ppbufres`): the reserve
+  follows what a stage can hold (first stage outgoing only, last stage landing and zero residuals, middle unchanged). With
+  `SGLANG_PP_LAYER_PARTITION=8,8,8,8,8,8,8,6` the predicted engine pool is 2.81M tokens (**estimate**, 0.7% to 1.0% above the
+  lockstep pool; PP7 binds). Tests: `test_pp_buffered.py` 43 → 52 passed; three neighbouring files unchanged.
+- **Open risk:** the bound does not count the reshaped copy of a landed transfer; PP7 used to have the unused 2.63 GiB outgoing
+  reserve as cushion and now has none (8.6 GiB stays free on PP7 after boot in lockstep, measured). The first boot must be read for
+  the pool line and for memory errors under load before any number is taken.
+- This branch and the covered-offer branch (`56c1b91366`) both start from comb-h and touch different files; a combined tree is one
+  cherry-pick. Any edit under `sglang_tpu` costs one cold compile (about 25 minutes of boot).
