@@ -16898,3 +16898,22 @@ falsifier: under +3% requests/s and under +10% interactivity.
 (+25%) **failed**, falsifier (under +10%) met. At 1P:1D with 64 lanes the decode is the gate (bootstrap 26, 15 waiting for
 pre-allocation), so a faster prefill pipeline has nowhere to send: the buffered hand-off adds nothing here. Pool 2,807,040,
 0 errors, no allocation error after the warm-up started. Its test is the prefill-bound layout (`q-kb80` against `q-c80`).
+
+### 2026-12-23 12:35 UTC: `q-k40`: keep branch alone at 40 lanes (nap, same wave; measured, one run); the 40-lane table complete
+
+| Run | Timed (UTC) | Setup | requests/s | tok/s per chip | p90/p50 | TTFT mean/p90 | on `q-c40`: requests/s, tok/s, p90 | share of SP+EP: requests/s, tok/s, p90 |
+|---|---|---|---|---|---|---|---|---|
+| `q-s40` | 11:27 to 11:43 | SP+EP | 1.870 | 28,218 | 156.4/207.3 | 1.5/3.1 | | 100% |
+| `q-c40` | 11:45 to 12:00 | PP control | 1.664 | 23,766 | 135.2/195.0 | 5.1/9.4 | | 89%, 84%, 86% |
+| `q-kb40` | 11:58 to 12:13 | PP keep + buffered | 1.779 | 25,934 | 151.8/206.8 | 3.0/5.8 | +6.9%, +9.1%, +12.3% | 95%, 92%, 97% |
+| `q-k40` | 12:16 to 12:31 | PP keep `f671554b98` | 1.744 | 25,255 | 156.4/226.9 | 3.6/6.6 | +4.8%, +6.3%, +15.7% | 93%, 89%, 100% |
+| `q-g1b` | 10:15 to 10:30 | PP GLM pattern, offload off | 1.814 | 26,677 | 163.0/244.0 | 3.0/5.5 | (+10.9%, +15.6%, +41.9% on `q-c1b`) | 97%, 95%, 104% |
+
+- `q-k40`: prediction (+10% requests/s, +30% p90 interactivity) **failed** on size; sign positive on every metric, 0 errors,
+  found share 95.8% (control 95.8%), 166 pushes stored, 0 stale.
+- Three PP variants that let the decode keep the prefix, three single runs, all between the PP control and SP+EP:
+  requests/s +5% to +11%, tok/s per chip +6% to +16%, p90 interactivity +12% to +42%, TTFT 3.0 to 3.6 s against 5.1 to 5.4.
+  With nap's spread the order among the three is not resolved. **None passes SP+EP in requests/s; all reach its
+  interactivity.**
+- The bootstrap queue stays at 8 with the offload on (`q-k40` 8.2, `q-kb40` 8.0; offload off 3.6): the store-offer vote.
+  `k-kbc` (covered-offer on top) is the check for the tree that removes it.
