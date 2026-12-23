@@ -16064,3 +16064,41 @@ timed phase; the first row is what is left of "lanes in the server", so it is a 
   landing in parts is the new queue, and the lever is the landing rate, not the pool).
 - What would close the rest, in order of size if the prediction holds: the transfer (PP 2 to 3 times SP+EP's seconds for the
   same prompt: the agent's phase breakdown of one cached turn is running), then the prefill side (+2.8 s).
+
+### 2026-12-23 00:26 UTC: correction of the entry above (the per-state table was built wrongly; its causal reading does not hold)
+
+Two errors of mine in the 00:2x entry, found while checking the tool (`perreq/decstate.py`) before relying on it:
+1. The state counts were means over log lines, and the decode logs more lines a second when its batch is small; "lanes in
+   the server" is the sum of the decode's own four states, so the row "on the prefill, remainder" was the difference between
+   two ways of averaging the same thing, not prefill time. The decode's "in transfer" starts at pre-allocation, so it already
+   holds the prefill's queue and compute.
+2. With 13 to 15 requests whose KV is there and waiting for a row on both sides, the decode is the limit in both runs. In a
+   closed loop the waits in front of the limit are a consequence of its rate, not a cause: "nine tenths of the gap is before
+   the first token" is where the time sits, not why the rate is lower.
+
+Time-weighted (`perreq/decstate2.py`, every second, same two runs):
+
+| State (decode's count) | SP+EP: requests | s a request | PP: requests | s a request | PP − SP+EP |
+|---|---|---|---|---|---|
+| Waiting for pre-allocation | 1.5 | 0.7 | 10.9 | 6.8 | +6.1 s |
+| Pre-allocated, KV not there yet (prefill queue + compute + copy) | 3.5 | 1.7 | 7.4 | 4.6 | +2.9 s |
+| KV there, waiting for a row | 15.2 | 7.2 | 12.9 | 8.0 | +0.8 s |
+| **Running on a row** | **13.4** | **6.3** | **12.5** | **7.8** | **+1.5 s** |
+| Requests a second = rows running ÷ seconds on a row | | 2.13 | | 1.60 | 75% |
+
+- **The rate is set by the last row: a request stays 24% longer on a decode row (7.8 s against 6.3 s) and 7% fewer rows
+  run (12.5 against 13.4).** 0.81 × 0.93 = 0.755, the measured ratio (0.762).
+- Longer on a row: tok/s of one row at 16 rows is 130.0 against 153.3 (−15%), and lower at every batch size (−8% at 1 to 4
+  rows, −21% at 13 to 15). The median step is 2.9% longer (19.32 against 18.78 ms) and 14.9% of stepping time is above the
+  median against 5.0%: (1 − 0.149) ÷ (1 − 0.050) ÷ 1.029 = 0.87. The stalls sit in long runs of `index_copy` (63.6 s of
+  126 s) and of the draft program queued behind them (45.8 s): KV being written into the decode's pool, 5.9% of device time
+  against 1.5%, with 1,379 launches above 128 ms against 128.
+- Fewer rows: the decode is below its cap 38.6% of the phase against 26.5%, 17.1% of the phase with requests waiting for
+  pre-allocation (SP+EP 1.6%).
+- **What the gap asks for, restated:** make the KV's arrival on the decode cost the decode's devices as little as it does
+  behind SP+EP (pool writes are the stall), and keep pool pages from being held by requests that are not running.
+- **The comb-h prediction of the entry above is withdrawn as a derivation** (it rested on the pre-allocation wait as a
+  cause); the earlier one stands (00:0x: PP matched at 83% to 92% of SP+EP in requests a second; falsifier under 78% with
+  the stall share above 10%). Honest expectation now: comb-h removes the decode's own restores and its 318 device-to-host
+  copies a minute, but lands the whole prompt through the same pool writes every turn, so the stall share may not fall.
+  Read first in the results: `index_copy` share of the decode's device time, time above the median, seconds on a row.
