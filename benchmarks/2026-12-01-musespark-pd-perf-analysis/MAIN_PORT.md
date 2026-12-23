@@ -15998,3 +15998,32 @@ before I knew of it. The weights bucket had no binding for either namespace; the
 - Risk: a run still going at 02:00 UTC is killed. 1,500 s timed + about 10 minutes of warm-up needs engines ready by 01:20.
 - us-west8: `mh-spep64`, `mh-pp64` being collected; the six finished jobs there are deleted after that (mine). No new
   us-west8 submissions while the bookings last (reserved chips first; 50 workloads were pending there).
+
+### 2026-12-23 00:13 UTC: the knobs alone move nothing; 16 runs admitted in `r-04969`
+
+**Knobs-only pair (us-west8, unchanged tree `f2eaf5ec5e`, 64 lanes cap 16, 1,500 s; PP keeps write_through and a decode that
+keeps served requests, but takes every SP+EP knob value: host cache 80 / 0.30, 16 running requests, 12 transfer slots, decode
+46 + 38 GB).** The engines' own `server_args` differ in 13 prefill arguments, all forced by the kernel except the write policy,
+and on the decode in the cache size and the draft KV type.
+
+| Run | tok/s per chip | req/s | p90 / p50 | TTFT mean / p90 s | Full-batch rate mean (p10) | Median step ms | Time above the median | Device-to-host copies a minute | Client cache-read share |
+|---|---|---|---|---|---|---|---|---|---|
+| SP+EP `mh-spep64` `j-ec36aaed-0159-4c67-91eb` (timed 21:07 to 21:33) | 37,618 | 2.108 | 142.3 / 160.0 | 10.0 / 24.6 | 2,453 (2,160) | 18.78 | 5.0% | 0 | 96.31% |
+| SP+EP `w8sepp` (17:2x, same settings) | 37,770 | 2.109 | 143.5 / 159.7 | 9.8 / 23.3 | 2,457 (2,190) | 18.81 | 4.4% | 0 | 96.39% |
+| PP `mh-pp64` `j-eca9005b-bed0-44b5-9708` (timed 21:28 to 21:54) | 29,479 | 1.607 | 101.4 / 140.5 | 19.9 / 42.8 | 2,080 (1,358) | 19.32 | 14.9% | 318 | 96.05% |
+| PP `w8d54` (17:2x, its own knobs) | 29,326 | 1.605 | 100.5 / 137.4 | 20.2 / 40.9 | 2,048 (1,284) | 19.33 | 10.3% | 300 | 96.12% |
+| PP matched knobs against SP+EP, same evening | 78.4% | 76.2% | 71.3% / 87.8% | +99% / +74% | 84.8% | +2.9% | | | −0.26 points |
+
+- Prediction held: SP+EP 2.00 to 2.20 requests/s (2.108) and PP 1.45 to 1.62 (1.607); the falsifier (PP above 1.75) is not
+  met. **The settings explain none of the gap**: PP moves by +0.1% in requests/s when it takes SP+EP's values (host cache 78 to
+  80 GB, 32 to 16 running requests, 24 to 12 slots, decode pools 92 to 84 GB). Those four were never levers at 64 lanes.
+- The SP+EP reference repeats to 0.4% in tok/s per chip and 0.05% in requests/s four hours apart on this cluster: the
+  run-to-run noise of this point is far under the 22% gap.
+- What is left between the two rows is the prefill kernel and the three mechanisms the user named: write policy, what the
+  decode keeps (318 device-to-host copies a minute against 0), and how the KV lands. The wave in the booking measures those.
+
+**`r-04969`.** 16 runs submitted 00:07 to 00:13 UTC, all admitted within a minute, engines loading weights at 00:10 (the
+bucket binding works). Detached helpers: `phxsave.sh` keeps every client log every 4 minutes until 02:03, `livecap_phx.sh`
+keeps the offload and landing lines of the six checks; `mphx.sh r-86d26` waits for the 02:00 window with a default plan
+(curve of both kernels on comb-h at 48 / 56 / 64 / 72 lanes, 2,700 s, compile caches from this wave), to be edited after the
+first results. us-west8: the six finished jobs deleted after collection (mine).
