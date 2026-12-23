@@ -16795,3 +16795,28 @@ prefill, 16 on the decode) are identical in `k-keep` without the buffered hand-o
 The uncapped pool is read from the first AgentX boot, `g-kb1` (default cluster, 1P:1D, 64 lanes, archive from `k-kb`).
 Prediction for `g-kb1` against `g-c1`: pool 2.7M tokens or more, +25% requests/s or more, stage wait share down, 0 errors.
 Falsifier: pool under 2.5M, a memory error, or under +10%.
+
+### 2026-12-23 10:46 UTC: GLM pattern at 1P:1D, 64 lanes: neutral, the decode pool cannot hold 64 conversations (nap, one pair, measured)
+
+| Run | Setup | requests/s | tok/s per chip | p90/p50 | TTFT mean/p90 | bootstrap | prefill queue | decode rows | waiting pre-allocation |
+|---|---|---|---|---|---|---|---|---|---|
+| `q-c1` | matched PP control, 64 lanes | 1.502 | 24,280 | 108.3/145.4 | 21.5/46.7 | 30.6 | 6.8 | 8.6 | 13.1 |
+| `q-g1` | GLM pattern, 64 lanes | 1.468 | 24,101 | 97.1/164.0 | 22.1/50.8 | 23.7 | 15.1 | 7.3 | 11.3 |
+| gain | | −2.3% | −0.7% | −10% / +13% | +3% / +9% | | | | |
+
+- Prediction (+15%) **failed**, falsifier (under +5%) met. With 64 conversations (about 9.4M tokens) on a 6.6M pool the kept
+  prefixes fill the pool (pre-allocations hold up to 0.85 of it), requests still wait for pre-allocation (11.3) and many
+  prefixes are dropped before their conversation returns.
+- **Same wave, same cluster, the pattern at 40 lanes beats the control at 64 lanes on every metric:** `q-g1b` 1.814
+  requests/s, 26,677 tok/s per chip, p90/p50 163.0/244.0, TTFT 3.0 s against `q-c1` 1.502, 24,280, 108.3/145.4, 21.5 s
+  (+21% requests/s, +10% tok/s per chip, +51% p90 interactivity). One run each.
+- Rule that follows: with the decode keeping prefixes, lanes per decode must fit its pool (about 40 at 147K a conversation).
+
+**Next nap wave, 1P:1D, 40 lanes, cap 16, 900 s (queued; predictions):**
+
+| Run | Tree / setup | Prediction | Falsifier |
+|---|---|---|---|
+| `q-c40` | comb-ix, matched PP control | 1.5 to 1.75 requests/s | |
+| `q-k40` | keep branch `f671554b98` (offload on, decode keeps on chips); cold compile | +10% requests/s or more on `q-c40`, p90 interactivity +30% or more, found share at the control's level | under +3%, errors |
+| `q-kb40` | combined `4936a4b42f`, buffered hand-off, partition 8,8,8,8,8,8,8,6; cold compile | pool 2.7M or more; +20% requests/s or more on `q-c40` | pool under 2.5M, memory error, under +8% |
+| `q-s40` | SP+EP matched, 40 lanes | 1.8 to 2.2 requests/s; the level PP has to reach | |
