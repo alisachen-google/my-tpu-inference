@@ -16820,3 +16820,16 @@ Falsifier: pool under 2.5M, a memory error, or under +10%.
 | `q-k40` | keep branch `f671554b98` (offload on, decode keeps on chips); cold compile | +10% requests/s or more on `q-c40`, p90 interactivity +30% or more, found share at the control's level | under +3%, errors |
 | `q-kb40` | combined `4936a4b42f`, buffered hand-off, partition 8,8,8,8,8,8,8,6; cold compile | pool 2.7M or more; +20% requests/s or more on `q-c40` | pool under 2.5M, memory error, under +8% |
 | `q-s40` | SP+EP matched, 40 lanes | 1.8 to 2.2 requests/s; the level PP has to reach | |
+
+### 2026-12-23 11:04 UTC: keep branch at 1P:1D, 64 lanes, default cluster, same hour (measured, one pair)
+
+| Run | Tree | requests/s | tok/s per chip | p90/p50 | TTFT mean/p90 | bootstrap | decode rows | waiting pre-allocation |
+|---|---|---|---|---|---|---|---|---|
+| `g-c1` (`j-84b4fbfe-7331-4c90-821e`) | comb-ix control | 1.602 | 28,224 | 129.9/156.7 | 21.1/40.6 | 28.7 | 11.1 | 17.6 |
+| `g-keep1` (`j-56c63dfa-85fc-491f-b0c2`) | keep branch `f671554b98` (offload on) | 1.716 | 30,534 | 135.3/158.4 | 18.1/35.9 | 26.2 | 11.5 | 14.0 |
+| gain | | **+7.1%** | **+8.2%** | +4.2% / +1.1% | −14% / −12% | | | |
+
+1,523 s, 2,448 and 2,614 requests, 0 errors. Prediction (+10% or more) not reached; falsifier (under +3%) not met. One
+same-hour pair on a cluster with about 3% run noise: a positive sign, not a size. Unlike the settings-only pattern at 64
+lanes on nap (`q-g1`, neutral with the offload off), the branch keeps the store, so the partial hits at 64 lanes are not
+paid for with recomputed prefixes. The larger effect is expected at 40 lanes (`q-k40`, running).
