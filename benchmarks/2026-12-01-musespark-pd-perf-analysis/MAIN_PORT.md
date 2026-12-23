@@ -16173,3 +16173,36 @@ against 1.22 s behind SP+EP; +0.63 s transfer after the forward (0.25 s for the 
 host store (the check evicts every prompt from the prefill: test shape), +0.34 s tail forward (eight hops of 46 + 58 ms
 against one 152 ms launch), +0.20 s decode steps (that SP+EP check ran the fused draft kernels, the PP one did not: a
 confound of mine, not PP).
+
+### 2026-12-23 01:12 UTC: three booked runs lost to a node scale-down; second window's plan (written before its runs)
+
+**Incident (`r-04969`, 01:06 to 01:08 UTC).** The cluster autoscaler removed CPU nodes under three client pods
+("deleting pod for node scale down" → client Job `BackoffLimitExceeded` → JobSet `Failed`, engines torn down):
+`m-spep64` and `m-spep56` 8 to 10 minutes into warm-up, `m-pp64` still compiling. Not a serving failure. Fix: my 13
+running client pods annotated `cluster-autoscaler.kubernetes.io/safe-to-evict=false` at 01:10 (my own pods in the booked
+namespace), and `ubench_port.py` now writes it on every pod template. The 24 freed chips stay idle until 02:00: a rerun
+cannot reach a timed phase in 49 minutes (boot from the saved archive about 27 minutes, warm-up about 16: the first 67
+cold prompts take 10 of them), and I do not submit runs that cannot report.
+- Left in the wave: SP+EP `m-spep64b` (warm-up since 00:59), `m-spep64f`; PP `m-pp64b`, `m-pp56` (warm-up since 01:10),
+  `m-ppt64`, `m-pp64f`, `m-ppt64f`; the six recall checks. **Cold PP boots took 63 to 70 minutes here**, so every PP run
+  except `m-pp56` will be cut by the window's end with 15 to 25 minutes of its 25-minute timed phase: read by window
+  from the export, marked as cut. Lesson: a 110-minute remainder of a window does not hold a cold PP boot + warm-up + 25
+  minutes; the next wave uses the archives.
+
+**Second window `r-86d26` (02:00 to 05:00 UTC, 128 chips), plan `ubench-muse/mphx.r-86d26.plan`, 16 runs.** Question:
+does the size of one copy onto the decode's chips set the gaps between forwards behind PP (the trace reading of 00:5x)?
+New branch `muse-main-pd-pp-comb-i` @ `bc6f2c1067` = comb-h + the copy size as a tunable
+(`SGLANG_RAIDEN_DECODE_COPY_MIB`, 256 unless set; 29 + 14 unit tests pass; not pushed).
+
+| Runs | What | Prediction | Falsifier |
+|---|---|---|---|
+| `n-spep64`, `n-pp64` | comb-h references, 64 lanes, same hour (archives from the first window) | as the first window's pair | |
+| `n-c128`, `n-c64`, `n-c64b`, `n-c32` | comb-i, copy 128 / 64 / 64 / 32 MiB (256 is `n-pp64`) | gaps of 40 ms or more between forwards, as a share of the phase, fall with the copy size; best requests/s at 64 MiB (a part costs about 100 ms of rendezvous, so 32 MiB pays 16 of them for a 130K prompt) | the gap share does not move with the size (then the wait is not behind the copy), or requests/s falls at every smaller size |
+| `k-c64`, `k-c32`, `k-c32x` | recall checks of the smaller copies (130K form at 64 and 32 MiB, 256K form at 32 MiB) | as comb-h in the same form; parts per closing 8 and 16 | any failed prompt, or cached rounds 10+ under comb-h's |
+| `n-host64`, `n-cg64`, `n-cgw64` | tree ladder at 64 lanes, matched knobs, fused draft off: unchanged tree, + bounded landing, + write-back (comb-h is `n-pp64`) | bounded landing +2% to +6% requests/s over the unchanged tree; write-back within 2% of it; the decode that keeps nothing is the step that moves the gaps | |
+| `n-pp48`, `n-spep48`, `n-pp72`, `n-spep72` | lanes on comb-h | PP's share of SP+EP rises as lanes fall | |
+
+- The smaller-copy AgentX arms run in the same wave as their recall checks (the window does not hold two cold boots in
+  sequence): they are provisional until `k-c64` / `k-c32` pass.
+- The plan stays open until 02:03 UTC and will be edited from the first window's results (fused draft on or off; which
+  trees).
