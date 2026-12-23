@@ -2462,3 +2462,20 @@ Next: the comb-h recall checks (PP 130K and 256K forms, SP+EP 128K and 256K) wit
 rate; the knobs-only pair on the unchanged tree (`mh-spep64`, `mh-pp64`); after 00:00 UTC the matched wave on comb-h. The open
 risk is known from `ndf56`: a decode that keeps nothing takes the whole prompt from the prefill every turn, so the landing
 (256-page parts, one transfer in flight) has to carry about 280K tokens a second at 2 requests/s.
+
+## AC. 2026-12-23: a second day on the buffered hand-off, and the share-of-device-time trap again
+
+1. **I repeated lesson AB.1 within a day.** A helper's device-time table (hand-off 53%) became "+25% to +45% requests/s" for the
+   buffered hand-off, and I removed three running jobs to launch it, without grepping this file or `MAIN_PORT.md` for the switch.
+   The same switch had lost 16% the day before. Rule: before deleting a running job to make room for a new lever, grep the
+   results repo for the lever's name and quote the earlier result in the prediction.
+2. **Both buffered results measure the pool, not the transport.** The 9.88 GB reserve leaves the last stage 1.02M tokens of 2.78M.
+   A boot-log fact that changes a resource by 60% is a confound to remove before the run, not a footnote after it. Rule: when a
+   switch changes the pool, the prediction states the pool, and the run starts only with the pool restored or the loss priced.
+3. **Where requests wait tells more than where device time goes.** Four counters the engines already print (`#bootstrap-req`,
+   `#inflight-req`, `#queue-req`, the decode's `#prealloc-req`) showed in ten minutes that the PP pipeline is starved by the
+   hand-over to the decode (4.9 s + 3.0 s a request against 0.8 s + 0.7 s). Rule: read the queue ledger of both engines first; a
+   device-time breakdown only after the queue in front of that device is known to be non-empty.
+4. **Credentials expire mid-window.** The ADC died at 04:00 UTC, an hour before the end; the live bench log of the last recall
+   check was lost. Rule: check the token's age before a booked window and ask for a fresh one if it will not outlast it; make
+   recall-check runs upload their bench log to the bucket.

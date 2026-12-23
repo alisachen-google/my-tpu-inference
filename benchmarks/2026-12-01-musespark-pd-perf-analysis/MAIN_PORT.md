@@ -16502,3 +16502,32 @@ Verdicts on the predictions logged before the wave:
 - Only `n-c32` is outside the PP pair's own spread (2.1%); the 64 and 16 MiB sizes and the PP fused-draft gain are signs.
 
 PP's prefill in every row: 8.2K to 9.1K new tokens/s, 16 to 24 requests in bootstrap (SP+EP 1.5 to 2.0), found 95.7% to 95.9%.
+
+### 2026-12-23 05:11 UTC: buffered hand-off runs: −33% / −41% at 1P:1D, but the run tested a third of the chip pool, not the hand-off; window closed
+
+| Run | Setup | tok/s per chip | Requests/s | p90 / p50 | TTFT mean (s) | Prefill chip pool (tokens) | Prefill new tokens/s | Decode rows | Prediction | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `n-pp64`, `n-pp64b` | PP lockstep (pair mean) | 25,375 | 1.416 | 83.8 / 119.6 | 25.7 | 2,784,512 | 8.2K to 8.4K | 11.0 | control | |
+| `b-pp64` | PP buffered hand-off | 16,926 (−33.3%) | 0.837 (−40.9%) | 129.7 / 191.2 | 64.0 | 1,021,696 | 5.7K | 5.2 | +25% to +45% requests/s | **failed** |
+| `b-p1d2` | PP buffered, 1P:2D, 128 lanes | cut by the window end 96 s into the timed phase | | | | 1,021,440 | 14.3K (last 900 s of warm-up, prefill queue 39) | | 3.0 requests/s or more | not testable |
+| `kb-buf` | recall check, buffered | ran to its end about 04:40; the score is lost (the bench log is read from the pod; credentials expired 04:00) | | | | | | | 525 to 532 | not scored |
+
+- **Why `b-pp64` lost (measured):** the 9.88 GB reserve comes out of every stage's KV budget and the pool is the minimum over
+  stages; the last stage (draft model and head) had 2.78M tokens and is left with 1.02M, room for 7 of the 16 running prompts.
+  Found on chips a step 278 tokens against 2,933; prefill queue 14.6 and bootstrap 53; decode 5.2 rows. I had flagged this as an
+  open concern at 03:18 and the reserve was already in the 2026-12-22 15:30 entry. So neither yesterday's −16% nor today's −33%
+  measures the transport; both measure a smaller pool. The transport stays **untested at equal pool**.
+- **One usable number from `b-p1d2` (estimate grade: warm-up, cooling cache, 1M pool):** with its queue full (39 waiting) the
+  buffered PP prefill computed 14.3K new tokens/s at 4.0 steps/s and 3,568 tokens a step, 1.7x the 8.2K to 8.4K of the starved
+  lockstep runs. That is the first reading of this prefill under saturation; GLM's is 30.2K served.
+- To test the transport properly: cut the reserve (`SGLANG_TPU_PP_BUFFERED_SEND_DEPTH=1`, fewer posted receives, the hand-off in
+  bf16) and move layers off the last stage (`SGLANG_PP_LAYER_PARTITION`) until the pool is back at 2.78M or more; state the pool
+  in the prediction.
+
+**Code ready for the next wave (local, not pushed):** branch `muse-main-pd-pp-covered-offer` @ `56c1b91366` (worktree
+`wt-pd-ppcov`): a PP stage drops a store offer its own cache covers, without a vote, as the TP prefill does. New test file 22
+passed; the nine existing files of the touched modules pass as on the base tree. Needs the forced-recall check before AgentX.
+
+**Window accounting (`r-86d26`, 128 chips, 02:00 to 05:00 UTC):** 15 runs; 11 with a result, 1 undetermined (`k-c32x`), 1 cut
+(`b-p1d2`), 1 not scored (`kb-buf`), 1 confounded (`b-pp64`). Three runs deleted at 02:46 to make room for the buffered runs
+(`n-host64`, `n-p1d3`, `n-c128`); in hindsight `n-p1d3` (lockstep 1P:3D) was the more informative use of those chips.
