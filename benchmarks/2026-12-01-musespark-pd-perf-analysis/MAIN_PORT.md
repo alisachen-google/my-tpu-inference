@@ -16950,3 +16950,41 @@ its cap). PP's case is `q-kb80` at or above it; no falsifier (reference run).
 | `q-s80b` | SP+EP matched (reference, replicate) | within 7% of `q-s80` | |
 | `q-kb80m` | keep + buffered, no transfer-slot limit (`M_MT=0`), prefill 32 running | requests/s at or above `q-kb80` (2.80) by 5% to 10%; waiting for pre-allocation under 1 | more than 5% under 2.80, or errors |
 | `q-kbc80` | keep + buffered + covered-offer `c45bc6b5f1`, same two settings | bootstrap mean a third lower than `q-kb80m`; requests/s 3% to 8% above it; found share within 1 point | errors, stale pushes, found share down 2 points |
+
+### 2026-12-23 14:11 UTC: what limits the PP prefill in `q-kb80` against SP+EP `q-s80` (helper analysis, scripts in `tmp/pfbound2/`; M measured, E estimated; one run each)
+
+**The PP pipeline is under-fed, not slow.** Each stage computes 48.5% of the time (M); the SP+EP prefill computes 83.4% (M)
+and 96% of the time it has a request, PP 53%.
+
+| Prefill, timed phase | `q-kb80` | `q-c80` | `q-s80` |
+|---|---|---|---|
+| forward compute, % of wall (M) | 48.5 | 39.1 | 83.4 |
+| idle, % (M) | 33.7 | 9.0 (plus 51.1 in the lockstep wave program) | 15.2 |
+| new tokens/s (M) | 17,018 | 13,380 | 18,278 |
+| kernel cost, µs per token (M) | 28.5 per stage | | 45.6 |
+
+- Kernel: PP8 has about **1.6x the token capacity of SP+EP at equal utilisation** (E from the two costs above).
+- Buffered hand-off: no waves; a micro-batch takes 1,156 ms through the pipeline (803 compute + 353 waits); hand-off
+  8 ms within a chip, 18 to 24 ms across chips; 5.55 micro-batches in flight of 8 (at 8 for 34% of the time).
+- Stage 0 idle 49.7% of wall: engine queue empty with requests in bootstrap 15.4; work admitted but not launched 15.5 (9.0
+  with the chip pool 85% full or more); 8 micro-batches in flight 10.8; no request anywhere 8.0.
+
+Time before the first token, `q-kb80` (M, 2,260 requests joined), mean / p90 s: wait for decode pre-allocation 4.68 / 15.6;
+pre-allocated to leaving bootstrap 1.85 / 6.0; leaving bootstrap to first chunk 3.32 / 6.0; first chunk to first token
+1.86 / 3.2; TTFT 11.72 / 25.9. `q-s80`: engine queue 4.04 (M), transfer 0.62 (M), TTFT 6.03.
+
+- The pre-allocation wait is the 12 transfer slots: while any request waits, the slots are full in 98% of decode lines. On
+  `q-s80` only 4% of decode lines have waiters.
+- Bootstrap after pre-allocation is the store offer: no offer (59% of requests) 0.17 s; offer decided "held", nothing
+  pulled (32%) 3.91 s; pull (8%) 5.87 s.
+
+| # | Loss against `q-s80` | TTFT s | requests/s (E, upper bound: 1 s of mean TTFT = 0.08) | Change |
+|---|---|---|---|---|
+| 1 | Decode transfer slots | 4.68 | up to +0.38 | setting (`q-kb80m`) |
+| 2 | Store-offer vote in bootstrap | 1.85 | +0.14 | covered-offer branch (`q-kbc80`) |
+| 3 | Pipeline latency and slower transfer (release consensus, send) | about 2.4 | +0.19 | code: `scheduler_pp_mixin.py:992`, `PPBufferedHandoff._send` |
+| 4 | Admitted work not launched (loop size 8, pool waits) | 1.51 | +0.11 | `pp_async_batch_depth`, untested with the buffered hand-off |
+| 5 | Recompute | | at most +0.05 | weak evidence |
+
+1 and 2 together: 3.34 requests/s (E), above `q-s80`'s 3.239. Both are in the wave now running. Not verified: the
+`q-c80` wave split; hand-off internals (their lines are not in the diag filter); `q-s80`'s per-request split.
