@@ -16661,3 +16661,15 @@ PP, comb-ix `abc8fe21ce`, 64 lanes, cap 16, 1,228 s, draft off, 32 MiB copies, n
 tokens held, 9 pages received each). No traceback or assertion on either engine. Prediction (0 failed, 525 to 545, "holds"
 lines) held; the score sits at the earlier decode-keeps value (556 to 558), above the band I wrote. Rounds took 142 to 146 s
 against 155 s for the computing round. `k-keep` (branch `f671554b98`, offload on) submitted on the default cluster next.
+
+### 2026-12-23 07:56 UTC: `g-ctl`: PP at 1P:2D, matched setup, default cluster (measured, one run, `j-8d043f92-f68b-4ac0-9d3b`)
+
+64 lanes, cap 16, 1,530 s, 12 chips counted: **1.916 requests/s, 21,336 tok/s per chip**, interactivity p90/p50 210.0/315.0,
+TTFT mean/p90 15.1/29.7 s, 2,931 requests, 0 errors. Prediction (1.6 to 2.0 requests/s, decodes below their cap) held.
+
+- The decodes are never at their cap (running mean 4.3 of 16; 0.0% of the phase at cap). **52.4% of the phase requests wait
+  for pre-allocation while the decode has empty rows, and in 51.6% the 12 transfer slots are full**: 37% of the decode's row
+  capacity stands empty for that reason. At 1P:2D the slot limit and the whole-prompt transfer are the gate, which they were
+  not at 1P:1D (nap wave above). In transfer mean 10.3, waiting for pre-allocation 5.3.
+- So this is the layout where GLM's pattern (no slot limit, tail-only transfer) is predicted to pay; `q-glm` against `q-ctl`
+  on nap is that test. Same-cluster reference for the GLM-pattern run on this cluster is lost (`g-glm2` preempted).
