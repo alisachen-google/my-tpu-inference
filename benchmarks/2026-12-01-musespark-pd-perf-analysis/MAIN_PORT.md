@@ -17054,3 +17054,22 @@ Asked a helper to implement it; it stopped before changing code, with a probe on
   `common.py`: not small, and it loses mid-prefill sharing. **Not pursued.** The lever left on this loss is the hold itself
   (2.5 s against 0.62 s): all eight senders plus the release decision travelling down the pipeline; `q-kb80w6` tests the
   sender side.
+
+### 2026-12-23 16:14 UTC: the wave moved: nap lost its own quota at 16:00 UTC, the default cluster has free nodes again
+
+- nap: the ubench queue's nominal quota went from 256 to 0 at 16:00 UTC (as on 2026-12-22); cohort 612 of 615 reserved.
+  A run there now borrows ahead of other people's lower-priority jobs, so I withdrew `q-kb80m2` and `q-kb80w6` before
+  they started and kept one run, `q-kb80d3` (quota reserved, depth 3; its reference is `q-kb80m`, 15:22, sign only).
+- Default cluster: 22 of 39 single-host nodes free, SSD quota 3,786 GB free; same 1P:2D 80-lane wave there (900 s,
+  Hyperdisk volumes, 16 chips a job, 64 in all), predictions as in the 15:57 table, plus the SP+EP reference:
+
+| Run | Job | Setup |
+|---|---|---|
+| `g-m80` | `j-362fd6d2-9c46-466c-b265` | PP `4936a4b42f`, no slot limit, 32 running (control) |
+| `g-d80` | `j-dd649fc9-2ab4-4862-83f0` | + `--pp-async-batch-depth 3` |
+| `g-w80` | `j-f6223e09-1f0f-4d78-bc0b` | + 6 coordinating threads on the decodes |
+| `dry-gs` | `j-b0eb7d06-57fa-40d5-845d` | SP+EP matched (cold compile, saves an archive). Prediction: PP control at 80% to 90% of it in requests/s |
+
+- Mistake: I passed `DC_DRY=1` and `DC_RX` to `matched.sh`, which sets both itself (`DRY=1`, `CCFROM=<job id>`): two
+  "dry" renders were submitted as real jobs. The SP+EP one is the run I wanted and stays (hence its name); the PP one
+  (`j-38942155-fe34-43e9-bb3a`, no archive) was deleted after a minute and resubmitted with the archive.
