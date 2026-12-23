@@ -16885,3 +16885,16 @@ falsifier: under +3% requests/s and under +10% interactivity.
 | `q-c80` | 1P:2D, 80 lanes (40 a decode) | comb-ix control | 2.0 to 2.3 requests/s | |
 | `q-kb80` | 1P:2D, 80 lanes | combined `4936a4b42f`: the layout where the prefill is the limit and each decode's pool fits its conversations | +30% requests/s or more on `q-c80`; stage wait share down; over 85% of turns find their prefix | under +10%, errors |
 | `k-kbc` | 1P:1D recall check | `muse-main-pd-pp-keep-buf-cov` @ `c45bc6b5f1` (adds the covered-offer change; unit tests 22/15/66/26/86/59/52 passed) | 0 failed, 520 to 570 of 720, "holds" lines, `recall_filtered_offers` above 0 | a failed prompt, under 515 |
+
+### 2026-12-23 12:30 UTC: `g-kb1`: combined tree at 1P:1D, 64 lanes, default cluster (measured, one run, `j-19bf5e13-f0f9-4129-895c`)
+
+| Run | Timed (UTC) | Tree | requests/s | tok/s per chip | p90/p50 | TTFT mean/p90 | bootstrap | decode rows | waiting pre-allocation |
+|---|---|---|---|---|---|---|---|---|---|
+| `g-c1` | 10:24 to 10:50 | control | 1.602 | 28,224 | 129.9/156.7 | 21.1/40.6 | 28.7 | 11.1 | 17.6 |
+| `g-keep1` | 10:27 to 10:52 | keep | 1.716 | 30,534 | 135.3/158.4 | 18.1/35.9 | 26.2 | 11.5 | 14.0 |
+| `g-kb1` | 12:00 to 12:26 | keep + buffered hand-off | 1.661 | 29,597 | 122.9/149.5 | 19.7/40.2 | 26.2 | 11.7 | 14.9 |
+
+`g-kb1` against `g-c1`: +3.7% requests/s, +4.9% tok/s per chip, −5% interactivity; against `g-keep1`: −3%. Prediction
+(+25%) **failed**, falsifier (under +10%) met. At 1P:1D with 64 lanes the decode is the gate (bootstrap 26, 15 waiting for
+pre-allocation), so a faster prefill pipeline has nowhere to send: the buffered hand-off adds nothing here. Pool 2,807,040,
+0 errors, no allocation error after the warm-up started. Its test is the prefill-bound layout (`q-kb80` against `q-c80`).
