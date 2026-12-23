@@ -16102,3 +16102,74 @@ Time-weighted (`perreq/decstate2.py`, every second, same two runs):
   the stall share above 10%). Honest expectation now: comb-h removes the decode's own restores and its 318 device-to-host
   copies a minute, but lands the whole prompt through the same pool writes every turn, so the stall share may not fall.
   Read first in the results: `index_copy` share of the decode's device time, time above the median, seconds on a row.
+
+### 2026-12-23 00:54 UTC: why the same decode is slower behind the PP prefill (trace + code, pair `mh-spep64` / `mh-pp64`)
+
+User's question. Same tree `f2eaf5ec5e`, same knob values, 64 lanes cap 16, fused draft kernels off on both. One decode device
+each, 1,380 s, exact runs (a program runs from the later of its launch and the end of the program before it):
+`perreq/gapacct.py`, `perreq/gapclass.py`, `perreq/stallctx.py`.
+
+| Decode device time | SP+EP | PP | PP − SP+EP |
+|---|---|---|---|
+| Forward programs | 83.7% | 67.6% | −16.1 points |
+| Post-step programs | 9.1% | 8.6% | −0.5 |
+| Draft / verify step programs | 2.1% | 3.8% | +1.7 |
+| Pool writes (`index_copy`) | 0.7% | 2.3% | +1.6 |
+| Draft state of a joining row (`spec_ops_L102`) | 0.0% | 0.9% | +0.9 |
+| No program running | 4.0% | 16.1% | **+12.1** |
+| Forwards run | 81,791 | 70,577 | −13.7% |
+| Mean full-batch forward (16 rows) | 17.19 ms | 17.42 ms | +1.3% |
+
+| Gaps of 40 ms or more between two forwards | SP+EP | PP |
+|---|---|---|
+| All | 479 gaps, 45.0 s, 3.3% of the phase | 1,050 gaps, 247.2 s, **17.9%** |
+| In a step where a request joins the batch | 175 gaps, 14.0 s, 1.1% | 525 gaps, 143.1 s, **10.4%** (mean 273 ms) |
+| No request joins | 304 gaps, 31.0 s, 2.2% | 525 gaps, 104.1 s, **7.5%** (mean 198 ms) |
+| Of the gap time, no program running | 26.3 s | 164.6 s |
+
+One gap on the PP decode (21:46:48.266, ms from the forward's start): forward 0 to 17.5; **nothing runs from 17.7 to 400**;
+`index_copy` 400 to 554; `spec_ops_L102` 554 to 695 (launched at 401, queued); next forward at 699. Normal period 19 ms.
+
+**The forward is the same program at the same speed. The decode loses 14.6 points of the phase between forwards**, and the
+code says what it does there that the SP+EP decode does not (read by an agent, file:line in tree `f2eaf5ec5e`; the three I
+rely on most I had written or measured before):
+
+1. **This decode keeps finished requests; the SP+EP decode does not.**
+   `decode_dram_offload/dram_offload_hooks.py:436-444`: `if not SGLANG_RAIDEN_PIPELINE_TRANSFER: req.skip_radix_cache_insert = True`.
+   - At a new request's pre-allocation it evicts a finished one through write-back: a device-to-host copy of about a prompt,
+     and the scheduler thread waits for it (`unified_radix_cache.py:4482-4487`, `ack.finish_event.synchronize()`; first
+     a device sync, `kv_free_fence.py:370-372`). Counters, one minute: "DMA reads deferred 211" against 0; "forwards formed
+     2666, 142 after the previous one finished" against "2741, 4".
+   - When the session's next turn joins the batch it restores the kept prefix from its host cache as **one** native
+     host-to-device copy (`decode_hicache_mixin.py:233-305`, `raiden_transfer.py:269-278`, `self._mgr.h2d(...)`):
+     about 0.5 GiB a rank for 130K tokens.
+2. **How the KV arrives.** Behind SP+EP: chunks of 8,192 tokens while the prefill computes (`raiden/common.py:160`,
+   `receiver.py:506`, one `engine.start_read` a chunk; the loaded prefix is sent early,
+   `hooks/early_send_loaded_prefix.py`), tens of MiB a copy. Behind PP: nothing moves until all eight stages have announced
+   (`pool_transfer.py:2476`), then the closing transfer carries the whole remaining prompt as one native transfer
+   (`pool_transfer.py:2224-2288`); early send is off (`hooks/early_send_load_back.py:29`, `pp_size == 1`).
+   Why not the same path: stages are cut by layer and decode ranks by head, so the pages are resharded
+   (`pool_spans.py:653-690`), and an fp8 draft page packs two heads into one word, which cannot be split
+   (`pool_spans.py:544-551, 682-683`): the draft KV is bf16 behind PP (`agentic.py:258-260`).
+3. **Why a large copy stops the steps.** Every decode step feeds small inputs from the host (verify plan, relay values:
+   `future_map.py:29-36`, `values.to(device, non_blocking=True); buf.index_copy_(...)`). They queue behind a copy in
+   flight: the 154 ms `index_copy` in the trace is that wait (inferred from the code and the trace; no line logs it).
+4. Draft: bf16 draft KV is twice the bytes for the draft programs (+1.7 points, part of it queueing). The store of the
+   prefill's pushes is host memory only (`stage_pool_builder.py:7-10`): no device time.
+
+**Chain to the result:** 14.6 points between forwards → a row's tok/s −15% at 16 rows → a request 24% longer on a row, 7%
+fewer rows running → 1.607 against 2.108 requests a second.
+
+**What comb-h changes, and what it does not:** it removes item 1 whole (the decode frees at finish behind either prefill)
+and cuts item 2's copy to 256 MiB parts, one at a time; but every cached turn now lands the whole prompt, and a 256 MiB
+part is still about 8 times an SP+EP chunk (about 105 ms a copy at the measured 2.4 GiB/s against 13 ms). If the gaps stay,
+the next step is the copy's size, not its count: receive into host staging and move it onto the chips in pieces the size of
+an SP+EP chunk (no rendezvous per piece), or a smaller `DECODE_COPY_BYTES`. Read in the booked runs: gaps of 40 ms or
+more as a share of the phase (target: SP+EP's 3.3%), with and without a joining request.
+
+From the agent's phase breakdown of one cached 130K turn (`w8kvch`, comb-h; `perreq/cachedturn_phases.py`): 2.79 s
+against 1.22 s behind SP+EP; +0.63 s transfer after the forward (0.25 s for the eight stages to announce, 0.43 s for two
+256-page parts and a remainder, half of each part's 205 ms is rendezvous), +0.38 s recall of the prefix from the decode's
+host store (the check evicts every prompt from the prefill: test shape), +0.34 s tail forward (eight hops of 46 + 58 ms
+against one 152 ms launch), +0.20 s decode steps (that SP+EP check ran the fused draft kernels, the PP one did not: a
+confound of mine, not PP).
