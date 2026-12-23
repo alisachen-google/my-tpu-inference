@@ -16921,3 +16921,32 @@ pre-allocation), so a faster prefill pipeline has nowhere to send: the buffered 
 `q-s80` (submitted 12:37 UTC): **SP+EP at 1P:2D, 80 lanes**, matched setup, the reference for `q-kb80` and `q-c80` in the
 prefill-bound layout. Prediction: 2.2 to 2.8 requests/s (the SP+EP prefill at 64 lanes 1P:1D served 2.09 with the decode at
 its cap). PP's case is `q-kb80` at or above it; no falsifier (reference run).
+
+### 2026-12-23 13:50 UTC: 1P:2D, 80 lanes: the buffered hand-off pays where the prefill is the limit; SP+EP still ahead (nap, timed phases overlap 13:27 to 13:45, measured, one run each)
+
+| Run | Setup | requests/s | tok/s per chip (12) | p90/p50 | TTFT mean/p90 | bootstrap | prefill queue | decode rows | waiting pre-allocation |
+|---|---|---|---|---|---|---|---|---|---|
+| `q-s80` | SP+EP matched | 3.239 | 32,094 | 183.8/271.7 | 6.0/18.5 | 22.1 | 18.5 | 6.0 | 0.2 |
+| `q-c80` | PP control | 2.274 | 22,310 | 188.8/276.1 | 18.9/42.9 | 25.3 | 18.3 | 4.7 | 5.2 |
+| `q-kb80` | PP keep + buffered `4936a4b42f` | 2.797 | 26,814 | 186.7/284.9 | 11.4/25.2 | 22.5 | 15.8 | 5.1 | 6.8 |
+| gain of `q-kb80` on `q-c80` | | **+23.0%** | **+20.2%** | −1.1% / +3.2% | **−40% / −41%** | | | | |
+| share of SP+EP: control, combined | | 70%, **86%** | 70%, **84%** | 103%, 102% | 3.2x, 1.9x | | | | |
+
+- `q-kb80`: predicted +30% requests/s or more, measured +23%; the falsifier (under +10%) is not met. Three times nap's
+  spread, 0 errors, pool 2,807,040, found share 94.7% (control 95.0%). **First PP change today with a throughput gain
+  clearly outside the noise.**
+- PP is still at 86% of SP+EP in this layout. What `q-kb80` still carries: 22.5 requests in bootstrap (the store-offer
+  vote) and 6.8 waiting for pre-allocation with decodes at 5 rows of 16 (the 12 transfer slots: the branch runs did not
+  lift the limit, the settings-only pattern did).
+- SP+EP at 1P:2D with 80 lanes (32,094 tok/s per chip at p90 183.8, TTFT 6.0 s) is itself a strong high-interactivity point.
+- `k-kbc` (tree `c45bc6b5f1`, keep + buffered + covered-offer): **0 failed, 567 of 720**, the same answers as `k-kb`;
+  161 pushes stored, 0 stale, 119 recalls all found; no traceback. The check's offers all add more than 50K, so the
+  covered-offer drop itself is not exercised by it; the AgentX audit (found share, stale, filtered offers) is its test.
+
+**Next wave (nap, 1P:2D, 80 lanes, 900 s; predictions):**
+
+| Run | Tree / setup | Prediction | Falsifier |
+|---|---|---|---|
+| `q-s80b` | SP+EP matched (reference, replicate) | within 7% of `q-s80` | |
+| `q-kb80m` | keep + buffered, no transfer-slot limit (`M_MT=0`), prefill 32 running | requests/s at or above `q-kb80` (2.80) by 5% to 10%; waiting for pre-allocation under 1 | more than 5% under 2.80, or errors |
+| `q-kbc80` | keep + buffered + covered-offer `c45bc6b5f1`, same two settings | bootstrap mean a third lower than `q-kb80m`; requests/s 3% to 8% above it; found share within 1 point | errors, stale pushes, found share down 2 points |
