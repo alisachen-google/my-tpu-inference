@@ -16478,3 +16478,27 @@ transfer path cannot deliver faster.
 **Next wave (needs chips):** (1) coordinating workers 6 + 32 MiB copies + 24 slots against a same-hour PP pair; prediction to be
 written with the wave. (2) Drop covered offers on the PP prefill as the TP prefill does (unit tests, then the recall check).
 (3) Cached prefix during the prefill: largest piece, highest risk for KV on the decode; last.
+
+### 2026-12-23 04:14 UTC: second phx window, the PP rows complete: PP pair at 67% of SP+EP; copy size best at 32 MiB (+8% to +9%); fused draft +4% to +5%
+
+Measured, phx (`r-86d26`), 64 lanes, cap 16, 1,500 s, one run each. Changes are against the mean of the PP pair
+(`n-pp64`, `n-pp64b`: 25,375 tok/s per chip, 1.416 requests/s; the pair differs by 2.1% and 0.6%). SP+EP pair mean: 37,802, 2.094.
+
+| Run | Setup | tok/s per chip | Requests/s | p90 / p50 | TTFT mean (s) | Decode rows | Waiting for pre-allocation | In transfer | 16-row lines under 0.8 of the median |
+|---|---|---|---|---|---|---|---|---|---|
+| `n-pp64` | PP, 256 MiB copies | 25,111 | 1.411 | 83.6 / 117.5 | 26.2 | 11.0 | 13.5 | 6.5 | 29% |
+| `n-pp64b` | PP, 256 MiB copies | 25,639 | 1.420 | 84.0 / 121.6 | 25.1 | 11.1 | 12.6 | 6.7 | 28% |
+| `n-pp64f` | PP, fused draft | 26,503 (+4.4%) | 1.492 (+5.4%) | 91.7 / 130.0 | 23.9 | 10.3 | 13.8 | 7.8 | 26% |
+| `n-c64` | PP, 64 MiB copies | 26,487 (+4.4%) | 1.496 (+5.7%) | 98.2 / 133.9 | 23.6 | 10.3 | 13.7 | 8.0 | 20% |
+| `n-c32` | PP, 32 MiB copies | 27,448 (+8.2%) | 1.543 (+9.0%) | 129.1 / 154.0 | 22.9 | 9.4 | 16.2 | 9.4 | 8% |
+| `n-c16` | PP, 16 MiB copies | 25,797 (+1.7%) | 1.454 (+2.7%) | 135.5 / 173.4 | 26.3 | 8.4 | 20.9 | 10.3 | 7% |
+
+Verdicts on the predictions logged before the wave:
+- PP comb-h at 78% to 88% of SP+EP requests/s: **failed** (67.6%; tok/s 67.1%).
+- Fused draft +3% to +8% on each arm: **held** (SP+EP +3.4% tok/s, +4.8% requests/s; PP +4.4%, +5.4%; one run against a pair each).
+- Stalled share falls with the copy size, best at 64 or 32 MiB: **held** (29% → 20% → 8% → 7%; best throughput at 32 MiB). At 16 MiB
+  the transfers take longer (10.3 in transfer, 20.9 waiting) and the decode runs 8.4 rows: the copies no longer stall the steps,
+  the transfer path starves them.
+- Only `n-c32` is outside the PP pair's own spread (2.1%); the 64 and 16 MiB sizes and the PP fused-draft gain are signs.
+
+PP's prefill in every row: 8.2K to 9.1K new tokens/s, 16 to 24 requests in bootstrap (SP+EP 1.5 to 2.0), found 95.7% to 95.9%.
