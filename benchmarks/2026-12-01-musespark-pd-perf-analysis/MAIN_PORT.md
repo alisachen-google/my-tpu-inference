@@ -16439,3 +16439,42 @@ before 05:00) as the repeat on the matched tree; expectation now: no gain at 1P:
 conversations ≈ 4.7M tokens against a 6.6M pool), for both arms or as the one difference if the user agrees; (3) chunk policy and
 hand-off once the pipeline is fed; (4) kernel: 150 ms against GLM's 67 ms for a 4,096-token step at a 140K prefix (estimate from the
 fit) caps a full pipeline near 27K to 29K new tokens/s.
+
+### 2026-12-23 03:58 UTC: second phx window, first results: PP at 68% of SP+EP; 32 MiB landing copies +7% to +9% and they expose the transfer-slot gate
+
+Measured, phx (`r-86d26`), 64 lanes, cap 16, 1,500 s, one run each; trees comb-h `ccba159c74` and comb-ix `abc8fe21ce`.
+
+| Run | Setup | tok/s per chip | Requests/s | p90 / p50 | TTFT mean (s) | Decode rows | Waiting for pre-allocation | 16-row lines under 0.8 of the median | Prediction | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `n-spep64` | SP+EP | 37,843 | 2.098 | 143.4 / 158.4 | 10.3 | 11.6 | 1.4 | 2% | reference | |
+| `n-spep64b` | SP+EP | 37,760 | 2.090 | 141.4 / 159.5 | 10.1 | 11.7 | 1.4 | 3% | reference | repeats within 0.4% |
+| `n-spep64f` | SP+EP, fused draft | 39,106 (+3.4%) | 2.194 (+4.8%) | 148.6 / 169.0 | 9.2 | 11.4 | 1.4 | 3% | +3% to +8% | held (one run against two) |
+| `n-pp64b` | PP, 256 MiB copies | 25,639 (67.8% of SP+EP) | 1.420 (67.8%) | 84.0 / 121.6 | 25.1 | 11.1 | 12.6 | 28% | 78% to 88% of SP+EP | **failed** |
+| `n-c32` | PP, 32 MiB copies | 27,448 (+7.1% on `n-pp64b`) | 1.543 (+8.7%) | 129.1 / 154.0 | 22.9 | 9.4 | 16.2 | 8% | gap share falls with copy size | held for the stalls; one pair, sign only |
+
+Recall checks of the copy sizes (comb-ix): `k-c16` 529 and `k-c64` 527 of 720, 0 failed prompts (band 525 to 532: held).
+`k-c32x` (256K form, 32 MiB): cached rounds 99 of 216 (45.8%), computed round 31 of 72, 0 failed prompts, wrong of stated 6.6%;
+51% of the asked answers were not stated (the output ends in the reasoning), in the computed round as in the cached ones. No
+256K run of comb-h exists on phx, so the falsifier cannot be applied: **undetermined**, no sign of damaged KV, needs a 256K control.
+
+**What the 32 MiB run shows.** The decode's stalled lines fall from 28% to 8% and a row at 16 rows gains 14% (120.9 → 137.3 tok/s),
+but the decode then runs fewer rows (9.4 against 11.1) with more requests waiting for pre-allocation (16.2 against 12.6): the
+transfer path cannot deliver faster.
+
+**The gate, from the code and the first-window logs (helper; extracts in `tmp/xfer-gate/`):**
+- A request leaves the prefill's bootstrap once every decode rank has asked for its KV; the decode asks after reserving pages and
+  taking a transfer slot (`decode.py:2021-2036`). In `m-pp56` all 12 slots (`SGLANG_DECODE_MAX_TRANSFER_REQS`) are taken in 75% of
+  the lines with a request waiting; SP+EP 0.8%. A PP request holds a slot 5.4 s (measured: 8.3 in transfer at 1.54 requests/s).
+- The PP prefill sends nothing before it ends (early parts off; the decode refuses them with the radix cache the offload needs,
+  `pool_transfer.py:806-816`), then 2.7 serial transfers a request, each seated by one coordinating thread on decode rank 0
+  (115 to 234 ms a 256-page part, 13 sampled events) and started from the decode scheduler's poll. SP+EP pulls all but the last
+  piece during the prefill, rank to rank, without a controller.
+- Rooms with a store offer wait 3.19 s in bootstrap (602 rooms) for three rounds of stage votes; 87% pull nothing. The TP prefill
+  drops a covered offer on arrival (`dram_offload_channel.py:958-971`).
+- Decode stall: 0.30 ms a landed page (r 0.95), 277 of 1,380 s. Smaller parts shorten each stall.
+- `SGLANG_RAIDEN_PIPELINE_COORD_WORKERS` (default 1; GLM runs 6) adds coordinating threads; three seats of 3,072 pages each
+  (`pool_transfer.py:701-704`, `:2423`) are charged whatever the part's size.
+
+**Next wave (needs chips):** (1) coordinating workers 6 + 32 MiB copies + 24 slots against a same-hour PP pair; prediction to be
+written with the wave. (2) Drop covered offers on the PP prefill as the TP prefill does (unit tests, then the recall check).
+(3) Cached prefix during the prefill: largest piece, highest risk for KV on the decode; last.
