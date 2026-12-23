@@ -16729,3 +16729,9 @@ this form. 162 store pushes stored, 0 stale; 119 recalls, all found at admission
 decode's log has no periodic copy-ahead activity. With `k-keep` (532 of 720, every prefix held) both paths of the branch
 are checked at 130K: **the branch is cleared for AgentX runs.** Not checked: 256K prompts, two decodes with routing, a
 sub-agent sharing a prefix with a running request.
+
+**2026-12-23 09:16 UTC, default cluster, 1P:1D, 64 lanes, cap 16, 1,500 s (predictions):** `g-keep1` = keep branch `f671554b98`
+(offload on, decode keeps on chips), compile archive from `j-8b6f4c15-f683-403e-8e97`; `g-c1` = comb-ix control (cold
+compile). Prediction: `g-keep1` +10% requests/s or more on `g-c1`, over half of requests find their prefix on the decode,
+decode stalled 16-row lines down, store pushes and recalls at the control's level, 0 errors. Falsifier: under +3%, errors,
+or the store's found share down by more than 2 points.
