@@ -16607,3 +16607,10 @@ the offload off**; keeping prefixes with the offload on needs code. Launcher add
 
 Cost known in advance: without the offload the prefill loses its store on the decode's host (found share −1 to −2 points;
 the 2026-12 off-run was −4.1% at 1P:1D). 64 lanes at 1P:2D = 32 conversations a decode ≈ 4.7M of 6.6M tokens (1.4x; GLM has 4.3x).
+
+Submitted 06:07 UTC: `g-ctl` = `j-8d043f92-f68b-4ac0-9d3b`, `g-kv` = `j-5ec0518b-6e54-4e9f-a16d`, `g-glm` = `j-234ec02e-5556-47da-9d9d`.
+`g-glm` never started: three of its four model volumes failed with `QUOTA_EXCEEDED: Quota 'HDB_TOTAL_GB'` (the region's
+Hyperdisk quota, 219,902 GB, is full; the pod only says "VolumeBinding ... context deadline exceeded", the cause is in the volume
+claim's events). Deleted at 06:26 and resubmitted as `g-glm2` = `j-c35d7f5f-3073-43cd-8815` on `premium-rwo:640Gi` (SSD quota
+had 2,986 GB free); by then no whole node was free, so it waits in the queue and will start later than its control: the
+`g-glm2` against `g-ctl` comparison is same-day, not same-hour.
