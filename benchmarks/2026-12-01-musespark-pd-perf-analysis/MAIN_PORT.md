@@ -16632,3 +16632,23 @@ had 2,986 GB free); by then no whole node was free, so it waits in the queue and
 | `q-ctl` | 1P:2D, 64 lanes, cap 16, comb-ix | matched PP setup | 1.6 to 2.0 requests/s; decodes below their cap | |
 | `q-glm` | same | GLM pattern, settings only: offload off, decode keeps, no host tier, no slot limit, 6 coordinating threads, prefill 32 running (cold compile: may be cut by the 120-minute limit; then the warm-up window and the archive are what it gives) | +25% requests/s or more on `q-ctl`; pages landed p50 under 50; TTFT mean under 10 s | under +10%, p50 pages over 100, failed requests |
 | `k-keep` | 1P:1D recall check, 130K growing, six rounds, branch `f671554b98` | decode keeps on chips with the offload on | 0 failed prompts; 525 to 545 of 720; "this decode holds" lines in rounds 2 to 6; decode `hicache_backup_tokens_total` 0; stage push/landing counters present | a failed prompt, under 515, no "holds" line, or a non-zero backup counter |
+
+### 2026-12-23 07:20 UTC: nap wave result: six coordinating threads and 24 transfer slots do nothing at 1P:1D cap 16 (measured, one run each)
+
+PP, comb-ix `abc8fe21ce`, 64 lanes, cap 16, 1,228 s, draft off, 32 MiB copies, nap, same two hours.
+
+| Run | Setup | tok/s per chip | requests/s | gain in requests/s on the control mean | p90/p50 | TTFT mean | decode in transfer | waiting pre-allocation |
+|---|---|---|---|---|---|---|---|---|
+| `p-c32a` | control | 25,857 | 1.523 | | 111.0/143.9 | 21.6 | 8.3 | 12.8 |
+| `p-c32b` | control | 27,626 | 1.645 | | 128.0/151.5 | 19.5 | 8.4 | 13.4 |
+| `p-w6` | 6 coordinating threads | 26,269 | 1.554 | −1.9% | 108.9/138.2 | 21.0 | 8.1 | 13.1 |
+| `p-w6s24` | 6 threads + 24 slots | 26,588 | 1.591 | +0.4% | 112.4/142.2 | 20.1 | 9.6 | 10.1 |
+
+- Control mean 26,742 tok/s per chip, 1.584 requests/s; the two controls differ by 6.6% / 7.7%: my "within 3%" **failed**
+  (nap pair spread is larger than on phx; a single run here resolves nothing under about 8%).
+- `p-w6`: predicted +5% to +15% with in-transfer down a third. Measured −1.9%, in transfer 8.1 against 8.35, prefill
+  `#bootstrap-req` 28.1 against 28.3, `#inflight-req` 3.5 against 3.4. **Falsified.** `p-w6s24`: +0.4%, inside the spread.
+- Why (consistent with the helper's reading of `n-pp64b`): at 1P:1D cap 16 the hand-over queues are back-pressure. The
+  decode cannot take requests faster whatever the number of seating threads or slots. Both settings stay at their defaults.
+  What remains of the GLM pattern is the part that removes the work: the decode keeping the prefix, and a second decode.
+- Store audit of the controls: found share 95.6%, stored copy covers 87% to 89% of host evictions, 0 stale, 0 errors.
