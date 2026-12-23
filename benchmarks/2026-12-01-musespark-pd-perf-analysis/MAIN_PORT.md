@@ -16271,3 +16271,61 @@ lanes, cap 16) = 0.26 requests a chip-second; the target is 0.53.
 - Tool fix made for `n-p1d3`: the archive restore took a pod's role from its index inside its child Job, so the third
   engine of a four-engine run would have restored the prefill's archive (a miss, a cold compile). It now uses the index
   over the whole JobSet, as the recipe does.
+
+### 2026-12-23 02:19 UTC: first window, final results; runtime by piece for the 2x target (measured, one run each)
+
+**Accuracy bisect closed.** `kb-host` (the unchanged tree `f2eaf5ec5e`) = 532 of 720 in the cached rounds on phx, against
+529 and 532 for comb-h, 532 for comb-g, 525 for comb-g + write-back. All trees within 7 on one cluster in one form; no
+failed prompt, no exception. comb-h's 527 on us-west8 was never 15 under anything comparable. comb-h is adoptable on accuracy.
+
+**AgentX results of the first window (phx, cap 16, 25-minute timed phase each, finished before the pods went at 02:06):**
+
+| Run | Arm | Lanes | tok/s a chip | Requests/s | p90 / p50 interactivity | TTFT mean / p90 |
+|---|---|---|---|---|---|---|
+| `m-spep64f` | SP+EP, fused draft kernels on | 64 | 39,126 | 2.206 | 149.0 / 168.4 | 8.8 / 21.9 s |
+| `m-pp56` | PP comb-h, matched knobs, fused draft off | 56 | 27,154 | 1.540 | 96.1 / 129.4 | 14.8 / 30.3 s |
+| `m-ppt64` | PP comb-h, the PP recipe's own prefill values, fused draft off | 64 | 26,452 | 1.480 | 86.9 / 117.4 | 24.0 / 46.8 s |
+
+- Not a matched pair (the SP+EP run has the fused draft kernels, the PP runs do not; the matched SP+EP reference lost its
+  node). No ratio is claimed from it; the second window has the pairs. What it does give is the time by piece below.
+
+**Runtime by piece, in chip-seconds per completed request** (8 chips / requests per second; device shares by exact program
+runs on the engines' devices over the timed phase; about 5.1K to 5.4K new prompt tokens and 1,000 to 1,040 output tokens a
+request in all three):
+
+| Piece | SP+EP `m-spep64f` | PP `m-pp56` | PP `m-ppt64` |
+|---|---|---|---|
+| **Total** | **3.63** | **5.19** | **5.41** |
+| Prefill: forward programs | 1.17 (64.4%) | 2.37 (91.2%: Pallas kernel programs 61.2 + stage forward programs 30.0) | 2.30 (85%) |
+| Prefill: a wait program on two devices (`sub`) | 0.17 | | |
+| Prefill: nothing running | 0.46 (25.4%) | 0.19 (7.4%) | 0.37 (13.8%) |
+| Decode: step forward | 1.60 (88.0%) | 1.70 (65.6%) | 1.71 (63.4%) |
+| Decode: draft and verify, post-step programs | 0.12 (6.4%, fused) | 0.66 (25.4%, not fused) | 0.70 (26.1%) |
+| Decode: pool writes and small programs | 0.03 | 0.06 | 0.09 |
+| Decode: nothing running | 0.08 (4.2%) | 0.18 (6.8%) | 0.19 (7.2%) |
+
+What the table says:
+1. **The decode's forward work is the same behind either prefill**: 1.60 against 1.70 chip-seconds a request (397 row-steps a
+   request, 2.5 tokens a step).
+2. **The PP prefill is the largest difference: 2.37 against 1.17 chip-seconds a request for the same new tokens**, 0.94 against
+   0.44 device-ms a new token. Its devices are in a program 92.6% of the time and it computes 7.9K new tokens a second; the
+   SP+EP prefill computes 11.8K in 64% of its time. **This corrects my earlier "1.03x to 1.15x new tokens per busy second"**:
+   that counted only the time a program named `fwd` was in flight (52%) and missed the Pallas kernel programs launched
+   between them (61% of device time by exact runs). 46% of the PP steps carry 1,024 new tokens or fewer (2,324 a step on
+   average; SP+EP 5,431), and a 1,024-token step takes about as much device time as an 8,192-token step took in warm-up.
+   Whether the 61% is compute or a stage waiting for the stage before it is being read from the log and the stage code now.
+3. **Decode behind PP: the unfused draft path and stalls cost 0.54 chip-seconds a request** (0.66 against 0.12). Part is the
+   fused draft kernels (off in these PP runs), part is step programs waiting behind landing copies (gaps of 40 ms or more:
+   17.1% of the phase in `m-pp56`, 21.1% in `m-ppt64`, 3.4% in `m-spep64f`). The decode behind PP is also starved: at cap
+   56% of the phase against 76%.
+4. **SP+EP's own slack is its prefill: idle 25% while 14.7 requests with their KV wait for a decode row.**
+
+**What this means for 2x** (arithmetic on the table, not a measurement):
+- 2x today's best P/D is 1.81 chip-seconds a request. The decode's step forward alone is 1.60.
+- With today's kernels and no idle second anywhere the floor is 1.17 + 1.60 + 0.12 = 2.89 chip-seconds: **1.25x today's SP+EP
+  P/D, 1.8x today's PP P/D.** So "2x" is reachable from where PP stands today only by bringing the PP prefill's cost a token
+  down to SP+EP's (or below) and removing every wait, and not reachable from SP+EP's level without the decode step itself
+  doing less work a request (fewer steps a token, or a faster step).
+- Order of attack by size for PP: (a) prefill device time a step, 1.2 chip-seconds a request; (b) decode stalls and the
+  unfused draft path, 0.54; (c) idle on both engines, 0.4 to 0.6, which is layout and admission; (d) the decode step, 1.6,
+  kernel work.
