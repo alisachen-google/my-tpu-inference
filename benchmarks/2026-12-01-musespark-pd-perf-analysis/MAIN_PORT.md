@@ -16329,3 +16329,74 @@ What the table says:
 - Order of attack by size for PP: (a) prefill device time a step, 1.2 chip-seconds a request; (b) decode stalls and the
   unfused draft path, 0.54; (c) idle on both engines, 0.4 to 0.6, which is layout and admission; (d) the decode step, 1.6,
   kernel work.
+
+### 2026-12-23 02:48 UTC: the PP prefill's "Pallas kernel" time is the lockstep hand-off, not compute; GLM runs the buffered hand-off; three buffered runs submitted
+
+**Correction to the 01:5x table.** `ppprogx.py`, `ppseq.py` and `ppbusy.py` skipped device events printed behind progress-bar
+text (113 of them), so their queues drifted. Pairing checked against the logged in-flight count (0 mismatches in 1.21M events),
+`m-pp56` prefill: custom-kernel programs 53.2% of device time (not 61.2%), nothing in flight 16.4% (not 7.4%), stage forwards
+30.1% (unchanged). SP+EP's numbers are not affected. Scripts `perreq/ppstep_*.py`, tables in `tmp/ppstep-out/`.
+
+**What a PP step is** (`m-pp56`, measured unless marked):
+- `muse_spark_L1144_split<N>_fwd` is the whole stage (the JAX stage program of PR #3010, every layer of the stage); N is the
+  padded-row bucket, 1,024 to 8,192 in steps of 1,024.
+- `call_custom_kernel_custom_kernel` is the hand-off between stages: one collective-permute over all 8 devices
+  (`pp_wave.py`), always 8,192 rows x 8,192 f32 plus the aux buffer; each device ran exactly 15,907 and the k-th completes
+  within 0.64 ms on all eight. 2.17 a step: one a chunk plus zero launches that drain the pipeline.
+- Stage forward = 16.5 ms + 10.3 us x padded rows + 1.59e-7 ms x new x prefix tokens (fit, 1,889 single-sequence steps;
+  agrees with the isolated constants 1.70e-7 and 96.5 ms).
+
+| Share of the prefill's device time | % | ms a stage-step |
+|---|---|---|
+| Stage forwards (compute) | 30.1 | 88 |
+| In the hand-off, the last device still runs a forward | 24.1 | 71 |
+| In the hand-off, the last device has nothing in flight (its host launched late) | 18.6 | 55 |
+| In the hand-off, transfer with all 8 in | 10.1 | 30 |
+| Nothing in flight | 16.4 | 48 |
+
+- In chip-seconds a request (4 chips, 1.540 requests/s = 2.60): compute 0.78, hand-off 1.37, nothing in flight 0.43.
+  The compute alone is 0.31 device-ms a new token against SP+EP's 0.44: **the PP kernel is already cheaper than the SP+EP
+  kernel; the pipeline around it wastes 70% of the device time.**
+- The wave period follows the largest bucket in flight (113 ms with 1,024-row chunks only, 252 ms with an 8,192-row chunk);
+  all 8 stages hold a chunk in 24.6% of wall time; 47% of the waiting is on an earlier stage, 53% on a later one (lockstep,
+  not upstream input).
+- Small chunks: 82% of the 1,024-row steps are pieces of a longer uncached part, cut by `pending_step_limit`
+  (`pp_chunk_scheduler.py`: below 65,536 pending tokens the limit is 1,024 x ceil(pending / 16,384)); the 300 ms target binds
+  in 158 steps only. Better chunking alone is worth 0.11 device-seconds a request of compute.
+
+**GLM 5.3 Flash P/D, engine level** (lkchen's dev run `j-1846258a-347e-466f-a44b`, 1P:2D 128 lanes, within 1.3% of the
+published point; 3,629 s): prefill 8.31 batches/s of 3,635 new tokens (30.2K new tokens/s), one 4,096-token batch every
+67 ms when queued; **`SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF=1`**, `SGLANG_TPU_PP_DYNAMIC_CHUNKS=0`; prefill max running 32;
+prefill cache 15.9M tokens on chips + 40.1M on host (`write_through`); decode radix cache on (85% of requests find their
+prefix on the decode, median 4 pages moved); decode step 21.2 ms at 18.4 running, 3.00 tokens a row-step (simulated
+acceptance), p-state 7. Chip-seconds a request: prefill 0.81 (busy 0.40 to 0.45 estimated), decode 1.62; total 2.43
+against our 3.62. The same GLM model on its aggregated engine took 213 ms for 4,096 tokens: the threefold prefill gain is the
+pipeline, not a cheaper model.
+
+**PP kernel currency** (user, 02:25: "make sure you use the most recent PP kernel"): after `git fetch upstream` at 02:26 the
+stage program in comb-h and every kernel it calls are byte-identical to the head of PR #3020 (`musespark_submission_v3`,
+2026-12-22 03:41); `upstream/main` has no Muse PP kernel. Not in the tree: PP scheduling PRs #2858, #2832, #2563 and
+`angelayi/pp-transfer-rows` (GLM's image has none of them).
+
+**Third wave, `r-86d26`, submitted 02:47 to 02:48** (same tree comb-h `ccba159c74`, one setting on the prefill engine only:
+`SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF=1`; libtpu in the image is 0.0.50, the version it needs). To free 32 chips I removed
+`n-host64` (host tree), `n-p1d3` (1P:3D on the lockstep prefill: with the prefill saturated by the hand-off its outcome was
+foregone) and `n-c128` after 40 minutes of boot.
+
+| Run | Setup | Compared with |
+|---|---|---|
+| `b-pp64` | 1P:1D, 64 lanes, cap 16, 1,500 s | `n-pp64`, `n-pp64b` (lockstep, same hour), `n-spep64`, `n-spep64b` |
+| `b-p1d2` | 1P:2D, 128 lanes, cap 16, prefill 32 running requests and 24 transfer slots (`ppt`), 1,200 s; 12 chips counted | requests per chip-second of the others |
+| `kb-buf` | forced-recall check, 130K one-at-a-time form | `kb-ch`, `kb-ch2` (529, 532 of 720) |
+
+Predictions (before any result):
+- `b-pp64`: requests/s +25% to +45% over the lockstep pair (the decode becomes the bound at cap 16, as behind SP+EP), hand-off
+  share of prefill device time under 15% (from 53%), first-token wait lower. **Falsifier:** under +10%, or the prefill still
+  shows more than 30% of device time outside forwards with requests queued: then the wait is the host loop (output ring,
+  cache work on the scheduler thread), not the lockstep.
+- `b-p1d2`: 3.0 requests/s or more, 0.25 a chip-second; 0.30 would pass today's best SP+EP 1P:1D (0.264 to 0.276).
+  **Falsifier:** under 2.4 requests/s: one buffered prefill does not feed two decodes with this chunking and cache.
+- `kb-buf`: as comb-h on phx (525 to 532), 0 failed prompts. **Falsifier:** a failed prompt, an exception, or 10+ under 525:
+  the hand-off changes what the stages read.
+- Boot: the stage forwards receive their input at the bucket size, so the compile archive may miss; a cold boot ends near
+  04:15 and the window (05:00) then cuts the timed phases. A crash at the hand-off's self-test would show in the first 30 minutes.
