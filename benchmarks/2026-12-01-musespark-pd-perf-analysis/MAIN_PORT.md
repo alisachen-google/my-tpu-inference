@@ -16027,3 +16027,40 @@ bucket binding works). Detached helpers: `phxsave.sh` keeps every client log eve
 keeps the offload and landing lines of the six checks; `mphx.sh r-86d26` waits for the 02:00 window with a default plan
 (curve of both kernels on comb-h at 48 / 56 / 64 / 72 lanes, 2,700 s, compile caches from this wave), to be edited after the
 first results. us-west8: the six finished jobs deleted after collection (mine).
+
+### 2026-12-23 00:23 UTC: where a PP request spends its extra 11 seconds (the matched-knobs pair, before the booked wave reports)
+
+Read from `mh-spep64` and `mh-pp64` (same tree, same knob values, 64 lanes cap 16, one run each). Seconds a request in a
+state = mean number of requests in that state ÷ requests a second (measured means from the decode's status lines over the
+timed phase; the first row is what is left of "lanes in the server", so it is a remainder, not a measurement).
+
+| State of a request in the server | SP+EP: requests | SP+EP: s a request | PP: requests | PP: s a request | PP − SP+EP |
+|---|---|---|---|---|---|
+| On the prefill (queue + compute), remainder | 5.8 | 2.8 | 9.0 | 5.6 | +2.8 s |
+| Decode: waiting for pre-allocation | 1.2 | 0.6 | 8.5 | 5.3 | **+4.7 s** |
+| Decode: KV in transfer | 3.0 | 1.4 | 6.5 | 4.0 | **+2.6 s** |
+| Decode: KV there, waiting for a row | 12.4 | 5.9 | 9.7 | 6.0 | +0.1 s |
+| Decode: running | 11.6 | 5.5 | 10.2 | 6.3 | +0.8 s |
+| In the server, total | 34.0 | 16.1 | 43.9 | 27.3 | +11.2 s |
+| Outside the server (client), from 64 lanes | 30.0 | 14.2 | 20.1 | 12.5 | −1.7 s |
+| Requests a second | | 2.108 | | 1.607 | 76.2% |
+
+- **Nine tenths of the gap is before the first token.** TTFT mean is 10.0 s against 19.9 s (+9.9 s); the streaming part of a
+  request is 0.8 s longer. With 64 lanes, 64 ÷ (16.1 + 14.2) = 2.11 and 64 ÷ (27.3 + 12.5) = 1.61 requests a second: the table
+  reproduces both results, so nothing else is needed to explain the 24%.
+- **The largest piece is the wait for the decode's pre-allocation: 5.3 s a request against 0.6 s.** That is the mechanism the
+  user asked to remove: this decode keeps a served request on its chips and must copy it to host before the pages go to the
+  next one (318 device-to-host copies a minute, each deferred behind a forward); the SP+EP decode frees at finish and a new
+  request gets its pages in 0.6 s. The second piece is the transfer itself (4.0 s against 1.4 s) although here PP sends only
+  the tail of a cached prompt and SP+EP sends the whole prompt.
+- The decode's device, same pair (`perreq/ppprogx.py`, 1,380 s, eight devices): forward programs 67.5% of device time on PP
+  (full batch 48.8%) against 83.9% (full batch 69.5%); `index_copy` 5.9% against 1.5% (1,379 launches above 128 ms against
+  128); idle 8.2% against 1.6%. Full-batch steps a device: 38,660 against 55,819 (69%).
+- **What this predicts for comb-h (decode frees at finish, bounded landing), stated before its runs report:** the
+  pre-allocation wait falls from 5.3 s to under 1.5 s a request; the transfer time rises, because every cached turn now
+  carries the whole prompt, but stays under 6 s (a single 130K prompt lands in 2.8 s with nothing else running); TTFT mean
+  12 to 16 s; requests a second 1.80 to 1.95 at 64 lanes (85% to 92% of SP+EP). **Falsifiers:** pre-allocation wait above
+  3 s (then the pages are not freed at finish, or something else holds the pool), or transfer above 8 s a request (then the
+  landing in parts is the new queue, and the lever is the landing rate, not the pool).
+- What would close the rest, in order of size if the prediction holds: the transfer (PP 2 to 3 times SP+EP's seconds for the
+  same prompt: the agent's phase breakdown of one cached turn is running), then the prefill side (+2.8 s).
