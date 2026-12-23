@@ -16652,3 +16652,12 @@ PP, comb-ix `abc8fe21ce`, 64 lanes, cap 16, 1,228 s, draft off, 32 MiB copies, n
   decode cannot take requests faster whatever the number of seating threads or slots. Both settings stay at their defaults.
   What remains of the GLM pattern is the part that removes the work: the decode keeping the prefix, and a second decode.
 - Store audit of the controls: found share 95.6%, stored copy covers 87% to 89% of host evictions, 0 stale, 0 errors.
+
+### 2026-12-23 07:22 UTC: recall check of the GLM-pattern settings passes (`g-kv`, `j-5ec0518b-6e54-4e9f-a16d`, measured)
+
+130K growing, 24 prompts one at a time, six rounds, PP prefill, offload off, decode keeps prefixes without a host tier:
+**0 failed prompts; cached rounds 556 of 720 right (77.2%)**, wrong of stated 11.2%, not stated 13.1%; cached tokens mean
+129.0K to 131.7K of 131.1K to 133.9K. The path ran: 120 of 120 cached prompts logged "this decode holds" (128.8K to 131.7K
+tokens held, 9 pages received each). No traceback or assertion on either engine. Prediction (0 failed, 525 to 545, "holds"
+lines) held; the score sits at the earlier decode-keeps value (556 to 558), above the band I wrote. Rounds took 142 to 146 s
+against 155 s for the computing round. `k-keep` (branch `f671554b98`, offload on) submitted on the default cluster next.
