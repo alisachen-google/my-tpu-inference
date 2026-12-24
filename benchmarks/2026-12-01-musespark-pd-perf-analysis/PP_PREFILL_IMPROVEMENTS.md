@@ -94,6 +94,23 @@ Tried and not adopted (each with a logged prediction and result):
 | Unlocking the decode-held prefix when a request enters transfer | ruled out before a run: eviction is leaf-first and the sent tail sits below the prefix, so nothing is freed |
 | Stock buffered hand-off without the reserve fix | −33% tok/s (measures the lost pool) |
 
+## 3a. The tree and settings every run uses
+
+Branches stay local (not pushed, no pull request yet). One tree is the end-to-end tree for both arms:
+
+| | |
+|---|---|
+| Branch, commit | `muse-main-pd-pp-keep-buf` @ `4936a4b42f` (changes 1 to 7 of the table above; verified: every adopted commit is an ancestor or cherry-picked, working tree clean) |
+| PP kernel in it | identical to the head of upstream PR #3020 (`3adf07f62c`) in `prefill/pp`, `batched_rpa` and `moe/pallas` (checked 2026-12-24) |
+| Not in it | the covered-offer change (neutral), the changes in progress (load-ahead, recall time estimate, diagnostics), the draft kernel PR #3089 |
+| PP settings | buffered hand-off on, layer partition 8,8,8,8,8,8,8,6, no decode transfer-slot limit, 32 running requests on the prefill, 32 MiB landing copies, about 40 lanes a decode |
+
+How it is enforced: the launcher (`matched.sh`) reads the tree's path and commit from one file (`BEST_TREE`), uses it when
+no tree is named, applies the PP settings above by default on it, prints branch and commit at every launch, records them
+with the job id, and refuses to launch a tree with uncommitted changes or the pinned path at another commit (a job stages
+the directory as it is). The engine log of a run prints the commit it staged. A new tree replaces the pinned one only after
+unit tests, the recall check and an AgentX pair.
+
 ## 4. Why PP is still behind, in numbers (1P:2D, 80 lanes)
 
 | Prefill, timed phase (measured) | PP `q-kb80m` | SP+EP `q-s80` |

@@ -17167,3 +17167,18 @@ about 22 of the 80 conversations; re-partitioning layers cannot raise it by more
 - **Fix in progress** (helper, branch `muse-main-pd-pp-recall-time`): estimate a pull's duration, not a per-page rate.
   Expected: −269 tokens per request (5,851 to about 5,580), up to +5% requests/s (estimate). Risk: each extra pull lands
   on host and evicts.
+
+### 2026-12-24 01:47 UTC: one pinned end-to-end tree (user: "let's make sure we use the correct optimized e2e branch to run the code"; branches stay local)
+
+- Pinned: `muse-main-pd-pp-keep-buf` @ `4936a4b42f` (`tmp/wt-pd-ppkb`), clean. Contains by ancestry or cherry-pick: push
+  lead `240c24ee9b`, fused draft behind PP, host pool sizing, window fix, bounded landing, write-back with copy-ahead on
+  every stage, decode frees at finish (`ccba159c74`), copy-size override (`abc8fe21ce`), decode keeps prefixes
+  (`f671554b98`), buffered reserve. Not in it: covered-offer (neutral). PP kernel dirs identical to PR #3020's head.
+- `ubench-muse/BEST_TREE` holds path and commit; `matched.sh` (backup `matched.sh.bak1224`) now: defaults `TREE` to it
+  for both arms (was comb-h `ccba159c74`, an old tree, when `TREE` was forgotten); on it the pp arm defaults to the
+  `q-kb80m` settings (`PPBUF=1`, partition 8,8,8,8,8,8,8,6, `M_MT=0`, `M_PFRUN=32`, `M_COPY_MIB=32`; `BEST=0` restores
+  the old matched values); prints branch and commit, appends them to `jobs22.txt`; refuses a dirty tree
+  (`ALLOW_DIRTY=1` overrides) and the pinned path at another commit. Tested with a stub runner (defaults, `BEST=0`,
+  explicit override, other tree, dirty tree). A dry render through cdk is not possible until the credentials are back.
+- Consequence: SP+EP reference runs now stage the same tree as PP (yesterday they staged comb-ix; the SP+EP path is the
+  same code in both). Its compile archive has to be rebuilt once on each cluster.
