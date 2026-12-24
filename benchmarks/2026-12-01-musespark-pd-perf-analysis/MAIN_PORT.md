@@ -17182,3 +17182,28 @@ about 22 of the 80 conversations; re-partitioning layers cannot raise it by more
   explicit override, other tree, dirty tree). A dry render through cdk is not possible until the credentials are back.
 - Consequence: SP+EP reference runs now stage the same tree as PP (yesterday they staged comb-ix; the SP+EP path is the
   same code in both). Its compile archive has to be rebuilt once on each cluster.
+
+### 2026-12-24 01:59 UTC: diagnostic lines for the first PP stage are ready (not yet run live); teammate's GB300 gap note checked
+
+- **`PPFORM` lines** (helper; branch `muse-main-pd-pp-formdiag` @ `bcf7cc9c00`, `tmp/wt-pd-ppfd`, on `4936a4b42f`; nothing under
+  `sglang_tpu/`, so the keep-buf compile archive still applies). Switch `SGLANG_PP_PREFILL_FORM_DIAG=1` (off by default,
+  stage 0 rank 0). `PPFORM launch`: the time between two launches split into segments that sum to it (evict, hostload,
+  fence, slot, result, release, vote, ...). `PPFORM stall`: why a pass launched nothing (named reason per exit of the
+  admission path: `running_cap`, `mem_load_back_budget`, `mem_prefill_budget`, `chunk_no_memory`, ...), with pool free /
+  evictable / locked and requests in transfer. `PPFORM release`: the hold after the last chunk split into own result, all
+  stages' results, votes seen, release. Unit tests 23 passed (fake clocks); six related files fail the same tests on
+  base and branch. Limits: the pipeline adder's own no-step-budget return reads as `adder_other`; device-side landing of
+  a host load is not timed.
+- Recipe saved-log filter (both server containers) now keeps `PPFORM ` and `PP prefill row released` (backup
+  `musespark-pd-agentx.jsonnet.bak1224`). **Render and `bash -n` check still owed**: cdk is unreachable until the
+  credentials are renewed (expired 01:36 UTC); do it before the first submit.
+- First run when chips and credentials are back: `TREE=tmp/wt-pd-ppfd M_PEX=SGLANG_PP_PREFILL_FORM_DIAG=1`, otherwise
+  `q-kb80m`'s configuration (the launcher's defaults apply only to the pinned path, so pass the settings explicitly).
+  Prediction: the 24.8% "queued, nothing launched" splits into `mem_load_back_budget`/`mem_prefill_budget` (pool locked,
+  about 14 points) and eviction for loads (about 10 points). Falsifier: `running_cap` or `adder_other` above 5 points.
+- **Teammate's GB300 gap note (user asked for a check):** end-to-end points, code claims and arithmetic confirmed from
+  `stall/*.collect.txt` and the trees; direction of the finding holds (1P:1D cap 16 decode-bound, 1P:2D cap 8
+  prefill-bound, ratio tuning cannot close it; my 2P:3D runs measured 30.0K and 32.1K against their theoretical 46.7K to
+  48.3K). Correction: InferenceX has a newer GB300 disaggregated curve (dynamo-sglang, 2026-12-18: 82,024 at p90 145.3,
+  67,491 at 215.1, 53,092 at 265.3, 22,633 at 476.2), so we are at about 48% / 50% / 79% of GB300 at p90 139 / 214 / 422
+  (they wrote 56% / 60% / 88% against the 12-07 dynamo-trt curve). Step times not checked (logs need credentials).
