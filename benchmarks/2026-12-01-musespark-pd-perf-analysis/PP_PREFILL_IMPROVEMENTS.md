@@ -140,18 +140,43 @@ Where the first stage's time goes when saturated (`q-kb80m`, % of wall, measured
 - Lifting the in-flight limit did not help (depth 3), so the 16.7% is a symptom: the stages behind are themselves
   waiting on data 20% of the time.
 
+## 4a. What the saved logs added on 2026-12-24 (measured; no new runs)
+
+- **Prefix loads from host block the launch.** PP finds about 20% of cached tokens on its chips and loaded 215M tokens
+  from host in the timed phase (SP+EP: 55%, 110M). Each PP stage's scheduler spends 10.8% of wall making room for those
+  loads (1,505 evictions in 10 minutes, 43 ms each), and the forward is not submitted until the copy lands. SP+EP pays a
+  similar share (8.9%) but under a forward already on the device.
+- **Tokens computed per request, by cause** (client export):
+
+| Tokens per request | PP `q-kb80m` | SP+EP `q-s80b` |
+|---|---|---|
+| turn growth | 3,203 | 3,107 |
+| first request of a conversation | 1,797 | 1,734 |
+| prefix lost by the cache | 578 | 137 |
+| history rewritten by the client | 141 | 150 |
+| resume granularity | 131 | 135 |
+| total | 5,851 | 5,263 |
+
+  Of the 578: 269 are recalls a stage refused as too slow although the decode store held the whole prefix (the estimate
+  used the last pull's per-page rate; a pull is mostly a fixed 0.43 s); 202 are a warm-up transient of 15-minute runs.
+- **Correction:** an earlier note that the host tier dropped prefixes "never pushed" to the decode store came from a
+  collector that read one of the two decodes. Of 29.1M tokens dropped, 26.0M were covered by a stored copy and 0.5M were
+  never pushed.
+
 ## 5. What to do next, ranked
 
-Gains are estimates (upper bounds, not additive) from the measured shares above.
+Gains are estimates (upper bounds, not additive). Items 1 to 3 are written and unit-tested on local branches and have
+not run on chips yet (state of 2026-12-24 02:50 UTC).
 
-| # | Change | Kind | Estimated gain in requests/s |
+| # | Change | State | Estimated gain in requests/s |
 |---|---|---|---|
-| 1 | A log line per batch-formation pass (head request, tokens needed, free and evictable tokens, reason nothing launched), then fix what it shows | diagnostic, then code | up to +10% (the 10.9% of wall that is unexplained) |
-| 2 | Release decision off the pipeline: decide when the eighth sender concludes and apply at the next iteration of each stage, instead of riding a 2.1 s micro-batch | code (`scheduler_pp_mixin.py`, release consensus); KV risk: unit tests and recall check first | +7% to +10% (hold 2.5 s → under 1 s frees about a quarter of the pool) |
-| 3 | Tokens computed per request down to SP+EP's (5.8K → 5.3K): find the 25 requests that dominate the recompute | analysis, then offload/eviction code | up to +10% |
-| 4 | Fewer prefix loads from host on the first stage (11.1% of its wall): keep the conversations in flight on chips | eviction order / admission code | up to +8% |
-| 5 | Kernel: prefix-attention key-chunk loop (`batched_rpa/transposed.py:208-252`) | kernel | up to 14% of a stage step (only pays once 1 to 4 make the pipeline compute-bound) |
-| 6 | Replicate pairs (4 or more) of the best PP tree against SP+EP at 40 and 80 lanes, and a full-length recorded run | measurement | sizes the numbers above |
+| 1 | Load-ahead: load queued requests' host prefixes while a stage waits for a result slot (`muse-main-pd-pp-load-ahead` @ `33bfede21a`) | unit tests pass; recall check and AgentX pair owed | +4% to +10% |
+| 2 | Recall time estimate: fixed part plus per-page part over the last 8 pulls (`muse-main-pd-pp-recall-time` @ `63d059e1a8`) | unit tests pass; recall check and AgentX pair owed | up to +5% (269 fewer tokens per request) |
+| 3 | Diagnostic lines for passes that launch nothing and for the release hold (`muse-main-pd-pp-formdiag` @ `bcf7cc9c00`) | unit tests pass; first run owed | sizes items 4 and 5 |
+| 4 | Larger copy-ahead window on the PP prefill (524,288 and 1,048,576 tokens; today 32,768, below one admission's eviction) | settings run owed | +3% to +8% |
+| 5 | Release decision off the pipeline (hold 2.5 s → under 1 s) | after the diagnostic | +7% to +10% |
+| 6 | Kernel: prefix-attention key-chunk loop (`batched_rpa/transposed.py:208-252`) | separate kernel work | up to 14% of a stage step, once the pipeline is compute-bound |
+| 7 | Replicate pairs (4 or more) against SP+EP at 40 and 80 lanes, and a full-length recorded run | measurement | sizes the numbers above |
 
 In the saturated stretch of `q-kb80m` the PP prefill computes 20.7K new tokens/s (3.27 forwards/s of 6,323 tokens,
 measured) with its stages in a forward 56% of the time; SP+EP computes 18.3K over its whole phase at 83%. Removing the
