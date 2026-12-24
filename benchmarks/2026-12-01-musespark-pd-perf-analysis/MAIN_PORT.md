@@ -17228,3 +17228,33 @@ about 22 of the 80 conversations; re-partitioning layers cannot raise it by more
   / 29.1M tokens, of which covered by a stored copy 484 / 26.0M, stored shorter 24 / 2.7M, never pushed 45 / 0.5M;
   admissions missing more than 50K: 55 / 5.5M (new prefix 37 / 3.2M, never pushed 6 / 1.0M, `too_slow` 7 / 0.7M, other
   5 / 0.6M). `q-s80b` (counters only): 466 pushes begun, 450 stored, 153 offers, 136 pulls, 24.6M tokens pulled.
+
+### 2026-12-24 02:11 UTC: load-ahead on a branch (unit-tested, not yet run live); candidate tree with all three changes; run plan
+
+- **Load-ahead** (helper; reviewed): `muse-main-pd-pp-load-ahead` @ `33bfede21a` (`tmp/wt-pd-ppla`, on `4936a4b42f`). New
+  `sglang_tpu/pp_load_ahead.py` (323 lines) + 36 lines in `scheduler_pp_mixin.py`; no cache, controller, allocator or
+  admission code edited. With the buffered hand-off, right before a stage waits for an older micro-batch's result it runs
+  the cache's own `load_back` for the first queued requests whose matched prefix is on host, issues the copy, and blocks
+  on that stage's copy after the result wait, before anything reads the tree. The prefix is pinned until the request
+  leaves the queue, a pass is short of memory, or one turn of the micro-batch ring. Every stage decides from the queue,
+  the tree, the batch size and the ack queue only (no message, no clock). Attached only on the PP P/D prefill loop with
+  the buffered hand-off; no flag.
+- Narrower than the first sketch: not a two-phase admission (the whole request is not priced ahead), and the copy still
+  goes through the device sync. PR #2851 (non-pipeline deferral) was read and is not reusable under PP: its room test
+  reads the KV free fence, which each stage releases at its own time.
+- Tests: new file 23 passed; twelve related files pass identically on base and branch (52, 65, 11, 15, 66, 59, 86, 69,
+  13, 77, 49, 85); three core cache files fail identically on both (native hash extension does not build in the
+  container).
+- Open risk to watch in the recall check: a request refused once after its load-ahead (reloads); SWA slices of a
+  loaded-ahead prefix (the PP prefill's SWA pool is 247,808 tokens).
+- My caution: deferred host loads were a closed lever on SP+EP (−3% to −13% or no gain). The argument for PP is that its
+  first stage waits for a result slot 16.7% of the time with nothing to hide the load behind. One same-hour pair decides.
+- **Candidate tree** `muse-main-pd-pp-cand` @ `a3d6df1a8b` (`tmp/wt-pd-ppcand`): load-ahead + recall time estimate +
+  `PPFORM` diagnostics (two conflicts in `scheduler_pp_mixin.py` resolved keeping both). Unit tests on it: 23, 23, 25,
+  52, 86, 65 passed. The pinned tree is unchanged (`4936a4b42f`).
+- **Run plan when credentials and chips are back** (render + `bash -n` first; predictions above stand):
+  1. Recall checks (KV changes, before any AgentX): `wt-pd-pprt`, `wt-pd-ppla`.
+  2. Same hour, 1P:2D 80 lanes cap 16, 900 s, 16 chips each: control = `wt-pd-ppfd` with diagnostics on; recall-time;
+     load-ahead; copy-ahead 1,048,576 on the control tree. Then the candidate tree if two or more arms are positive.
+  Load-ahead prediction: `init_load_back` share on stage 0 from 10.9% to under 4%, in-forward share from 56% to 62% or
+  more, requests/s +4% to +10%. Falsifier: `init_load_back` share unchanged or requests/s within ±2%.
