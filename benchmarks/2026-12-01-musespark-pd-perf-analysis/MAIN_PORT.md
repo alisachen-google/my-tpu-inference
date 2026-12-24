@@ -17207,3 +17207,24 @@ about 22 of the 80 conversations; re-partitioning layers cannot raise it by more
   48.3K). Correction: InferenceX has a newer GB300 disaggregated curve (dynamo-sglang, 2026-12-18: 82,024 at p90 145.3,
   67,491 at 215.1, 53,092 at 265.3, 22,633 at 476.2), so we are at about 48% / 50% / 79% of GB300 at p90 139 / 214 / 422
   (they wrote 56% / 60% / 88% against the 12-07 dynamo-trt curve). Step times not checked (logs need credentials).
+
+### 2026-12-24 02:06 UTC: recall time estimate fixed on a branch (unit-tested, not yet run live); collector corrected
+
+- **Change** (helper; reviewed): `muse-main-pd-pp-recall-time` @ `63d059e1a8` (`tmp/wt-pd-pprt`, on `4936a4b42f`). A stage's
+  expected pull time is a fixed part plus a per-page part, median-fitted over its last 8 landed pulls (new
+  `decode_dram_offload/recall_time.py`, 103 lines; `stage_prefill_ops.py` +67 −12), instead of the last pull's per-page
+  rate. Data behind it: 240 pulls on eight stages of `q-kb80m`, 0.43 s + 0.21 ms a page (R² 0.82; per page alone 0.37).
+  The pre-start skip stays (slow store, or a recompute shorter than the fixed part); the in-flight `late` rule, the votes
+  and the agreement path are unchanged; no flag. Trace lines `recall_landed` and `recall_time` (stage 0) and two
+  counters (`recall_pull_fixed_ms`, `recall_pull_page_us`).
+- **Tests:** seven existing offload files pass identically on base and branch (26, 86, 66, 59, 25, 5, 15); new file 25 passed.
+- **Expected live:** `recall_too_slow` near 0; about +4 pulls a minute and +0.25M tokens a minute landing on host (on 13
+  and 1.46M); −269 computed tokens per request. Falsifier: `too_slow` persists, `recall_late` above 13, or host
+  evictions without a stored copy grow. It adds a file under `sglang_tpu`: one cold compile.
+- **Owed before AgentX:** the forced-recall check on this tree (KV change), then a same-hour pair against the pinned tree.
+  Both wait for the credentials.
+- **Collector corrected** (`napcollect.sh`, `perreq/offaudit.py`, backups beside them: all decode logs read; SP+EP tags
+  parsed). `q-kb80m` corrected: pushes proposed 720 (502 distinct keys), begun 498, stored 497; host evictions 554 events
+  / 29.1M tokens, of which covered by a stored copy 484 / 26.0M, stored shorter 24 / 2.7M, never pushed 45 / 0.5M;
+  admissions missing more than 50K: 55 / 5.5M (new prefix 37 / 3.2M, never pushed 6 / 1.0M, `too_slow` 7 / 0.7M, other
+  5 / 0.6M). `q-s80b` (counters only): 466 pushes begun, 450 stored, 153 offers, 136 pulls, 24.6M tokens pulled.
