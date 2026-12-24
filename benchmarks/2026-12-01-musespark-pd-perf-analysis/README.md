@@ -1712,7 +1712,8 @@ All P/D runs here are main (image `main-1f9d9f683c`) with the megakernel ports a
 trace replay, 45-minute timed phase on the nap queue unless noted, none crossing 00:00 UTC (see 18.6). Details by
 topic: [PD_VS_AGGREGATED_GAP.md](PD_VS_AGGREGATED_GAP.md) (fair comparison with `devjain-tp-best`, later than this section and
 correcting it), [INTERACTIVITY_ATTRIBUTION.md](INTERACTIVITY_ATTRIBUTION.md), [WRITE_BACK_JOURNEY.md](WRITE_BACK_JOURNEY.md),
-[OFFLOAD_FIX_POSTMORTEM.md](OFFLOAD_FIX_POSTMORTEM.md), [GLM_PD_COMPARISON.md](GLM_PD_COMPARISON.md), daily log
+[OFFLOAD_FIX_POSTMORTEM.md](OFFLOAD_FIX_POSTMORTEM.md), [GLM_PD_COMPARISON.md](GLM_PD_COMPARISON.md),
+[PP_PREFILL_IMPROVEMENTS.md](PP_PREFILL_IMPROVEMENTS.md) (PP8 prefill: what was improved, gap to SP+EP, next steps), daily log
 [MAIN_PORT.md](MAIN_PORT.md).
 
 ### 18.1 Three levers moved the curve, none of them an engine change

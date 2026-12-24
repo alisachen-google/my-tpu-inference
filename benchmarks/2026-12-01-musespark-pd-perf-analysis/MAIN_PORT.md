@@ -17073,3 +17073,24 @@ Asked a helper to implement it; it stopped before changing code, with a probe on
 - Mistake: I passed `DC_DRY=1` and `DC_RX` to `matched.sh`, which sets both itself (`DRY=1`, `CCFROM=<job id>`): two
   "dry" renders were submitted as real jobs. The SP+EP one is the run I wanted and stays (hence its name); the PP one
   (`j-38942155-fe34-43e9-bb3a`, no archive) was deleted after a minute and resubmitted with the archive.
+
+### 2026-12-24 01:13 UTC: depth 3 and six coordinating threads at 1P:2D, 80 lanes: both neutral (measured, one run each); summary document
+
+| Run | Cluster, timed (UTC, 2026-12-23) | Setup | requests/s | tok/s per chip | p90/p50 | TTFT mean/p90 | prefill queue | pool |
+|---|---|---|---|---|---|---|---|---|
+| `q-kb80m` | nap, 15:22 to 15:38 | PP `4936a4b42f`, no slot limit, 32 running | 2.846 | 26,918 | 211.1/307.8 | 11.3/23.5 | 29.4 | 2,807,040 |
+| `q-kb80d3` | nap, 18:42 to 18:58 | + `--pp-async-batch-depth 3` | 2.749 (−3.4%) | 26,316 (−2.2%) | 211.9/304.0 | 12.3/26.2 | 29.0 | 2,727,168 |
+| `g-d80` `j-dd649fc9-2ab4-4862-83f0` | default | + depth 3 | 2.762 | 26,358 | 196.7/291.9 | 11.9/26.7 | 29.0 | |
+| `g-w80b` `j-06c47c70-63fb-4402-a356` | default | + 6 coordinating threads on the decodes | 2.773 | 26,753 | 203.8/303.6 | 11.4/25.6 | 28.0 | |
+
+- Depth 3: predicted +3% to +6%, measured −3.4% on nap (three hours after its reference: sign only); falsifier (under 0%)
+  met. The pool fell by 80K tokens a stage. **Not adopted.**
+- Six threads: predicted in transfer down a quarter; the decodes' in-transfer count is 13.2 against 15.0 on the depth run
+  of the same cluster and requests/s is the same: **neutral**. The default-cluster control `g-m80`
+  (`j-362fd6d2-9c46-466c-b265`) failed after 73 minutes without a result (cause not found in the saved logs), so the two
+  default-cluster runs have no same-cluster control; they agree with each other within 0.4%.
+- Default cluster: Hyperdisk quota was full again at 16:40 (7 of 16 volumes pending); `g-w80` and the SP+EP reference
+  were deleted to free it, the six-thread run went out again on SSD volumes.
+- Every setting-level lever on the PP pipeline at this layout is now tried: the PP prefill saturates at 2.75 to 2.85
+  requests/s. What is left is code (the release decision, the unexplained first-stage idle, recompute, prefix loads).
+- Summary of all PP improvements, the gap and the ranked next steps: [PP_PREFILL_IMPROVEMENTS.md](PP_PREFILL_IMPROVEMENTS.md).

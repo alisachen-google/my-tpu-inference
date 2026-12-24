@@ -1,0 +1,142 @@
+# Muse Spark P/D with a pipeline-parallel (PP8) prefill: what was improved, where it stands, what is left
+
+State of 2026-12-24 01:30 UTC. Day-by-day detail, predictions and falsifiers: [MAIN_PORT.md](MAIN_PORT.md).
+Kernel comparison with GLM: [GLM_PD_COMPARISON.md](GLM_PD_COMPARISON.md) section 8.
+
+Every number is **measured** (run name or job id given, one run unless a pair is named) or marked **estimate**.
+Numbers from different clusters are never compared with each other; each table is one cluster.
+
+Setup of every comparison: TPU7x, AgentX replay, decode cap 16, bf16 draft as shipped, decode-DRAM offload on, PP and
+SP+EP differing only in the prefill kernel (plus the PP changes listed, which are what this document is about).
+1P:1D = 8 chips, 1P:2D = 12 chips.
+
+## 1. Short answer
+
+- **The PP8 stage kernel is cheaper than the SP+EP prefill kernel**: 28.5 µs per new token and stage against 45.6 µs per
+  new token (measured in the same hour, `q-kb80` and `q-s80`), about 1.6x the token capacity at equal utilisation
+  (estimate from those two costs).
+- **End to end PP is still behind SP+EP**: 87% of its requests/s at 1P:2D with 80 lanes, 95% at 1P:1D with 40 lanes,
+  at equal or higher interactivity and about twice the time to first token.
+- **Why**: the pipeline is under-fed. When saturated a PP stage is in a forward 56% of the time; the SP+EP prefill
+  computes 96% of the time it has a request. The losses are around the kernel (hand-over to the decode, pool locks,
+  loading prefixes back from host, a release decision that rides the pipeline), not in it.
+
+## 2. Best PP points today against SP+EP
+
+### 1P:2D, 80 lanes (prefill-bound layout; nap, 2026-12-23)
+
+| Run | Setup | requests/s | tok/s per chip | interactivity p90 / p50 | TTFT mean / p90 (s) |
+|---|---|---|---|---|---|
+| `q-s80` | SP+EP | 3.239 | 32,094 | 183.8 / 271.7 | 6.0 / 18.5 |
+| `q-s80b` | SP+EP (replicate) | 3.256 | 32,758 | 189.9 / 272.7 | 5.5 / 16.5 |
+| `q-c80` | PP as it stood on 2026-12-23 morning | 2.274 | 22,310 | 188.8 / 276.1 | 18.9 / 42.9 |
+| `q-kb80` | PP: decode keeps prefixes + buffered hand-off | 2.797 | 26,814 | 186.7 / 284.9 | 11.4 / 25.2 |
+| **`q-kb80m`** | **same, no transfer-slot limit, 32 running on the prefill (best PP point)** | **2.846** | **26,918** | **211.1 / 307.8** | **11.3 / 23.5** |
+| gap of `q-kb80m` to SP+EP (mean of the two) | | **−12.4%** | **−17.0%** | **+13.0% / +13.1%** | **2.0x / 1.3x** |
+| gain of `q-kb80m` on `q-c80` | | **+25.2%** | **+20.7%** | **+11.8% / +11.5%** | **−40% / −45%** |
+
+### 1P:1D, 40 lanes (nap, 2026-12-23, same wave)
+
+| Run | Setup | requests/s | tok/s per chip | interactivity p90 / p50 | TTFT mean / p90 (s) |
+|---|---|---|---|---|---|
+| `q-s40` | SP+EP | 1.870 | 28,218 | 156.4 / 207.3 | 1.5 / 3.1 |
+| `q-c40` | PP as it stood | 1.664 | 23,766 | 135.2 / 195.0 | 5.1 / 9.4 |
+| `q-k40` | PP: decode keeps prefixes | 1.744 | 25,255 | 156.4 / 226.9 | 3.6 / 6.6 |
+| **`q-kb40`** | **PP: decode keeps prefixes + buffered hand-off** | **1.779** | **25,934** | **151.8 / 206.8** | **3.0 / 5.8** |
+| gap of `q-kb40` to SP+EP | | **−4.9%** | **−8.1%** | **−2.9% / −0.2%** | **2.0x / 1.9x** |
+| gain of `q-kb40` on `q-c40` | | **+6.9%** | **+9.1%** | **+12.3% / +6.1%** | **−41% / −38%** |
+
+### 1P:1D, 64 lanes (highest PP tok/s per chip; default cdk cluster, 2026-12-23, same hour)
+
+| Job | Setup | requests/s | tok/s per chip | interactivity p90 / p50 | TTFT mean (s) |
+|---|---|---|---|---|---|
+| `j-84b4fbfe-7331-4c90-821e` | PP as it stood | 1.602 | 28,224 | 129.9 / 156.7 | 21.1 |
+| `j-56c63dfa-85fc-491f-b0c2` | PP: decode keeps prefixes | 1.716 | 30,534 | 135.3 / 158.4 | 18.1 |
+| gain | | +7.1% | +8.2% | +4.2% / +1.1% | −14% |
+
+No SP+EP run exists on that cluster that day. On other clusters SP+EP at this layout gives 37.6K to 38K tok/s per chip
+and 2.09 to 2.11 requests/s; in the last same-cluster pair (phx, 2026-12-23 early) PP was at 67% of it. At 64 lanes one
+decode cannot keep 64 conversations in its 6.6M-token pool, so the decode gates and the PP changes move little there.
+
+### How the share of SP+EP moved
+
+| Layout | Before | Now | Measured on |
+|---|---|---|---|
+| 1P:1D, 64 lanes, tok/s per chip | 50% (19,479 against 38K to 39K, 2026-12-22) → 67% (phx, 2026-12-23 early) | no same-cluster pair since | us-west8, phx |
+| 1P:1D, 40 lanes, requests/s | 89% (`q-c40`) | 95% (`q-kb40`) | nap |
+| 1P:2D, 80 lanes, requests/s | 70% (`q-c80`) | 87% to 88% (`q-kb80m`) | nap |
+
+## 3. What was improved for PP
+
+Changes are listed in the order they were made. Trees are local branches of the serving fork (not pushed).
+
+| # | Change | What it fixed | Measured effect | Where |
+|---|---|---|---|---|
+| 1 | Offload reach: push lead sized to the chip pool, not half the host pool | Decode store held copies of what the prefill's host already had; each request recomputed 16.0K tokens against 5.1K on SP+EP | reach 12.6M → about 21M tokens; found share to 95.3%–95.5% (SP+EP 96.3%) | branch `muse-main-pd-pp-budget`, 2026-12-22 |
+| 2 | Prefill host pool 13.7M tokens | Prefixes dropped from the prefill host tier | +5.2% requests/s at 64 lanes | `f2eaf5ec5e` |
+| 3 | Fused draft kernels on the decode behind PP (bf16 draft kept) | Decode behind PP ran without the fused DFlash2 draft kernels: 19%–37% fewer tokens a row | +7.1% requests/s at 64 lanes, +5.0% at 56 (two same-hour pairs); +4.4% on phx | comb-g `24b407461a` |
+| 4 | Same offload mechanism as SP+EP: write-back on PP, decode frees at finish, bounded landing (256-page parts) | PP ran its own store/evict policy; a request landed as one copy | recall checks pass (558 = control 558); matched setup became possible | comb-h `ccba159c74` |
+| 5 | Landing copy size on the decode 32 MiB | 28% of decode step lines stalled behind landing copies | +8.2% tok/s per chip, +9.0% requests/s; stalled lines 28% → 8% (phx, one run each) | comb-ix `abc8fe21ce` |
+| 6 | **GLM's hand-over pattern: the decode behind a PP prefill keeps the prompts it served on its chips** (and only there; dropped at eviction, no host copy, offload still on) | The whole prompt crossed on every turn; with the decode holding the prefix only the tail moves (about 14.5K of 124K tokens; prefix held for 94%–98% of later turns) | 1P:1D 64 lanes +7.1% requests/s, +8.2% tok/s (default cluster pair); 40 lanes +4.8% requests/s, +15.7% p90 interactivity, TTFT 5.1 → 3.6 s (nap) | `muse-main-pd-pp-decode-keep` `f671554b98`; recall checks `k-keep` 532/720, `k-keepd` 528/720, 0 failed |
+| 7 | **Buffered point-to-point hand-off between stages, with a per-stage reserve** | Lockstep hand-off: a stage computed 39% and sat in the wave program 51% of the time. The stock buffered hand-off cut the last stage's pool from 2.78M to 1.02M tokens (−33% tok/s); the reserve fix sizes each stage's reserve to what its hand-off can hold | pool 2,807,040 tokens on every stage; **1P:2D 80 lanes +23.0% requests/s, +20.2% tok/s per chip, TTFT 18.9 → 11.4 s** (`q-kb80` on `q-c80`); stage compute share 39% → 48.5%; new tokens/s 13,380 → 17,018 | `muse-main-pd-pp-keep-buf` `4936a4b42f`; recall check `k-kb` 567/720, 0 failed; run with partition 8,8,8,8,8,8,8,6 |
+| 8 | No transfer-slot limit on the decodes, 32 running requests on the prefill | 12 slots were full 98% of the time a request waited for pre-allocation (4.7 s of TTFT) | waiting for pre-allocation 6.8 → 0.2; p90 interactivity +13%, p50 +8%; requests/s +1.8% (inside noise: the wait moved into the prefill's queue) | settings, `q-kb80m` |
+| 9 | Lane rule: about 40 lanes a decode | With prefixes kept, a decode's 6.6M-token pool holds about 40 conversations; 64 thrash | 40 lanes with the pattern beat 64 lanes without it on every metric (`q-g1b` against `q-c1`) | operating rule |
+
+Tried and not adopted (each with a logged prediction and result):
+
+| Change | Result |
+|---|---|
+| 6 coordinating threads on the decode | neutral at 1P:1D (−1.9%, nap) and at 1P:2D (`j-06c47c70-63fb-4402-a356`: 2.773 requests/s, default cluster, no control: the control run `j-362fd6d2-9c46-466c-b265` failed without a result) |
+| 24 transfer slots at 1P:1D | neutral |
+| Covered-offer change (a stage drops a covered store offer without a vote), `c45bc6b5f1` | neutral at 1P:2D (−2.4%, `q-kbc80`); recall check passes; kept local |
+| `--pp-async-batch-depth 3` (10 micro-batches in flight instead of 8) | neutral to negative: `q-kb80d3` 2.749 requests/s against `q-kb80m` 2.846 (−3.4%, nap), `j-dd649fc9-2ab4-4862-83f0` 2.762 (default cluster); the chip pool fell to 2,727,168 tokens |
+| Settings-only GLM pattern (offload off) | +10.9% requests/s at 40 lanes, neutral at 64; superseded by change 6, which keeps the offload |
+| Unlocking the decode-held prefix when a request enters transfer | ruled out before a run: eviction is leaf-first and the sent tail sits below the prefix, so nothing is freed |
+| Stock buffered hand-off without the reserve fix | −33% tok/s (measures the lost pool) |
+
+## 4. Why PP is still behind, in numbers (1P:2D, 80 lanes)
+
+| Prefill, timed phase (measured) | PP `q-kb80m` | SP+EP `q-s80` |
+|---|---|---|
+| in a forward | 49.5% (56.1% in the saturated stretch) | 83.4% |
+| waiting on upstream data | 19.2% | none |
+| idle | 31.0% | 15.2% |
+| new tokens/s | 17,085 | 18,278 |
+| new tokens computed per request | 5,846 (`q-kb80`) | 5,293 |
+| kernel cost | 28.5 µs per token and stage | 45.6 µs per token |
+
+Requests/s = new tokens/s ÷ tokens per request: PP loses about 7% on tokens/s and about 10% on tokens per request.
+
+Where the first stage's time goes when saturated (`q-kb80m`, % of wall, measured):
+
+| First stage | Share |
+|---|---|
+| requests queued, nothing launched, chip pool 85% locked or more | 13.9% |
+| requests queued, nothing launched, pool not full (cause not in the logs) | 10.9% |
+| 8 micro-batches in flight (the limit) | 16.7% |
+| loading prefixes back from host | 11.1% |
+
+- A finished request holds its pool lock 2.5 s after its last chunk (SP+EP 0.62 s). Requests in transfer lock about 37%
+  of the prefill pool (estimate). Six coordinating threads did not shorten it, so the senders are not the cause; what is
+  left is the release decision, which waits for all eight stages and then travels down the pipeline (2.1 s long when
+  saturated).
+- Lifting the in-flight limit did not help (depth 3), so the 16.7% is a symptom: the stages behind are themselves
+  waiting on data 20% of the time.
+
+## 5. What to do next, ranked
+
+Gains are estimates (upper bounds, not additive) from the measured shares above.
+
+| # | Change | Kind | Estimated gain in requests/s |
+|---|---|---|---|
+| 1 | A log line per batch-formation pass (head request, tokens needed, free and evictable tokens, reason nothing launched), then fix what it shows | diagnostic, then code | up to +10% (the 10.9% of wall that is unexplained) |
+| 2 | Release decision off the pipeline: decide when the eighth sender concludes and apply at the next iteration of each stage, instead of riding a 2.1 s micro-batch | code (`scheduler_pp_mixin.py`, release consensus); KV risk: unit tests and recall check first | +7% to +10% (hold 2.5 s → under 1 s frees about a quarter of the pool) |
+| 3 | Tokens computed per request down to SP+EP's (5.8K → 5.3K): find the 25 requests that dominate the recompute | analysis, then offload/eviction code | up to +10% |
+| 4 | Fewer prefix loads from host on the first stage (11.1% of its wall): keep the conversations in flight on chips | eviction order / admission code | up to +8% |
+| 5 | Kernel: prefix-attention key-chunk loop (`batched_rpa/transposed.py:208-252`) | kernel | up to 14% of a stage step (only pays once 1 to 4 make the pipeline compute-bound) |
+| 6 | Replicate pairs (4 or more) of the best PP tree against SP+EP at 40 and 80 lanes, and a full-length recorded run | measurement | sizes the numbers above |
+
+In the saturated stretch of `q-kb80m` the PP prefill computes 20.7K new tokens/s (3.27 forwards/s of 6,323 tokens,
+measured) with its stages in a forward 56% of the time; SP+EP computes 18.3K over its whole phase at 83%. Removing the
+first stage's idle with work queued (24.8% of wall) would put the PP prefill near 25K new tokens/s when saturated, about
+1.2x to 1.3x SP+EP in requests/s at today's tokens per request (estimate; it assumes the stages behind keep up).
