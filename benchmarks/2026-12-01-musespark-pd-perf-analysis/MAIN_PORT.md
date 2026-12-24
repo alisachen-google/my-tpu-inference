@@ -17137,3 +17137,33 @@ about 22 of the 80 conversations; re-partitioning layers cannot raise it by more
 3. Analysis, in progress (helper): why the prefill host tier drops prefixes never pushed to the decode store (13 giant
    recomputes, 1.8M tokens = the tokens-per-request gap to SP+EP).
 4. Diagnostic lines (`PPFORM`), in progress (helper, branch `muse-main-pd-pp-formdiag`).
+
+### 2026-12-24 01:36 UTC: correction: "never pushed" was a collector artifact; the real recompute gap is the recall time rule (helper, `tmp/neverpushed/`)
+
+- **Correction to the 01:32 plan item 3 and to every "never pushed" line in today's 1P:2D summaries:** `napcollect.sh`
+  kept one of the two decodes' diag files (`tail -1`), so the audit saw 218 of 498 pushes. With both decodes: host
+  evictions in the phase of `q-kb80m`: stored copy covers it 495 events; stored copy shorter 14 (0.30M tokens not
+  stored); nothing stored 45 (0.45M). The collector also missed SP+EP's pushes (its filter wants `PP0`; SP+EP lines are
+  tagged `TP0 EP0`): `q-s80b` did 466 pushes, 450 stored, 153 offers, 136 pulls (24.6M tokens). Both being fixed.
+- **Computed tokens per request, by cause (client export; measured, lost-prefix rows classified by hand):**
+
+| Tokens per request | PP `q-kb80m` | SP+EP `q-s80b` |
+|---|---|---|
+| turn growth | 3,203 | 3,107 |
+| first request of a conversation | 1,797 | 1,734 |
+| **prefix lost by the cache** | **578** | **137** |
+| history rewritten by the client | 141 | 150 |
+| resume granularity (4K or less) | 131 | 135 |
+| total | 5,851 | 5,263 |
+
+- The 578 on PP: **recall voted `too_slow` although the store offered the whole prefix: 269** (8 requests, 0.70M tokens);
+  first host fill in warm-up 202 (a 15-minute-run transient); a 20 s burst at 15:27:30 (recalls of 5.0M tokens landed and
+  evicted 5.6M against a 1.6M lead) 40; store copy resumable only at an earlier window 67.
+- Cause of `too_slow`: the stage's estimate is a per-page rate from the last pull alone
+  (`stage_prefill_ops.py:1406-1421`, `:1502`), but a pull takes 2 to 5 s whether 12 or 5,000 pages; 16 of 23
+  `too_slow` votes follow a pull of 119 pages or fewer. SP+EP's puller has no time rule.
+- Working set (estimate): 15.7M to 17.2M tokens over 97 to 121 live conversations, above the 13.67M host tier, so 4M to 7M
+  must live in the stores (two, 26.2M in all). Stale copies do not dominate the losses.
+- **Fix in progress** (helper, branch `muse-main-pd-pp-recall-time`): estimate a pull's duration, not a per-page rate.
+  Expected: −269 tokens per request (5,851 to about 5,580), up to +5% requests/s (estimate). Risk: each extra pull lands
+  on host and evicts.
