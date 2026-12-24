@@ -17094,3 +17094,46 @@ Asked a helper to implement it; it stopped before changing code, with a probe on
 - Every setting-level lever on the PP pipeline at this layout is now tried: the PP prefill saturates at 2.75 to 2.85
   requests/s. What is left is code (the release decision, the unexplained first-stage idle, recompute, prefix loads).
 - Summary of all PP improvements, the gap and the ranked next steps: [PP_PREFILL_IMPROVEMENTS.md](PP_PREFILL_IMPROVEMENTS.md).
+
+### 2026-12-24 01:32 UTC: the first PP stage's idle is cache work on the scheduler thread: eviction for a host-to-chip prefix load (measured from saved logs; code path read by a helper)
+
+No chips free (nap: no quota of its own; default cluster 0 free nodes of 29). Work from saved logs and code.
+
+**Where cached prefix comes from** (timed phase, `Prefill batch` lines): PP `q-kb80m` finds about 20% of cached tokens on
+chips and loads 215M tokens from host; SP+EP `q-s80b` finds 55% and loads 110M. The PP chip pool (2.8M tokens) holds
+about 22 of the 80 conversations; re-partitioning layers cannot raise it by more than about 3% (estimate).
+
+**`Cache wait diag` lines, % of wall and calls** (already in the saved logs; saturated stretch; `scratchpad/cwd.py`):
+
+| Key | PP `q-kb80m` PP0 (10 min) | PP `q-kb80` PP0 (8 min) | SP+EP `q-s80b` TP0 (11 min) |
+|---|---|---|---|
+| `init_load_back` | 10.9% (1,437) | 9.9% (1,185) | 7.9% (585) |
+| `evict_for_alloc` (inside it) | 10.8% (1,505) | 10.1% (1,258) | 8.9% (738) |
+| `ack_wait` | 7.9% (1,649) | 7.3% (1,241) | 7.8% (644) |
+| `sync_wait` | 5.0% (1,324) | 4.8% (1,061) | 7.4% (518) |
+| `backup_sync` | 2.1% | 2.0% | 0.8% |
+| `evict_host` | 1.8% | 1.8% | 0.9% |
+
+- Every PP stage shows the same shares at the same counts (PP1, PP4, PP7 within 0.6 points).
+- SP+EP pays a similar share with half the calls and is still in a forward 83% of the time: there the waits overlap
+  device work. On the PP first stage nothing is in flight to hide them behind.
+- Code path (helper, file:line in the tree `4936a4b42f`): admission decides the load (`schedule_policy.py:2098-2147`,
+  `init_load_back` `unified_radix_cache.py:4616`), evicts for it (`evict_for_alloc` `:809`; a victim without a landed
+  host copy blocks behind a device sync), queues one merged copy for the batch (`start_loading`), and **the forward is
+  not submitted until the copy lands**; that forward also carries the other running requests' chunks. Stages 1 to 7
+  repeat the same steps for their own layers at the same iteration, with no message.
+- No host-to-chip prefetch exists for queued requests. `SGLANG_TPU_HICACHE_FREE_AHEAD` is forced to 0 when pp_size > 1
+  (262,144 in our settings does nothing on PP). `..._WRITE_BACK_COPY_AHEAD_TOKENS` = 32,768 is below one admission's
+  eviction (36K to 290K): victims past it are backed up synchronously.
+
+**Plan:**
+1. Settings (first free chips): copy-ahead 524,288 and 1,048,576 on the PP prefill at 1P:2D 80 lanes against
+   `q-kb80m`'s configuration. Prediction: `ack_wait` and `backup_sync` fall by half or more; requests/s +3% to +8%.
+   Falsifier: `ack_wait` share unchanged. (The earlier "knobs alone move nothing" result was at 1P:1D 64 lanes, where
+   the decode gated.)
+2. Code, in progress (helper, branch `muse-main-pd-pp-load-ahead`): load-ahead for queue heads — evict, allocate and issue
+   the copy while the request waits, preferably when the loop cannot launch anyway (8 in flight: 16.7% of wall), same
+   admission budget, no cross-stage message, no flag. Unit tests first, then the recall check, then AgentX.
+3. Analysis, in progress (helper): why the prefill host tier drops prefixes never pushed to the decode store (13 giant
+   recomputes, 1.8M tokens = the tokens-per-request gap to SP+EP).
+4. Diagnostic lines (`PPFORM`), in progress (helper, branch `muse-main-pd-pp-formdiag`).
