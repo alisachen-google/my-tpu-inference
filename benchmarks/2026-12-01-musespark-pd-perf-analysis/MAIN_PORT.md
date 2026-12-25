@@ -17315,3 +17315,30 @@ Predictions unchanged.
 - Right answers fall with the round (117, 111, 103, 101, 101), and what grows is "not stated" (12 to 30), not wrong (13 to
   16). The prompts also grow each round, so this run does not say whether that is the cache or the prompt.
 - This is the bar for `w-kvrt2` and `w-kvla2`: 508 to 558 is agreement, under 493 is a failure.
+
+### 2026-12-25 01:23 UTC: recall checks of both fixes: no failure; the load-ahead check barely exercised load-ahead, so a harder one follows
+
+| Run, job | Tree | Failed | Cached rounds right of 720 | Against control | Wrong of stated | Host evictions covered by the store | Pulls found at admission |
+|---|---|---|---|---|---|---|---|
+| `w-kvctl`, `j-885b2a5e-d702-45c9-ae44` | pinned `4936a4b42f` | 0 | 533 (74.0%) | | 12.0% | 57 of 57 | 50 of 50 |
+| `w-kvrt2`, `j-0720a51b-6965-4a82-b9ab` | recall time `1efa73036b` | 0 | 526 (73.1%) | -7 | 12.9% | 100 of 100 | 90 of 90 |
+| `w-kvla2`, `j-1472d03c-35e3-4e05-816f` | load-ahead `64495494bb` | 0 | 584 (81.1%) | +51 | 9.9% | 104 of 104 | 96 of 96 |
+
+(The control's audit window is shorter than the other two, so event counts are not comparable, only the coverage.)
+
+- No traceback, exception, or tree assertion on any engine. **Recall time passes** (inside 508 to 558). Its fitted
+  estimate read 0.36 to 0.44 s a pull.
+- Load-ahead is 51 right answers **above** the control, outside the band I called agreement. It cannot be a benefit of the
+  change (next point); read it as the run-to-run spread of this check, which is therefore wider than my ±25. The bands
+  need a repeat of the control to mean anything.
+- **Load-ahead ran 3 times in 120 cached prompts** (396K tokens; same counts on PP0, PP4, PP7; no decline, no pin dropped
+  for memory). Prefixes did come from host (15.3M host-hit against 0.4M chip-hit tokens at admission), but at 8 at a time a
+  request is admitted at once and never waits in the queue. The letter of the falsifier is not met; the check still proves
+  little. No AgentX run of load-ahead on this evidence.
+- Its log line was missing from the saved log (filter); recipe filter now also keeps `PP load-ahead`.
+
+**Harder pair** (`w8wave1225c.sh`): `w-kvctlh` (pinned) and `w-kvlah` (load-ahead): all 24 prompts at once, chip pool 2.0M
+tokens (about 15 prompts), host pool holds all. Prediction: 20 or more load-aheads on every stage with equal counts, 0
+failed, within 50 of its control. Falsifier: a failed prompt, unequal counts between stages, a tree assertion, or more than
+50 below. If load-ahead again runs under 10 times, the change has little to act on and the AgentX diagnostics decide
+whether it is worth keeping.
