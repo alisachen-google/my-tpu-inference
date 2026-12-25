@@ -17342,3 +17342,34 @@ tokens (about 15 prompts), host pool holds all. Prediction: 20 or more load-ahea
 failed, within 50 of its control. Falsifier: a failed prompt, unequal counts between stages, a tree assertion, or more than
 50 below. If load-ahead again runs under 10 times, the change has little to act on and the AgentX diagnostics decide
 whether it is worth keeping.
+
+### 2026-12-25 01:55 UTC: copy-ahead 1,048,576 loses; the first PP stage waits for a pipeline slot, not for memory
+
+us-west8, submitted together, one run each, 1P:2D (12 chips counted), 80 lanes, cap 16, 900 s, tree `bcf7cc9c00`. Measured.
+
+| | control `w-ctl80` `j-7312c122-48f9-42db-b564` | copy-ahead 1M `w-ca80` `j-736f50fe-f308-4811-97f4` | change |
+|---|---|---|---|
+| requests/s | 2.774 | 2.650 | -4.5% |
+| tok/s per chip | 26,578 | 24,476 | -7.9% |
+| interactivity p90 / p50 | 190.0 / 303.7 | 198.9 / 303.4 | +4.7% / -0.1% |
+| TTFT mean | 11.5 s | 13.5 s | +17% |
+| PP0 `ack_wait`, share of wall | 5.3% | 3.7% | -1.6 points |
+| PP0 `check_events` | 1.3% | 5.7% | +4.4 points |
+| PP0 host-eviction segment (`hievt`) | 1.3% | 5.6% | +4.3 points |
+
+**Predictions.** Control 2.75 to 2.90: met. Copy-ahead +3% to +8% with `ack_wait` halved: **failed**; it fell by a third and the time came back
+as host eviction and copy bookkeeping. One pair, so a sign and not a size. The setting stays at 32,768.
+
+**First stage of the control, 01:34:33 to 01:49:07 (4,138 launches, `form.py`), share of wall time:**
+
+- waiting for an in-flight slot (`slot`): 64.6%. This includes time in which the stage's own device is busy, so it is not all loss;
+- queued requests but no memory: 5.6% (5.4% prefill budget, 0.2% chunk). My earlier inferred 13.9% + 10.9% was too high as a guide to what memory costs;
+- `evict` 4.3%, `hievt` 1.3%, vote 4.6%, hand-off 4.0%, match 3.8%.
+
+**Release hold under load:** 1.90 s, of which 1.60 s is the stage waiting for its own result, 0.13 s agreement. A launch every 0.22 s with 8 in flight
+is 1.8 s, so the hold is about one trip through the pipeline. It gets shorter only if the pipeline gets faster.
+
+**What this changes** (*my reading, not tested*): freeing memory sooner can win back at most about 5 to 6 points directly, so the memory-hold work drops in
+rank. Load-ahead can hide part of `evict`, about 4 to 5 points at most on this stage. The large item is the time a batch needs through the eight
+stages: devices have a forward in flight 58.3% of the time on average (49.2% to 64.0%). Depth 3 already failed, so the next question is what each
+stage waits for between forwards, not how many batches are in flight. The decode ran 4.9 of 16 rows: it is starved by the prefill.

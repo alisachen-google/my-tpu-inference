@@ -38,12 +38,12 @@ written and in testing, one settings change is being measured, and new diagnosti
    ```
 6. Collect whatever finished (section 7), log it, then follow section 10.
 
-Runs in flight when this was written, all on the us-west8 cluster:
+Runs from when this was written, all on the us-west8 cluster (the first two are done, the recall pair was still running at 01:55 UTC):
 
 | Name | Job | What it answers | What to do with it |
 |---|---|---|---|
-| `w-ctl80` | `j-7312c122-48f9-42db-b564` | AgentX control, 1P:2D, 80 lanes, with the new diagnostic lines | the control for `w-ca80`; section 10 step 2 |
-| `w-ca80` | `j-736f50fe-f308-4811-97f4` | same, copy-ahead window 1,048,576 instead of 32,768 | predicted +3% to +8% requests/s; falsified if the `ack_wait` share does not change |
+| `w-ctl80` | `j-7312c122-48f9-42db-b564` | AgentX control, 1P:2D, 80 lanes, with the new diagnostic lines | **done:** 2.774 requests/s, 26,578 tok/s per chip |
+| `w-ca80` | `j-736f50fe-f308-4811-97f4` | same, copy-ahead window 1,048,576 instead of 32,768 | **done:** 2.650 requests/s, -4.5%. Rejected |
 | `w-kvctlh` | `j-5a8d937c-027f-4e3c-9266` | harder recall check, pinned tree (control) | compare `w-kvlah` with it |
 | `w-kvlah` | `j-a09ded21-4c4e-4cfe-bb55` | harder recall check, load-ahead tree | pass: 0 failed, 20 or more load-aheads on every stage with equal counts, within 50 right answers of the control |
 
@@ -206,7 +206,7 @@ changes, and appends name, job id and commit to `jobs22.txt`. Settings are envir
 | `M_MT` | decode transfer slots (0: no limit) | `0` |
 | `M_PFRUN` | requests the prefill runs at once | `32` |
 | `M_COPY_MIB` | size of one landing copy on the decode | `32` |
-| `M_COPY_AHEAD` | copy-ahead window, tokens | `32768` (1,048,576 is under test) |
+| `M_COPY_AHEAD` | copy-ahead window, tokens | `32768` (1,048,576 lost 4.5%) |
 | `M_PEX`, `M_DEX` | one more `K=V` for the prefill or the decode | `SGLANG_PP_PREFILL_FORM_DIAG=1` turns the diagnostic lines on |
 | `DRAFT` | fused draft kernels | `off` (both arms) |
 
@@ -324,17 +324,18 @@ memory 2.5 s (SP+EP 0.62 s).
 **It computes more.** 5,851 new tokens per request against 5,263. The cache loses prefixes worth 578 tokens a request (SP+EP 137): 269 are
 recalls refused as "too slow" by a wrong time estimate, 202 are a warm-up effect of 15-minute runs, 107 other.
 
-**Early, from the start of the 2026-12-25 runs only (about 60 requests each, not the timed phase):** of the 2.7 to 2.9 s a finished
-request's memory is held, about 2.5 s is the first stage waiting for its own result and only about 0.25 s is agreement between stages.
-If the timed phase confirms this, a faster release vote is not worth building.
+**Newer, measured over the timed phase of `w-ctl80` (2026-12-25):** the first stage spends 64.6% of wall time waiting for one of the 8 in-flight
+slots (partly while its own device is busy) and only 5.6% with requests queued but no memory. The table above came from an older run and an inferred
+method: **trust these numbers over it.** A finished request's memory is held 1.9 s, 1.6 s of it waiting for the stage's own result, about one trip
+through the pipeline. So the main loss is the time a batch takes through the eight stages, not memory.
 
 ### 8.3 The changes being tested
 
 | Change | Expected (*estimate*) | State |
 |---|---|---|
 | **Recall time estimate** (`1efa73036b`): fixed plus per-page time over the last 8 pulls | up to +5% requests/s | reviewed; unit tests pass; **recall check passed** (0 failed, 526 of 720 against 533). Ready for AgentX |
-| **Load-ahead** (`64495494bb`): load the prefixes of queued requests while a stage waits for a result | +4% to +10% | reviewed; unit tests pass; first recall check had 0 failures but used it 3 times. **Not cleared**: harder check running |
-| **Copy-ahead 1,048,576** (setting) | +3% to +8% | AgentX running |
+| **Load-ahead** (`64495494bb`): load the prefixes of queued requests while a stage waits for a result | up to about +5% (lowered from +4% to +10% after `w-ctl80`) | reviewed; unit tests pass; first recall check had 0 failures but used it 3 times. **Not cleared**: harder check running |
+| **Copy-ahead 1,048,576** (setting) | +3% to +8% | **rejected**: -4.5% requests/s in one pair; the time moved to host eviction |
 | **Diagnostic lines** (`bcf7cc9c00`) | none | work live |
 
 Open risks of load-ahead: its unit tests use a fake copy engine; it can wait on running forwards longer than the wait it hides behind
@@ -351,6 +352,7 @@ transfer-slot limit. The last three together: +25% requests/s at 1P:2D.
 
 | Tried | Result |
 |---|---|
+| Copy-ahead window 1,048,576 | -4.5% (one pair) |
 | Pipeline depth 3 (more batches in flight) | -3.4%; takes chip memory |
 | Six coordinating threads for the transfer | neutral |
 | 24 transfer slots at 1P:1D | neutral |
@@ -367,16 +369,16 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
 
 ## 10. What to do next
 
-1. **Collect the four runs** of section 2 and log them against their predictions.
-2. **Read the diagnostics of `w-ctl80` over its timed phase** (`form.py`). This decides the order of the rest:
-   - stalls named `mem_*` with the pool mostly locked → shorten how long memory is held (step 5);
-   - `mem_load_back_budget` or a large `evict` / `hostload` segment → load-ahead and copy-ahead matter;
-   - `running_cap` or `adder_other` above 5% → look at the admission code first.
-3. **AgentX wave, all arms submitted together** (1P:2D, 80 lanes, cap 16, 900 s): pinned control, recall time, load-ahead only if its
-   harder check passed, and copy-ahead 1,048,576 if step 1 was positive. Three arms are 48 chips.
+1. **Collect the two recall checks** of section 2 and log them against their predictions.
+2. **Find what each stage waits for between forwards.** This is now the biggest item: a batch needs about 1.8 s through eight stages and the devices
+   have a forward in flight only 58% of the time. Start from the saved logs of `w-ctl80` (no new run needed): input from the previous stage, cache
+   copies, eviction, or host work before launch.
+3. **AgentX wave, all arms submitted together** (1P:2D, 80 lanes, cap 16, 900 s): pinned control, recall time, and load-ahead only if its harder
+   check passed. Two arms are 32 chips, three are 48.
 4. If two or more arms gain, run the **combined tree** (`wt-pd-ppcand`): recall check first, then AgentX beside the pinned control.
    A tree becomes the pinned one (edit `BEST_TREE`, log it) only after unit tests, a recall check and an AgentX gain in the same hour.
-5. **Shorten the hold of finished requests' memory** (*estimate* +7% to +10%). First confirm which part of it is long.
+5. **Shorten the hold of finished requests' memory:** low priority now. The hold is one trip through the pipeline and memory stalls are 5.6% of
+   wall time, so step 2 comes first.
 6. **Beat noise:** one pair shows a direction, not a size. Run four or more same-hour pairs of the best PP tree against SP+EP at 40 lanes 1P:1D
    and 80 lanes 1P:2D before claiming a percentage.
 7. **Publish** full-length runs (3,600 s) on the per-dollar and frontier dashboard `d-98daa381-510e-4d1f-8641` (http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) under the tag
@@ -393,7 +395,7 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
      sglang_tpu/megakernels/muse_megakernel/prefill/pp sglang_tpu/attention/pallas/batched_rpa sglang_tpu/moe/pallas
    ```
 
-*Estimate:* the three changes under test could bring PP level with SP+EP; getting clearly ahead probably also needs step 5.
+*Estimate:* recall time and load-ahead together may not close the 12.6% gap; step 2 is probably needed to get level.
 
 ## 11. Rules
 

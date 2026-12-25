@@ -182,3 +182,9 @@ In the saturated stretch of `q-kb80m` the PP prefill computes 20.7K new tokens/s
 measured) with its stages in a forward 56% of the time; SP+EP computes 18.3K over its whole phase at 83%. Removing the
 first stage's idle with work queued (24.8% of wall) would put the PP prefill near 25K new tokens/s when saturated, about
 1.2x to 1.3x SP+EP in requests/s at today's tokens per request (estimate; it assumes the stages behind keep up).
+
+## Update 2026-12-25 01:55 UTC
+
+Copy-ahead 1,048,576 is rejected (-4.5% requests/s, one same-hour pair). Measured with the new diagnostic lines, the first stage waits 64.6% of wall time
+for an in-flight slot and only 5.6% for memory, so the ranked list above overrates freeing memory sooner. Next: what each stage waits for between
+forwards. Details at the end of `MAIN_PORT.md`.
