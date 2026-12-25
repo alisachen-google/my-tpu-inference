@@ -23,8 +23,8 @@ others only write answers (decode). The prefill can be programmed in two ways:
 *optimize the things around the kernel* (scheduling, KV cache, hand-over). Somebody else is optimizing the PP kernel itself.
 Standing wishes: keep analysing and benchmarking, use free chips, decide without asking, document what is learnt.
 
-**Where it stands:** PP is 12.6% behind in requests/s at the layout that stresses the prefill most (section 8). One fix is being measured, a second
-is written but its safety check has not exercised it yet, one setting was rejected. The biggest open question is why the pipeline stages stand still.
+**Where it stands:** PP is 12.6% behind in requests/s at the layout that stresses the prefill most (section 8). One fix works as designed but its throughput
+gain (+1.7%) needs more pairs, a second is written but its safety check has not exercised it yet, one setting was rejected. The biggest open question is why the pipeline stages stand still.
 
 ## 2. First hour
 
@@ -35,12 +35,12 @@ You work on **your own VM**. The previous agent's VM is not needed: code, recipe
 3. Read section 11 before touching anything shared.
 4. **Ask the owner to confirm that you are now the only one launching jobs.**
 5. Look at free chips and running jobs: `bash /mnt/disks/scratch/alisachen/ubench-muse/w8free.sh`
-6. Collect the open pair below (section 7), log it, then follow section 10.
+6. Follow section 10. **No runs are open:** the previous agent stopped launching on 2026-12-25 after the runs below.
 
 | Name | Job | What it answers | State |
 |---|---|---|---|
-| `w-ctl80b` | `j-ccc0e1df-8021-46ca-84ff` | AgentX control, pinned tree, 1P:2D, 80 lanes | **open:** submitted 2026-12-25 01:57 UTC; collect it, do not submit it again |
-| `w-rt80` | `j-ea3e63d6-9a63-4ff8-994d` | same with the recall time estimate | **open.** Prediction and falsifier are in `MAIN_PORT.md`, entry "02:00 UTC" |
+| `w-ctl80b` | `j-ccc0e1df-8021-46ca-84ff` | AgentX control, pinned tree, 1P:2D, 80 lanes | done: 2.820 requests/s, 27,038 tok/s per chip |
+| `w-rt80` | `j-ea3e63d6-9a63-4ff8-994d` | same with the recall time estimate | done: 2.869 requests/s (+1.7%), 27,433 tok/s per chip (+1.5%), 265 fewer new tokens per request, p50 interactivity -4.0% |
 | `w-ctl80` | `j-7312c122-48f9-42db-b564` | AgentX control with the diagnostic lines | done: 2.774 requests/s. Its log is the starting point of section 10 step 2 |
 | `w-ca80` | `j-736f50fe-f308-4811-97f4` | copy-ahead window 1,048,576 | done: -4.5% requests/s, rejected |
 | `w-kvctlh` / `w-kvlah` | `j-5a8d937c-027f-4e3c-9266` / `j-a09ded21-4c4e-4cfe-bb55` | harder recall check, pinned / load-ahead | done: 562 / 566 of 720 right, 0 failed, **but load-ahead ran only 3 times: not cleared** |
@@ -342,7 +342,7 @@ through the pipeline. So the main loss is the time a batch takes through the eig
 
 | Change | Expected (*estimate*) | State |
 |---|---|---|
-| **Recall time estimate** (`1efa73036b`): fixed plus per-page time over the last 8 pulls | up to +5% requests/s | reviewed; unit tests pass; **recall check passed** (0 failed, 526 of 720 against 533). Ready for AgentX |
+| **Recall time estimate** (`1efa73036b`): fixed plus per-page time over the last 8 pulls | up to +5% requests/s | reviewed; unit tests pass; recall check passed; **first AgentX pair +1.7% requests/s**, refused pages -90%. Needs three more pairs |
 | **Load-ahead** (`64495494bb`): load the prefixes of queued requests while a stage waits for a result | up to about +5% (lowered from +4% to +10% after `w-ctl80`) | reviewed; unit tests pass; two recall checks had 0 failures but used it 3 times each. **Not cleared** |
 | **Copy-ahead 1,048,576** (setting) | +3% to +8% | **rejected**: -4.5% requests/s in one pair; the time moved to host eviction |
 | **Diagnostic lines** (`bcf7cc9c00`) | none | work live |
@@ -378,7 +378,8 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
 
 ## 10. What to do next
 
-1. **Collect the open recall-time pair** of section 2 and log it against its prediction.
+1. **Repeat the recall-time pair three more times**, control and change submitted together each time. Adopt it into the pinned tree if requests/s holds and
+   interactivity is not lower on average (it was 2% to 4% lower in the first pair).
 2. **Find what each stage waits for between forwards.** This is now the biggest item: a batch needs about 1.8 s through eight stages and the devices
    have a forward in flight only 58% of the time. Start from the saved logs of `w-ctl80` (no new run needed): input from the previous stage, cache
    copies, eviction, or host work before launch.
@@ -459,6 +460,7 @@ upstream issues or pull requests.
 |---|---|
 | Running log, newest last | `benchmarks/2026-12-01-musespark-pd-perf-analysis/MAIN_PORT.md` |
 | PP summary: improvements, gap, next steps | `PP_PREFILL_IMPROVEMENTS.md` (same folder) |
+| Numbers of the four runs of 2026-12-25 | `results-2026-12-25-pp-agentx.csv` (same folder) |
 | Lessons by day | `LESSONS.md` (same folder) |
 | Aggregated and GPU comparisons | `PD_VS_AGGREGATED_GAP.md`, `ROOFLINE_PD_VS_AGG.md`, `GLM_PD_COMPARISON.md` (same folder) |
 | Script snapshot | `repro/pp-handoff/` (same folder) |

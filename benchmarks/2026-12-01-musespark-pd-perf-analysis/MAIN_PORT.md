@@ -17441,3 +17441,29 @@ commits ahead of upstream main and 61 behind. #3110 was not run on TPU hardware 
 No size is predicted for steps 4 to 6 before step 2. Ceilings (E, overlapping, not additive): recall time 4.6% fewer tokens per request; the wait
 between stages 91 of 306 ms; the ring 45 of 306 ms; queue-head bypass 5.6% of first-stage time. Measured negatives that stand: depth 3 alone
 (-3.4%), copy-ahead 1,048,576 (-4.5%). Depth is tested again only together with empty-slot pacing and the receive cap, with the pool read at boot.
+
+### 2026-12-25 03:25 UTC: recall time estimate: the mechanism works, the throughput gain is inside the noise
+
+us-west8, submitted together, one run each, 1P:2D (12 chips counted), 80 lanes, cap 16, 15-minute timed phase, trees `4936a4b42f` and `1efa73036b`. Measured.
+
+| | control `w-ctl80b` `j-ccc0e1df-8021-46ca-84ff` | recall time `w-rt80` `j-ea3e63d6-9a63-4ff8-994d` | gain |
+|---|---|---|---|
+| requests/s | 2.820 | 2.869 | +1.7% |
+| tok/s per chip | 27,038 | 27,433 | +1.5% |
+| interactivity p90 | 203.2 | 198.6 | -2.3% |
+| interactivity p50 | 302.2 | 290.1 | -4.0% |
+| TTFT mean / p90 | 11.0 / 23.7 s | 10.4 / 20.0 s | 5.5% / 15.6% shorter |
+| new tokens computed per request | 5,894 | 5,629 | -4.5% |
+| prompt tokens served from cache | 94.83% | 95.05% | +0.22 points |
+| recalls refused as too slow (PP0) | 16 | 12 | -25% |
+| KV pages in those refusals | 13,210 | 1,271 | -90% |
+
+**Against the prediction.** New tokens per request -100 to -270: met (-265). Requests/s +0% to +5%: inside, but below the 4% that one pair can show, so
+**not a throughput result**. Refusals down by half: **missed by count** (16 to 12), met by size: the control refused prefixes of up to 2,720 pages, the new
+estimate only small ones of 12 to 136 pages, 9 of the 12 in the first 7 minutes. No tracebacks in either prefill log.
+
+**Decision.** Keep it as a candidate, not in the pinned tree: p50 and p90 interactivity were 4.0% and 2.3% lower in this pair, and only replicates can say
+whether that is noise. Next: three more same-hour pairs. The remaining small refusals look like the fixed part of the estimate (58.6 ms at the end of
+the run) weighing on short pulls (*my reading, not tested*).
+
+This completes step 1 of the 02:58 plan above; the pair needs no further collection. No runs are in flight from the old VM. The work continues from another VM (`handoff/muse-pp-prefill-2026-12-25.md`).

@@ -188,3 +188,20 @@ first stage's idle with work queued (24.8% of wall) would put the PP prefill nea
 Copy-ahead 1,048,576 is rejected (-4.5% requests/s, one same-hour pair). Measured with the new diagnostic lines, the first stage waits 64.6% of wall time
 for an in-flight slot and only 5.6% for memory, so the ranked list above overrates freeing memory sooner. Next: what each stage waits for between
 forwards. Details at the end of `MAIN_PORT.md`.
+
+## Update 2026-12-25 03:25 UTC: recall time estimate, first AgentX pair
+
+| | control `w-ctl80b` `j-ccc0e1df-8021-46ca-84ff` | recall time `w-rt80` `j-ea3e63d6-9a63-4ff8-994d` | gain |
+|---|---|---|---|
+| requests/s | 2.820 | 2.869 | +1.7% |
+| tok/s per chip | 27,038 | 27,433 | +1.5% |
+| interactivity p90 | 203.2 | 198.6 | -2.3% |
+| interactivity p50 | 302.2 | 290.1 | -4.0% |
+| TTFT mean / p90 | 11.0 / 23.7 s | 10.4 / 20.0 s | 5.5% / 15.6% shorter |
+| new tokens computed per request | 5,894 | 5,629 | -4.5% |
+| prompt tokens served from cache | 94.83% | 95.05% | +0.22 points |
+| recalls refused as too slow (PP0) | 16 | 12 | -25% |
+| KV pages in those refusals | 13,210 | 1,271 | -90% |
+
+The estimate stops refusing large recalls and the prefill computes 265 fewer tokens per request, as predicted. +1.7% requests/s in one pair is a direction,
+not a size. It stays a candidate until three more pairs agree. All four runs of the day: [`results-2026-12-25-pp-agentx.csv`](results-2026-12-25-pp-agentx.csv).

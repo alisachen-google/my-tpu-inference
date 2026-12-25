@@ -1,0 +1,5 @@
+run,job,tree_commit,change,cluster,layout,counted_chips,lanes,cap,timed_start_utc,timed_end_utc,requests,requests_per_s,tok_s_per_chip,p90_interactivity,p50_interactivity,ttft_mean_s,ttft_p90_s
+w-ctl80,j-7312c122-48f9-42db-b564,bcf7cc9c00,control (diagnostic lines on),us-west8,1P:2D,12,80,16,01:34:33,01:49:56,2562,2.774,26578,190.0,303.7,11.5,24.9
+w-ca80,j-736f50fe-f308-4811-97f4,bcf7cc9c00,copy-ahead window 1048576,us-west8,1P:2D,12,80,16,01:35:01,01:50:19,2434,2.650,24476,198.9,303.4,13.5,28.1
+w-ctl80b,j-ccc0e1df-8021-46ca-84ff,4936a4b42f,control,us-west8,1P:2D,12,80,16,03:02:39,03:18:08,2620,2.820,27038,203.2,302.2,11.0,23.7
+w-rt80,j-ea3e63d6-9a63-4ff8-994d,1efa73036b,recall time estimate,us-west8,1P:2D,12,80,16,03:04:24,03:19:49,2653,2.869,27433,198.6,290.1,10.4,20.0
