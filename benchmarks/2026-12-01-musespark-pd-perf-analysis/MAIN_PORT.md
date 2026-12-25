@@ -17796,3 +17796,16 @@ Trace events per request on the first stage (`boottime.py`, one-second stamps), 
 
 **AgentX if both pass:** at least four same-hour pairs. Expected **+1% to +3% requests/s**: 28% of requests save about 2.7 s of a turn of about 28 s, at most 2.7%.
 Reject if the mean is at or below 0.
+
+### 2026-12-25 11:50 UTC: covered-offer drop passes both recall checks; seven AgentX pairs submitted
+
+| Run | Job | Failed | Right in cached rounds (bar 508 to 558) | Offers dropped | Pulls | Tracebacks |
+|---|---|---|---|---|---|---|
+| `c-kvcov`, 12 GB a rank | `j-f50128b3-ea85-432a-b1d2` | 0 | 544 of 720 (75.6%) | 35 | 84, all found at admission | 0 |
+| `c-kvcovr`, 24 GB a rank | `j-8d77b885-15d7-4a3e-8c88` | 0 | 564 of 720 (78.3%) | 105 | 0 | 0 |
+
+Measured, one run each. Predictions met. The drop path itself is exercised here for the first time (the 2026-12-24 check never reached it).
+
+AgentX, 1P:2D, 80 lanes, cap 16, 900 s: `c-ctl<i>` pinned `1efa73036b` against `c-cov<i>` `ded96a5168`. Pairs 1, 2 default cluster, 3 us-west8 (both arms from compile
+archives), 4 to 7 nap (both arms compile cold). Seven pairs because the expected size (+1% to +3%) is near the 4% spread of one pair. Rule set before the
+runs: adopt if the mean is above 0 by more than one standard error with no loss in found share and no errors; reject if at or below 0; otherwise more pairs.
