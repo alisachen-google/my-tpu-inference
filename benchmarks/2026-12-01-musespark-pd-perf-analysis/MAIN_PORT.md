@@ -17724,7 +17724,7 @@ Uncached tokens per request: pair 1 from the engine's count (its earlier entry),
 - New tokens per second are level (PP 16.5K to 17.8K, SP+EP 17.4K). SP+EP serves 233M tokens from chips against 62M to 68M for PP, and packs
   6,564 new tokens in a step against 3,400 to 3,900.
 
-### 2026-12-25 10:50 UTC: chunk spread 1 loses (-3.1% requests/s); its mechanism worked, so the pipeline is limited by latency, not by cost per token
+### 2026-12-25 10:34 UTC: chunk spread 1 loses (-3.1% requests/s); its mechanism worked, so the pipeline is limited by latency, not by cost per token
 
 Nap, submitted together, 1P:2D, 80 lanes, cap 16, 900 s, tree `4936a4b42f`, 0 errors. Measured.
 
@@ -17750,7 +17750,7 @@ Nap, submitted together, 1P:2D, 80 lanes, cap 16, 900 s, tree `4936a4b42f`, 0 er
   long a request takes through eight stages. Cheaper tokens that lengthen the trip lose. My 08:50 reading "small steps waste slots" was wrong as a guide to throughput.
 - Judge the next ideas by milliseconds of pipeline trip per batch, not by cost per token.
 
-### 2026-12-25 11:15 UTC: PP and SP+EP compute new tokens equally fast under load; PP loses time in memory jams and in bootstrap (saved logs, no run)
+### 2026-12-25 10:37 UTC: PP and SP+EP compute new tokens equally fast under load; PP loses time in memory jams and in bootstrap (saved logs, no run)
 
 First-rank batch lines, time weighted (`qtime.py`). Controls `z-ct1..4` (PP, nap) and `y-sp3` (SP+EP, default cluster): different clusters, so a pattern, not a size.
 
@@ -17769,3 +17769,30 @@ First-rank batch lines, time weighted (`qtime.py`). Controls `z-ct1..4` (PP, nap
   of an 8K step's trip. A first reading of 350 ms compared different batches and was wrong.
 - Fits loss 1: upstream PR #3104 (queue-head bypass: smaller requests pass a head that does not fit, bounded by a skip and a token cap; 4 files, off by
   default). The 05:02 entry assigns merging the policy PRs to another session of the owner's; not ported here.
+
+### 2026-12-25 10:58 UTC: what bootstrap waits for on the PP prefill; the covered-offer drop goes back in for a proper test
+
+Trace events per request on the first stage (`boottime.py`, one-second stamps), controls `z-ct1`, `z-ct2`, `z-ct4` (measured):
+
+| Requests | Share | Offer to leaving bootstrap | of it: vote on the offer | of it: after the decision |
+|---|---|---|---|---|
+| No offer from the decode | 63% (`z-ct1`) | no offer event | | |
+| Offer, the prefill still holds the prefix ("held") | 28% (`z-ct1`) | 4.34 to 4.37 s | 2.76 to 2.81 s | 1.54 to 1.58 s |
+| Offer pulled | 9% (`z-ct1`) | 6.67 to 7.36 s | 3.02 to 3.19 s | 3.66 to 4.17 s |
+
+- Offered requests are 5.1 to 5.8 of the 5.7 to 7.0 requests in bootstrap on average, 3.5 to 4.2 of them "held": they wait for votes and pull nothing.
+- The SP+EP prefill drops such an offer without a vote. The PP branch that does the same (`c45bc6b5f1`) was tested on 2026-12-24 with **one run on each side**
+  (`q-kbc80` against `q-kb80m`, requests/s -2.4%): inside the noise, so neither adopted nor rejected. Its mechanism worked: offer to leaving bootstrap
+  5.02 -> 1.60 s for these requests.
+- Ported onto the pinned tree: `muse-main-pd-pp-rt-cov` `ded96a5168` (local), one conflict in a list of counters. Unit tests: every file as on the pinned
+  tree (`test_pp_chunks.py` 1 failure and `test_decode_dram_offload_validate.py` 1 collection error on **both**), plus 22 new tests pass.
+
+**Recall checks before AgentX** (default cluster, 1P:1D, 24 growing 130K prompts, 8 at a time, 6 rounds). Bar from `w-kvctl`: 508 to 558 right of 720.
+
+| Run | Host cache | What it exercises | Prediction | Falsifier |
+|---|---|---|---|---|
+| `c-kvcov` | 12 GB a rank, as `w-kvrt2` | pulls, some drops | 0 failed, 508 to 558; `recall_filtered_offers` 15 to 45 | a failed prompt, or under 493 |
+| `c-kvcovr` | 24 GB a rank | mostly drops | 0 failed, 508 or more; drops exceed pulls | the same |
+
+**AgentX if both pass:** at least four same-hour pairs. Expected **+1% to +3% requests/s**: 28% of requests save about 2.7 s of a turn of about 28 s, at most 2.7%.
+Reject if the mean is at or below 0.
