@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+CDK="${CDK_BIN:-$HOME/bin/cdk}"
+case "${1:-}" in
+  ""|agent-letter|help|--help|-h|--version|-v) exec "$CDK" "$@" ;;
+esac
+LETTER="$("$CDK" agent-letter)"
+ACK="$(printf '%s\n' "$LETTER" \
+  | sed -n 's/.*\[ack \([0-9]\+\)\/\([0-9]\+\): \([0-9A-Fa-f]\+\)\].*/\1 \3/p' \
+  | sort -n -k1,1 \
+  | awk '{printf "%s%s", sep, $2; sep="-"}')"
+if [[ -z "$ACK" ]]; then
+  echo "cdkx: failed to parse ack codes from 'cdk agent-letter'" >&2
+  exit 1
+fi
+exec "$CDK" --agent-code="$ACK" "$@"
