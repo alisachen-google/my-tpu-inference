@@ -17493,3 +17493,23 @@ Owner's instruction: base our PP prefill kernel on Junyan's new update. Measured
   per new token and stage against the pinned tree's 28.5 us in the same wave. The update is refuted as a gain if that cost is not lower. Even a
   cheaper kernel moves requests/s only by its share of the launch interval (170 of 306 ms in the 02:58 entry).
 - This entry, the 02:58 entry and the old VM's entries come from three different agent sessions. The owner has been asked which one launches.
+
+### 2026-12-25 03:52 UTC: upstream main merged into the kernel branch (no run)
+
+- **Branch `muse-main-pd-pp-on-main-1224` @ `40eaa2d4e7`** = kernel branch `615a2a5885` + `git merge upstream/main` (`b502d91fa4`). Worktree
+  `tmp/wt-pd-ppjx` on the owner's Cloudtop; local, not pushed. 169 commits ahead of upstream main, 0 behind.
+- Three conflicted files, four hunks, each an addition on both sides; both kept, no upstream hunk dropped: `scheduler.py` (two new methods at the same
+  place), `raiden/common.py` (a field and a constructor argument beside ours), `muse_spark.py` (imports).
+- Checked (measured): no conflict markers; the 308 changed Python files byte-compile; the PP kernel paths are identical to PR #3010's head. **Unit tests
+  not run** (no test environment on this machine).
+- Read, not run; to check before a PP run of this tree:
+  1. upstream #3069, `scheduler_pp_mixin.py:357-377`: `_pp_handoff_after_launch` reads the stage's own count of finished sends to choose where the stage
+     blocks. No scheduling or cache decision was found to read it, but it is stage-local state next to the stage-agreement rule;
+  2. the send queue can hold depth+1 transfers for a moment (`pp_buffered.py:707`); our per-stage reserve counts depth+1 (`pp_buffered.py:215`). Not measured;
+  3. `_short_head_chunk_size` is off by default and unchecked on PP: leave it off;
+  4. upstream's `pool_transfer.py:841` now rejects a PP prefill that runs attention DP: check our launch flags;
+  5. upstream's new PP loop tests were written for its two-pass release loop, ours is one-pass: they may fail.
+- Trial merges of the pull-request heads into this commit (in memory, nothing changed), conflicted files: #3104 none; #3102 two (`pp_buffered.py`,
+  `hooks/pp_buffered_kv_budget.py`; its per-stage reserve overlaps ours); #3107 and #3110 three (`kv_free_fence.py`, `raiden_transfer.py`,
+  `tpu_dma_hybrid_cache_controller.py`); #3109 three (`pp_chunk_scheduler.py`, `compilation/compiled_forward_shim.py`, its test).
+- This is not a pinned tree: nothing on it has passed unit tests, a recall check or an AgentX pair.
