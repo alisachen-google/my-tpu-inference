@@ -17672,7 +17672,7 @@ The owner resumed PP prefill work. 1P:2D (12 chips counted), 80 lanes, cap 16, 9
   within 3%. PP control against `y-sp3`: requests/s 10% to 16% lower (one run: direction only).
 - **Not adopted if:** mean requests/s gain under +1%, fewer than three of four pairs positive, or mean p90 or p50 interactivity more than 3% lower.
 
-### 2026-12-25 09:15 UTC: why PP stages stand still between forwards (saved logs of `w-ctl80`, `w-ctl80b`; no run); the light-load step split; prediction
+### 2026-12-25 08:50 UTC: why PP stages stand still between forwards (saved logs of `w-ctl80`, `w-ctl80b`; no run); the light-load step split; prediction
 
 Handoff step 2. Method (`stagewait.py`, `stage0gap.py`, `smallsteps.py`, `hostlate.py`): every batch runs one forward per stage, so batches are followed
 through the eight devices by completion time and size (4,130 of 4,136 and 4,083 of 4,087 matched). The two runs agree within about 4 points on every stage.
@@ -17698,3 +17698,5 @@ cap 16, 900 s, settings of `q-kb80m`, nap: four pairs submitted together, `z-ct1
   +5%; p90 interactivity within 3%.
 - **Falsifier of a gain:** mean requests/s under +1% or fewer than three of four pairs positive. **Not adopted** if mean TTFT gets more than 3% longer
   (a lone prompt overlaps less across stages) or p90 interactivity drops more than 3%.
+
+**Submitted.** Recall time wave (08:43 to 08:44 UTC): `y-ctl1` `j-3a9e2dd1-1854-4989-a5cb`, `y-rt1` `j-4786e716-bdcb-4d7b-8d9f`, `y-ctl2` `j-9001a124-cb60-4f89-93fa`, `y-rt2` `j-29dc5b49-c1e8-48b1-8dee`, `y-ctl3` `j-052229d1-914e-4bd8-8e0a`, `y-rt3` `j-e2c5591b-3a3b-4680-8a1b`, `y-sp3` `j-8ba2dc2d-828f-4c63-9b79`. Spread wave (08:53 to 08:55 UTC, nap JobSets): `z-ct1..4`, `z-sp1..4`, compile cache from `q-kb80m`. Collected by the old VM's session; nothing here is for the Cloudtop agent to submit again.
