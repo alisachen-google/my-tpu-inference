@@ -17566,3 +17566,14 @@ PP settings of `q-kb80m`.
 - **The check must show the new kernel ran:** the engine log prints commit `615a2a5885`, and the first boot compiles cold (the cache key covers `sglang_tpu/`).
 - If it passes: `wave1225k.sh ax` submits one AgentX pair (1P:2D, 80 lanes, cap 16, 900 s), `x-ctl80` pinned and `x-k80` kernel branch with the compile
   cache of `x-kvk`. Its prediction is written before that step.
+
+### 2026-12-25 06:23 UTC: expert placement table (PR #3116) on against off, end to end: prediction before the run (owner's request)
+
+SP+EP prefill, 1P:2D, 80 lanes, cap 16, 1,800 s, matched settings of `q-s80b` on the pinned tree `4936a4b42f` (its table equals the PR's). Four pairs,
+two on us-west8 (`e-on1/2`, `e-off1/2`) and two on the default cluster (`e-on3/4`, `e-off3/4`); pairs are compared only within a cluster. The rendered
+jobs differ only in `SGLANG_TPU_MUSE_EP_PLACE_FILE`. Why this layout: the SP+EP prefill computed 83% of the time in `q-s80`, so a shorter forward can
+reach requests/s; the earlier table-off test (three single runs, 1P:2D/1P:3D cap 4) found no effect.
+- **Cache trap:** this tree reads the table setting with `os.environ`, so it is not in the compile-cache key (the PR registers it). Every run here
+  compiles cold; never share an archive between the arms.
+- **Prediction (mean of four pairs):** 8,192-row forward 4% to 12% shorter with the table; requests/s +2% to +6%; TTFT 10% or more lower; p90
+  interactivity within 3%. **Falsifier of an end-to-end gain:** mean requests/s gain under +1%, or fewer than three of four pairs positive.

@@ -16,6 +16,9 @@ OFF='SGLANG_ENABLE_PREFILL_KV_OFFLOAD_TO_DECODE_DRAM'
 PXA='"SGLANG_SCHED_STAGE_LOG":"1","SGLANG_RECOMPUTE_DIAG_MIN_TOKENS":"4096","SGLANG_CACHE_WAIT_DIAG":"1","SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED":"1","SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES":"1","SGLANG_TIMEOUT_KEEP_ALIVE":"900","SGLANG_TPU_HICACHE_BACKUP_PAST_WRITE_HORIZON":"1","SGLANG_TPU_HICACHE_FREE_AHEAD":"262144","'$OFF'":"1"'
 PEA='\"SGLANG_TPU_MUSE_MK_SPEP_PR\":\"1\",\"SGLANG_TPU_MUSE_SP_SIDE_EFFECTS\":\"0\",\"SGLANG_TPU_MUSE_EP_PLACE_FILE\":\"ep_place_agentx_tp8.json\",\"'$OFF'\":\"1\"'
 DEA='\"MUSE_DIAG_LOG\":\"1\",\"SGLANG_SCHED_STAGE_LOG\":\"1\",\"SGLANG_DECODE_MAX_TRANSFER_REQS\":\"12\",\"SGLANG_TPU_MUSE_MK_Q4_EXACT_ROWS\":\"24,48\",\"SGLANG_TIMEOUT_KEEP_ALIVE\":\"900\",\"SGLANG_TPU_SPEC_H2D_NONBLOCKING\":\"1\",\"'$OFF'\":\"1\"'
+# NOTABLE=1: SP+EP prefill without the expert placement table (contiguous expert blocks), all else equal. The table is not in
+# this tree's compile-cache key: never start a NOTABLE run from the compile cache of a run with the table, or the reverse.
+if [ "${NOTABLE:-0}" = 1 ]; then PEA=${PEA/'\"SGLANG_TPU_MUSE_EP_PLACE_FILE\":\"ep_place_agentx_tp8.json\",'/}; fi
 # PFPROG=sptp: the prefill runs the SP + TP program (no EP experts, no placement table).
 if [ "${PFPROG:-spep}" = sptp ]; then export PFPROG; PXA="$PXA"',"MUSE_PD_PREFILL":"sptp"'; PEA='\"'$OFF'\":\"1\"'; fi
 # The prefill fails a request that waits 300 s for the decode's pre-allocation unless told otherwise; the decode's
