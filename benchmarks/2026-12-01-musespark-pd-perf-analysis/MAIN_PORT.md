@@ -17305,3 +17305,13 @@ Also possible: load-ahead's own eviction may wait for in-flight forwards longer 
 | `w-ca80` | `j-736f50fe-f308-4811-97f4` | `bcf7cc9c00`, copy-ahead 1,048,576 |
 
 Predictions unchanged.
+
+### 2026-12-25 01:07 UTC: `w-kvctl`: the pinned tree passes the recall check at 8 prompts at a time (measured, one run, `j-885b2a5e-d702-45c9-ae44`)
+
+- **0 failed; cached rounds 533 of 720 right (74.0%)**, wrong of stated 12.0%, not stated 15.8%. Uncached round 1: 118 of 144
+  (81.9%). Prediction (545 to 585) missed low by 12; the falsifier (a failed prompt) not met.
+- The mechanism worked: 81 of 82 begun pushes stored; all 57 host evictions (7.2M tokens) covered by a stored copy; 50 pulls,
+  all found at admission (1.0 s median, 2.0 s longest); no traceback or tree assertion.
+- Right answers fall with the round (117, 111, 103, 101, 101), and what grows is "not stated" (12 to 30), not wrong (13 to
+  16). The prompts also grow each round, so this run does not say whether that is the cache or the prompt.
+- This is the bar for `w-kvrt2` and `w-kvla2`: 508 to 558 is agreement, under 493 is a failure.
