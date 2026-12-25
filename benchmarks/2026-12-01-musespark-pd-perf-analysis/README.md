@@ -6,6 +6,8 @@ over Raiden, AgentX trace replay), against TPU aggregated serving and the VR200 
 
 The step-by-step record of every idea tried, including the wrong ones, is in [JOURNAL.md](JOURNAL.md).
 
+**Latest gap to VR200 and to aggregated: the update of 2026-12-25 at the end of this file.**
+
 **Read first (2026-12-13, evening): section 19 at the end of this file, then the block at the top of [PD_VS_AGGREGATED_GAP.md](PD_VS_AGGREGATED_GAP.md). They supersede section 18 and the earlier conclusions about P/D against aggregated.**
 
 Later work (2026-12-12): the write-back idle-time work on the prefill, with metrics and cycle diagrams, is in
@@ -2012,3 +2014,31 @@ For P/D itself:
 - Five of my statements were corrected during the day and are kept in the log: the aggregated reference (09:36),
   the per-GPU field (09:53), "the P/D prefill recomputes the previous output" (13:43), "P/D is ahead above p90
   270" (19:55), and with the last runs "P/D is 10% to 14% behind below p90 215" (22:53: it is 15% to 21%).
+
+## Update 2026-12-25: gap to VR200 and to aggregated with the latest points, and what can close it
+
+This replaces the numbers of section 9. No new runs. TPU points are measured (SP+EP prefill); the VR200 value is **interpolated** along its published curve
+of 2026-12-08 (dash sheet `musespark-vr200-dec08-curve`). Prices per chip-hour: TPU7x $1.03, VR200 $3.61.
+
+| p90 interactivity | TPU7x P/D, tok/s per chip | VR200 per GPU (interpolated) | TPU / VR200 per chip | M tokens per $: TPU / VR200 | TPU per $ vs VR200 | TPU tok/s per chip needed to match per $ |
+|---|---|---|---|---|---|---|
+| 139.3 | 39,184 (`j-fc71c2a2-4221-47f7-b110`) | 166,123 | 24% | 137 / 166 | -17% | 47,398 |
+| 214.1 | 34,071 (`j-4770e570-8072-463c-9dac`) | 136,908 | 25% | 119 / 137 | -13% | 39,062 |
+| 422.3 | 24,038 (`j-88286878-250a-4f97-a919`) | 83,541 | 29% | 84 / 83 | +1% | 23,836 |
+| 567.9 | 14,930 (`j-448607f7-235c-43ab-8d63`) | 57,890 | 26% | 52 / 58 | -10% | 16,517 |
+
+**Reading.** Per chip, TPU7x P/D is at about a quarter of VR200 everywhere on the curve; tuning will not close a factor of four. Per dollar it is level near
+p90 422 and behind elsewhere, most at the high-throughput end. **Matching VR200 per dollar is the realistic target.**
+
+**Against aggregated on TPU7x:** at p90 139.3 the aggregated line reads about 41,474 (interpolated between 42,140 at 129.9 and 39,511 at 167.0), so P/D is
+-6%. That line uses 4-chip engines; at equal size (8 chips) P/D was ahead (`PD_VS_AGGREGATED_GAP.md`, section 25).
+
+**What can close it, in order** (sizes are ceilings or single-pair signs, not promises):
+
+1. **PP prefill pipeline.** Its kernel needs 28.5 us per token and stage against 45.6 us per token for SP+EP, but a stage was in a forward only 49.5% of the
+   time against 83.4%. Cutting the wait between stages is the largest open item (`PP_PREFILL_IMPROVEMENTS.md`, `MAIN_PORT.md` of 2026-12-25).
+2. **Feed the decodes.** In the PP runs of 2026-12-25 the decode with a saved log ran under 5 of 16 rows. Faster prefill turns directly into throughput there.
+3. **Fewer recomputed tokens.** The recall time estimate removed 4.5% of new tokens per request; +1.7% requests/s in one pair, not yet a proven gain.
+4. **Kernels.** After the idle time is gone, the limit is device work per request (`ROOFLINE_PD_VS_AGG.md`), which only kernel work lowers.
+
+**Not verified:** any of these sizes on SP+EP's best point; the VR200 values between its published points.
