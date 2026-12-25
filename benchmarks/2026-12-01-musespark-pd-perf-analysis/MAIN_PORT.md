@@ -17373,3 +17373,11 @@ is 1.8 s, so the hold is about one trip through the pipeline. It gets shorter on
 rank. Load-ahead can hide part of `evict`, about 4 to 5 points at most on this stage. The large item is the time a batch needs through the eight
 stages: devices have a forward in flight 58.3% of the time on average (49.2% to 64.0%). Depth 3 already failed, so the next question is what each
 stage waits for between forwards, not how many batches are in flight. The decode ran 4.9 of 16 rows: it is starved by the prefill.
+
+### 2026-12-25 02:00 UTC: AgentX pair for the recall time estimate, prediction before the run
+
+us-west8, submitted together, 1P:2D, 80 lanes, cap 16, 900 s: `w-ctl80b` (pinned tree `4936a4b42f`) and `w-rt80` (recall time `1efa73036b`).
+Load-ahead is left out until its harder recall check ends.
+
+- Prediction: `too_slow` refusals fall by at least half, new tokens per request fall by 100 to 270, requests/s +0% to +5%.
+- Falsified if the refusals do not fall, or if they fall and new tokens per request do not. A change in requests/s under 4% in one pair is not a result.
