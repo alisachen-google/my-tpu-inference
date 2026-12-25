@@ -52,7 +52,10 @@ ax() { DRY=$DRYRUN TREE=$1 CCFROM=$3 M_ND=2 bash $H/matched.sh pp $2 80 16 900; 
 
 # Render one arm, then require "chips <n> ... bad 0" from checkrender.py.
 render_ok() { # <kv|ax> <tree> <name> <cache> <chips>
-  DRYRUN=1 $1 $2 $3 "$4" || die "render of $3 failed"
+  rm -f $H/$3.dc.rendered.yaml
+  # matched.sh returns 1 after a dry render (it has no job id to record), so the render is judged by its file, not by the exit code.
+  DRYRUN=1 $1 $2 $3 "$4"
+  [ -s $H/$3.dc.rendered.yaml ] || die "render of $3 produced no file. See $H/$3.dc.render.err"
   out=$(python3 $H/checkrender.py $H/$3.dc.rendered.yaml 2>&1 | tail -1); echo "  $out"
   echo "$out" | grep -q "chips $5 .*bad 0" || die "render of $3 is not clean (want: chips $5, bad 0). See $H/$3.dc.render.err"
 }
@@ -68,7 +71,9 @@ case "$step" in
     render_ok kv $KER $N_KVK "" 8
     echo "== submit (2 jobs, 8 chips each; the kernel branch boots cold)"
     DRYRUN=0 kv $PIN $N_KVC $PIN_CC_KV
+    [ -n "$(jobid $N_KVC)" ] || die "$N_KVC got no job id: not submitting $N_KVK. Read the lines above"
     DRYRUN=0 kv $KER $N_KVK ""
+    [ -n "$(jobid $N_KVK)" ] || die "$N_KVK got no job id, but $N_KVC ($(jobid $N_KVC)) is submitted. Tell the agent before doing anything else"
     echo "== submitted"; grep -E "^($N_KVC|$N_KVK) " $H/jobs22.txt
     echo "Watch (optional, exits when a job ends):  bash $H/w8watch.sh /tmp/wave1225k.done $(jobid $N_KVC) $(jobid $N_KVK)"
     echo "When both ended:                          bash $H/wave1225k.sh kvcollect";;
@@ -86,7 +91,9 @@ case "$step" in
     render_ok ax $KER $N_AXK $kcc 16
     echo "== submit (2 jobs, 16 chips each; kernel branch compile cache from $kcc)"
     DRYRUN=0 ax $PIN $N_AXC $PIN_CC_AX
+    [ -n "$(jobid $N_AXC)" ] || die "$N_AXC got no job id: not submitting $N_AXK. Read the lines above"
     DRYRUN=0 ax $KER $N_AXK $kcc
+    [ -n "$(jobid $N_AXK)" ] || die "$N_AXK got no job id, but $N_AXC ($(jobid $N_AXC)) is submitted. Tell the agent before doing anything else"
     echo "== submitted"; grep -E "^($N_AXC|$N_AXK) " $H/jobs22.txt
     echo "When both ended:  bash $H/wave1225k.sh axcollect";;
   axcollect)
