@@ -63,15 +63,15 @@ fi
 echo "== tools"
 for c in git gh docker kubectl gcloud gsutil gke-gcloud-auth-plugin uv python3 curl; do command -v $c >/dev/null && ok $c || no "$c"; done
 python3 -c 'import yaml' 2>/dev/null && ok "python3 yaml" || no "python3 yaml (pip install pyyaml)"
-[ -x "$HOME/bin/cdk" ] && ok "~/bin/cdk" || no "~/bin/cdk: the team's cdk tool (section 3.3, step 2)"
-[ -f "$CDKR/recipes.yml" ] && ok "$CDKR" || no "$CDKR: the team's recipes repository (section 3.3, step 2)"
+[ -x "$HOME/bin/cdk" ] && ok "~/bin/cdk" || no "~/bin/cdk: the team's cdk tool (section 3.1, step 2)"
+[ -f "$CDKR/recipes.yml" ] && ok "$CDKR" || no "$CDKR: the team's recipes repository (section 3.1, step 2)"
 
 echo "== logins"
 gcloud auth application-default print-access-token >/dev/null 2>&1 && ok "application default credentials" || no "run: gcloud auth application-default login"
 gsutil ls gs://cloud-devkit/tools/ >/dev/null 2>&1 && ok "gs://cloud-devkit readable" || no "gs://cloud-devkit not readable by the active gcloud account (gcloud auth login)"
 for x in kubeconfig-cdkw8:cloud-devkit-jobs kubeconfig:cloud-devkit-jobs kubeconfig-nap:ubench-regression-tests; do
   f=$HOME/.config/cdk/${x%%:*}
-  timeout 40 kubectl --kubeconfig "$f" get pods -n "${x#*:}" --no-headers 2>/dev/null | head -1 | grep -q . && ok "$f" || no "$f (section 3.3, step 4)"
+  if e=$(timeout 40 kubectl --kubeconfig "$f" get localqueue -n "${x#*:}" -o name 2>&1 >/dev/null); then ok "$f"; else no "$f (section 3.1, step 4): $(echo "$e" | tail -1 | cut -c1-140)"; fi
 done
 
 echo "== dry render (submits nothing)"

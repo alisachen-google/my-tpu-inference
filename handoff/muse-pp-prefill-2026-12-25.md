@@ -23,53 +23,80 @@ others only write answers (decode). The prefill can be programmed in two ways:
 *optimize the things around the kernel* (scheduling, KV cache, hand-over). Somebody else is optimizing the PP kernel itself.
 Standing wishes: keep analysing and benchmarking, use free chips, decide without asking, document what is learnt.
 
-**Where it stands:** PP is 12.6% behind in requests/s at the layout that stresses the prefill most (section 8). Two fixes are
-written and in testing, one settings change is being measured, and new diagnostic lines should show what to fix next.
+**Where it stands:** PP is 12.6% behind in requests/s at the layout that stresses the prefill most (section 8). One fix is being measured, a second
+is written but its safety check has not exercised it yet, one setting was rejected. The biggest open question is why the pipeline stages stand still.
 
 ## 2. First hour
 
+You work on **your own VM**. The previous agent's VM is not needed: code, recipe and scripts are public, results are in cloud buckets.
+
 1. Read this file, then the last five entries of `MAIN_PORT.md` (`grep -n "^### " MAIN_PORT.md | tail`).
-2. Check access (section 3). If you are not on the owner's VM, stop there: read 3.3.
-3. **Agree with the owner that you are the only one launching.** The previous agent may still have runs and watchers going.
-4. Read section 11 before touching anything shared.
-5. See what is running and what it is for:
-   ```bash
-   bash /mnt/disks/scratch/alisachen/ubench-muse/w8free.sh
-   ```
-6. Collect whatever finished (section 7), log it, then follow section 10.
+2. Set up your VM (section 3.1) until the check prints `READY`.
+3. Read section 11 before touching anything shared.
+4. **Ask the owner to confirm that you are now the only one launching jobs.**
+5. Look at free chips and running jobs: `bash /mnt/disks/scratch/alisachen/ubench-muse/w8free.sh`
+6. Collect the open pair below (section 7), log it, then follow section 10.
 
-Runs from when this was written, all on the us-west8 cluster (the first two are done, the recall pair was still running at 01:55 UTC):
-
-| Name | Job | What it answers | What to do with it |
+| Name | Job | What it answers | State |
 |---|---|---|---|
-| `w-ctl80` | `j-7312c122-48f9-42db-b564` | AgentX control, 1P:2D, 80 lanes, with the new diagnostic lines | **done:** 2.774 requests/s, 26,578 tok/s per chip |
-| `w-ca80` | `j-736f50fe-f308-4811-97f4` | same, copy-ahead window 1,048,576 instead of 32,768 | **done:** 2.650 requests/s, -4.5%. Rejected |
-| `w-kvctlh` | `j-5a8d937c-027f-4e3c-9266` | harder recall check, pinned tree (control) | compare `w-kvlah` with it |
-| `w-kvlah` | `j-a09ded21-4c4e-4cfe-bb55` | harder recall check, load-ahead tree | pass: 0 failed, 20 or more load-aheads on every stage with equal counts, within 50 right answers of the control |
+| `w-ctl80b` | `j-ccc0e1df-8021-46ca-84ff` | AgentX control, pinned tree, 1P:2D, 80 lanes | **open:** submitted 2026-12-25 01:57 UTC; collect it, do not submit it again |
+| `w-rt80` | `j-ea3e63d6-9a63-4ff8-994d` | same with the recall time estimate | **open.** Prediction and falsifier are in `MAIN_PORT.md`, entry "02:00 UTC" |
+| `w-ctl80` | `j-7312c122-48f9-42db-b564` | AgentX control with the diagnostic lines | done: 2.774 requests/s. Its log is the starting point of section 10 step 2 |
+| `w-ca80` | `j-736f50fe-f308-4811-97f4` | copy-ahead window 1,048,576 | done: -4.5% requests/s, rejected |
+| `w-kvctlh` / `w-kvlah` | `j-5a8d937c-027f-4e3c-9266` / `j-a09ded21-4c4e-4cfe-bb55` | harder recall check, pinned / load-ahead | done: 562 / 566 of 720 right, 0 failed, **but load-ahead ran only 3 times: not cleared** |
 
-Started 02:00 UTC by the previous agent: AgentX pair for the recall time estimate, `w-ctl80b` `j-ccc0e1df-8021-46ca-84ff` (pinned) and `w-rt80`
-`j-ea3e63d6-9a63-4ff8-994d`. Prediction and falsifier are at the end of `MAIN_PORT.md`. Do not submit this pair again.
+## 3. Access and setup
 
-## 3. Access
+### 3.1 Set up your VM
 
-### 3.1 What the VM gives you
+Needs: Linux x86-64, about 15 GB of free disk, `sudo`, no TPU. It should be a VM in the team's Google Cloud environment. Steps marked **(owner)** need
+the owner at the keyboard: a login cannot be done by an agent, and credentials are never copied from another machine or pasted into a chat.
 
-Everything runs from one CPU VM (Linux user `alisachen_google_com`). There are no TPUs on it; jobs go to shared Kubernetes clusters.
+1. **Tools:** `git gh docker kubectl gcloud gsutil gke-gcloud-auth-plugin uv python3` (with `pyyaml`) and `curl`.
+   `gcloud components install kubectl gke-gcloud-auth-plugin` gives two of them (or the matching apt packages, if gcloud came from apt).
+2. **(owner) The team's cdk client:** the `cdk` program at `~/bin/cdk` and the `cloud-devkit-recipes` repository at `~/cloud-devkit`, by the team's normal
+   setup for a new VM (go/cdk-doc). The repository is internal and holds libraries our recipe imports. If it is already somewhere else, set `CDK_ROOT_DIR`.
+3. **(owner) Logins:**
+   ```bash
+   gcloud auth login                          # used by gsutil and by kubectl
+   gcloud auth application-default login      # used by cdk and by our scripts
+   gh auth login                              # to push to the fork and the notes repo
+   ```
+4. **Cluster files.** The scripts expect one file per cluster under exactly these names:
+   ```bash
+   mkdir -p ~/.config/cdk; S="--project cloud-tpu-shared-capacity --region us-west8 --dns-endpoint"
+   KUBECONFIG=~/.config/cdk/kubeconfig-cdkw8  gcloud container clusters get-credentials bodaborg-tpu7x-cdk $S
+   KUBECONFIG=~/.config/cdk/kubeconfig-nap    gcloud container clusters get-credentials bodaborg-tpu7x-nap $S
+   KUBECONFIG=~/.config/cdk/kubeconfig-gscphx gcloud container clusters get-credentials bodaborg-tpu7x-gsc-phx $S
+   KUBECONFIG=~/.config/cdk/kubeconfig        gcloud container clusters get-credentials cloud-devkit-gke \
+     --project cloud-tpu-inference-test --region us-central1
+   ```
+   Do not merge them into one file and do not rename the contexts: cdk looks for the names gcloud gives them.
+5. **Everything else, in one script.** It clones the code and notes, creates the folders, installs the recipe and the unit-test environment, and
+   then checks tools, logins, clusters and a dry render. It launches nothing and can be run again at any time.
+   ```bash
+   git clone https://github.com/alisachen-google/my-tpu-inference.git ~/my-tpu-inference
+   DATA_DIR=$HOME/muse-data bash ~/my-tpu-inference/handoff/setup_new_vm.sh
+   ```
+   Repeat it until the last line is `READY: nothing missing`. Later, `setup_new_vm.sh --check` only runs the checks. The scripts use fixed paths, so it
+   makes `/mnt/disks/scratch/alisachen` a link to your `DATA_DIR`; **every path in this guide then works on your VM.**
 
-- **Cluster login** uses the owner's Google *application default credentials* (ADC). They expire about once a day. Symptoms:
-  `invalid_rapt`, `cdkx: failed to parse ack codes`, or `Unable to connect to the server`. Only the owner can renew them: ask, then
-  start this waiter. It installs the file the owner drops in the agreed bucket path and deletes the bucket copy.
-  ```bash
-  bash /mnt/disks/scratch/alisachen/tmp/wait_adc.sh      # run in the background
-  ```
-  Never print the credential file or a token. While it is expired, jobs already running continue; code work and unit tests also work.
-- **`cdk`** is the job tool. Always call it as `cdkx` (`~/bin/cdkx`): the wrapper adds the acknowledgement codes the tool demands
-  from agents. Read the rules once with `~/bin/cdk agent-letter`.
-- **Never run `gcloud container clusters get-credentials`**: the VM's active gcloud account is a service account and it would
-  overwrite the hand-written kubeconfigs.
-- **Never print, copy or edit `~/.cdk.ini`.**
+*Tested 2026-12-25 in an empty container:* cloning, folders, two of the trees, recipe, cluster reads and the dry render; the package list resolves.
+*Not tested:* installing the packages on a new machine, and the commands of step 4 (the old VM used hand-written files). If the default
+cluster is unreachable from your VM, go on without it: current work runs on us-west8.
 
-### 3.2 The clusters
+### 3.2 Things to know about access
+
+- **Logins expire, about once a day on the old VM.** Symptoms: `invalid_rapt`, `cdkx: failed to parse ack codes`, `Unable to connect to the server`. Ask the
+  owner to repeat step 3. Jobs already running continue.
+- Always call cdk as `cdkx` (`~/bin/cdkx`, installed by the script): it adds the acknowledgement codes the tool demands from agents. Read the rules once
+  with `~/bin/cdk agent-letter`.
+- Never print, copy or edit `~/.cdk.ini`, credential files or tokens.
+- cdk records a user name for each job. The old VM's jobs read `alisachen_google_com`; yours may differ. Check with `cdkx job desc <your first job>` and use
+  that value when you test whether a job is yours.
+- Set the commit identity in every clone you commit from (section 11). The setup script does not do it.
+
+### 3.3 The clusters
 
 | Cluster | Reach it with | Good for | Limits |
 |---|---|---|---|
@@ -79,30 +106,7 @@ Everything runs from one CPU VM (Linux user `alisachen_google_com`). There are n
 | **gsc phx** | `~/.config/cdk/kubeconfig-gscphx`, not cdk | the owner's booked windows (namespaces `r-xxxxx`) | needs a permission grant per booking: ask the owner; `mphx.sh` launches there |
 
 The owner wants booked chips used first, then free ones. Reservation windows are given in PST: add 8 hours for UTC.
-`CDK_CLUSTER` selects the cluster with this build; `CDK_PROFILE` is silently ignored.
-
-### 3.3 If you are not on that VM
-
-Public since 2026-12-25, at the owner's request:
-
-- **the code**: five branches on `https://github.com/alisachen-google/sglang-torchtpu` (names in section 5.1);
-- **the job recipe**: [`musespark-pd-agentx.jsonnet`](../benchmarks/2026-12-01-musespark-pd-perf-analysis/repro/musespark-pd-agentx.jsonnet), with its
-  `recipes.yml` entry in [`cloud-devkit.recipes-yml.diff`](../benchmarks/2026-12-01-musespark-pd-perf-analysis/repro/cloud-devkit.recipes-yml.diff);
-- **the scripts**: [`repro/pp-handoff/`](../benchmarks/2026-12-01-musespark-pd-perf-analysis/repro/pp-handoff/).
-
-```bash
-git clone https://github.com/alisachen-google/sglang-torchtpu.git && cd sglang-torchtpu
-git worktree add ../wt-pd-ppkb muse-main-pd-pp-keep-buf      # the pinned best tree; same for the other branches
-```
-
-Not public, and still needed to launch anything:
-
-- a checkout of the team's `cloud-devkit-recipes` repository: the recipe imports its `cdk.common` and `cdk.agentx` libraries. Put the recipe at
-  `recipes/experimental/alisachen/musespark-pd-agentx.jsonnet` there and add its entry to `recipes.yml`;
-- your own access to the clusters, the image registry and the `gs://cloud-devkit` bucket. The owner's credentials are not to be shared.
-
-The scripts hold absolute paths of the owner's VM (`/mnt/disks/scratch/alisachen/...`): change them before use. `matched.sh` calls further
-scripts in `repro/` through the same paths.
+`CDK_CLUSTER` selects the cluster with the cdk build used so far; `CDK_PROFILE` was silently ignored by it.
 
 ---
 
@@ -148,7 +152,7 @@ cd /mnt/disks/scratch/alisachen/tmp
 git -C wt-pd-ppkb worktree add -b muse-main-pd-pp-<change> $PWD/wt-pd-<short> 4936a4b42f
 ```
 
-A worktree is about 240 MB and the scratch disk has only about 3 GB free. Remove worktrees you created when done.
+A worktree is about 240 MB. Remove worktrees you created when done.
 
 ### 5.2 Where things are in a tree
 
@@ -174,7 +178,7 @@ about 25). Put measurement code under `python/sglang/srt`, which is not in the k
 
 ### 5.3 Unit tests
 
-The host's Python is too old. Tests run in a container, one file at a time:
+Tests run in a container (needs `sudo docker`), one file at a time:
 
 ```bash
 cd /mnt/disks/scratch/alisachen
@@ -269,6 +273,8 @@ which one is exhausted, then wait or switch. `cdkx job delete <job id>` only for
 
 ## 7. Collecting and reading results
 
+Results and logs live in the cloud buckets, so any run can be collected from any VM by its name and job id, including runs the previous agent started.
+
 ```bash
 cd /mnt/disks/scratch/alisachen/ubench-muse
 export KUBECONFIG=$HOME/.config/cdk/kubeconfig-cdkw8 CDK_CLUSTER=cloud-tpu-shared-capacity-cdk   # the job's cluster
@@ -337,7 +343,7 @@ through the pipeline. So the main loss is the time a batch takes through the eig
 | Change | Expected (*estimate*) | State |
 |---|---|---|
 | **Recall time estimate** (`1efa73036b`): fixed plus per-page time over the last 8 pulls | up to +5% requests/s | reviewed; unit tests pass; **recall check passed** (0 failed, 526 of 720 against 533). Ready for AgentX |
-| **Load-ahead** (`64495494bb`): load the prefixes of queued requests while a stage waits for a result | up to about +5% (lowered from +4% to +10% after `w-ctl80`) | reviewed; unit tests pass; first recall check had 0 failures but used it 3 times. **Not cleared**: harder check running |
+| **Load-ahead** (`64495494bb`): load the prefixes of queued requests while a stage waits for a result | up to about +5% (lowered from +4% to +10% after `w-ctl80`) | reviewed; unit tests pass; two recall checks had 0 failures but used it 3 times each. **Not cleared** |
 | **Copy-ahead 1,048,576** (setting) | +3% to +8% | **rejected**: -4.5% requests/s in one pair; the time moved to host eviction |
 | **Diagnostic lines** (`bcf7cc9c00`) | none | work live |
 
@@ -372,12 +378,14 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
 
 ## 10. What to do next
 
-1. **Collect the two recall checks** of section 2 and log them against their predictions.
+1. **Collect the open recall-time pair** of section 2 and log it against its prediction.
 2. **Find what each stage waits for between forwards.** This is now the biggest item: a batch needs about 1.8 s through eight stages and the devices
    have a forward in flight only 58% of the time. Start from the saved logs of `w-ctl80` (no new run needed): input from the previous stage, cache
    copies, eviction, or host work before launch.
-3. **AgentX wave, all arms submitted together** (1P:2D, 80 lanes, cap 16, 900 s): pinned control, recall time, and load-ahead only if its harder
-   check passed. Two arms are 32 chips, three are 48.
+3. **Give load-ahead a recall check that uses it.** Both checks so far ran it 3 times: with `KVPOOL=2000000` every later round was served from chips, so
+   nothing was loaded from host. It needs a chip pool smaller than one round *and* a queue; try `KVPOOL` between the two values used in
+   `w8wave1225b.sh` and `w8wave1225c.sh` (*untested*). Pass: 20 or more load-aheads on every stage with equal counts, 0 failed, within 50 right
+   answers of a control. Only then an AgentX pair.
 4. If two or more arms gain, run the **combined tree** (`wt-pd-ppcand`): recall check first, then AgentX beside the pinned control.
    A tree becomes the pinned one (edit `BEST_TREE`, log it) only after unit tests, a recall check and an AgentX gain in the same hour.
 5. **Shorten the hold of finished requests' memory:** low priority now. The hold is one trip through the pipeline and memory stalls are 5.6% of
@@ -442,7 +450,7 @@ upstream issues or pull requests.
 | Believing a check that passed | Confirm from its log lines that the new code ran. |
 | Reading one decode's log at 1P:2D | It once made half the pushes look missing. |
 | GSM8K as the accuracy gate of a kernel | It does not see long-prompt errors. Use the 130K recall check. |
-| Disk | Scratch has about 3 GB free; `/tmp` is small and in RAM. Delete large extracts you made. |
+| Disk | Collected engine logs are 10 to 60 MB each and extracts can reach GB. Delete large extracts you made. |
 | The older [`HANDOFF.md`](../benchmarks/2026-12-01-musespark-pd-perf-analysis/HANDOFF.md) (2026-12-02) | Out of date: branches, settings and numbers have all moved. |
 
 ## 13. Where everything is
@@ -454,9 +462,9 @@ upstream issues or pull requests.
 | Lessons by day | `LESSONS.md` (same folder) |
 | Aggregated and GPU comparisons | `PD_VS_AGGREGATED_GAP.md`, `ROOFLINE_PD_VS_AGG.md`, `GLM_PD_COMPARISON.md` (same folder) |
 | Script snapshot | `repro/pp-handoff/` (same folder) |
-| Live scripts, run records | VM: `/mnt/disks/scratch/alisachen/ubench-muse/` (`jobs22.txt`, `*.collect.txt`, `stall/`) |
-| Previous agent's notes, one fact a file, index `MEMORY.md` | VM: `~/.claude/projects/-home-alisachen-google-com/memory/`; start with `muse-pp-prefill-pd-goal.md` |
+| Working scripts, your run records | your VM: `/mnt/disks/scratch/alisachen/ubench-muse/` (`jobs22.txt`, `*.collect.txt`, `stall/`) |
+| Setup and check of a new VM | `handoff/setup_new_vm.sh` |
 | Job outputs | `gs://cloud-devkit/jobs/<job id>/outputs` (cdk), `gs://ubench-logs/alisachen-tpu7x/muse-pd/<name>/outputs` (nap) |
-| cdk manual | VM: `~/cloud-devkit/skills/cdk/`, and `~/CLAUDE.md` for this VM's peculiarities |
+| cdk manual | `~/cloud-devkit/skills/cdk/` in the team's recipes repository |
 
 **Not verified in this handoff:** every gain marked *estimate*; the split of the memory hold under full load; anything about booked gsc windows after 2026-12-23.

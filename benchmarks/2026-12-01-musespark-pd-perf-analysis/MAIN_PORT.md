@@ -17381,3 +17381,10 @@ Load-ahead is left out until its harder recall check ends.
 
 - Prediction: `too_slow` refusals fall by at least half, new tokens per request fall by 100 to 270, requests/s +0% to +5%.
 - Falsified if the refusals do not fall, or if they fall and new tokens per request do not. A change in requests/s under 4% in one pair is not a result.
+
+### 2026-12-25 02:10 UTC: the harder recall check still does not exercise load-ahead
+
+us-west8, 24 prompts of 130K at a time, six rounds, chip pool 2M tokens. Control `w-kvctlh` `j-5a8d937c-027f-4e3c-9266`: 562 of 720 right, 0 failed. Load-ahead
+`w-kvlah` `j-a09ded21-4c4e-4cfe-bb55`: 566 of 720, 0 failed, no tracebacks or tree assertions, equal counts on PP0, PP3 and PP7. **But it loaded ahead only
+3 times (397K tokens); the pass condition was 20. Prediction failed, load-ahead stays uncleared.** Why: with a 2M pool the later rounds were served
+from chips (`host-hit-token: 0`), so there was nothing to load. The check needs a pool smaller than one round together with a queue.
