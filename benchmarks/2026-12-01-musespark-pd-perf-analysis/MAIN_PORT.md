@@ -17544,3 +17544,25 @@ Measured: `pytest`, one file at a time, in an `ubuntu:24.04` container without n
   it only has the owner's login. The owner chose an agent identity for submissions; `corpagent-eng-alisachen` is not yet on the cloud-access roster
   nor in `cloud-devkit-access`.
 - The policy pull requests (#3102, #3104, #3107, #3109, #3110) are merged by another session of the owner's; the PP prefill is built on its result.
+
+### 2026-12-25 05:49 UTC: recall check of the kernel branch beside the pinned tree, prediction before the run
+
+The owner submits from the Cloudtop with `ubench-muse/wave1225k.sh kv` (copy in `repro/pp-handoff/`); this agent session prepared it and submits nothing
+itself. us-west8, both arms submitted together, the settings of `w-kvctl`: 24 growing 130K prompts, 8 at a time, 6 rounds, chip pool 1M tokens, the best
+PP settings of `q-kb80m`.
+
+| Run | Tree | Compile cache |
+|---|---|---|
+| `x-kvctl` | pinned `4936a4b42f` | from `j-885b2a5e-d702-45c9-ae44` |
+| `x-kvk` | kernel branch `615a2a5885` (pinned + the 9 newer kernel commits of PR #3010) | none: cold boot |
+
+- **Prediction:** 0 failed prompts on both; the kernel branch's cached rounds within 50 right answers of the control (of 720); its uncached round 1
+  within 15 of the control (of 144). No speed prediction: this check is about answers.
+- **Falsified, and the kernel branch does not go to AgentX, if:** a failed prompt; a traceback or tree assertion on any engine; cached rounds more
+  than 50 below the control; round 1 more than 15 below the control.
+- Where the bands come from: three runs of this setting on trees that should answer alike gave 526, 533 and 584 cached answers (2026-12-25), so 50 is
+  about the spread already seen. The 15 for round 1 is my choice from a single control value (118 of 144), not a measured spread. Round 1 is the
+  cleanest reading of the kernel: nothing is served from the cache.
+- **The check must show the new kernel ran:** the engine log prints commit `615a2a5885`, and the first boot compiles cold (the cache key covers `sglang_tpu/`).
+- If it passes: `wave1225k.sh ax` submits one AgentX pair (1P:2D, 80 lanes, cap 16, 900 s), `x-ctl80` pinned and `x-k80` kernel branch with the compile
+  cache of `x-kvk`. Its prediction is written before that step.
