@@ -17513,3 +17513,34 @@ Owner's instruction: base our PP prefill kernel on Junyan's new update. Measured
   `hooks/pp_buffered_kv_budget.py`; its per-stage reserve overlaps ours); #3107 and #3110 three (`kv_free_fence.py`, `raiden_transfer.py`,
   `tpu_dma_hybrid_cache_controller.py`); #3109 three (`pp_chunk_scheduler.py`, `compilation/compiled_forward_shim.py`, its test).
 - This is not a pinned tree: nothing on it has passed unit tests, a recall check or an AgentX pair.
+
+### 2026-12-25 05:02 UTC: unit tests of the kernel branch and of the main merge pass; test environment on the Cloudtop; both branches pushed (no run)
+
+Measured: `pytest`, one file at a time, in an `ubuntu:24.04` container without network (the handoff's `ut.sh` command without `sudo`).
+
+| File (`test/registered/unit/hardware_backend/tpu/`) | pinned `4936a4b42f` | kernel `615a2a5885` | kernel + main `40eaa2d4e7` |
+|---|---|---|---|
+| `test_muse_pp_rpa_phase1.py` (new with the kernel update) | not in the tree | 1,083 passed | 1,083 passed |
+| `test_muse_pp_stage_weights.py` | 11 passed | 11 passed | 11 passed |
+| `test_pp_buffered.py` | 52 passed | 52 passed | 53 passed |
+| `test_pp_scheduler_mixin.py` | 13 passed | 13 passed | 27 passed |
+| `test_pp_disagg_wave.py` | 6 passed | 6 passed | 12 passed |
+| `test_prefill_early_send.py` | 49 passed | 49 passed | 49 passed |
+| `test_hicache_write_back_copy_ahead.py` | 65 passed | 65 passed | 65 passed |
+| `test_decode_dram_offload_stage_prefill.py` | 26 passed | 26 passed | 26 passed |
+| `test_decode_dram_offload_stage_pair.py` | 86 passed | 86 passed | 86 passed |
+| `test_decode_dram_offload_recall.py` | 66 passed | 66 passed | 66 passed |
+| `test_decode_dram_offload_push.py` | 59 passed | 59 passed | 59 passed |
+| `test_pp_chunk_scheduler.py` | 77 passed | 77 passed | 77 passed |
+
+- No failure on any tree. The larger counts on the merged tree are upstream's added tests; upstream's PP loop tests, written for its two-pass release
+  loop, pass on our one-pass loop (the doubt of the previous entry).
+- **The handoff's `ut-requirements.txt` cannot collect three of these files:** the two kernel files need `jax`, upstream's newer `test_pp_disagg_wave.py`
+  needs `parameterized`. Added to the venv: `jax==0.11.2 jaxlib==0.11.2 ml-dtypes==0.7.0 opt-einsum==3.4.0 scipy==1.18.1` (the tree's
+  `requirements/requirements_lock_3_12.txt`) and `parameterized==0.9.0`. So the kernel's unit tests had not been run in this project's test environment before.
+- Unit tests say nothing about answers on long prompts or about speed: the 130K recall check and an AgentX pair are still owed for both branches.
+- Both branches are now on the fork (owner's approval): `muse-main-pd-pp-kernel-1224` @ `615a2a5885`, `muse-main-pd-pp-on-main-1224` @ `40eaa2d4e7`.
+- The owner's Cloudtop now has the recipes checkout and the launcher renders (`setup-check`: chips 16, bad 0). Nothing is submitted from this session:
+  it only has the owner's login. The owner chose an agent identity for submissions; `corpagent-eng-alisachen` is not yet on the cloud-access roster
+  nor in `cloud-devkit-access`.
+- The policy pull requests (#3102, #3104, #3107, #3109, #3110) are merged by another session of the owner's; the PP prefill is built on its result.
