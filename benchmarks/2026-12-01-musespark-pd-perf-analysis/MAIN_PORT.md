@@ -17577,3 +17577,15 @@ reach requests/s; the earlier table-off test (three single runs, 1P:2D/1P:3D cap
   compiles cold; never share an archive between the arms.
 - **Prediction (mean of four pairs):** 8,192-row forward 4% to 12% shorter with the table; requests/s +2% to +6%; TTFT 10% or more lower; p90
   interactivity within 3%. **Falsifier of an end-to-end gain:** mean requests/s gain under +1%, or fewer than three of four pairs positive.
+
+### 2026-12-25 06:43 UTC: kernel-branch recall check submitted (05:56 UTC, by the owner from the Cloudtop)
+
+| Run | Job | Tree |
+|---|---|---|
+| `x-kvctl` | `j-06f849b5-343d-41ab-b20c` | pinned `4936a4b42f`, compile cache from `j-885b2a5e-d702-45c9-ae44` |
+| `x-kvk` | `j-178f6ea9-4791-4c8a-bcdf` | kernel branch `615a2a5885`, cold boot |
+
+us-west8, 8 chips each, 19 free 4-chip nodes at submission. Both renders: `chips 8 scripts 3 bad 0`; the two rendered jobs differ only in the block
+that restores the compile cache (the tree itself is mapped in, not rendered). Prediction and falsifier: the entry above. Not collected yet.
+The first attempt of the wave script stopped before submitting: it took `matched.sh`'s exit code 1 after a dry render for a failure (`matched.sh`
+returns 1 whenever it has no job id to record). Fixed in `repro/pp-handoff/wave1225k.sh`; nothing was submitted by the failed attempt.
