@@ -17749,3 +17749,23 @@ Nap, submitted together, 1P:2D, 80 lanes, cap 16, 900 s, tree `4936a4b42f`, 0 er
 - **What it says:** the engine queue is empty at about half of the steps, so the pipeline has spare capacity most of the time; what counts is how
   long a request takes through eight stages. Cheaper tokens that lengthen the trip lose. My 08:50 reading "small steps waste slots" was wrong as a guide to throughput.
 - Judge the next ideas by milliseconds of pipeline trip per batch, not by cost per token.
+
+### 2026-12-25 11:15 UTC: PP and SP+EP compute new tokens equally fast under load; PP loses time in memory jams and in bootstrap (saved logs, no run)
+
+First-rank batch lines, time weighted (`qtime.py`). Controls `z-ct1..4` (PP, nap) and `y-sp3` (SP+EP, default cluster): different clusters, so a pattern, not a size.
+
+| Engine queue | PP: share of time | PP: new tokens/s | PP: KV pool in use | SP+EP: share of time | SP+EP: new tokens/s | SP+EP: KV pool in use |
+|---|---|---|---|---|---|---|
+| 0 | 30% to 39% | 11.1K to 11.8K | 13% to 21% | 38% | 10.6K | 3% |
+| 5 to 29 | 39% to 48% | 20.9K to 23.0K | 70% to 81% | 55% | 21.6K to 22.1K | 12% |
+| 30 or more | 7% to 20% | **5.1K to 15.6K** | 73% to 92% | 0% | | |
+| mean requests in bootstrap | 5.7 to 7.0 | | | **1.4** | | |
+
+- **With 5 to 29 requests queued the two prefills are level.** The mean engine queue is also level (9.5 to 15.3 against 10.5).
+- **Loss 1, memory jams:** 7% to 20% of the time PP runs at a quarter to 70% of its loaded speed with the pool nearly full. In `w-ctl80` the queue head did not fit the KV
+  budget for 47.4 s in 34 stalls (5.4% of the phase); **62% of that time the head was a prompt of 500K tokens or more**, 25 requests behind it.
+- **Loss 2, bootstrap:** 4 to 6 more requests wait there than on SP+EP, about 1.5 to 2 s per request (*estimate*, Little's law at 2.85 requests/s) of a turn of about 28 s.
+- **Not the cause:** the transfer between stages. Within the same batch a hop costs about 3 ms on a chip and 11 ms across chips (`hop3.py`), about 45 ms
+  of an 8K step's trip. A first reading of 350 ms compared different batches and was wrong.
+- Fits loss 1: upstream PR #3104 (queue-head bypass: smaller requests pass a head that does not fit, bounded by a skip and a token cap; 4 files, off by
+  default). The 05:02 entry assigns merging the policy PRs to another session of the owner's; not ported here.
