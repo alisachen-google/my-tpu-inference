@@ -1,8 +1,8 @@
 diff --git a/recipes.yml b/recipes.yml
-index 689bb79d..aea81e65 100644
+index 689bb79d..ee571baa 100644
 --- a/recipes.yml
 +++ b/recipes.yml
-@@ -2221,3 +2221,27 @@
+@@ -2221,3 +2221,33 @@
    description: 4-chip approximation of gxd-qwen38-decode-synthetic on tpu7x 2x2x1 (DP2 x TP4, EP8, num_experts cut 512->128 so 16 experts per rank, 12 seqs per DP rank, first 12 layers); same per-rank compute, smaller MoE all-gather/reduce-scatter
    k8s_file: recipes/experimental/gxd/qwen38_decode_repo_single_host/qwen38-decode-synthetic-single-host.jsonnet
    require_gcs_mount: true
@@ -29,4 +29,10 @@ index 689bb79d..aea81e65 100644
 +  owner: alisachen_google_com
 +  description: "Live check of the KV offload to decode DRAM behind a pipeline-parallel prefill on Muse Spark Open: nightly PP8 prefill + TP8 decode config, offload switch, scripted push/recall/passkey check through the router, active deadline"
 +  k8s_file: recipes/experimental/alisachen/musespark-pd-offload-pp.jsonnet
++  require_gcs_mount: true
++
++- name: muse-agg-agentx-alisachen
++  owner: alisachen_google_com
++  description: "AgentX replay of Muse Spark Open, aggregated serving on one tpu7x 2x2x1 host (server + AIPerf in one container, the tree's run_agentx.sh); DIAG=1 keeps a filtered device launch log; runs on gsc"
++  k8s_file: recipes/experimental/alisachen/muse-agg-agentx.yaml
 +  require_gcs_mount: true

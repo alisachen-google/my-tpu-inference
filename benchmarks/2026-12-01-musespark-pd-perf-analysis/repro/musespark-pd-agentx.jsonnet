@@ -153,6 +153,16 @@ local clientEnv = std.parseJson(cdk.var('CLIENT_ENV', '{}'));
 // servers can be relaunched in place (cdk_ssh); SGLANG_CACHE_DIR on the weight disk keeps
 // compiled executables across relaunches.
 local debugIdle = cdk.boolVar('DEBUG_IDLE', false);
+// The engine's compile cache (SGLANG_CACHE_DIR) sits on the per-job weight disk, so every job compiles for about
+// 38 minutes. COMPILE_CACHE_SAVE=true archives it to the job outputs as sglang-cache-<role>.tar.NNN once the engine
+// answers /health: before the warm-up, so the copy never runs beside a timed phase (what compiles later is
+// compiled again by the next job). COMPILE_CACHE_FROM=<job id> starts from that job's archives. The engine keys
+// every entry on kernel sources, stack versions, compiler flags and device assignment
+// (sglang_tpu/compile_cache.py), so an archive from another tree or image is at worst a miss; do not reuse one
+// after editing a custom op outside the hashed sources.
+local compileCacheSave = cdk.boolVar('COMPILE_CACHE_SAVE', false);
+local compileCacheFrom = cdk.var('COMPILE_CACHE_FROM', '');
+local outputsBucket = cdk.var('CDK_OUTPUTS_BUCKET', 'cloud-devkit');
 
 local serverJobName = 'sglang-server';
 local benchJobName = 'bench';
@@ -185,8 +195,22 @@ local fetchScript = agentx.fill(
       test -f "@ROOT@/${repo}/config.json"
     done
     du -sh "@ROOT@"/*/*
-  |||,
-  { MODEL: modelName, DRAFT: draftModelName, ROOT: modelRoot, GCS: gcsCkptRoot }
+  ||| + (if compileCacheFrom == '' then '' else |||
+    idx="${JOB_COMPLETION_INDEX:-${HOSTNAME##*-}}"; role=decode; if [ "$idx" -lt "@NP@" ]; then role=prefill; fi
+    cache="@ROOT@/sglang-cache"; mkdir -p "$cache"
+    # The archive is complete only once its .parts file is there; it holds the number of parts.
+    mark=$(gcloud storage ls "gs://@BUCKET@/jobs/@FROM@/outputs/@FROM@-@SJOB@-0/*/@SJOB@/sglang-cache-${role}.parts" 2>/dev/null | head -1 || true)
+    parts=""; if [ -n "$mark" ]; then parts=$(gcloud storage ls "${mark%.parts}.tar.*" 2>/dev/null | sort || true); fi
+    if [ -n "$parts" ] && [ "$(echo "$parts" | wc -l)" = "$(gcloud storage cat "$mark" | tr -d '[:space:]')" ] \
+        && gcloud storage cat $parts | tar -C "$cache" -xf -; then
+      echo "compile cache of ${role} restored from @FROM@: $(du -sh "$cache" | cut -f1), $(find "$cache" -type f | wc -l) files"
+    else
+      rm -rf "$cache"; mkdir -p "$cache"
+      echo "no usable compile cache for ${role} in @FROM@: compiling from scratch"
+    fi
+  |||),
+  { MODEL: modelName, DRAFT: draftModelName, ROOT: modelRoot, GCS: gcsCkptRoot, FROM: compileCacheFrom,
+    BUCKET: outputsBucket, SJOB: serverJobName, NP: numPrefill }
 );
 
 local fetchContainer = {
@@ -659,11 +683,28 @@ local serverScript = agentx.fill(
       # disk and copied to the job outputs every 4 minutes (the archived server log keeps only its tail).
       DIAG=/tmp/diag-$ROLE.txt
       mkdir -p "$CDK_OUTPUT_DIR"
-      diag_copy() { gzip -c "$DIAG" > "/tmp/diag-$ROLE.txt.gz" 2>/dev/null && cp "/tmp/diag-$ROLE.txt.gz" "$CDK_OUTPUT_DIR/diag-$ROLE.txt.gz"; }
+      # Also the size of the compile cache (MB, files), to judge whether keeping it across jobs is practical.
+      diag_copy() {
+        { echo "$(date -u +%H:%M:%S) $(du -sm "$SGLANG_CACHE_DIR" 2>/dev/null | cut -f1) MB $(find "$SGLANG_CACHE_DIR" -type f 2>/dev/null | wc -l) files" >> "$CDK_OUTPUT_DIR/sglang-cache-size-$ROLE.txt"; } 2>/dev/null || true
+        gzip -c "$DIAG" > "/tmp/diag-$ROLE.txt.gz" 2>/dev/null && cp "/tmp/diag-$ROLE.txt.gz" "$CDK_OUTPUT_DIR/diag-$ROLE.txt.gz"
+      }
       ( while :; do sleep 240; diag_copy; done ) &
+      if [ "${COMPILE_CACHE_SAVE:-0}" = 1 ]; then
+        # In 1 GB parts: the output directory is a gcsfuse mount, which holds a file on the node's disk until it
+        # is closed. Files of the last minute are left out: one may still be written by a compile of the warm-up.
+        ( set -o pipefail
+          until curl -sf -m 5 "http://localhost:$ENGINE_PORT/health" > /dev/null; do sleep 10; done
+          t0=$(date +%s); out="$CDK_OUTPUT_DIR/sglang-cache-$ROLE"
+          if ( cd "$SGLANG_CACHE_DIR" && find . -type f -mmin +1 -print0 | tar --null -T - -cf - ) | split -b 1024m -d -a 3 - "$out.tar."; then
+            ls "$out.tar."* | wc -l > "$out.parts"
+            echo "compile cache saved: $(cat "$out.parts") parts, $(du -smc "$out.tar."* | tail -1 | cut -f1) MB, $(( $(date +%s) - t0 )) s"
+          else
+            echo "compile cache not saved"; rm -f "$out.tar."* "$out.parts"
+          fi ) &
+      fi
       trap diag_copy TERM EXIT
       python3 -m benchmark.tpu.launch_server --config @/tmp/muse_config.json 2>&1 \
-        | tee >(grep --line-buffered -aE 'Executables|SCHEDITER|SCHEDSTAGE|ROUTEHIST|PPTICK|PPBOOT|Decode batch|Prefill batch|KV free fence|copy-ahead|Blocking on a KV backup|Recompute diag|Load-back wait diag|Window host eviction diag|Prefill defer diag|is not supported on this|dram-offload|SWA drop diag|SWA sync backup diag|Cache wait diag|SWA host eviction|Detailed error|UserFatal|halted|RuntimeError|Traceback|Scheduler hit an exception|Spec step diag|PD admit drain|File ./workspace|Error: |core location|megakernel built|data plane NIC|InitTransportServer|RaidenKVManager|Raiden KV transfer ready|pool size|max_total_num_tokens|host pool' > "$DIAG")
+        | tee >(grep --line-buffered -aE 'dflash draft parity|spec compile policy|Fatal Python error|Current thread|Thread 0x|Segfault|SIGSEGV|SIGABRT|terminate called|unknown>|Executables|SCHEDITER|SCHEDSTAGE|ROUTEHIST|PPTICK|PPBOOT|PPFORM |PP prefill row released|PP load-ahead|Decode batch|Prefill batch|KV free fence|copy-ahead|Blocking on a KV backup|Recompute diag|Load-back wait diag|Window host eviction diag|Prefill defer diag|is not supported on this|dram-offload|SWA drop diag|SWA sync backup diag|Cache wait diag|SWA host eviction|Detailed error|UserFatal|halted|RuntimeError|Traceback|Scheduler hit an exception|Spec step diag|PD admit drain|File ./workspace|Error: |core location|megakernel built|data plane NIC|InitTransportServer|RaidenKVManager|Raiden KV transfer ready|raiden-landing|raiden-cut|pool size|max_total_num_tokens|host pool' > "$DIAG")
       SERVER_EXIT_CODE=${PIPESTATUS[0]}
       diag_copy
     else
@@ -798,11 +839,28 @@ local ownerServerScript = agentx.fill(
       set +x
       DIAG=/tmp/diag-$ROLE.txt
       mkdir -p "$CDK_OUTPUT_DIR"
-      diag_copy() { gzip -c "$DIAG" > "/tmp/diag-$ROLE.txt.gz" 2>/dev/null && cp "/tmp/diag-$ROLE.txt.gz" "$CDK_OUTPUT_DIR/diag-$ROLE.txt.gz"; }
+      # Also the size of the compile cache (MB, files), to judge whether keeping it across jobs is practical.
+      diag_copy() {
+        { echo "$(date -u +%H:%M:%S) $(du -sm "$SGLANG_CACHE_DIR" 2>/dev/null | cut -f1) MB $(find "$SGLANG_CACHE_DIR" -type f 2>/dev/null | wc -l) files" >> "$CDK_OUTPUT_DIR/sglang-cache-size-$ROLE.txt"; } 2>/dev/null || true
+        gzip -c "$DIAG" > "/tmp/diag-$ROLE.txt.gz" 2>/dev/null && cp "/tmp/diag-$ROLE.txt.gz" "$CDK_OUTPUT_DIR/diag-$ROLE.txt.gz"
+      }
       ( while :; do sleep 240; diag_copy; done ) &
+      if [ "${COMPILE_CACHE_SAVE:-0}" = 1 ]; then
+        # In 1 GB parts: the output directory is a gcsfuse mount, which holds a file on the node's disk until it
+        # is closed. Files of the last minute are left out: one may still be written by a compile of the warm-up.
+        ( set -o pipefail
+          until curl -sf -m 5 "http://localhost:$ENGINE_PORT/health" > /dev/null; do sleep 10; done
+          t0=$(date +%s); out="$CDK_OUTPUT_DIR/sglang-cache-$ROLE"
+          if ( cd "$SGLANG_CACHE_DIR" && find . -type f -mmin +1 -print0 | tar --null -T - -cf - ) | split -b 1024m -d -a 3 - "$out.tar."; then
+            ls "$out.tar."* | wc -l > "$out.parts"
+            echo "compile cache saved: $(cat "$out.parts") parts, $(du -smc "$out.tar."* | tail -1 | cut -f1) MB, $(( $(date +%s) - t0 )) s"
+          else
+            echo "compile cache not saved"; rm -f "$out.tar."* "$out.parts"
+          fi ) &
+      fi
       trap diag_copy TERM EXIT
       bash "$LAUNCHER" "$ROLE" @CONC@ 2>&1 \
-        | tee >(grep --line-buffered -aE 'Executables|SCHEDITER|SCHEDSTAGE|ROUTEHIST|PPTICK|PPBOOT|Decode batch|Prefill batch|KV free fence|copy-ahead|Blocking on a KV backup|Recompute diag|Load-back wait diag|Window host eviction diag|Prefill defer diag|is not supported on this|dram-offload|SWA drop diag|SWA sync backup diag|Cache wait diag|SWA host eviction|Detailed error|UserFatal|halted|RuntimeError|Traceback|Scheduler hit an exception|Spec step diag|PD admit drain|File ./workspace|Error: |core location|megakernel built|data plane NIC|InitTransportServer|RaidenKVManager|Raiden KV transfer ready|pool size|max_total_num_tokens|host pool' > "$DIAG")
+        | tee >(grep --line-buffered -aE 'dflash draft parity|spec compile policy|Fatal Python error|Current thread|Thread 0x|Segfault|SIGSEGV|SIGABRT|terminate called|unknown>|Executables|SCHEDITER|SCHEDSTAGE|ROUTEHIST|PPTICK|PPBOOT|PPFORM |PP prefill row released|PP load-ahead|Decode batch|Prefill batch|KV free fence|copy-ahead|Blocking on a KV backup|Recompute diag|Load-back wait diag|Window host eviction diag|Prefill defer diag|is not supported on this|dram-offload|SWA drop diag|SWA sync backup diag|Cache wait diag|SWA host eviction|Detailed error|UserFatal|halted|RuntimeError|Traceback|Scheduler hit an exception|Spec step diag|PD admit drain|File ./workspace|Error: |core location|megakernel built|data plane NIC|InitTransportServer|RaidenKVManager|Raiden KV transfer ready|raiden-landing|raiden-cut|pool size|max_total_num_tokens|host pool' > "$DIAG")
       RC=${PIPESTATUS[0]}
       diag_copy
       exit $RC
@@ -863,6 +921,7 @@ local serverEnv =
     TRANSFORMERS_OFFLINE: '1',
     SGLANG_WARMUP_TIMEOUT: '3600',
     SGLANG_CACHE_DIR: modelRoot + '/sglang-cache',
+    [if compileCacheSave then 'COMPILE_CACHE_SAVE']: '1',
     DEBUG_IDLE: if debugIdle then '1' else '0',
     GET_HOST_METRICS: '0',
     PJRT_DEVICE: 'TPU',
@@ -1002,9 +1061,15 @@ local sglangScrape = |||
           |PAIRS = int(os.environ.get("KVVAL_PAIRS", "6000"))
           |ASK = [7, PAIRS // 6, PAIRS // 3, PAIRS // 2, 2 * PAIRS // 3, PAIRS - 3]
           |GROW = int(os.environ.get("KVVAL_GROW_PAIRS", "0"))
+          |FORK = int(os.environ.get("KVVAL_FORK_PCT", "0"))
           |def prompt(i, r=0):
           |    rng = random.Random(1000 + i)
-          |    body = " ".join("item%d=%d" % (k, rng.randrange(100000)) for k in range(PAIRS))
+          |    items = ["item%d=%d" % (k, rng.randrange(100000)) for k in range(PAIRS)]
+          |    # KVVAL_FORK_PCT: every later round changes the text (no value) at that share of the prompt, elsewhere each
+          |    # round, so it repeats a long prompt and changes part-way as a sub-agent with the context of its parent does.
+          |    if FORK and r:
+          |        items[min(PAIRS - 1, PAIRS * (FORK + 7 * r) // 100)] += " (edited in round %d)" % r
+          |    body = " ".join(items)
           |    # KVVAL_GROW_PAIRS: every later round appends one more appendix, so the earlier prompt is a strict
           |    # prefix and each turn leaves new device-only KV behind, like a growing conversation.
           |    for rr in range(r if GROW else 0):
@@ -1031,6 +1096,36 @@ local sglangScrape = |||
           |ROUNDS = int(os.environ.get("KVVAL_ROUNDS", "2"))
           |FRESH = int(os.environ.get("KVVAL_FRESH", "0"))
           |FRESH_PAIRS = int(os.environ.get("KVVAL_FRESH_PAIRS", "1500"))
+          |def gsm8k(limit):
+          |    # KVVAL_GSM8K=<questions> (1319 = all): InferenceX gsm8k.yaml prompt, 5 shots, temperature 0, CONC at a time.
+          |    import concurrent.futures, re
+          |    base = "https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/"
+          |    rows = lambda f: [json.loads(l) for l in urllib.request.urlopen(base + f, timeout=300).read().decode().splitlines() if l]
+          |    ask_q = lambda d: "Question: " + d["question"] + "\nEnd your response with the answer on the last line, formatted as: #### [number]\nAnswer:"
+          |    shots = "\n\n".join(ask_q(d) + " " + d["answer"] for d in rows("train.jsonl")[:5])
+          |    norm = lambda x: x.replace(",", "").replace("$", "").rstrip(".")
+          |    def one(d):
+          |        body = {"model": model, "messages": [{"role": "user", "content": shots + "\n\n" + ask_q(d)}], "max_tokens": int(os.environ.get("KVVAL_MAX_TOKENS", "8192")), "temperature": 0}
+          |        try:
+          |            req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+          |            r = json.load(urllib.request.urlopen(req, timeout=7200))
+          |            c = r["choices"][0]; text = c["message"].get("content") or ""
+          |            got = re.findall(r"#### (\-?[0-9.,]+)", text)
+          |            return (bool(got) and norm(got[-1]) == norm(d["answer"].split("#### ")[-1]), bool(got), c.get("finish_reason") == "length", False)
+          |        except Exception as e:
+          |            print("GSM8K_ERROR %r" % e, flush=True)
+          |            return (False, False, False, True)
+          |    test = rows("test.jsonl")[:limit]; t0 = time.time(); out = []
+          |    with concurrent.futures.ThreadPoolExecutor(max_workers=CONC) as ex:
+          |        for x in ex.map(one, test):
+          |            out.append(x)
+          |            if len(out) % 100 == 0 or len(out) == len(test):
+          |                n = len(out); print("GSM8K n=%d score=%.4f no_answer=%d cut=%d errors=%d conc=%d secs=%.0f" % (n, sum(o[0] for o in out) / n, sum(not o[1] for o in out), sum(o[2] for o in out), sum(o[3] for o in out), CONC, time.time() - t0), flush=True)
+          |if int(os.environ.get("KVVAL_GSM8K", "0")):
+          |    gsm8k(int(os.environ["KVVAL_GSM8K"]))
+          |    print("GSM8K_DONE", flush=True)
+          |    time.sleep(float(os.environ.get("KVVAL_TAIL_SLEEP", "0")))
+          |    raise SystemExit(0)
           |if CONC <= 1 and ROUNDS == 2 and FRESH == 0:
           |    first = [ask(i, "round1") for i in range(N)]
           |    second = [ask(i, "round2") for i in range(N)]
@@ -1145,6 +1240,9 @@ local benchJob = agentx.benchJob(
   waitTimeoutSeconds=10800,
   env={
     HF_HOME: '/tmp/hf_cache',
+    // The client installs datasets with an unpinned pyarrow when the servers come up; pyarrow 27.0.0 (2026-12-21 09:57 UTC) cannot
+    // parse the trace file. Resolve the client's packages as of that morning. CLIENT_ENV can override the date.
+    UV_EXCLUDE_NEWER: '2026-12-21T09:00:00Z',
     CLIENT_CONCURRENCIES: std.join(' ', [std.toString(c) for c in concurrencies]),
     AIPERF_EXPERIMENTAL_FAST: if fastMode then '1' else '0',
     DURATION: duration,

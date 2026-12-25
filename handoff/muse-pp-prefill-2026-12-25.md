@@ -80,14 +80,28 @@ The owner wants booked chips used first, then free ones. Reservation windows are
 
 ### 3.3 If you are not on that VM
 
-You cannot continue from this repository alone. The missing pieces exist only on the VM:
+Public since 2026-12-25, at the owner's request:
 
-- the serving code branches (section 5): **local, not pushed**. The owner chose to keep them local. Ask before pushing;
-- the job recipe `~/cloud-devkit/recipes/experimental/alisachen/musespark-pd-agentx.jsonnet` (untracked local file) and its entry in `recipes.yml`;
-- the owner's credentials and kubeconfigs.
+- **the code**: five branches on `https://github.com/alisachen-google/sglang-torchtpu` (names in section 5.1);
+- **the job recipe**: [`musespark-pd-agentx.jsonnet`](../benchmarks/2026-12-01-musespark-pd-perf-analysis/repro/musespark-pd-agentx.jsonnet), with its
+  `recipes.yml` entry in [`cloud-devkit.recipes-yml.diff`](../benchmarks/2026-12-01-musespark-pd-perf-analysis/repro/cloud-devkit.recipes-yml.diff);
+- **the scripts**: [`repro/pp-handoff/`](../benchmarks/2026-12-01-musespark-pd-perf-analysis/repro/pp-handoff/).
 
-A snapshot of the launch and collect scripts is in
-[`repro/pp-handoff/`](../benchmarks/2026-12-01-musespark-pd-perf-analysis/repro/pp-handoff/). It is for reading: the scripts hold absolute VM paths.
+```bash
+git clone https://github.com/alisachen-google/sglang-torchtpu.git && cd sglang-torchtpu
+git worktree add ../wt-pd-ppkb muse-main-pd-pp-keep-buf      # the pinned best tree; same for the other branches
+```
+
+Not public, and still needed to launch anything:
+
+- a checkout of the team's `cloud-devkit-recipes` repository: the recipe imports its `cdk.common` and `cdk.agentx` libraries. Put the recipe at
+  `recipes/experimental/alisachen/musespark-pd-agentx.jsonnet` there and add its entry to `recipes.yml`;
+- your own access to the clusters, the image registry and the `gs://cloud-devkit` bucket. The owner's credentials are not to be shared.
+
+The scripts hold absolute paths of the owner's VM (`/mnt/disks/scratch/alisachen/...`): change them before use. `matched.sh` calls further
+scripts in `repro/` through the same paths.
+
+---
 
 ## 4. Words used here
 
@@ -114,7 +128,7 @@ A snapshot of the launch and collect scripts is in
 The serving engine is a fork of SGLang for TPU: upstream `sgl-project/sglang-torchtpu`, our fork `alisachen-google/sglang-torchtpu`.
 **A run uses the working directory of a git worktree as it is**: the launcher uploads it and mounts it over the image's copy.
 
-### 5.1 Trees (all under `/mnt/disks/scratch/alisachen/tmp/`, local branches, not pushed)
+### 5.1 Trees (all under `/mnt/disks/scratch/alisachen/tmp/`, each branch is also on the fork)
 
 | Directory | Branch @ commit | What it is |
 |---|---|---|
@@ -368,7 +382,11 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
 7. **Publish** full-length runs (3,600 s) on the per-dollar and frontier dashboard `d-98daa381-510e-4d1f-8641` (http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) under the tag
    `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` (SP+EP points: `alisachen-muse-tpu7x-pd-frontier-spep-prefill`), with
    `cdkx job tag <job id> <tag>`. Tag after the job is deleted, then check that the tag stuck: tags set just before a delete can be lost.
-8. **Before each PP wave** check for a newer PP kernel and say in the report which one was used. Last check 2026-12-25: PR #3020 head
+8. **Read the new upstream PRs that overlap with this work before building anything more.** junyanxu opened #3098 to #3113 on 2026-12-24. By title
+   (*not reviewed or measured by us*): #3110 lookahead load-back (compare load-ahead), #3107 load-back ordering and the KV fence, #3102 a per-stage
+   reserve for the buffered hand-off, #3109 chunking, #3105 offload walk, #3112 transfer scheduling, #3113 a PP8 AgentX recipe. They may
+   replace or conflict with our changes.
+9. **Before each PP wave** check for a newer PP kernel and say in the report which one was used. Last check 2026-12-25: PR #3020 head
    `3adf07f62c`, identical to ours.
    ```bash
    cd /mnt/disks/scratch/alisachen/tmp/wt-pd-ppkb && git fetch -q upstream pull/3020/head && git diff --stat HEAD FETCH_HEAD -- \
@@ -388,7 +406,8 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
 - Never kill processes you did not start; no `pkill`, no `killall`.
 
 **Code**
-- Branches stay local until the owner asks for a push. Then only to the fork, never to `sgl-project`; pull requests as drafts; no comments on others' PRs.
+- Push code only to the fork `alisachen-google/sglang-torchtpu`, never to `sgl-project`. The five branches of section 5.1 are public; ask before publishing others.
+- **Any pull request to `sgl-project/sglang-torchtpu` is opened as a draft** (`gh pr create --draft`). Do not merge, and do not comment on others' PRs.
 - Commit as `alisachen-google <280552753+alisachen-google@users.noreply.github.com>`, without co-author or tool trailers.
 - No feature flags for our own features: they are the default of their mode. Tunables and measurement-only switches are fine.
 - Never a bare `git stash` in these worktrees. No p-state 7 runs.
@@ -402,7 +421,7 @@ hard-coded sizes, and make no metric worse. Order: unit tests, recall check that
 - A feature that lowers performance is a bug to diagnose, not a reason to drop the feature.
 - Published runs must satisfy the InferenceX rules: the draft model is served as shipped (bf16).
 
-**This repository is public.** No credentials, tokens, prompts, benchmark logs containing prompts, or unpushed source code. Never mention it in
+**This repository is public.** No credentials, tokens, prompts, or benchmark logs containing prompts. Never mention it in
 upstream issues or pull requests.
 
 ## 12. Traps

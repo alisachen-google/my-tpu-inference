@@ -1,6 +1,6 @@
 # Context for agents working in this repo
 
-This is a private notes repo owned by alisachen-google. It holds working knowledge about TPU
+This is a **public** notes repo (never put credentials, tokens or prompts in it) owned by alisachen-google. It holds working knowledge about TPU
 inference stacks: code reviews of vllm-torchtpu PRs, and handoff notes for ongoing
 sglang-torchtpu work. At the owner's explicit request, additional victim-cache review
 regressions live under `tests/pd_victim_review/` instead of the SGLang feature commit.
