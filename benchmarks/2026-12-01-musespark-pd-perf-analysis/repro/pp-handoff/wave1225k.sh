@@ -5,6 +5,8 @@
 # Steps, one per call:
 #   kv         recall check pair, 8 chips each: render both, check the renders, then submit both together
 #   kvcollect  collect both recall checks into <name>.collect.txt
+#   kv2        a second recall check pair (replicate), the kernel branch starting from the compile cache of the first
+#   kv2collect collect the replicate pair
 #   ax         AgentX pair, 16 chips each (1P:2D, 80 lanes, cap 16, 900 s). Only after the recall check passed
 #   axcollect  collect both AgentX runs into <name>.collect.txt
 #   status     free 4-chip nodes and my active jobs
@@ -23,7 +25,7 @@ PIN=$T/wt-pd-ppkb; KER=$T/wt-pd-ppk
 PIN_SHA=4936a4b42f; KER_SHA=615a2a5885
 PIN_CC_KV=j-885b2a5e-d702-45c9-ae44      # compile cache of the pinned tree (run w-kvctl)
 PIN_CC_AX=j-62adb991-8b8d-49b2-8fbc      # compile cache of the pinned tree (AgentX)
-N_KVC=x-kvctl; N_KVK=x-kvk; N_AXC=x-ctl80; N_AXK=x-k80
+N_KVC=x-kvctl; N_KVK=x-kvk; N_AXC=x-ctl80; N_AXK=x-k80; N_KVC2=x-kvctl2; N_KVK2=x-kvk2
 
 die() { echo "wave1225k: $*" >&2; exit 1; }
 sha() { git -C "$1" rev-parse --short=10 HEAD; }
@@ -82,6 +84,25 @@ case "$step" in
     for n in $N_KVC $N_KVK; do id=$(jobid $n); [ -n "$id" ] || die "$n has no job id in jobs22.txt"
       echo "== $n $id"; bash kvcollect_cdk.sh $n $id 2>&1 | tee $n.collect.txt; done
     echo "Collected: $H/$N_KVC.collect.txt $H/$N_KVK.collect.txt. Tell the agent; do not delete the jobs before it has read them.";;
+  kv2)
+    check_trees; need_storage; bash $H/w8free.sh
+    [ -n "$(jobid $N_KVC2)$(jobid $N_KVK2)" ] && die "$N_KVC2 or $N_KVK2 is already in jobs22.txt: not submitting twice"
+    kcc=$(jobid $N_KVK); [ -n "$kcc" ] || die "no first recall check of the kernel branch in jobs22.txt: run 'kv' first"
+    echo "== render"
+    render_ok kv $PIN $N_KVC2 $PIN_CC_KV 8
+    render_ok kv $KER $N_KVK2 $kcc 8
+    echo "== submit (2 jobs, 8 chips each; kernel branch compile cache from $kcc)"
+    DRYRUN=0 kv $PIN $N_KVC2 $PIN_CC_KV
+    [ -n "$(jobid $N_KVC2)" ] || die "$N_KVC2 got no job id: not submitting $N_KVK2. Read the lines above"
+    DRYRUN=0 kv $KER $N_KVK2 $kcc
+    [ -n "$(jobid $N_KVK2)" ] || die "$N_KVK2 got no job id, but $N_KVC2 ($(jobid $N_KVC2)) is submitted. Tell the agent before doing anything else"
+    echo "== submitted"; grep -E "^($N_KVC2|$N_KVK2) " $H/jobs22.txt
+    echo "When both ended:  bash $H/wave1225k.sh kv2collect";;
+  kv2collect)
+    need_storage; cd $H
+    for n in $N_KVC2 $N_KVK2; do id=$(jobid $n); [ -n "$id" ] || die "$n has no job id in jobs22.txt"
+      echo "== $n $id"; bash kvcollect_cdk.sh $n $id 2>&1 | tee $n.collect.txt; done
+    echo "Collected: $H/$N_KVC2.collect.txt $H/$N_KVK2.collect.txt. Tell the agent.";;
   ax)
     check_trees; need_storage; bash $H/w8free.sh
     [ -n "$(jobid $N_AXC)$(jobid $N_AXK)" ] && die "$N_AXC or $N_AXK is already in jobs22.txt: not submitting twice"

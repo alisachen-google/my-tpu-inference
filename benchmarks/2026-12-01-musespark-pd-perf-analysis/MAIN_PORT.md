@@ -17589,3 +17589,48 @@ us-west8, 8 chips each, 19 free 4-chip nodes at submission. Both renders: `chips
 that restores the compile cache (the tree itself is mapped in, not rendered). Prediction and falsifier: the entry above. Not collected yet.
 The first attempt of the wave script stopped before submitting: it took `matched.sh`'s exit code 1 after a dry render for a failure (`matched.sh`
 returns 1 whenever it has no job id to record). Fixed in `repro/pp-handoff/wave1225k.sh`; nothing was submitted by the failed attempt.
+
+### 2026-12-25 06:50 UTC: kernel-branch recall check: passes as logged; no speed change on 8K-token steps; AgentX prediction before the run
+
+us-west8, submitted together at 05:56 UTC, one run each, 24 growing 130K prompts, 8 at a time, 6 rounds. Measured.
+
+| | control `x-kvctl` `j-06f849b5-343d-41ab-b20c` (pinned `4936a4b42f`) | kernel `x-kvk` `j-178f6ea9-4791-4c8a-bcdf` (`615a2a5885`) | change |
+|---|---|---|---|
+| failed prompts | 0 | 0 | |
+| round 1 (nothing cached), right of 144 | 114 | 113 | -1 |
+| cached rounds, right of 720 | 552 (76.7%) | 523 (72.6%) | -29 |
+| rounds 2 to 6, right of 144 | 119, 115, 116, 104, 98 | 107, 106, 105, 107, 98 | |
+| wrong of stated | 74 of 626 (11.8%) | 82 of 605 (13.6%) | +1.8 points |
+| not stated of asked | 94 (13.1%) | 115 (16.0%) | +2.9 points |
+| pushes stored / pulls found at admission | 138 of 138 / 93 of 93 | 139 of 139 / 96 of 96 | |
+| host evictions covered by a stored copy | 102 of 102 | 103 of 103 | |
+| tracebacks, exceptions, tree assertions (prefill, decode) | 0 | 0 | |
+| round 1: seconds a prompt | 27.1 | 28.3 | +4.4% |
+| round 1, 90 s (`ppbusy.py`): steps a second | 4.23 | 4.19 | -0.9% |
+| round 1: new tokens a second (8,181 a step) | 34.6K | 34.3K | -0.9% |
+| round 1: forward in flight, mean of the 8 devices | 90.3% | 87.8% | -2.5 points |
+
+**Against the prediction.** No failed prompt: met. No traceback or tree assertion: met. Cached rounds within 50 of the control: met (-29).
+Round 1 within 15: met (-1). **The kernel branch passes the check as it was logged.**
+
+**What the pass does not settle.**
+- 523 is the lowest of the five runs of this setting on trees that should answer alike (526, 533, 552, 584 and this one), and rounds 2 to 4 are each
+  9 to 12 answers below the control while round 1 and rounds 5 and 6 are level. Cached rounds compute only a short tail, so they are where the
+  new small-chunk kernel paths run. Inside the band, so not a finding; one replicate pair (`wave1225k.sh kv2`) would say whether it repeats.
+- **That the new kernel ran is not shown by a log line.** My logged condition assumed the saved engine log names the staged commit; it does not (the
+  recipe's filter keeps no such line). What supports it: the launcher mapped `tmp/wt-pd-ppk` at `615a2a5885` (`--map-dir`, `jobs22.txt`); the kernel
+  arm had 14 minutes without device programs between warm-up and the check against 3 minutes for the control (a cold compile, as a changed
+  `sglang_tpu/` gives); its compiled forward programs carry other split numbers. A marker line for the staged tree should be added to the filter.
+- **Speed: no change at this shape.** With full 8K-token steps on uncached 130K prompts, steps a second and new tokens a second are within 1%, and
+  the forward time a step is 213 ms against 210 ms (my arithmetic: forward-in-flight share over steps a second). One run each.
+
+**AgentX pair, prediction before the run** (`wave1225k.sh ax`: `x-ctl80` pinned, `x-k80` kernel branch with the compile cache of `x-kvk`; 1P:2D,
+80 lanes, cap 16, 900 s, us-west8, submitted together):
+- Requests/s within 4% of the control, in either direction: **no gain predicted.** Reason: the measured reading above (forward time unchanged on 8K
+  steps). What could differ: AgentX steps are 3K to 6K tokens behind 120K and more of prefix, and the update has paths for small chunks.
+- First reading: forward time per new token and stage over the timed phase (`ppbusy.py`), kernel branch against control. "The update helps at AgentX
+  shapes" is shown only if that cost is lower by more than 5% **and** requests/s rises; a lower cost with level requests/s means the stages wait
+  elsewhere (the 02:58 entry).
+- Refuted as safe if: more failed requests than the control, a traceback, the cached share of prompt tokens lower by more than 0.5 points, or new
+  tokens computed per request higher by more than 3%.
+- Why run it although no gain is predicted: it isolates the kernel's effect before the merged tree is tested, so a later change can be attributed.
