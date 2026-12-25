@@ -17280,3 +17280,28 @@ Five runs, 56 chips, launcher `ubench-muse/w8wave1225.sh`, all on `q-kb80m`'s PP
   and hence its own control: these scores are not comparable with `k-kb`'s 567.
 - AgentX runs of the recall-time and load-ahead trees wait for their checks. us-west8 numbers are compared only within
   this wave.
+
+### 2026-12-25 00:36 UTC: independent review of load-ahead and recall time: two defects fixed; both recall checks resubmitted
+
+Review (second reader, code read + unit tests): no KV corruption and no stage divergence found. Two confirmed defects:
+
+1. **Recall time** (`1efa73036b` on `muse-main-pd-pp-recall-time`): a pull the decode refused, or whose reads did not start, was
+   recorded as a landed pull of a few ms; after a given-up recall it shrank the whole history. Now not timed. New test
+   fails on the old code. Effect was latency only.
+2. **Load-ahead** (`64495494bb` on `muse-main-pd-pp-load-ahead`): "short of memory" was read from `batch_is_full`, which the
+   running cap sets too, so a capped pass dropped all pins and loaded nothing. The scheduler now reports a memory refusal
+   itself (`last_pass_short_of_memory`); this also drops the pins when a pass forms nothing for lack of memory.
+
+Combined tree `muse-main-pd-pp-cand` is now `83bfa106bf`. Still untested by unit tests (fakes only): real `start_loading`,
+the KV fence, sliding-window pool pressure, copy-ahead together with load-ahead. The live recall check is what covers them.
+Also possible: load-ahead's own eviction may wait for in-flight forwards longer than the result wait (watch `sync_wait`).
+
+| Run | Job | Tree |
+|---|---|---|
+| `w-kvctl` | `j-885b2a5e-d702-45c9-ae44` | `4936a4b42f` |
+| `w-kvrt2` | `j-0720a51b-6965-4a82-b9ab` | `1efa73036b` (replaces `j-80a1efa2-7c2c-4ea9-9963`, deleted while loading weights) |
+| `w-kvla2` | `j-1472d03c-35e3-4e05-816f` | `64495494bb` (replaces `j-c1be4484-4e8d-4abd-a355`, same) |
+| `w-ctl80` | `j-7312c122-48f9-42db-b564` | `bcf7cc9c00` |
+| `w-ca80` | `j-736f50fe-f308-4811-97f4` | `bcf7cc9c00`, copy-ahead 1,048,576 |
+
+Predictions unchanged.

@@ -170,8 +170,8 @@ not run on chips yet (state of 2026-12-24 02:50 UTC).
 
 | # | Change | State | Estimated gain in requests/s |
 |---|---|---|---|
-| 1 | Load-ahead: load queued requests' host prefixes while a stage waits for a result slot (`muse-main-pd-pp-load-ahead` @ `33bfede21a`) | unit tests pass; recall check and AgentX pair owed | +4% to +10% |
-| 2 | Recall time estimate: fixed part plus per-page part over the last 8 pulls (`muse-main-pd-pp-recall-time` @ `63d059e1a8`) | unit tests pass; recall check and AgentX pair owed | up to +5% (269 fewer tokens per request) |
+| 1 | Load-ahead: load queued requests' host prefixes while a stage waits for a result slot (`muse-main-pd-pp-load-ahead` @ `64495494bb`) | reviewed, unit tests pass; recall check running; AgentX pair owed | +4% to +10% |
+| 2 | Recall time estimate: fixed part plus per-page part over the last 8 pulls (`muse-main-pd-pp-recall-time` @ `1efa73036b`) | reviewed, unit tests pass; recall check running; AgentX pair owed | up to +5% (269 fewer tokens per request) |
 | 3 | Diagnostic lines for passes that launch nothing and for the release hold (`muse-main-pd-pp-formdiag` @ `bcf7cc9c00`) | unit tests pass; first run owed | sizes items 4 and 5 |
 | 4 | Larger copy-ahead window on the PP prefill (524,288 and 1,048,576 tokens; today 32,768, below one admission's eviction) | settings run owed | +3% to +8% |
 | 5 | Release decision off the pipeline (hold 2.5 s → under 1 s) | after the diagnostic | +7% to +10% |
