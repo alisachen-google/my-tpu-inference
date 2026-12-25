@@ -17876,19 +17876,6 @@ Measured, final batch pooled with the first, rule of the 14:2x entry. Same setti
 Both arms run `ded96a5168`, default cluster, 1P:2D, 80 lanes, cap 16, 900 s; only the prefill kernel (and what it needs) differs. Earlier: -15.8% requests/s (`y-rt3` against `y-sp3`, one pair, PP without the covered-offer drop).
 Prediction (*estimate*): PP 12% to 16% behind on requests/s. Two pairs give a standard error of about 3.5%: enough for the size of the gap, not for the +1.6%.
 
-- `g-ctl` `j-8d043f92-f68b-4ac0-9d3b`
-- `g-glm` `j-234ec02e-5556-47da-9d9d`
-- `g-kv` `j-5ec0518b-6e54-4e9f-a16d`
-- `g-glm2` `j-c35d7f5f-3073-43cd-8815`
-- `g-keep1` `j-56c63dfa-85fc-491f-b0c2`
-- `g-c1` `j-84b4fbfe-7331-4c90-821e`
-- `g-kb1` `j-19bf5e13-f0f9-4129-895c`
-- `g-k40` `j-3b8f84f8-f488-45fb-a370`
-- `g-c40` `j-11b49666-3a51-4cac-987d`
-- `g-m80` `j-362fd6d2-9c46-466c-b265`
-- `g-d80` `j-dd649fc9-2ab4-4862-83f0`
-- `g-w80` `j-f6223e09-1f0f-4d78-bc0b`
-- `g-w80b` `j-06c47c70-63fb-4402-a356`
 - `g-sp1` `j-3cf21570-349f-4a78-acde`
 - `g-pp1` `j-18b39931-9cd0-4fbc-91b3`
 - `g-sp2` `j-0cab5250-e9ab-42d0-9dd8`
