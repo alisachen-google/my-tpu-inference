@@ -17837,3 +17837,36 @@ Measured, 1P:2D, 80 lanes, cap 16, 900 s. Gain = `c-cov<i>` over `c-ctl<i>`.
 
 Batch 2 jobs: `c-ctl8` `j-629eb75c-a1b0-4e90-b842`, `c-cov8` `j-923adf2f-b4d6-4955-9d02`, `c-ctl9` `j-25b75c14-9ec2-4b88-a460`, `c-cov9` `j-9fe68ec5-de90-4618-aa34`,
 `c-ctl10` `j-3f1bc0dc-7f0e-4d26-a8a6`, `c-cov10` `j-1737397a-ea34-42b9-a127`.
+
+### 2026-12-25 17:55 UTC: covered-offer drop ADOPTED: +1.6% requests/s over 15 pairs (se 1.0); a small gain, close to the bar
+
+Measured, final batch pooled with the first, rule of the 14:2x entry. Same settings; pairs 1 to 7 are in the table there.
+
+| Pair | Cluster | Control | Covered-offer | Requests/s | Gain | tok/s/chip | Gain |
+|---|---|---|---|---|---|---|---|
+| 8 | default | `j-629eb75c-a1b0-4e90-b842` | `j-923adf2f-b4d6-4955-9d02` | 2.862 -> 2.940 | +2.7% | 27,152 -> 28,240 | +4.0% |
+| 9 | default | `j-25b75c14-9ec2-4b88-a460` | `j-9fe68ec5-de90-4618-aa34` | 2.866 -> 2.890 | +0.8% | 27,413 -> 27,676 | +1.0% |
+| 10 | us-west8 | `j-3f1bc0dc-7f0e-4d26-a8a6` | `j-1737397a-ea34-42b9-a127` | 2.905 -> 2.929 | +0.8% | 27,408 -> 28,221 | +3.0% |
+| 11 | nap | `c-ctl11` | `c-cov11` | 2.810 -> 2.951 | +5.0% | 26,537 -> 28,160 | +6.1% |
+| 12 | nap | `c-ctl12` | `c-cov12` | 2.873 -> 2.909 | +1.3% | 27,280 -> 27,927 | +2.4% |
+| 13 (80 min apart) | nap | `c-ctl13` | `c-cov13` | 2.770 -> 2.924 | +5.6% | 26,130 -> 27,887 | +6.7% |
+| 14 | nap | `c-ctl14` | `c-cov14` | 2.881 -> 2.815 | -2.3% | 27,288 -> 26,960 | -1.2% |
+| 15 | nap | `c-ctl15` | `c-cov15` | 2.850 -> 2.945 | +3.3% | 26,956 -> 28,095 | +4.2% |
+
+| Metric | Control | Covered-offer | All 15 pairs (se) | 13 same-hour pairs (se) |
+|---|---|---|---|---|
+| Requests/s | 2.86 | 2.90 | **+1.6% (1.0)**, 11 of 15 up | +1.1% (1.0), 9 of 13 up |
+| tok/s/chip | 27,037 | 27,725 | **+2.6% (1.0)** | +2.2% (1.1) |
+| p90 interactivity | 196.9 | 193.5 | **-1.7% (0.7)**, 12 of 15 down | -1.5% (0.7) |
+| Mean TTFT | 10.6 s | 10.3 s | -1.8% (3.8) | +0.3% (4.0) |
+| p90 TTFT | 22.1 s | 22.4 s | +3.8% (6.8) | +8.2% (7.0) |
+| Cached share of prompt tokens (prefill batch lines) | 94.90% | 95.13% | +0.23 points (0.08) | +0.25 (0.08) |
+| Requests in bootstrap | 6.6 | 3.5 | -3.1 (0.2), 15 of 15 down | -2.9 (0.2) |
+| Engine queue | 11.8 | 13.9 | +2.1 (0.8) | +2.4 (0.9) |
+| Time with 30 or more queued | 11.9% | 19.1% | +7.1 points (2.1) | +7.3 (2.5) |
+
+- 0 failed requests, 0 tracebacks in 30 runs. The nap quota went to 0 at about 16:00: `c-cov13`, `c-cov14`, `c-cov15`, `c-ctl14`, `c-ctl15` were suspended and ran again
+  from the start; each has exactly one full result, and `napcollect.sh` now takes the newest attempt's files.
+- How sure: the mean is 1.7 standard errors above 0, and on the same-hour pairs it only just passes the bar. The size is uncertain, the mechanism is not. The p90 cost is real.
+- **What it leaves:** two thirds of the requests that left bootstrap wait in the engine queue. KV-pool jams are now the next loss to attack (19% of the time).
+- Pinned: `BEST_TREE` = `muse-main-pd-pp-rt-cov` `ded96a5168` (branch local, not public yet). Tool: `perreq/pairsum.py`.

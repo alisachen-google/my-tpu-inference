@@ -9,10 +9,10 @@
 set -u; n=$1; cap=${2:-16}; ch=${3:-8}; PT='PP0 \|TP0 EP0 '
 U=/mnt/disks/scratch/alisachen/ubench-muse; S=$U/stall; B=gs://ubench-logs/alisachen-tpu7x/muse-pd/$n/outputs
 cd $U
-L=$(gsutil ls -l "$B/**" 2>/dev/null)
+L=$(gsutil ls -l "$B/**" 2>/dev/null | grep -v ^TOTAL | sort -k2,2)
 bash ubres.sh $n $ch 2>&1 | head -2 | cut -c1-320
 f=$(echo "$L" | grep "diag-prefill.txt.gz" | awk '{print $3}' | tail -1); [ -n "$f" ] && timeout 900 gsutil -q cp "$f" $S/$n.prefill.gz
-i=0; for f in $(echo "$L" | grep "diag-decode.txt.gz" | awk '{print $3}' | tac); do i=$((i + 1)); x=$i; [ $i = 1 ] && x=; timeout 900 gsutil -q cp "$f" $S/$n.decode$x.gz; done
+i=0; for f in $(echo "$L" | grep "diag-decode.txt.gz" | awk '{print $3}' | tail -${ND:-2} | tac); do i=$((i + 1)); x=$i; [ $i = 1 ] && x=; timeout 900 gsutil -q cp "$f" $S/$n.decode$x.gz; done
 t() { echo "$L" | grep "/\.$1\$" | awk '{print substr($2,12,8)}' | tail -1; }
 t0=$(t steady_started); t1=$(t steady_ended)
 last=$(zcat $S/$n.prefill.gz 2>/dev/null | grep -a "$PT" | tail -1 | cut -c13-20)
