@@ -47,6 +47,9 @@ Runs from when this was written, all on the us-west8 cluster (the first two are 
 | `w-kvctlh` | `j-5a8d937c-027f-4e3c-9266` | harder recall check, pinned tree (control) | compare `w-kvlah` with it |
 | `w-kvlah` | `j-a09ded21-4c4e-4cfe-bb55` | harder recall check, load-ahead tree | pass: 0 failed, 20 or more load-aheads on every stage with equal counts, within 50 right answers of the control |
 
+Started 02:00 UTC by the previous agent: AgentX pair for the recall time estimate, `w-ctl80b` `j-ccc0e1df-8021-46ca-84ff` (pinned) and `w-rt80`
+`j-ea3e63d6-9a63-4ff8-994d`. Prediction and falsifier are at the end of `MAIN_PORT.md`. Do not submit this pair again.
+
 ## 3. Access
 
 ### 3.1 What the VM gives you
