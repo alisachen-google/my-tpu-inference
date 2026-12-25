@@ -17663,7 +17663,7 @@ Prefill forward (service time on device 0x0x0_TC0, all contexts mixed, `fwdsize.
   the mean; p90 within 3%, met by the mean, not in pair 4. The falsifier (mean under +1% or fewer than 3 of 4 positive) did not trigger.
 - Interactivity is slightly lower with the table: requests reach the decode faster, so it runs fuller. This is my reading, not isolated.
 
-### 2026-12-25 08:55 UTC: recall time estimate, three more same-hour pairs and an SP+EP reference: prediction before the runs
+### 2026-12-25 08:42 UTC: recall time estimate, three more same-hour pairs and an SP+EP reference: prediction before the runs
 
 The owner resumed PP prefill work. 1P:2D (12 chips counted), 80 lanes, cap 16, 900 s, settings of `q-kb80m`; the arms differ only in the tree: pinned
 `4936a4b42f` against recall time `1efa73036b`. PP kernel: the pinned tree's (not the newer commits of PR #3010, which the Cloudtop agent is testing).
@@ -17671,3 +17671,30 @@ The owner resumed PP prefill work. 1P:2D (12 chips counted), 80 lanes, cap 16, 9
 - **Prediction, mean of the four pairs with `w-ctl80b`/`w-rt80`:** new tokens per request -3% to -5%; requests/s +1% to +4%; p90 and p50 interactivity
   within 3%. PP control against `y-sp3`: requests/s 10% to 16% lower (one run: direction only).
 - **Not adopted if:** mean requests/s gain under +1%, fewer than three of four pairs positive, or mean p90 or p50 interactivity more than 3% lower.
+
+### 2026-12-25 09:15 UTC: why PP stages stand still between forwards (saved logs of `w-ctl80`, `w-ctl80b`; no run); the light-load step split; prediction
+
+Handoff step 2. Method (`stagewait.py`, `stage0gap.py`, `smallsteps.py`, `hostlate.py`): every batch runs one forward per stage, so batches are followed
+through the eight devices by completion time and size (4,130 of 4,136 and 4,083 of 4,087 matched). The two runs agree within about 4 points on every stage.
+
+| `w-ctl80`, 874 s | Share of wall |
+|---|---|
+| every stage: forward service | 47% to 52%: **the partition is balanced** |
+| stage 0 device waiting for its host to launch | 48.2% |
+| of it, gap opens with 7 or 8 batches in the pipeline (slots full) | 29.2 points |
+| of it, gap ends with the pipeline empty (mostly nothing queued) | 18.6 points |
+
+- A batch needs 1,245 ms through the pipeline: 865 service, 209 downstream hosts launching after input and device were ready, 126 behind the batch
+  before it, 45 at stage 0. Of the downstream lateness 61% is on batches with no host load: **load-ahead can reach at most the other 39%**; it drops in rank.
+- **Steps are small.** 43% of the steps use the smallest program; steps of up to 1,024 tokens are 43% of steps and about 10% of tokens. A 1,024-row
+  step costs 37 ms at prefixes up to 64K against 138 ms for 8,192: 36 against 17 us per token, and each takes one of the 8 slots. 43% of the
+  exactly-1,024 steps ran with requests queued.
+- Cause in the code (`pp_chunk_scheduler.py`, `pending_step_limit`): below one full step per stage of outstanding work the step is pending / (8 x
+  `SGLANG_TPU_PP_CHUNK_SPREAD`), rounded up to 1,024. The default spread 2 cuts light work into 16 steps for 8 slots. Never varied in this log.
+
+**Test:** `SGLANG_TPU_PP_CHUNK_SPREAD=1` (the lowest value allowed) on the prefill, against the default 2. Pinned tree `4936a4b42f`, 1P:2D, 80 lanes,
+cap 16, 900 s, settings of `q-kb80m`, nap: four pairs submitted together, `z-ct1..4` and `z-sp1..4`.
+- **Prediction (mean of four pairs):** launches of at most 1,024 tokens down by 30% or more; stage-0 service per new token -3% to -8%; requests/s +1% to
+  +5%; p90 interactivity within 3%.
+- **Falsifier of a gain:** mean requests/s under +1% or fewer than three of four pairs positive. **Not adopted** if mean TTFT gets more than 3% longer
+  (a lone prompt overlaps less across stages) or p90 interactivity drops more than 3%.
