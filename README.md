@@ -7,6 +7,12 @@ Snapshot taken 2026-10-21 (heads as listed in each note). Each note has a recomm
 findings ordered by severity with ready-to-paste comment text, questions, nits, and a list of threads other
 reviewers already covered so nothing is repeated.
 
+## Start here: Muse Spark P/D with a PP prefill (handoff, 2026-12-25)
+
+[handoff/muse-pp-prefill-2026-12-25.md](handoff/muse-pp-prefill-2026-12-25.md) is the current handoff for the ongoing P/D optimization,
+written for an agent with no background: access, code map, how to launch and read a run, where PP stands against SP+EP, what was
+already tried, what to do next, and the owner's rules.
+
 ## Muse Spark optimization (added 2026-12-03)
 
 [musespark-optimization/](musespark-optimization/README.md) is the directory for work on Muse Spark serving speed

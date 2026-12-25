@@ -1,3 +1,6 @@
+> **Superseded.** This note is from 2026-12-02 to 12-06. Continue from
+> [`handoff/muse-pp-prefill-2026-12-25.md`](../../handoff/muse-pp-prefill-2026-12-25.md); branches, settings and numbers below are out of date.
+
 # Handoff: Muse Spark P/D on TPU7x (prefill optimization)
 
 Written 2026-12-02 22:50 UTC for the agent that continues this work. Read this file first, then
