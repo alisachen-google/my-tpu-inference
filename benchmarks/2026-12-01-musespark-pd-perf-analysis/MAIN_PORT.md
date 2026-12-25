@@ -17258,3 +17258,25 @@ about 22 of the 80 conversations; re-partitioning layers cannot raise it by more
      load-ahead; copy-ahead 1,048,576 on the control tree. Then the candidate tree if two or more arms are positive.
   Load-ahead prediction: `init_load_back` share on stage 0 from 10.9% to under 4%, in-forward share from 56% to 62% or
   more, requests/s +4% to +10%. Falsifier: `init_load_back` share unchanged or requests/s within ±2%.
+
+### 2026-12-25 00:26 UTC: credentials back; first live wave of the three changes on us-west8 (predictions before the runs)
+
+No work between about 02:50 UTC 2026-12-24 and 00:22 UTC 2026-12-25 (credentials expired; session closed). Capacity now: nap
+no quota of its own, default cluster 0 of 148 chips free, gsc no nodes, **us-west8 72 of 384 free** (20 free single-host
+nodes; the queue's nine pending jobs mostly wait for two-host shapes). Kernel check: PR #3020 head still `3adf07f62c`, PP
+kernel directories identical to ours. Recipe rendered, `bash -n` clean on every container (the check owed since 12-24).
+
+Five runs, 56 chips, launcher `ubench-muse/w8wave1225.sh`, all on `q-kb80m`'s PP settings:
+
+| Run | Tree | What | Prediction | Falsifier |
+|---|---|---|---|---|
+| `w-kvctl` | pinned `4936a4b42f` | recall check, 24 growing 130K prompts, **8 at a time**, 6 rounds | 0 failed, 545 to 585 of 720 | a failed prompt |
+| `w-kvrt` | recall time `63d059e1a8` | same | 0 failed, within 25 right answers of the control; `recall_too_slow` near 0 | a failed prompt, or 40 or more below |
+| `w-kvla` | load-ahead `33bfede21a` | same | 0 failed, within 25 of the control; `PP load-ahead` lines with loads above 0 on every stage | the same, a digest mismatch, or no load-ahead at all (then the check proves nothing) |
+| `w-ctl80` | diagnostics `bcf7cc9c00` | AgentX 1P:2D, 80 lanes, cap 16, 900 s, copy-ahead 32,768 | 2.75 to 2.90 rps; stalls split as logged 12-24 | `running_cap` or `adder_other` above 5 points |
+| `w-ca80` | diagnostics `bcf7cc9c00` | same, copy-ahead 1,048,576 | `ack_wait` halves, +3% to +8% rps | `ack_wait` share unchanged |
+
+- The usual recall check sends one prompt at a time; the queue is then empty and load-ahead never runs. Hence 8 at a time,
+  and hence its own control: these scores are not comparable with `k-kb`'s 567.
+- AgentX runs of the recall-time and load-ahead trees wait for their checks. us-west8 numbers are compared only within
+  this wave.
