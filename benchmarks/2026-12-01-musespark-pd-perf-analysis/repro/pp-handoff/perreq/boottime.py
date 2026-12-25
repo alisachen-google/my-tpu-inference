@@ -25,5 +25,5 @@ for r,v in E.items():
         p=t['bootstrap']-t['recall_offer']; S[(d,'offer to leave')].append(p); hist[(d,min(p,10))]+=p
         S[(d,'offer to decision')].append(t.get('recall_decision',t['bootstrap'])-t['recall_offer'])
         S[(d,'decision to leave')].append(t['bootstrap']-t.get('recall_decision',t['bootstrap']))
-        if 'recall_done' in t: S[(d,'decision to landed')].append(t['recall_done']-t['recall_decision']); S[(d,'landed to leave')].append(t['bootstrap']-t['recall_done'])
+        if 'recall_done' in t and 'recall_decision' in t: S[(d,'decision to landed')].append(t['recall_done']-t['recall_decision']); S[(d,'landed to leave')].append(t['bootstrap']-t['recall_done'])
 for k,v in sorted(S.items(),key=str): print(k,'n',len(v),'mean %.2f s sum %.0f s = %.2f requests waiting on average'%(sum(v)/len(v),sum(v),sum(v)/(B-A)))

@@ -17809,3 +17809,31 @@ Measured, one run each. Predictions met. The drop path itself is exercised here 
 AgentX, 1P:2D, 80 lanes, cap 16, 900 s: `c-ctl<i>` pinned `1efa73036b` against `c-cov<i>` `ded96a5168`. Pairs 1, 2 default cluster, 3 us-west8 (both arms from compile
 archives), 4 to 7 nap (both arms compile cold). Seven pairs because the expected size (+1% to +3%) is near the 4% spread of one pair. Rule set before the
 runs: adopt if the mean is above 0 by more than one standard error with no loss in found share and no errors; reject if at or below 0; otherwise more pairs.
+
+### 2026-12-25 14:25 UTC: seven covered-offer pairs: the wait leaves bootstrap and mostly reappears in the engine queue; not decided yet
+
+Measured, 1P:2D, 80 lanes, cap 16, 900 s. Gain = `c-cov<i>` over `c-ctl<i>`.
+
+| Pair | Cluster | Control job | Covered-offer job | Requests/s | Gain | tok/s/chip | Gain |
+|---|---|---|---|---|---|---|---|
+| 1 (not same hour: `c-cov1` was requeued at 12:36) | default | `j-e918f731-60f5-4523-ad3d` | `j-26ec32fc-7bf1-40a7-9e44` | 2.819 -> 2.948 | +4.6% | 27,090 -> 28,119 | +3.8% |
+| 2 | default | `j-834b3040-bf71-4b13-ae5f` | `j-b26503de-a815-4997-b93a` | 2.953 -> 2.794 | -5.4% | 27,984 -> 26,486 | -5.4% |
+| 3 | us-west8 | `j-e30f6d24-96af-4a41-8ddc` | `j-ef2251c5-92ed-4a6f-84bb` | 2.906 -> 2.883 | -0.8% | 27,374 -> 27,371 | 0.0% |
+| 4 | nap | `c-ctl4` | `c-cov4` | 2.755 -> 2.904 | +5.4% | 25,715 -> 27,753 | +7.9% |
+| 5 | nap | `c-ctl5` | `c-cov5` | 2.826 -> 2.969 | +5.1% | 26,440 -> 28,382 | +7.3% |
+| 6 | nap | `c-ctl6` | `c-cov6` | 2.951 -> 2.785 | -5.6% | 27,699 -> 26,672 | -3.7% |
+| 7 | nap | `c-ctl7` | `c-cov7` | 2.829 -> 2.924 | +3.4% | 27,085 -> 27,928 | +3.1% |
+| **Mean (standard error)** | | | | | **+0.9% (1.8)** | | **+1.9% (1.9)** |
+| Mean without pair 1 | | | | | +0.3% (2.1) | | +1.6% (2.3) |
+
+- p90 interactivity -2.8% (se 0.9), lower in 7 of 7 pairs. Mean TTFT -0.1% (se 7.1). Found share level on the four nap pairs (+0.2%, se 0.2; not extracted for pairs 1 to 3). 0 failed requests, 0 tracebacks.
+- **The mechanism works, the gain does not follow.** Mean requests on the prefill (`qtime.py`): bootstrap 6.6 -> 3.5, engine queue 11.8 -> 14.0, sum 18.3 -> 17.5.
+  About 70% of the wait removed from bootstrap comes back in the engine queue.
+- One pair's spread is 4.9%. Requests/s falls with the share of time with 30 or more queued (correlation -0.61 over the 14 runs), so the KV-pool
+  jams set much of the result of a single run. That share was 12.7% on the controls and 19.4% with the change.
+- By the rule this is "otherwise: more pairs". **Batch 2, the last one:** pairs 8, 9 (default cluster), 10 (us-west8), 11 to 15 (nap, when the queue's own quota
+  has room). Fixed before the runs: pool every finished pair of both batches; adopt if the mean requests/s gain exceeds one standard error with
+  no errors and no loss in found share, else reject. No third batch. Expected standard error with 15 pairs: 1.3%.
+
+Batch 2 jobs: `c-ctl8` `j-629eb75c-a1b0-4e90-b842`, `c-cov8` `j-923adf2f-b4d6-4955-9d02`, `c-ctl9` `j-25b75c14-9ec2-4b88-a460`, `c-cov9` `j-9fe68ec5-de90-4618-aa34`,
+`c-ctl10` `j-3f1bc0dc-7f0e-4d26-a8a6`, `c-cov10` `j-1737397a-ea34-42b9-a127`.
