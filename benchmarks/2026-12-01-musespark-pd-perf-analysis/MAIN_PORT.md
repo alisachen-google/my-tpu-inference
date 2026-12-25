@@ -17770,7 +17770,7 @@ First-rank batch lines, time weighted (`qtime.py`). Controls `z-ct1..4` (PP, nap
 - Fits loss 1: upstream PR #3104 (queue-head bypass: smaller requests pass a head that does not fit, bounded by a skip and a token cap; 4 files, off by
   default). The 05:02 entry assigns merging the policy PRs to another session of the owner's; not ported here.
 
-### 2026-12-25 10:58 UTC: what bootstrap waits for on the PP prefill; the covered-offer drop goes back in for a proper test
+### 2026-12-25 10:55 UTC: what bootstrap waits for on the PP prefill; the covered-offer drop goes back in for a proper test
 
 Trace events per request on the first stage (`boottime.py`, one-second stamps), controls `z-ct1`, `z-ct2`, `z-ct4` (measured):
 
