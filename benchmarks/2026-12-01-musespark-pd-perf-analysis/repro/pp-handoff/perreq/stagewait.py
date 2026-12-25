@@ -64,6 +64,7 @@ zs=sorted({z for i,z in svc})
 print('service ms by size (split id): '+'; '.join('split%d n=%d '%(z,svc[(0,z)][0])+' '.join('%.0f'%(1000*svc[(i,z)][1]/max(1,svc[(i,z)][0])) for i in range(8)) for z in zs))
 # service of a stage by whether all stages equal: bottleneck per batch
 print('slowest stage per batch:',collections.Counter(max(range(8),key=lambda i:al[ORDER[i]][k][1]-min(max(prev[ORDER[i]][k],al[ORDER[i-1]][k][1] if i else 0,al[ORDER[i]][k][0]),al[ORDER[i]][k][1])) for k in R).most_common())
+print("stage-0 service per new token us %.2f"%(1e6*sum(svc[(0,z)][1] for z in zs)/max(1,sum(x[1] for x in BL if A<=x[0]<=B))))
 b2=[x for x in BL if A<=x[0]<=B]; h=collections.Counter(); tk=collections.Counter()
 for t,x,q in b2:
     e=next(k for k in (64,256,512,1024,2048,4096,6144,8192,1<<20) if x<=k); h[e]+=1; tk[e]+=x

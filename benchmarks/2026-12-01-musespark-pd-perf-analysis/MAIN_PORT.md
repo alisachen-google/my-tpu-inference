@@ -17723,3 +17723,29 @@ Uncached tokens per request: pair 1 from the engine's count (its earlier entry),
   (`y-rt3`): **-15.8% requests/s, -21.8% tok/s per chip**, p90 +17.9%, TTFT 2.5 times as long. Direction only.
 - New tokens per second are level (PP 16.5K to 17.8K, SP+EP 17.4K). SP+EP serves 233M tokens from chips against 62M to 68M for PP, and packs
   6,564 new tokens in a step against 3,400 to 3,900.
+
+### 2026-12-25 10:50 UTC: chunk spread 1 loses (-3.1% requests/s); its mechanism worked, so the pipeline is limited by latency, not by cost per token
+
+Nap, submitted together, 1P:2D, 80 lanes, cap 16, 900 s, tree `4936a4b42f`, 0 errors. Measured.
+
+| Pair | Requests/s, spread 2 / 1 | Change | tok/s per chip | p90 / p50 interactivity | TTFT mean |
+|---|---|---|---|---|---|
+| `z-ct1` / `z-sp1` | 2.909 / 2.677 | -8.0% | -8.5% | +0.9% / +2.1% | +37% |
+| `z-ct2` / `z-sp2` | 2.828 / 2.714 | -4.0% | -3.2% | -0.2% / +5.2% | +16% |
+| `z-ct3` / `z-sp3` | 2.795 / 2.834 | +1.4% | +2.4% | -2.0% / -1.8% | -9% |
+| `z-ct4` / `z-sp4` | 2.860 / 2.812 | -1.7% | -1.7% | +7.5% / +2.4% | +10% |
+| **Mean (standard error)** | | **-3.1% (2.0)** | -2.7% | +1.5% / +2.0% | +13% |
+
+| Mechanism, mean of four | Spread 2 | Spread 1 | Change |
+|---|---|---|---|
+| steps of 513 to 1,024 tokens, share of steps | 38% | 27% | -30% |
+| new tokens per launch | 3,604 | 4,395 | +22% |
+| stage-0 forward time per new token | 30.4 us | 28.8 us | -5% |
+| time of a batch through the eight stages | 1,243 ms | 1,444 ms | **+16%** |
+| stage-0 device busy | 49.9% | 49.8% | 0 |
+
+- **Prediction failed** (+1% to +5%): one of four pairs positive, TTFT longer. Spread stays at 2. The predicted fewer small steps (about -30%) and cheaper tokens (-5%)
+  both happened, and the run still got slower.
+- **What it says:** the engine queue is empty at about half of the steps, so the pipeline has spare capacity most of the time; what counts is how
+  long a request takes through eight stages. Cheaper tokens that lengthen the trip lose. My 08:50 reading "small steps waste slots" was wrong as a guide to throughput.
+- Judge the next ideas by milliseconds of pipeline trip per batch, not by cost per token.
