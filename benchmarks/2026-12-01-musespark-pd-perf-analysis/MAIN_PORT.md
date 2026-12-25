@@ -17634,3 +17634,31 @@ Round 1 within 15: met (-1). **The kernel branch passes the check as it was logg
 - Refuted as safe if: more failed requests than the control, a traceback, the cached share of prompt tokens lower by more than 0.5 points, or new
   tokens computed per request higher by more than 3%.
 - Why run it although no gain is predicted: it isolates the kernel's effect before the merged tree is tested, so a later change can be attributed.
+
+### 2026-12-25 08:20 UTC: expert placement table (PR #3116) on against off, end to end: result
+
+SP+EP prefill, 1P:2D (12 chips counted), 80 lanes, cap 16, 1,800 s timed, cold compile in every run, no shared compile archive. All eight measured, 0 failed runs.
+
+| Pair (cluster) | On | Off | Requests/s on / off | Gain | tok/s per chip on / off | Gain | Interactivity p90 on / off | Gain | p50 gain | TTFT mean on / off | Change |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 (us-west8) | `j-a08d703b-89d5-4241-aafe` | `j-b807da79-0596-4dd5-8912` | 3.291 / 3.214 | +2.4% | 34,702 / 33,902 | +2.4% | 183.1 / 188.7 | -3.0% | -5.5% | 7.2 / 8.0 s | -10% |
+| 2 (us-west8) | `j-8443fd7f-668f-43a2-8691` | `j-f7d5f3b3-6315-4304-b41f` | 3.284 / 3.320 | -1.1% | 34,666 / 35,008 | -1.0% | 187.3 / 183.1 | +2.3% | -0.2% | 7.3 / 7.2 s | +1% |
+| 3 (default, spot) | `j-31b1e7cb-71bf-4f33-89b9` | `j-a931b273-af7a-4b74-b94d` | 3.334 / 3.083 | +8.1% | 35,186 / 32,689 | +7.6% | 184.7 / 188.2 | -1.9% | -5.3% | 7.1 / 9.5 s | -25% |
+| 4 (default, spot) | `j-2279bd1b-e0ba-47d4-9ab5` | `j-85789530-5fa7-434a-9715` | 3.290 / 3.089 | +6.5% | 34,396 / 32,347 | +6.3% | 183.7 / 196.3 | -6.4% | -7.4% | 7.6 / 9.7 s | -22% |
+| **Mean of pairs (standard error)** | | | | **+4.0% (2.1)** | | **+3.8% (2.0)** | | -2.2% (1.8) | -4.6% (1.6) | | -14% (6) |
+
+Prefill forward (service time on device 0x0x0_TC0, all contexts mixed, `fwdsize.py`):
+
+| Rows | On, runs 1 to 4 (ms) | Off, runs 1 to 4 (ms) | Change per pair | Mean |
+|---|---|---|---|---|
+| 8,192 | 359.2, 355.0, 364.8, 362.1 | 375.2, 371.5, 379.7, 386.2 | -4.3%, -4.4%, -3.9%, -6.2% | **-4.7%** |
+| 4,096 | 170.9, 172.9, 174.1, 176.2 | 168.4, 172.2, 173.0, 171.7 | +1.5%, +0.4%, +0.6%, +2.6% | +1.3% (no gain) |
+
+- **The forward gain is established** (same sign and similar size in four pairs), but it is 4 to 6% at 8,192 rows and nothing at 4,096, not the
+  17.1% and 9.9% in the PR text. Those came from separate runs at 56 lanes on 1P:1D; the difference is not explained here.
+- **The end-to-end gain is likely but its size is not settled**: +4.0%, 95% interval about -3% to +11% with four pairs. us-west8 averages +0.7%, the
+  default cluster +7.3%. The 8,192-row forward is about 80% of the wall, so a 4.7% shorter one can give at most about 4% (estimate): the
+  +6 to +8% pairs hold noise beyond the mechanism.
+- Against the prediction: forward 4 to 12% shorter, met at 8,192 rows (low end); requests/s +2 to +6%, met by the mean; TTFT at least 10% lower, met by
+  the mean; p90 within 3%, met by the mean, not in pair 4. The falsifier (mean under +1% or fewer than 3 of 4 positive) did not trigger.
+- Interactivity is slightly lower with the table: requests reach the decode faster, so it runs fuller. This is my reading, not isolated.
