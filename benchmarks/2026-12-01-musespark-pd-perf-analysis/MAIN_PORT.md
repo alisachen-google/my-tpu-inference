@@ -17388,3 +17388,56 @@ us-west8, 24 prompts of 130K at a time, six rounds, chip pool 2M tokens. Control
 `w-kvlah` `j-a09ded21-4c4e-4cfe-bb55`: 566 of 720, 0 failed, no tracebacks or tree assertions, equal counts on PP0, PP3 and PP7. **But it loaded ahead only
 3 times (397K tokens); the pass condition was 20. Prediction failed, load-ahead stays uncleared.** Why: with a 2M pool the later rounds were served
 from chips (`host-hit-token: 0`), so there was nothing to load. The check needs a pool smaller than one round together with a queue.
+
+### 2026-12-25 02:58 UTC: new agent on a new machine: the gap re-read from existing runs, what "level" needs per launch, upstream PRs trial-merged; plan (no run)
+
+From this log, the pinned tree `4936a4b42f` and public pull requests. Nothing launched, nothing collected: the pair `w-ctl80b` / `w-rt80` is still open.
+M = measured in an earlier entry, E = my arithmetic on measured numbers.
+
+**Gap (nap, 2026-12-23, M).** 1P:2D, 80 lanes: PP 2.846 requests/s against SP+EP 3.25 (two runs), 12.4% behind, so PP needs +14%; tok/s per chip
+26.9K against 32.4K, needs +20%. 1P:1D, 40 lanes: 1.779 against 1.870, needs +5%. us-west8 has no SP+EP run in the 2026-12-25 wave, so no gap number there.
+
+**Closed loop (E).** Requests/s = lanes / turn time. At 1P:2D the PP turn is 28.1 s against 24.6 s, and mean TTFT is 11.3 s against 5.5 to 6.0 s, with 29
+requests queued at the prefill against 18 and the decodes at about 5 rows of 16. At 1P:1D the turn is 1.1 s longer and TTFT 1.5 s longer. Both layouts
+lose the time a batch needs through the eight stages.
+
+**Per launch, saturated stretch of `q-kb80m` (first two M, last two E from pipeline latency 2,087 ms against 1,359 ms for eight forwards):**
+
+| Per launch, on one stage | ms |
+|---|---|
+| launch interval (3.27 launches/s) | 306 |
+| the stage's forward (6,323 tokens) | 170 |
+| wait between stages | 91 |
+| ring not full | 45 |
+
+- From the code (`event_loop_pp_disagg_prefill`): after each launch the first stage waits for the result of the oldest micro-batch in its ring, which
+  has passed all eight stages. With work queued it launches one batch per batch that returns, so the interval is the pipeline latency over the ring size
+  plus whatever keeps the ring from being full.
+- **"Level" needs an interval of about 268 ms instead of 306 ms** at today's tokens per request, about 281 ms if the recall-time fix removes all 269
+  tokens (E). Assumes the queue stays non-empty, 6.3K tokens per launch and decodes that keep up.
+- Hypothesis for the 91 ms (E, not measured: the `PPFORM` lines exist on the first stage only): cache work each stage repeats on its own scheduler
+  thread. The `Cache wait diag` shares of the 2026-12-24 01:32 entry are the same on every stage and come to 33 ms per launch for the prefix load with
+  its eviction, up to 85 ms if the ack, sync and backup waits are separate from it. Whatever is not under the stage's own forward adds to the latency,
+  on eight stages in series. Not reconciled: `w-ctl80`'s first-stage lines put eviction at 4.3% of wall over the whole phase.
+
+**Upstream stack (public PRs, not measured by us).** PR #3113 reports one PP8 P/D AgentX point of the stacked build: 32,878 tok/s per chip, p90 / p50
+195.5 / 234.2, TTFT p90 18.45 s, 96 lanes, 1,200 s, 1P:2D. Other lanes, run length, cluster, decode cap and kernel stack than ours: a direction, not a
+size. Trial merges into the pinned commit (`git merge-tree`, in memory, nothing changed): upstream main alone conflicts in 3 files (`scheduler.py`,
+`raiden/common.py`, `muse_spark.py`); with them, #3104 (queue-head bypass) 3 files, #3102 (buffered hand-off: reserve, receive cap, empty-slot pacing)
+5, #3107 (host loads merged and ordered, fence lead) 6, #3109 (chunk targets) 6, #3110 (lookahead load-back, on #3107) 6. The pinned tree is 159
+commits ahead of upstream main and 61 behind. #3110 was not run on TPU hardware by itself; the other PRs quote only the stacked run.
+
+**Plan.**
+1. Collect `w-ctl80b` / `w-rt80`, log against the 02:00 prediction.
+2. Per-stage wait accounting from the saved `w-ctl80` logs (no run). Rule: cache work outside a forward at half or more of the wait between stages
+   means the load path comes first (#3110 / #3107 or our load-ahead); stages mostly waiting for input means ring slack and balance first (#3102, #3109).
+3. `PPFORM` lines on all eight stages (outside the compiled package).
+4. Candidate tree: pinned + upstream main + #3107, #3110, #3102, #3109, #3104; unit tests against pinned.
+5. Wave 1 (64 chips): SP+EP reference, PP control with all-stage lines, recall checks of the candidate and of load-ahead (pool smaller than one round,
+   with a queue) beside their controls.
+6. Wave 2 (64 chips, same hour): SP+EP, PP control, PP candidate, PP with recall time if step 1 is positive.
+7. Four or more same-hour pairs at both layouts, then 3,600 s runs to publish.
+
+No size is predicted for steps 4 to 6 before step 2. Ceilings (E, overlapping, not additive): recall time 4.6% fewer tokens per request; the wait
+between stages 91 of 306 ms; the ring 45 of 306 ms; queue-head bypass 5.6% of first-stage time. Measured negatives that stand: depth 3 alone
+(-3.4%), copy-ahead 1,048,576 (-4.5%). Depth is tested again only together with empty-slot pacing and the receive cap, with the pool read at boot.
