@@ -17467,3 +17467,29 @@ whether that is noise. Next: three more same-hour pairs. The remaining small ref
 the run) weighing on short pulls (*my reading, not tested*).
 
 This completes step 1 of the 02:58 plan above; the pair needs no further collection. No runs are in flight from the old VM. The work continues from another VM (`handoff/muse-pp-prefill-2026-12-25.md`).
+
+### 2026-12-25 03:36 UTC: the pinned tree's PP kernel is 9 commits behind Junyan's PR #3010; kernel branch built on the pinned tree (no run)
+
+Owner's instruction: base our PP prefill kernel on Junyan's new update. Measured with git on the fork clone; nothing launched.
+
+- **The kernel check of handoff step 9 looks at the wrong pull request.** It compares the kernel folders with the head of PR #3020 (`3adf07f62c`, last
+  updated 2026-12-22), so it reported "identical". The PP8 kernel is developed on PR #3010 (`junyanxu/muse-pp8-jax-kernel`), whose head moved to
+  `283a92b782` on 2026-12-24 18:20 UTC. Compare with `pull/3010/head` from now on.
+- The pinned tree's `prefill/pp` equals #3010 at `8eb70dd085`. After it #3010 has 9 linear commits, 13 files, +3,110 -292:
+  `060218beeb` RPA phase 1 (hoisted schedule, dynamic head0, guarded V-mask), `be478600b3` dtype in `pp_rpa_configs`, global bkv 1024,
+  `e4687d8c11` and `b39e12a402` interleaved static KV heads, `b4afd4b25d` FP4 MoE small-chunk tiles and single-launch w13, `69351a76bc` o-gate quant
+  fused into o-proj for 4,096 rows and more, `2400fe2576` partial-Q I/O and grouped masked prefix, `05e5a30ec9` heavy-chunk prefill (SWA page phase,
+  GMM w13 tiers, direct FP8 wsum), `283a92b782` `SGLANG_TPU_RPA_SKIP_FULL_TILE_MASK` and `SGLANG_TPU_RPA_SKIP_PAD_Q` on by default.
+  Touched: `prefill/pp` (experts, kernels, rpa, stage), `batched_rpa` (`transposed.py` +808 lines, the prefix-attention loop named in
+  `GLM_PD_COMPARISON.md` section 8; kernel, schedule, configs), `moe/pallas/gmm_v2.py`, `pp_attention_capacity.py`, `envs.py`, one new unit test file.
+- **Branch `muse-main-pd-pp-kernel-1224` @ `615a2a5885`** = pinned `4936a4b42f` + `git cherry-pick -x 8eb70dd085..283a92b782`. No conflict (one
+  automatic merge in `envs.py`). Worktree `tmp/wt-pd-ppk` on the owner's Cloudtop; **local, not pushed**. `prefill/pp`, `batched_rpa`, `gmm_v2.py` and
+  `pp_attention_capacity.py` are now identical to #3010's head. Not taken: two decode files under `moe/pallas/fused_moe_decode` (29 lines), which in
+  #3010 equal upstream main (decode MoE registry refactor #2897) and need the rest of main.
+- **Not done:** unit tests (this machine has no test environment yet: no `uv`, no venv; the changed files byte-compile), recall check, AgentX. The
+  compile cache key changes, so the first boot is cold.
+- **No gain is predicted.** I have read no serving number for these nine commits. Order before any claim: unit tests against the pinned tree, the
+  130K recall check beside the pinned tree (a kernel can pass GSM8K and fail long prompts), then one same-hour AgentX pair. First reading: forward time
+  per new token and stage against the pinned tree's 28.5 us in the same wave. The update is refuted as a gain if that cost is not lower. Even a
+  cheaper kernel moves requests/s only by its share of the launch interval (170 of 306 ms in the 02:58 entry).
+- This entry, the 02:58 entry and the old VM's entries come from three different agent sessions. The owner has been asked which one launches.
