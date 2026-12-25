@@ -17700,3 +17700,26 @@ cap 16, 900 s, settings of `q-kb80m`, nap: four pairs submitted together, `z-ct1
   (a lone prompt overlaps less across stages) or p90 interactivity drops more than 3%.
 
 **Submitted.** Recall time wave (08:43 to 08:44 UTC): `y-ctl1` `j-3a9e2dd1-1854-4989-a5cb`, `y-rt1` `j-4786e716-bdcb-4d7b-8d9f`, `y-ctl2` `j-9001a124-cb60-4f89-93fa`, `y-rt2` `j-29dc5b49-c1e8-48b1-8dee`, `y-ctl3` `j-052229d1-914e-4bd8-8e0a`, `y-rt3` `j-e2c5591b-3a3b-4680-8a1b`, `y-sp3` `j-8ba2dc2d-828f-4c63-9b79`. Spread wave (08:53 to 08:55 UTC, nap JobSets): `z-ct1..4`, `z-sp1..4`, compile cache from `q-kb80m`. Collected by the old VM's session; nothing here is for the Cloudtop agent to submit again.
+
+### 2026-12-25 10:20 UTC: recall time estimate: four of four pairs positive, +3.1% requests/s; adopted into the pinned tree; PP still about 16% behind SP+EP
+
+1P:2D (12 chips counted), 80 lanes, cap 16, 15-minute timed phase, 0 failed requests, 0 tracebacks in the prefill and decode logs checked. Measured.
+
+| Pair (cluster) | Control / recall time | Requests/s | Gain | tok/s per chip gain | p90 / p50 interactivity | TTFT mean | Uncached tokens per request |
+|---|---|---|---|---|---|---|---|
+| 1 (us-west8, earlier) | `w-ctl80b` / `w-rt80` | 2.820 / 2.869 | +1.7% | +1.5% | -2.3% / -4.0% | -5.5% | -4.5% |
+| 2 (us-west8) | `y-ctl1` / `y-rt1` | 2.728 / 2.843 | +4.2% | +5.2% | -2.9% / -5.2% | -10.7% | -10.1% |
+| 3 (us-west8) | `y-ctl2` / `y-rt2` | 2.779 / 2.933 | +5.5% | +4.8% | -5.8% / -2.4% | -15.0% | -13.5% |
+| 4 (default, spot) | `y-ctl3` / `y-rt3` | 2.755 / 2.784 | +1.1% | -0.1% | +18.6% / +5.2% | +9.5% | -7.9% |
+| **Mean (standard error)** | | | **+3.1% (1.1)** | +2.8% (1.3) | +1.9% (5.6) / -1.6% (2.3) | -5.4% (5.3) | **-9.0% (1.9)** |
+
+Uncached tokens per request: pair 1 from the engine's count (its earlier entry), pairs 2 to 4 from the client's usage fields.
+
+- Against the prediction: requests/s +1% to +4%, met; tokens per request -3% to -5%, exceeded; interactivity within 3% on average, met, but pair 4's +18.6% p90
+  carries that mean: the three us-west8 pairs are 2% to 6% **lower** at p90 and 2% to 5% lower at p50. The 95% interval of requests/s is about -0.2% to +6.4%.
+- **Adopted** by the rule written before the runs. `BEST_TREE` is now `muse-main-pd-pp-recall-time` `1efa73036b`; the unit tests and the recall check
+  passed earlier. The kernel branch and the main merge of the Cloudtop agent sit on the old pinned tree and need this change added.
+- **SP+EP in the same hour and cluster** (`y-sp3`, one run): 3.308 requests/s, 33,107 tok/s per chip, p90 / p50 178.3 / 257.3, TTFT 5.1 s. PP with the fix
+  (`y-rt3`): **-15.8% requests/s, -21.8% tok/s per chip**, p90 +17.9%, TTFT 2.5 times as long. Direction only.
+- New tokens per second are level (PP 16.5K to 17.8K, SP+EP 17.4K). SP+EP serves 233M tokens from chips against 62M to 68M for PP, and packs
+  6,564 new tokens in a step against 3,400 to 3,900.

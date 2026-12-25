@@ -1,4 +1,5 @@
 # The serving tree every Muse P/D run uses unless TREE= is given (read by matched.sh). One line: <path> <commit>.
 # Change it only when a new tree has passed unit tests, the recall check and an AgentX pair; note the change in MAIN_PORT.md.
 # 2026-12-24: muse-main-pd-pp-keep-buf = comb-ix + decode keeps prefixes (f671554b98) + buffered hand-off reserve.
-/mnt/disks/scratch/alisachen/tmp/wt-pd-ppkb 4936a4b42f
+# 2026-12-25: muse-main-pd-pp-recall-time = the tree above + the recall time estimate (four AgentX pairs, +3.1% requests/s, se 1.1).
+/mnt/disks/scratch/alisachen/tmp/wt-pd-pprt 1efa73036b
