@@ -17662,3 +17662,12 @@ Prefill forward (service time on device 0x0x0_TC0, all contexts mixed, `fwdsize.
 - Against the prediction: forward 4 to 12% shorter, met at 8,192 rows (low end); requests/s +2 to +6%, met by the mean; TTFT at least 10% lower, met by
   the mean; p90 within 3%, met by the mean, not in pair 4. The falsifier (mean under +1% or fewer than 3 of 4 positive) did not trigger.
 - Interactivity is slightly lower with the table: requests reach the decode faster, so it runs fuller. This is my reading, not isolated.
+
+### 2026-12-25 08:55 UTC: recall time estimate, three more same-hour pairs and an SP+EP reference: prediction before the runs
+
+The owner resumed PP prefill work. 1P:2D (12 chips counted), 80 lanes, cap 16, 900 s, settings of `q-kb80m`; the arms differ only in the tree: pinned
+`4936a4b42f` against recall time `1efa73036b`. PP kernel: the pinned tree's (not the newer commits of PR #3010, which the Cloudtop agent is testing).
+- us-west8: `y-ctl1`/`y-rt1`, `y-ctl2`/`y-rt2`. Default cluster (spot): `y-ctl3`/`y-rt3` and the SP+EP reference `y-sp3`.
+- **Prediction, mean of the four pairs with `w-ctl80b`/`w-rt80`:** new tokens per request -3% to -5%; requests/s +1% to +4%; p90 and p50 interactivity
+  within 3%. PP control against `y-sp3`: requests/s 10% to 16% lower (one run: direction only).
+- **Not adopted if:** mean requests/s gain under +1%, fewer than three of four pairs positive, or mean p90 or p50 interactivity more than 3% lower.
