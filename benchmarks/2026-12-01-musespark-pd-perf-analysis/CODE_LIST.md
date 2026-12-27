@@ -4,7 +4,7 @@ State of 2026-12-27, against `sgl-project/sglang-torchtpu` main `b502d91fa4`. Co
 
 ## PP8 draft PRs opened on 2026-12-27
 
-Three drafts target the PP stack in upstream #3020. Four have dependencies in this fork and target the branch immediately before the change. Each draft distinguishes the size of the opportunity from a measured gain. CPU counts apply to the selected suites on that branch. The combined branch also had eight skips.
+Three drafts target the PP stack in upstream #3020. Eight have dependencies in this fork and target the branch immediately before the change. Each draft distinguishes the size of the opportunity from a measured gain. CPU counts apply to the selected suites on that branch. The combined branch also had eight skips.
 
 | Review | Change | Base branch | Head | CPU tests passed |
 |---|---|---|---|---:|
@@ -15,6 +15,12 @@ Three drafts target the PP stack in upstream #3020. Four have dependencies in th
 | [Fork #5](https://github.com/alisachen-google/sglang-torchtpu/pull/5) | Vote early on completed transfers after checking page and metadata agreement | `muse-main-pd-pp-mem` | `494b02dfbd` | 135 |
 | [Fork #6](https://github.com/alisachen-google/sglang-torchtpu/pull/6) | Only reserve chunk space that requests can use | `muse-main-pd-pp-early-vote` | `a2f13ab3a4` | 149 |
 | [Fork #7](https://github.com/alisachen-google/sglang-torchtpu/pull/7) | First-stage overlap on top of immediate relay | `muse-main-pd-pp-relay` | `defa13a64b` | 686 |
+| [Fork #8](https://github.com/alisachen-google/sglang-torchtpu/pull/8) | A resume window per 32,768 tokens; the decode's store keeps the windows a turn needs | `muse-main-pd-pp-relay` | `fbe4a497d7` | 431 |
+| [Fork #9](https://github.com/alisachen-google/sglang-torchtpu/pull/9) | 32 pushes to decode DRAM in flight, cheaper proposal rounds | `muse-main-pd-pp-resume-points` | `49d53d6e1e` | 243 |
+| [Fork #10](https://github.com/alisachen-google/sglang-torchtpu/pull/10) | Publish a recalled prefix in the step that settles it | `muse-main-pd-pp-early-vote` | `4802b6a878` | 296 |
+| [Fork #11](https://github.com/alisachen-google/sglang-torchtpu/pull/11) | A deeper loop puts more forwards in the pipeline | `muse-main-pd-pp-relay` | `5ac732a242` | 614 |
+
+Without a draft: `muse-main-pd-pp-early-vote-ring` @ `21bd3153d3`, the change of #11 on `muse-main-pd-pp-early-vote` (612 passed).
 
 ## 1. New draft PRs (2026-12-26)
 

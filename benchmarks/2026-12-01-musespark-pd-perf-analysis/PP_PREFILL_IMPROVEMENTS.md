@@ -122,7 +122,7 @@ Tried and not adopted (each with a logged prediction and result):
 | 6 coordinating threads on the decode | neutral at 1P:1D (−1.9%, nap) and at 1P:2D (`j-06c47c70-63fb-4402-a356`: 2.773 requests/s, default cluster, no control: the control run `j-362fd6d2-9c46-466c-b265` failed without a result) |
 | 24 transfer slots at 1P:1D | neutral |
 | Covered-offer change (a stage drops a covered store offer without a vote), `c45bc6b5f1` | neutral at 1P:2D (−2.4%, `q-kbc80`); recall check passes; kept local |
-| `--pp-async-batch-depth 3` (10 micro-batches in flight instead of 8) | neutral to negative: `q-kb80d3` 2.749 requests/s against `q-kb80m` 2.846 (−3.4%, nap), `j-dd649fc9-2ab4-4862-83f0` 2.762 (default cluster); the chip pool fell to 2,727,168 tokens |
+| `--pp-async-batch-depth 3` | neutral to negative: `q-kb80d3` 2.749 requests/s against `q-kb80m` 2.846 (−3.4%, nap), `j-dd649fc9-2ab4-4862-83f0` 2.762 (default cluster). **Not a verdict on a deeper pipeline:** the setting had hardly any effect on the batches in flight (found 2026-12-27, see the end of this page) |
 | Settings-only GLM pattern (offload off) | +10.9% requests/s at 40 lanes, neutral at 64; superseded by change 6, which keeps the offload |
 | Unlocking the decode-held prefix when a request enters transfer | ruled out before a run: eviction is leaf-first and the sent tail sits below the prefix, so nothing is freed |
 | Stock buffered hand-off without the reserve fix | −33% tok/s (measures the lost pool) |
@@ -170,8 +170,8 @@ Where the first stage's time goes when saturated (`q-kb80m`, % of wall, measured
   of the prefill pool (estimate). Six coordinating threads did not shorten it, so the senders are not the cause; what is
   left is the release decision, which waits for all eight stages and then travels down the pipeline (2.1 s long when
   saturated).
-- Lifting the in-flight limit did not help (depth 3), so the 16.7% is a symptom: the stages behind are themselves
-  waiting on data 20% of the time.
+- **Corrected 2026-12-27:** depth 3 did not lift the in-flight limit, so that run says nothing about the 16.7%. The limit is
+  real; the fix is in draft #11.
 
 ## 4a. What the saved logs added on 2026-12-24 (measured; no new runs)
 
@@ -260,3 +260,20 @@ Single PP-only comparison, no change to the pinned tree. Use simultaneous SP+EP 
 ## 2026-12-27 10:16 UTC · Large pool, early close and vote advance to matched tests
 
 At 80 lanes in one PP-only default CDK wave, the joint change in `4bdc541b18` lifted total tokens/s/chip from 27,427.26 to 31,415.48 (+14.54%), cut mean TTFT 10.24 → 5.02 s and lowered P90 interactivity 196.19 → 176.27 (−10.15%). Result-to-release 1.93 → 0.50 s, mean post-first-token concurrency for matched long responses 14.16 → 17.64. Adding chunk sharing and relay to that stack reduced both metrics despite earlier downstream launches. See [the log](MAIN_PORT.md) for the trace and matched traffic. The same-hour SP+EP comparisons are underway. Keep the previous pin until replicated and checked.
+
+## 2026-12-27 11:27 UTC · The pipeline holds only eight batches; the loop needs a fix before a deeper one can help
+
+With the larger pool, early close and early vote, seven other batches are in the pipeline at 73% to 80% of the launches made while three or more requests queue (`v-mv27`, `v-mvc27`, measured). Eight in
+total is the most the loop allows, and the stages compute only 64% to 73% of that time.
+
+`--pp-async-batch-depth 3` should allow ten and did not: the last stage held each result back by as many launches as the depth, so the first stage still waited for the last stage's
+launch seven back. In the two runs at depth 3, nine other batches were in the pipeline at 2% of the launches.
+
+| Coded, not yet run on TPU | Branch | Expected at 1P:2D (*estimates*) | Owed |
+|---|---|---|---|
+| **The last stage sends a result after its next launch at any depth**, so that depth 5 puts twelve batches in the pipeline ([#11](https://github.com/alisachen-google/sglang-torchtpu/pull/11)) | `muse-main-pd-pp-ring` @ `5ac732a242`; without the relay `muse-main-pd-pp-early-vote-ring` @ `21bd3153d3` | launches a second +24% (replay of measured batches through the real loop); requests/s +3% to +8% at 80 lanes, +6% to +12% at 96 | recall check at that depth, AgentX pairs |
+| A resume window per 32,768 tokens, and the decode's store keeps the windows a turn needs ([#8](https://github.com/alisachen-google/sglang-torchtpu/pull/8)) | `muse-main-pd-pp-resume-points` @ `fbe4a497d7` | at most 0.8% of the computed prompt tokens | one cold compile shared with #9, recall check |
+| 32 pushes to decode DRAM in flight instead of four ([#9](https://github.com/alisachen-google/sglang-torchtpu/pull/9)) | `muse-main-pd-pp-push-window` @ `49d53d6e1e` | at most 2.4% of the computed prompt tokens | the same |
+
+**The cache is close to its ceiling with the larger pool.** 87% of the computed prompt tokens are new to the run and 5% are worded differently by the replay client; 6% could still be saved (measured,
+four runs). More throughput has to come from the pipeline and from 96 or more lanes. Evidence: the entries of 11:15 and 11:25 UTC in [the log](MAIN_PORT.md).

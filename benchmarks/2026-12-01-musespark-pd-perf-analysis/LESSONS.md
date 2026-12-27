@@ -2531,3 +2531,22 @@ risk is known from `ndf56`: a decode that keeps nothing takes the whole prompt f
    mock there lacked the new call.
 7. **Break the change on purpose before trusting its tests.** Two of fifteen broken variants of the chunk fix passed all tests at first; two more tests closed the gap.
 8. **Pull the other agent's log before writing yours.** Its pilot had just measured one of my open questions and had left another open that I could answer.
+
+## AH. 2026-12-27, fourth part: a setting that did not do what its name says, and gains that shrink with the next fix
+
+1. **Before judging a setting, measure that it does what it promises.** Depth 3 should put ten batches in the pipeline. Two runs rejected it, and nobody had counted the batches: nine others were in
+   flight at 2% of the launches. One line in the last stage held every result back by the depth. Rule: name the quantity a setting is meant to change, and print it for both arms before reading
+   the throughput.
+2. **A rejection holds only for the limit of its day.** The deeper loop was tried when the KV pool was the limit. Once the pool had grown, the ring was. Rule: when a limit is removed, go through the list
+   of rejected ideas again.
+3. **Ask whom each launch follows.** Launches bunched 10 to 15 ms after another stage's event name the event they waited for. That test (`ringhost.py`) showed the cause at once; averages of idle
+   time had only shown that something waits.
+4. **After a fix, measure again what is left for the next one.** The 32,768-token windows could save 1.8% of the computed tokens with the small pool and 0.8% with the large one. Draft #8
+   still carried the old size.
+5. **Bound an idea with measured time before building it.** A closed-loop model promised 1 s less waiting at 40 lanes from a loop that never blocks. The idle time in the log caps it at 0.08 s a request.
+   The model was wrong at low load, and the feature was not built.
+6. **A step limited by latency needs more in flight, not more bandwidth.** A push to decode DRAM takes 2 to 3 s whether it moves 16 or 1,700 pages. Before raising such a limit, look for costs that grow with its
+   square: the proposal round did, and had to become cheaper first.
+7. **After every rebase, check the effect counter of your own features.** Upstream #2486 extended a stride to P/D prefills and silently took the resume points from under a feature of ours. All tests passed.
+8. **Know what a log field means before subtracting it.** `stored_len` never goes down, so "stored nowhere" computed from it understates.
+9. **Never publish a claim in the step that checks it.** "All 15 mutations are caught" went out while the check was still running; 14 were.
