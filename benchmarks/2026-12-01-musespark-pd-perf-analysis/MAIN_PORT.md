@@ -17880,3 +17880,34 @@ Prediction (*estimate*): PP 12% to 16% behind on requests/s. Two pairs give a st
 - `g-pp1` `j-18b39931-9cd0-4fbc-91b3`
 - `g-sp2` `j-0cab5250-e9ab-42d0-9dd8`
 - `g-pp2` `j-9d55e3a9-7a2f-497f-a11f`
+
+**Result (measured, two pairs, all four jobs complete):** the prediction held.
+
+| Pair | SP+EP: requests/s, tok/s/chip, p90 interactivity, mean TTFT | PP: the same | PP gain, requests/s | PP gain, tok/s/chip |
+|---|---|---|---|---|
+| 1 | `j-3cf21570-349f-4a78-acde` 3.327, 32,979, 172.0, 5.0 s | `j-18b39931-9cd0-4fbc-91b3` 2.833, 27,219, 198.8, 11.0 s | -14.8% | -17.5% |
+| 2 (PP about 80 min later) | `j-0cab5250-e9ab-42d0-9dd8` 3.283, 32,511, 182.5, 5.5 s | `j-9d55e3a9-7a2f-497f-a11f` 2.947, 27,833, 195.3, 9.6 s | -10.2% | -14.4% |
+
+- **Where it is lost:** PP has 30 or more requests queued 17% to 23% of the time, with its KV pool 81% to 85% full and only 14.8K to 16.3K new tok/s then.
+  SP+EP has that 1% of the time, at 4% to 12% pool use. With 5 to 29 queued both compute about 20K to 22K new tok/s.
+- Requests in bootstrap: SP+EP 1.8 to 2.0, PP 2.9 to 4.3.
+
+### 2026-12-27: code and recipe published
+
+- Topic drafts: sgl-project/sglang-torchtpu #3155 to #3169; the whole tree: #3170. #3116 is now a draft.
+- Recipe index: [`recipe/README.md`](recipe/README.md).
+- Every commit of ours that is not on main, with where it is and what became of it: [`CODE_LIST.md`](CODE_LIST.md).
+
+**Found while listing the code: the pinned tree `ded96a5168` still has a push race that was fixed on a side branch on 2026-12-22 and never merged.**
+
+- What happens: a request takes a branch back while the branch's push to the decode is still in flight. When the push ends, `StagePushOps.finish` records the branch as
+  held by the decode. A leaf that did not grow is then not pushed again, and host eviction can take its last copy. The cost is a recompute, not a wrong answer.
+- Shown by unit test: the fix's three tests on the pinned tree without the fix: 3 failed, 86 passed. With the fix (`fe14c509d3` cherry-picked), together with the push and recall files: 214 passed.
+- How often it happens in AgentX is **not known**. The one run that had the fix (`nx1`, 2026-12-22, with another change beside it) was level (-1.0% requests/s), so no gain is expected; it is a correctness fix.
+- Branch `muse-main-pd-pp-rt-cov-takeback` `a9818d1af3` (on the fork). It becomes the pinned tree only after the recall check and a same-hour AgentX pair.
+- Also not merged from that branch: nothing else is a fix (`e817fa1bd8`, `5d9c70d350` change the eviction order, level).
+
+**State of the runs:** no job since `g-pp2` ended (2026-12-25, about 20:43 UTC). The credentials for the clusters have expired; nothing can be submitted until they are renewed.
+
+**Correction to the slot result of 2026-12-19 as quoted since:** the +5.3% (eight pairs) was measured with 12 short slots, 3 long slots and a split at 7,168 tokens. The current
+runs set only the 12; long slots are then 12 and the split 16,384. That default was not measured against one count. (Long limit 3 at cap 32 was tested on 2026-12-22: two pairs, opposite signs.)
