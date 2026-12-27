@@ -23,14 +23,19 @@ def report(duration, groups):
     for group in groups:
         revision, members = group.split('=')
         for name in members.split(','):
-            m = re.fullmatch(r'[fmxy]27-(?:pp|spep)(40|80|96)-[0-9]+', name)
+            m = re.fullmatch(r'[fmxyz]27-(?:pp|spep)(40|80|96)-[0-9]+', name)
             if not m or name in arms:
                 raise ValueError(name)
             row, = [r for r in ledger if r[0] == name]
             if revision != row[4]:
                 raise ValueError('revision mismatch ' + name)
-            sites.add((row[2], m[1]))
             data = json.loads(Path('stall', name + '.summary.json').read_text())
+            lanes = str(int(data['conc']))
+            if lanes not in ('40', '80', '96'):
+                raise ValueError('unsupported measured concurrency ' + lanes)
+            if lanes != m[1]:
+                print(f'{name} name says {m[1]}, export says {lanes}', file=sys.stderr)
+            sites.add((row[2], lanes))
             rows = list(samples(name))
             seconds = data['request_metrics']['throughput']['duration_seconds']
             if (not rows or len(rows) != data['num_requests_successful']

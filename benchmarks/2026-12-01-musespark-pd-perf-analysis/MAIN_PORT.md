@@ -19632,3 +19632,24 @@ At 96 the faster first token offsets slower streaming on mean end-to-end latency
 * s27-sscan-8 j-edffa27a-5067-4173-a04e 05431aad1e
 
 For m27, use perreq/pilot_pressure.py 12 on each kernel's two jobs. Measure the first 900 seconds of each profile, then their common wall interval, excluding drain. Above 24 and exactly 24 are separate counts. Row saturation and Full KV pressure can overlap. These decoder-seconds only include seconds where the TP0 batch logger reported activity.
+
+### 2026-12-27 18:07 UTC · #17 helps both admission queues, speed remains uncertain
+
+All four m27 NAP 900 s runs succeeded, archived client summaries and per-request exports checked, jobsets verified by owner and UID and confirmed gone. [Draft #17](https://github.com/alisachen-google/sglang-torchtpu/pull/17) has the results. [CDK 900 s](http://go/cdk-portal/dash/d-af659615-7e3f-4848-9430) verified 32/32 sheets. The IDs below are the verified CPU imports of NAP aggregates, 12 serving chips. AgentX replay uses simulated acceptance. No output errors.
+
+| Source and CDK report | Completed | Total tok/s/chip | Output tok/s/chip | P90 tok/s | Mean TTFT s |
+|---|---:|---:|---:|---:|---:|
+| m27-pp80-1 j-60392150-69a5-4328-b705 | 2,963 | 30,604.73 | 266.0 | 186.16 | 5.94 |
+| m27-pp80-2 j-3c3f1691-331c-4793-827c | 2,982 | 31,091.91 | 272.7 | 187.07 | 5.48 |
+| m27-spep80-1 j-14fffbb2-11ff-4b51-868f | 2,974 | 32,448.59 | 269.0 | 194.55 | 6.42 |
+| m27-spep80-2 j-7d80cc65-467e-4cb0-af18 | 3,063 | 33,313.65 | 281.6 | 191.80 | 5.33 |
+
+* Parent 4bdc541b18 → 6abae1cb8d. With drain, PP gained 1.59% total, 2.52% output, 0.49% P90. SP+EP gained 2.67%, 4.68% and lost 1.41% P90. Within each kernel the two clients started within four seconds. Compare only their common wall exposure using revision_clock.py 900. PP over 896.36 s gained 0.89% total, 0.59% output, 0.49% P90. SP+EP over 895.65 s gained 2.30% total, 3.34% output and lost 1.42% P90.
+* After the change PP trails SP+EP by 6.67% total, 3.16% output, 2.47% P90 over full profiles. All four overlap only 754.5 s. PP total leads over that subwindow, with the first ~2.4 min of the PP ramp excluded and the SP+EP ramp included. Do not use the subwindow as a win. Source-trace resampling conditional on the run gives PP patch vs parent P90 +0.52% [−0.32,+1.30] on 2,711 paired turns, SP+EP −1.64% [−3.62,+0.70] on 2,780.
+* Perreq/pilot_pressure.py 12 over PP, then SP+EP. Peak transfers 24 → 32 and 24 → 33. Above 24 for 26.5 of 1,730 and 71.2 of 1,604 observed decoder-seconds. PP queued request-seconds 310.5 → 223.0, time queued with no spare row 15.5 → 41.0 s. SP+EP 475.5 → 120.0, 7.0 → 39.7 s. Both hit the row limit more often after gaining metadata slots. PP times from launch to result 1.96 → 1.90 s, result to release 0.49 → 0.47 s. NAP supplied only PJRT-derived forward intervals. All eight tracks registered but incomplete coverage and unequal end times, so no full-trace stall delta. No promotion on this evidence.
+
+### 2026-12-27 18:08 UTC · Concurrency correction before cap comparison
+
+I set CLIENT_CONCURRENCIES to 96 on y27 but missed the embedded CONC_SWEEP=(80) in all four NAP clients. Their warmups have 884 turns. Keep the four jobs intact, check the exported conc, paths and AIPerf metrics and report them only at measured load. No 96 result from this set. Audited all existing f27, m27 and x27 rendered clients, where both fields agree. The full 96 profiles have 1,061 warmup turns, with the current f27-96-4 pair measuring from 17:51:12 and 18:04:53 UTC. The corrected revision_clock.py reads the actual export and warns on a disagreeing name. The m27 result is unchanged.
+
+**Before submission.** z27-96-1 will repeat the planned y27 experiment at actual 96 on shared NAP only with spare capacity, after the #19 static launch if both are ready. Same four arms, suffix 1 for cap 12, 2 for cap 10, source b541bcecd9. Same target of ≥5% PP P90 gain for ≤5% total loss. Check TTFT, output, context mix, transfers, and the matched SP+EP tradeoff. Dry run of all four validated both the embedded sweep and environment against 96. Compare within each wave only.
