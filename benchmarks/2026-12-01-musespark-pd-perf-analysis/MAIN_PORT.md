@@ -18474,3 +18474,18 @@ The pool alone gained 6.4% requests/s and 6.9% total tokens/s/chip, with **−10
 - The pool pilot has no same-hour SP+EP. Retain pool plus early close as a candidate only. The early vote, chunk sharing and relay wave started 08:35–08:36 after the four hard-recall runs passed. The kernel still matches #3020 at `3adf07f62c`. Jobs on default CDK `v-ctl27` `j-ae2be6c9-b921-40a1-ab95`, `v-c27` `j-c8925618-07ec-463d-ac90`, `v-mv27` `j-6007bf5b-7a95-4e83-8ac0`, `v-mvc27` `j-d413c3f9-06e0-4a86-8da3`. Compare c to ctl, mvc to mv, and each larger-pool arm to its small-pool control.
 - The additional exact #3172 pair launched at 08:40 on West8 as planned, 80 lanes `p72-base-80-1` `j-7012555b-a791-4bbd-a9a0` and `p72-ret-80-1` `j-985c7996-4e9d-4d88-8d71`. Same #3020 check, 32 chips plus 32 already running on that cluster.
 - All three m-*27 jobs were archived and removed after verification. All three sets of published CDK metrics match the exports. The diagnostic dashboard `d-af659615-7e3f-4848-9430` now has eight jobs.
+
+### 2026-12-27 08:51 UTC · Decode dispatch gaps are visible at both serving ratios
+
+Time on the first TPU core without a queued executable, from PJRT completion to the next launch with in-flight count 1. Reproduce with `perreq/decoder_gaps.py f27-pp1 f27-spep1 e-ec27 e-sp27` in the launcher. Use final logs in role order. Compare only within each of the two matched waves.
+
+| Matched wave | Decode | Idle share of sampled window | Sum of gaps 20–100 ms | Total gap time per step, 9–12 running, ≥8 transfers |
+|---|---|---:|---:|---:|
+| 40 lanes f27-pp1 | 0 | 6.6% | 19.78 s | 1.318 ms |
+| 40 lanes f27-spep1 | 0 | 5.0% | 7.55 s | 0.884 ms |
+| 80 lanes e-ec27 | 0 / 1 | 7.9 / 8.2% | 15.15 / 18.78 s | 0.622 / 0.781 ms |
+| 80 lanes e-sp27 | 0 / 1 | 5.0 / 4.4% | 6.79 / 4.60 s | 0.349 / 0.343 ms |
+
+The last column groups seconds 300–900 by the mean simultaneous request and transfer counts sampled on that second. At 40 lanes only 22 and 18 seconds qualified. At 80 lanes 168 / 154 and 120 / 154 seconds qualified, with mean running batch sizes 10.12 / 9.87 and 10.04 / 9.83. Device gaps are associated with transfer load. Their cost and cause remain unresolved because the existing landing counters report a sum once a minute. The program immediately before a gap need not have caused it. Use per-transfer timings alongside the trace on an instrumented run. Retain the draft and decode configuration on both sides.
+
+Next curve check after the four-arm pilot, using the better validated PP stack. Prefer 3,600 s on CDK, with concurrent SP+EP at 80 and 96 lanes and a separate pair at 40 lanes. At 80 expect the combined release and scheduling changes to narrow the previous gap, with a risk that higher decode occupancy reduces P90. At 96 the working prediction is a further 3–12% in tokens/s/chip over 80 if prompt hit stays above 93.5%. A hit rate below 93.5% or no throughput gain rules against increasing load further before investigating reuse. Rate on long outputs and full request latency are cross-checks. Do not infer a crossover from TTFT or comparisons between different hours. Dry renders on the relay tree check the #3020 paths, common benchmark settings, per-role draft precision, prefill bypass 3, cap 16 and identical client settings for each pair.
