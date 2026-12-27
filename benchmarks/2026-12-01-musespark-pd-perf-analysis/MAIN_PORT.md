@@ -18724,3 +18724,52 @@ The same-depth comparison at 5 isolates the PR. Also report the total effect ver
 The PR head passed 84 tests across six scheduler and pipeline suites including the added multistage cases. Four additional tests of release consensus in the checkout fail on the base, this head and the non-relay variant with the same stale mock expectation. The actual call includes preserve_write_horizon. Running the corresponding test file from `fbe4a497d7` in isolation against each unchanged serving tree passed all 41 cases. No edits to those branches.
 
 CDK reported Running again at 11:23:41 on a new attempt of the original PP80 job. Discard the interrupted attempt. Compare client phases only within matching measurement windows.
+
+### 2026-12-27 11:25 UTC · Where the computed prompt tokens go, what drafts #8 and #9 can win, and a stall that is not worth fixing
+
+The loop fix of the entry before last is fork draft [#11](https://github.com/alisachen-google/sglang-torchtpu/pull/11).
+
+**Computed prompt tokens by cause** (measured, 900 s, 80 lanes, 1P:2D; `perreq/kvcauses.py`):
+
+| Runs | Requests | Computed | New | Text differs | No window | In a sibling's prefill | Evicted |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| PP8, 4.1M pool: `v-mv27` | 2,973 | 14.80M | 90.1% | 3.5% | 0.7% | 2.2% | 1.4% |
+| `v-mvc27` | 2,959 | 15.39M | 86.2% | 5.9% | 1.5% | 2.0% | 2.5% |
+| `m-mem27` | 2,887 | 15.27M | 85.8% | 6.0% | 3.4% | 1.8% | 1.3% |
+| `m-em27` | 2,947 | 15.75M | 85.2% | 5.8% | 0.4% | 2.5% | 4.3% |
+| **the four together** | 11,766 | 61.21M | 86.8% | 5.3% | 1.5% | 2.1% | 2.4% |
+| PP8, 2.8M pool: `v-ctl27`, `m-ctl27`, `v-c27` | 8,228 | 44.57M | 85.2% | 3.1% | 2.7% | 2.2% | 5.0% |
+| PP8, 2.8M pool: `b-ctl1` to `4` (2026-12-26) | 10,659 | 57.88M | 85.4% | 3.2% | 3.4% | 1.9% | 4.4% |
+| SP+EP: `g-sp1`, `g-sp2` (2026-12-26) | 6,044 | 30.49M | 87.3% | 3.8% | 4.8% | 1.0% | 1.2% |
+
+- *New*: no earlier request of the run had these tokens, so no cache can serve them. *Text differs*: the replay client words a fork's context differently from the trace; also out of reach.
+- With the larger pool about 6% is left for the cache to win (no window, sibling, evicted). **More requests/s now has to come from the pipeline and from lanes, not from the hit rate.**
+- `v-mvc27`, `m-mem27` and `m-em27` have 2 points more *text differs* than the others. I have no explanation for that.
+
+**What the two offload drafts can win at most (share of computed prompt tokens, from the block hashes; a published window is assumed kept):**
+
+| Runs | [#8](https://github.com/alisachen-google/sglang-torchtpu/pull/8), a window per 32,768 tokens | Per 16,384 | Every chunk | Siblings wait and share | [#9](https://github.com/alisachen-google/sglang-torchtpu/pull/9), 32 pushes in flight (all of *evicted*) |
+|---|---:|---:|---:|---:|---:|
+| PP8, 4.1M pool (4) | **0.8%** (0.3 to 1.5) | 1.9% | 2.3% | 3.6% | **2.4%** (1.3 to 4.3) |
+| PP8, 2.8M pool (7) | 1.8% (0.7 to 2.7) | 3.0% | 3.4% | 5.1% | 4.7% (2.9 to 6.1) |
+| SP+EP (2) | 2.1% | 3.6% | 4.2% | 5.8% | |
+
+So on AgentX at 80 lanes with the large pool expect under 1% requests/s from #8 and up to about 2% from #9. That is below what one pair can show. Your static fork test is the right place to see that they work, but its size does not carry over to AgentX. Both change `sglang_tpu/`, so they share one new compile archive; both owe the 130K recall check.
+
+**Correction to 2026-12-21** ("a P/D prefill publishes every chunk whatever the stride"): no longer true. Since upstream #2486 the insert stride (131,072) also applies to P/D prefills, so a shorter prompt publishes one window, at its end. That is the cause of *no window*: 82% to 98% of these prompts are the first request of a sub-agent, and in 86% to 95% the earlier prompt was under 131,072 tokens.
+
+**Pushes to the decode's DRAM are limited by latency, not bandwidth** (measured, `perreq/pushslots.py`, `pushspeed.py`): a push waits 1.3 to 1.5 s for its verdict and takes 1.8 to 2.9 s whatever its size (16 to 1,733 pages on average), and a freed slot stays empty for 3 s (median). That is why #9 raises the number in flight instead of the page rate. The launcher sets `SGLANG_PD_OFFLOAD_PUSH_FREE_TOKENS=1600000`; the tree's default would be the chip pool (4.1M). The value is part of the compile key, so change it only together with #8 and #9.
+
+**A stall I measured and will not fix.** An iteration without a batch also takes a slot in the first stage's loop. With little to launch, the loop runs through the free slots and then blocks on the oldest result, while a new request may already be waiting. It is real: with an empty queue 44% to 60% of the launches after an idle gap come 5 to 20 ms after a batch leaves the last stage, against 6% to 9% at random (`perreq/ringblock.py`). But it is small. All the first stage's idle time before such launches, divided by all requests, bounds the wait at **0.08 s a request at 40 lanes** (`p72-base-40-1`, 140 s over 1,650 requests, mean TTFT 2.65 s) and at 0.08 s at 80 lanes. That is at most 0.4% of a turn.
+
+**Predictions against results** (requests/s against the control of the same wave, one run each):
+
+| Arm | Predicted | Measured |
+|---|---|---|
+| `m-mem27`, larger pool | +3.4 to +5.7% | +6.4% (above) |
+| `m-em27`, pool + early close | +3.9 to +8.2% | +8.5% (above) |
+| `v-c27`, chunk fit + relay | +3.7 to +7.1% | +5.1% (inside) |
+| `v-mv27`, pool + early close and vote | +3.9 to +9.2% | +13.0% (far above) |
+| `v-mvc27`, all | +3.5 to +16.1% | +11.6% (inside) |
+
+The model undervalued releasing the KV sooner. Still open: +11 to +24% for 96 lanes against 80, on the large pool.
