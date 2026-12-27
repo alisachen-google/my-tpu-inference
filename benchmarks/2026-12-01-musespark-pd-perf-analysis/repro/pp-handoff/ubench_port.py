@@ -136,6 +136,18 @@ for rj in sp["replicatedJobs"]:
                         .replace("@HOSTS@", str(hosts_per_job)))
         for k, v in MODELS.items():
             args = args.replace(f"gs://cloud-devkit/ckpt/hf/{k}", f"gs://{MODEL_BUCKET}/{v}")
+        # Reservation jobs use GCS artifacts and have no CDK result service.
+        # Match only the CDK-specific prelude. Unknown bucket references still fail closed.
+        if not server:
+            args = args.replace('''# On offline CDK clusters the older image cannot write results.json.
+if [ "${CDK_OFFLINE_RESULT_UPDATE:-}" = 1 ]; then
+  mkdir -p "$CDK_OUTPUT_DIR" /tmp/cdk-bin
+  gcloud storage cp -q gs://cloud-devkit/tools/result-updater /tmp/cdk-bin/result-updater || exit 1
+  chmod 0755 /tmp/cdk-bin/result-updater || exit 1
+  export PATH="/tmp/cdk-bin:$PATH"
+  result-updater --help >/dev/null 2>&1 || exit 1
+fi
+''', "", 1)
         assert "gs://cloud-devkit" not in args, "unported gs://cloud-devkit reference"
         c["args"] = [pre + args]
         c["volumeMounts"] = mounts

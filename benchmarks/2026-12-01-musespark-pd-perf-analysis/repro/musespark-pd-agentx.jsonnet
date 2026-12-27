@@ -969,6 +969,14 @@ local serverJob = cdk.job(
 // hands aiperf as --tokenizer; SERVED_MODEL_NAME is the wire name the server registered.
 local prelude = agentx.fill(
   |||
+    # On offline CDK clusters the older image cannot write results.json.
+    if [ "${CDK_OFFLINE_RESULT_UPDATE:-}" = 1 ]; then
+      mkdir -p "$CDK_OUTPUT_DIR" /tmp/cdk-bin
+      gcloud storage cp -q gs://cloud-devkit/tools/result-updater /tmp/cdk-bin/result-updater || exit 1
+      chmod 0755 /tmp/cdk-bin/result-updater || exit 1
+      export PATH="/tmp/cdk-bin:$PATH"
+      result-updater --help >/dev/null 2>&1 || exit 1
+    fi
     export TPU_PJRT_EVENT_TRACE_ENABLE="0"
     export INFMAX_CONTAINER_WORKSPACE="/root/cloud-devkit/InferenceX"
     export AIPERF_DIR="/root/cloud-devkit/InferenceX/utils/aiperf"
