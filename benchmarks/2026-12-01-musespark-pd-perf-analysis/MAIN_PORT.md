@@ -18880,8 +18880,40 @@ West8 fork #10 each had 120 host reloads above 120K, no alerts. Cold idle with a
 
 Default cluster static checks for #8 and #9 submitted at 12:13:41–12:13:57 with 32 occupied chips and 17 free hosts. 24 chips for s27-base-7 j-c9f79213-6b75-4d03-b7a0, s27-resume-7 j-15fef871-43b9-4d4e-b205 and s27-push-7 j-40d3b846-70a6-4154-b56d.
 
-In the full 96-lane runs with tracing enabled only on PP, decode_service.py compared decode progress on TC0 over seconds 300–3500. Bucket by rounded running requests and sets of eight pending transfers per decoder. Keep common support of at least five seconds per arm, weight by the smaller step count in each bucket. At 302704 steps per arm, SP+EP 13.990 ms to PP 16.284 ms. Empty dispatch queue 1.026 → 2.314 ms, verification intervals 12.492 → 13.142 ms. In the NAP cap 12 comparison (seconds 300–675) 31375 steps per arm, 14.369 → 15.100 ms, empty 0.380 → 0.917 ms. Coarse bins, one-second observations, excludes idle seconds and sparse activity, descriptive only. Use the hash change above for individual long gaps.
+In the full 96-lane runs with tracing enabled only on PP, decode_service.py compared decode progress on TC0 over seconds 300–3500. Bucket by rounded running requests and sets of eight pending transfers per decoder. Keep common support of at least five seconds per arm, weight by the smaller step count in each bucket. At 302704 steps per arm, SP+EP 13.990 ms to PP 16.284 ms. Empty dispatch queue 1.026 → 2.314 ms, combined unquant intervals (includes draft work) 12.492 → 13.142 ms. In the NAP cap 12 comparison (seconds 300–675) 31375 steps per arm, 14.369 → 15.100 ms, empty 0.380 → 0.917 ms. Coarse bins, one-second observations, excludes idle seconds and sparse activity, descriptive only. Use the hash change above for individual long gaps.
 
 **Additional cost.** Each Raiden receiver polls the manager. Each manager pass visits all pipeline rooms. Isolate the batch-drain idea from upstream #3112 as [fork #13](https://github.com/alisachen-google/sglang-torchtpu/pull/13), `a6ce5fea22`. Only reuse a completed manager scan for distinct PP decode rooms in one synchronous poll list. Expiring and repeated rooms refresh. Direct manager drains remain independent. 614 CPU tests and 90 subtests passed, 6 skips. Repro bench_pp_scan.py with pytest -s in the candidate tree. Unannounced rooms, real Python scan, no device work. Median of 11 blocks of 100 passes, 24 rooms 475.0 → 42.3 µs, 32 rooms 798.3 → 53.7 µs. This does not predict how much is exposed on hardware.
 
 **Next before launch.** One 24-chip static comparison on default CDK with 3 × 1P:1D. s27-old-8 on `4bdc541b18`, s27-drain-8 on #13, s27-hash-8 on #12 `e8e5baca74`. Compare each directly to old. Low effort, real decoding, 32768 generation cap, 24 simultaneous 130K prompts × 6 rounds, 1M device pool and 18 GB host, early close and vote, bypass 3. #13 expect 0–3% P90 and 0–2% total throughput improvement on repeats. Look for the shared-scan event, lower accumulated short dispatch gaps at comparable load. #12 expect 2–5% P90 and 0–2% total throughput improvement, much less time in 10–50 ms gaps around offers. Lack of corresponding gap reduction weakens attribution. Require no errors, real host reloads above 120K at least 20 times, 137 complete answers or more, compare actual scores and investigate regressions or changed hit patterns before any deployment. No estimate is a measured gain.
+
+### 2026-12-27 12:28 UTC · Shared NAP release and full client results
+
+Submitted the predeclared 24-chip drain1 suite to default CDK after observing 17 ready unallocated hosts, 40 active chips including termination. Kernel unchanged vs #3020 at 3adf07f62c. The three suites for #12 passed 147 tests and 32 subtests locally. s27-old-8 j-e63f89d0-2459-49e3-8d5d, s27-drain-8 j-938b379f-796d-4c3f-95a0 and s27-hash-8 j-d9fb75ba-797d-488c-89b5 submitted 12:25:43–12:25:59.
+
+All n27 and k27 NAP jobs archived and released. No remaining owned JobSets in the shared namespace. Rechecked all 28 pilot points on d-af659615-7e3f-4848-9430. The four 40-lane 900 s runs of each kernel started at different times, with three of four planned pairs lacking overlap. Do not interpret these as four matched pairs. Reporting jobs parse the NAP client aggregates.
+
+| Job | Report job | Start UTC | Total tok/s/chip | P90 tok/s | Mean TTFT s |
+|---|---|---|---:|---:|---:|
+| n27-pp40-1 | j-f69f98eb-70ed-4ed0-8e19 | 11:40:27 | 27055.46 | 151.49 | 2.16 |
+| n27-pp40-2 | j-91d37da9-0b26-4d54-bca1 | 11:38:20 | 27103.16 | 151.43 | 2.14 |
+| n27-pp40-3 | j-5a0dc6f2-1742-4f3d-88ec | 11:49:40 | 27070.91 | 151.47 | 2.23 |
+| n27-pp40-4 | j-d935647f-037a-4087-8322 | 11:51:27 | 27155.61 | 151.58 | 2.14 |
+| n27-spep40-1 | j-1985a66d-72dd-4e4c-a249 | 11:24:14 | 28439.7 | 156.44 | 1.47 |
+| n27-spep40-2 | j-611a0648-ba5a-4761-8068 | 11:25:39 | 28181.62 | 156.83 | 1.39 |
+| n27-spep40-3 | j-6fc2c799-7730-4901-9c5c | 11:29:34 | 28431.29 | 154.91 | 1.43 |
+| n27-spep40-4 | j-87943b8d-39e0-49a3-ba3d | 11:29:20 | 28197.48 | 157.82 | 1.53 |
+
+**Full clients.** Each site has its own pair and cap 16. 3600 s plus drain, bf16, 4bdc541b18, same decode profile. PP-only offload trace is a confound as noted above. All four clients had zero errors. Full points go to d-98daa381-510e-4d1f-8641 after the independent archive and trace checks.
+
+| Site and lanes | Client | Start UTC | Turns | Total tok/s/chip | P90 tok/s | TTFT s | Output tok/s/chip |
+|---|---|---|---:|---:|---:|---:|---:|
+| West8 40 | f27-spep40-1 | 11:20:10 | 5633 | 32738.54 | 161.47 | 1.64 | 213.5 |
+| West8 40 | f27-pp40-1 | 11:17:12 | 5403 | 30823.07 | 155.71 | 2.55 | 205.9 |
+| Default 96 | f27-spep96-1 | 11:12:06 | 10897 | 33393.31 | 184.42 | 20.75 | 256.1 |
+| Default 96 | f27-pp96-1 | 11:06:35 | 10956 | 32160.49 | 155.60 | 18.65 | 259.4 |
+
+West8 40 PP lost 5.85% total throughput and 3.57% P90. 5380 common turns, 70 SP-only 400k+ turns vs zero PP-only. TTFT on the 290 common long turns 3.03 → 4.96 s. Rates −3.86%, tokens per turn −2.07%. In PP0 stage matching, 128.9 s of 2492.4 s between forward calls had the eighth earlier result outstanding, 2268.2 s with under five queued. These times overlap. Limited headroom from increasing depth on its own.
+
+Default 96 PP lost 3.69% total throughput and 15.63% P90. Requests per second +0.51% and tokens per turn −4.18%. Of the 10421 common turns, the 562 at 400k+ had TTFT 15.97 → 24.20 s and uncached tokens 8042 → 14395. The 90 SP-only vs 17 PP-only at 400k+ account for 50.10M extra input tokens on SP. In 2770 common turns with long outputs P90 177.5 → 152.8. Reweighting by concurrent client streams alone brought PP to 157.9. PP0 467.4 s of 976.6 s idle time in contiguous matched spans had a pending eighth result. Stage 0 mean launch to result 2.77 s, release another 0.90 s (p90 1.92). Only 7% of queued seconds had ≥90% of KV locked. The prefill forward fraction was 70.4% vs SP+EP 87.0% overall.
+
+Independent check of the offer hypothesis in both full PP runs. Between seconds 300 and 3500, offers overlapped 89% of the 20–50 ms empty-queue time on the first West8 decode core, 10% with shifted timestamps. On the default site 93% and 88% on the two decoders, 10% and 9% shifted. Bracketed by log lines, not a direct timing of hash CPU work. Also 2–300 ms overlap only 53% and 47% in the default pair's PP arm, leaving room for other explanations such as repeated polling. The 80-lane default control had 12142 successes, 38756.61 total tok/s/chip, 176.25 P90 and 7.51 s mean TTFT. The PP replacement began profiling only at 12:20:09 UTC. Keep these separate.

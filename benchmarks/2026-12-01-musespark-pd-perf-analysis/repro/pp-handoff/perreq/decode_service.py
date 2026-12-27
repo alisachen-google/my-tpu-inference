@@ -1,7 +1,7 @@
 """Compare PP and SP decode intervals on one device per decoder at matched sampled load.
 Per completed step classify PJRT time since the previous completion, separating empty-queue
 time. These intervals include dependencies and are not hardware cycle counts. One-second
-binning is descriptive. Run on the verified per-role logs from ubench-muse.
+binning is descriptive. The two unquant parts include target and draft work. Run on the verified per-role logs from ubench-muse.
 """
 from collections import Counter,defaultdict
 from concurrent.futures import ProcessPoolExecutor
@@ -29,16 +29,16 @@ def service(p):
                 k='empty'
             else:
                 n=m[4] or b''
-                if n.startswith(b'unquant_'):k='verify'
+                if n.startswith(b'unquant_'):k='unquant'
                 elif n.startswith(b'dflash'):k='draft'
                 elif n.startswith(b'spec_ops'):k='spec'
                 elif n.startswith(b'tt_jit_index_copy'):k='copy'
                 else:k='other'
                 if n.startswith(b'dflash2_'):bins[s]['steps']+=1
-                if k=='verify':bins[s]['verify_parts']+=1
+                if k=='unquant':bins[s]['unquant_parts']+=1
             if prev is not None and t>=prev:bins[s][k]+=(t-prev)*1000
             prev=t
-    cols=['verify','draft','spec','copy','other','empty']
+    cols=['unquant','draft','spec','copy','other','empty']
     groups=defaultdict(Counter)
     for s,c in bins.items():
         if not (a+300<=s<min(b,a+(675 if b-a<1200 else 3500)) and s in q and c['steps']>=15):continue
@@ -48,7 +48,7 @@ def service(p):
         for k in (key,'all',('rows',int((r-.01)//4))):
             groups[k].update(c)
     total=groups['all']
-    assert abs(total['verify_parts']/total['steps']-2)<.05
+    assert abs(total['unquant_parts']/total['steps']-2)<.05
     return name,role,groups
 def combine(group,weights=None):
     v=Counter()
@@ -59,11 +59,11 @@ def combine(group,weights=None):
         elif t not in weights:continue
         else:w=weights[t]/c['steps']
         v.update({k:b*w for k,b in c.items()})
-    cols=['verify','draft','spec','copy','other','empty']
+    cols=['unquant','draft','spec','copy','other','empty']
     return [round(v['steps']),round(v['running']/v['seconds'],1),round(v['transfer']/v['seconds'],1),*[round(v[k]/v['steps'],3) for k in cols],round(sum(v[k] for k in cols)/v['steps'],3)]
 def pair(xs):
     arms={n:defaultdict(Counter) for n in xs}
-    print('name role steps running transfer verify_ms draft_ms spec_ms index_copy_ms other_ms empty_ms total_ms')
+    print('name role steps running transfer unquant_ms dflash_ms spec_ms index_copy_ms other_ms empty_ms total_ms')
     with ProcessPoolExecutor(4)as p:
         for n,r,g in p.map(service,[(n,r) for n in xs for r in ('decode','decode2') if Path('stall',n+'.'+r+'.gz').exists()]):
             print(n,r,*combine(g),flush=True)
