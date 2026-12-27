@@ -47,3 +47,19 @@ All three builds in each comparison did within two tokens of the same 4,716,097 
 
 - NAP #14 repeats generated 63,697 → 29,776 tokens. In the two fork rounds without caps on all three builds, throughput changed −0.58% and P90 +8.90%. With #12 added on the larger store, all five repeats fell 36.85% vs #14 alone with two capped generations. P90 rose 3.33%. Correct values 742 → 733 /864, paired interval [−3.47, +1.50] pp.
 - West8 #15 fourth round lasted 56.52s on the control vs 7.60s and 6.72s. In the four rounds without caps, throughput vs control was −0.31% at 72 and −4.11% at 75. On the two fork rounds, throughput changed +0.04% and −0.25%. These are post-hoc diagnostics with output lengths still varying. Only a longer run that fills the old store can decide the benefit of extra capacity.
+
+## Deeper pipeline with #12 and #15 on NAP
+
+Each arm used 144 measured requests, the same 24 documents, real generation and 8 serving chips. All served five reloads with zero failed pulls. No requests failed. The total input work in the five repeat rounds was exactly 4,716,097 new PP0 tokens per arm in 641 batches. The store never evicted an entry.
+
+| Build | Cold tok/s/chip | Cold P90 | Repeat tok/s/chip | Repeat output tok/s/chip | Repeat P90 | Mean repeat TTFT s | Correct /864 | Capped |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4bdc541b18 depth 1 | 4,210.26 | 644.28 | 9,502.06 | 38.16 | 207.62 | 17.47 | 742 | 1 |
+| #11 + #12 depth 5 | 5,120.77 | 514.24 | 13,946.83 | 26.08 | 184.07 | 15.56 | 737 | 0 |
+| Same plus #15 at 75:12 | 5,161.43 | 474.33 | 13,830.30 | 28.95 | 182.66 | 15.53 | 748 | 0 |
+
+The control generated 64,099 tokens across repeats, including a capped response in the second round with six missing values. The other builds generated 29,783 and 33,345. Compared to the control, the paired accuracy differences for all 864 values were −0.58 pp [−2.43, +1.16] and +0.69 pp [−1.27, +3.01]. Complete parsed answers matched on 80/144 and 81/144 requests. Identical scores would not imply identical outputs.
+
+On rounds 3–6, without the round affected by the cap, the control measured 10,130.60 tok/s/chip and 236.41 P90. The deeper pipeline reached 11,610.68 and 253.44 (+14.61%, +7.20%). With #15 it reached 11,713.77 and 268.88 (+15.63%, +13.74%). This post-hoc check had 497, 485 and 495 correct values out of 576. The depth-five build without #15 lost 2.08 pp [−4.34, 0.00] in this subset. Adding #15 alone changed all-repeat throughput −0.84% and P90 −0.77% against the deeper pipeline. There is no evidence of a gain from extra store capacity here.
+
+Perfetto shows a maximum of 8 → 12 batches in flight. During cold work, stage 0 idle time coinciding with the last stage still computing the batch one pipeline depth back fell from 18.827 s to 2.794 s and 2.848 s. This explains a scheduling opportunity without using output length as a proxy for prefill progress. Unpatched depth five remains on hold due to an AgentX warmup stall.

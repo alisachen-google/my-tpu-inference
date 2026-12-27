@@ -345,3 +345,7 @@ f27-pp40-2 trails f27-spep40-2 by 6.32% total, 3.45% output and 4.03% P90. At 40
 ### 15:33 UTC · Deeper loop blocked under pressure
 
 The West8 f27-pp80-3 attempt stalled before profiling. With a matching receive required for progress, the eight-stage CPU test reproduced a circular wait at depth 5. [Draft #18](https://github.com/alisachen-google/sglang-torchtpu/pull/18) passes this test and awaits real-acceptance TPU validation. Existing short-run speedups do not establish safe progress for an AgentX hour. See [the log](MAIN_PORT.md).
+
+### 15:44 UTC · The pipeline can fill twelve slots
+
+[Static fork tests](PP8_STATIC_RESULTS.md) have 383 cold and 641 repeat batches per arm. In 373 of the 383 cold starts at depth five the device already had more than eight batches in flight including the new launch. Cold throughput increased 21.63% with #11 and #12, with a 20.18% P90 loss. After excluding one entire round with a capped control response in a secondary check, repeat throughput and P90 improved 14.61% and 7.20%, with 12 fewer correct values out of 576. Keep the progress and accuracy checks for #18 before using this path on AgentX.

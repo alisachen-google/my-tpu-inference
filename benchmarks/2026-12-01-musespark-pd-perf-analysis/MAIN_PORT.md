@@ -19440,3 +19440,7 @@ The shared NAP queue has waiting workloads. West8 currently has seven free singl
 ### 2026-12-27 15:40 UTC · #18 static on West8
 
 Seven free hosts and 16 chips in use before these submissions. s27-rref-8 j-5d1f79ff-5601-4833-bbbc c73561cf6d, s27-rwait-8 j-5b161426-d5d5-4f09-938e b9bdc5a64d, s27-rall-8 j-2b6a3c31-fa1e-47f0-bf90 b541bcecd9. 24 new chips. #3020 3adf07f62c still matches. No duplicate on NAP.
+
+### 2026-12-27 15:44 UTC · mix1 archived and released
+
+NAP s27-mref-8 4bdc541b18, s27-mring-8 c73561cf6d and s27-mall-8 6d2547def6. [Full results and output length sensitivity](PP8_STATIC_RESULTS.md). All served five successful long reloads each, with no failed pulls or alerts and no stage store evictions. All 8 device tracks, equal lengths and no reversed stage completions. Of 383 cold starts, 373 were above eight in flight in each depth-five arm. Device idle coincident with a full loop fell from 18.827 s to 2.794 / 2.848 cold and 23.526 s to 2.900 / 2.945 on repeats. Cold total +21.63% / +22.59%, P90 −20.18% / −26.38%. Repeats +46.78% / +45.55%, P90 −11.34% / −12.02%, driven in part by a single capped control. Do not clear the depth-five stall hold. Confirmed UID and archive verification, removed only these three launchers and confirmed their JobSets gone. At 15:43 both PP96 stores show all eight ranks ready, 59,424 pages and 619 windows for 92:12 vs 51,200 and 400 for 72:16, memory peaks 862.18 and 849.52 GiB.
