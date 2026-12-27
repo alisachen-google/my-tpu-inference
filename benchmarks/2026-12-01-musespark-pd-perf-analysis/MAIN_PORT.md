@@ -19436,3 +19436,7 @@ West8 f27-pp80-3 j-f92212bc-8e29-4312-98c3 on c73561cf6d stopped during warmup, 
 ### 2026-12-27 15:39 UTC · Place ret1 on West8 instead
 
 The shared NAP queue has waiting workloads. West8 currently has seven free single-host TPU7x nodes. Use six for ret1 as described above, subject to the same availability check on submission. The three West8 renders passed validation. No NAP duplicate. Defer f27-80-5, which needs eight nodes and the 64-chip budget. Both PP96 arms briefly crossed the 1s review threshold for average result-to-release (1.022 s and 1.116 s respectively). Both kept launching, all sampled decodes still active, no errors in that check and maximum 862.18 GiB across the larger configuration's servers. Recheck later in the profile.
+
+### 2026-12-27 15:40 UTC · #18 static on West8
+
+Seven free hosts and 16 chips in use before these submissions. s27-rref-8 j-5d1f79ff-5601-4833-bbbc c73561cf6d, s27-rwait-8 j-5b161426-d5d5-4f09-938e b9bdc5a64d, s27-rall-8 j-2b6a3c31-fa1e-47f0-bf90 b541bcecd9. 24 new chips. #3020 3adf07f62c still matches. No duplicate on NAP.
