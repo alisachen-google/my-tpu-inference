@@ -19148,3 +19148,9 @@ Next predeclared full comparison f27-40-2 on default CDK, 1P:1D, 40 lanes, 3600s
 
 - Default CDK f27-40-2, 21 hosts free and 10 owned before adding four. f27-spep40-2 j-539fb4c6-7f7b-4d0a-8bdf and f27-pp40-2 j-cc118caa-7b53-4b27-8541, both submitted at 13:16 UTC.
 - Shared NAP size1 launched 13:05 UTC. s27-pbase-9 0a88aaf9-7d1a-4cda-b15d-1453a1087223, s27-pmore-9 ae4ad774-1206-48ba-9047-d2ef2c2e9f48, s27-phash-9 1d5b21a8-486a-4839-bf27-6ad723334905. Original 72:16, 92:12, 92:12 with #12. First two 4bdc541b18, third e8e5baca74. Keep these separate from all CDK serving points.
+
+### 2026-12-27 13:21 UTC · Fixed-input index and recovery-cost experiment
+
+[Per-draft TPU7x static measurements](PP8_STATIC_RESULTS.md) including confidence intervals, P90, capped outputs and workload-specific caveats. The tests with 32K output limits use the same inputs within each row, with forks on #8 and #9.
+
+Offline experiment only, default f27-pp96-1 store replay as above. Reordering spare reclamation among the oldest 4, 16, or all eligible superseded windows by the distance back to a surviving ancestor window saves 1.35%, 0.55%, 0.74% of computed prompt tokens at 72:16. At 92:12 the changes are 0%, 0%, +0.05%. With one candidate all per-room answers reproduced the unmodified policy. No serving change warranted. Spend the full-run slots on the buffer split.
