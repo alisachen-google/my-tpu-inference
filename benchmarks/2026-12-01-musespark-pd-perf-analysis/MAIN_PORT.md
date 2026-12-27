@@ -19122,3 +19122,10 @@ Round 1 ran with 11 to 12 batches in the pipeline. Rounds 2 to 6 use the KV that
 - *Expected*: agreement within 5 of 120 answers of the controls' own, round 1 at least 21 of 24.
 - #11 has a real fault if its agreement is lower than any control's in both runs, or if outputs at the limit stay above 1% over both.
 - Rounds of one document continue one conversation. One wrong value repeats in the later rounds (document 14 lost 4 values that way), so count documents, not values.
+
+### 2026-12-27 13:11 UTC · How to launch the larger store, and where the 16 came from
+
+- **Launch:** `M_WPP=12 M_SGB=92` in front of `matched.sh pp ...`. `M_WPP` is new in `repro/pp-handoff/matched.sh`; the default stays 16 until a run confirms 12. `M_OTR=0`, also new, turns the offload trace off for a pair with SP+EP. A dry render on this VM shows 92, 12 and trace 0 in the decode's settings.
+- **The 16 was my choice, and it was never tested alone.** The screen of 2026-12-22 (`npst`) raised the store from 50 to 62 GB and the ratio from 10 to 16 in one step, ran 25 minutes at 64 lanes, and gained. I kept both. The tree's own recipe still says 10, for the reason seen again now: "the windows were all taken with 71% of the pages used".
+- Since that screen a push also brings the window where the turn before ended, so a branch needs more window slots than it did then.
+- **The prefills are matched:** both kernels hold 13.67M tokens of Full KV in host RAM. Only the decode stores differ.
