@@ -18984,3 +18984,74 @@ The two controls and treatments in the 12:28 entry use the same AgentX trace sou
 Default PP 96, checked against the actual store. First eviction after 240 and 422 s in the respective decoders. They evicted 224,855 and 208,658 pages over the logged run. A store holds 51,200 full pages (256 tokens each), 400 windows of 8 pages, a 72 GiB budget for the largest rank. PP0 was able to admit all 101 large regressions previously identified. Each of these source traces had a prior completed request on the PP arm with the blocks to cover the SP+EP hit within 512 tokens. 85 had that match at least 120 s earlier, 40 at least 240 s earlier. The decode reported not stored 48 times, missing window 38 times, and offered a prefix 15 times. In 51 cases both a prefill host eviction and a decoder eviction at or after the decoder's last push were logged, 10.11M of 17.38M extra tokens. This includes 6 of the 9 regressions on 400K+ requests (2.92M of 3.81M). Forty of the 51 saw only one decoder for that session. These events name the first 1,024 tokens, which may have several branches. Evidence for retention pressure, without an exact lost-page attribution.
 
 The earlier 6% ceiling from the short 80-lane runs does not bound the full 96-lane curve. Investigate the trade of more full pages vs fewer windows at fixed budget, and preserve the 40-lane latency work separately. The test must check eviction of usable windows and the actual cache read rate on extended and forked prompts.
+
+### 2026-12-27 12:59 UTC · Over an hour PP loses its cache: the decode store has too few window slots and less RAM than SP+EP's
+
+From saved data only; nothing was launched. Runs: `f27-pp96-1` `j-e968f84c-b023-4d54-b5a6` and `f27-spep96-1` `j-94b34f59-a5e4-44b7-83e9` (default cluster, 96 lanes, one hour). This explains the 101 large misses of the 12:44 entry.
+
+**1. PP's extra prefill work is lost cache, not new prompts** (measured, `kvcauses.py`):
+
+| | PP 96 | SP+EP 96 | SP+EP 80 |
+|---|---:|---:|---:|
+| Requests/s | 3.03 | 3.02 | 3.37 |
+| Prompt tokens computed | 76.1M | 57.6M | 59.5M |
+| of them new to the run | 44.8M | 44.0M | 49.1M |
+| **of them cached earlier and lost** | **23.7M** | **7.1M** | 2.9M |
+
+**2. Where the 101 large misses went** (17.38M tokens more than SP+EP on the same turns; `room` joined for all 101):
+
+| What PP's decode stores had | Tokens | Share |
+|---|---:|---:|
+| evicted, or only a shorter prefix left | 10.04M | 58% |
+| **the asked decode still held the Full KV, but no sliding window to resume from** | **5.53M** | **32%** |
+| never pushed | 1.04M | 6% |
+| on the other decode only, or offered and not taken | 0.77M | 4% |
+
+The 12:48 entry finds at most 0.41M with a longer Full match. That is right for the prefill's own cache. This KV sits in the decode stores (`ev=store_offer ... reason=window_missing stored_pages=1273 resumable_pages=0`).
+
+**3. Why.** A store has 400 window slots for 51,200 pages. All 400 are in use from minute 10 to 15 on, on both decodes. The next turn leaves the prompt before it 1 to 7 pages early in 4.6% of 9,220 turns, so it cannot use the window at the end. It needs the one of the turn before, and that is the first to be given back when slots run out.
+
+| Minutes of `f27-pp96-1` | Tokens computed | of them held by the asked decode without a window |
+|---|---:|---:|
+| 0-15 | 18.2M | 1.5% |
+| 15-30 | 21.8M | 12.2% |
+| 30-45 | 20.4M | 13.6% |
+| 45-60 | 16.5M | 19.1% |
+
+**15-minute runs do not show it:** 0.7% on `v-mv27`, 1.1% on `v-ctl27`. Judge this only on one-hour runs. No trace is needed to see it: `used_windows`, `windows` and `miss_no_window` are in the decode's `[dram-offload] stage landing` line.
+
+**4. The pair was not matched in decode RAM.** Per decode:
+
+| | PP | SP+EP |
+|---|---:|---:|
+| Full KV for the prefill | 13.11M tokens | 17.39M tokens |
+| Windows | 400 | 529 |
+| RAM for it | 488 GiB | 647 GiB |
+| Pod memory, highest (limit 900 GiB) | 757 GiB | 880 GiB |
+
+`SGLANG_PD_OFFLOAD_STAGE_STORE_GB=72` does not give 72: the store is sized by the rank that hosts the last stage, whose windows also carry the whole draft (7 MiB a window page, 3 MiB elsewhere). The other seven ranks use 59 GiB.
+
+**5. What other sizes would have done** (new `perreq/storesize.py`: the hour's 2,500 pushes and 11,945 offers replayed through the real `StageLayoutStore`; *estimates*, first order). As run it computes 79.3M tokens, the log says 76.8M; stored pages agree within one page in 92% of the offers.
+
+| `..._STAGE_STORE_GB` | `..._STAGE_PAGES_PER_WINDOW_PAGE` | Pages | Windows | GiB a decode | Tokens computed |
+|---:|---:|---:|---:|---:|---:|
+| 72 | 16 (as run) | 51,200 | 400 | 488 | 79.3M |
+| 72 | 12 | 46,560 | 485 | 470 | -5.4% |
+| 75 | 12 | 48,480 | 505 | 489 | -7.5% |
+| 92 | 16 | 65,536 | 512 | 624 | +0.1% |
+| **92** | **12** | **59,424** | **619** | **600** | **-11.2%** |
+| 92 | 10 | 55,360 | 692 | 584 | -9.2% |
+
+More pages alone do nothing: fewer evictions free fewer slots.
+
+**Proposed arm, settings only, no new tree:** on the PP decode `SGLANG_PD_OFFLOAD_STAGE_STORE_GB=92` and `SGLANG_PD_OFFLOAD_STAGE_PAGES_PER_WINDOW_PAGE=12`. It also makes the pair matched: 600 GiB of store + 45 GiB of own pool against 647 GiB. Both settings are in the compile key, so the first start compiles cold.
+
+- Check at start: `stage store ready on rank 0: ... 59424 pages ..., 619 windows of 8 pages`, and decode pod memory at most 880 GiB.
+- *Expected*, one hour at 96 lanes: tokens computed per request -8% to -14%, requests/s +5% to +11%, mean TTFT -15% to -30%, P90 within 3%. Less at 80 lanes, nothing in 15 minutes.
+- It fails if tokens held without a window stay above 6% of the computed ones after minute 15, or if computed tokens fall by 8% and requests/s by less than 2%: then the prefill was not the limit.
+- KV moves as before; only pool sizes change. A recall check is still due because it is a KV setting.
+- The running `f27-pp80-2` has the old sizes. Keep it as the control.
+
+**Closed:** evicting conversations with a single request first. They return less often (7% against 62% to 74% after a minute), but in the same replay it saves under 1%. Knowing the future would save 24%.
+
+**For SP+EP:** its decodes also hold one window per 128 pages and lost 7.1M + 2.2M tokens. A larger `hicache_swa_fraction` there may help too; not examined.
