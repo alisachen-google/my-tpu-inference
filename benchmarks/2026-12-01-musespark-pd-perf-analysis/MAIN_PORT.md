@@ -18590,3 +18590,20 @@ At 10:24 UTC the 3,600 s West8 comparison at 40 lanes was submitted, PP8 `f27-pp
 ### 2026-12-27 10:30 UTC · Replication plan for the 40-lane point
 
 NAP shared admission at 10:30 showed 104 chips of free queue quota and 139 free in the cohort, with zero pending. If both counts cover the remaining planned chips plus 16 and there is no pending work, run four *independent* 40-lane pairs there, 1P:1D with 8 active chips and 900 s plus drain on each, 64 chips in total. Order PP8 first in odd pairs and SP+EP first in even pairs. Verified all eight renders and compared the environment within and across roles. Tree `4bdc541b18`, #3020 unchanged, same release candidate as the full 40-lane comparison. Preserve the 09:58 prediction and falsifiers. Use the arithmetic mean and range of the four per-pair percent changes on this cluster and in this wave. Include all valid pairs, show individual values, and report the paired uncertainty. No pooling with West8. Require matched client windows, zero failures, the intended configuration and verified archives.
+
+### 2026-12-27 10:34 UTC · Replication IDs and extended generation budget
+
+All four NAP pairs were submitted. During staging for pair 4 there was one pending workload, so submission paused. On returning to zero pending, verified the already staged source byte for byte, the absence of the JobSet and owner, and sufficient free quota before creating the last pair. No duplicate jobs. At 10:33 there were still 36 unused queue chips and 75 available in the cohort.
+
+| Time UTC | NAP shared run | JobSet UID |
+|---|---|---|
+| 10:30:34 | `n27-pp40-1` | `b741dc75-3ca6-4ad8-9cfc-8e4ef0f230ec` |
+| 10:30:40 | `n27-spep40-1` | `3f256be6-4954-4fe0-8938-c52dbb6749b9` |
+| 10:30:46 | `n27-spep40-2` | `8b36ae48-829f-4e70-a9a4-2e8ee220dcda` |
+| 10:30:52 | `n27-pp40-2` | `a3bcac7e-84b1-4662-8b0f-a96272a73e31` |
+| 10:30:58 | `n27-pp40-3` | `823607f0-0613-48a3-9de8-8a619b3d5874` |
+| 10:31:04 | `n27-spep40-3` | `130c08ba-1739-43cf-9a29-78365ed4ba55` |
+| 10:31:48 | `n27-spep40-4` | `9ae57a15-932f-457a-9000-74f082aac24d` |
+| 10:31:55 | `n27-pp40-4` | `46850a17-2079-4e82-8471-7cc37b92d8d9` |
+
+In the current West8 #4 static pair, the first cold round had 11 wrong values in both arms and 12 → 18 missing values, two → three truncated requests. Correct totals 121 → 115 of 144. The first repeat had 8 wrong on each and 18 → 24 missing. Extending the answer budget is a cleaner truncation check than changing the effort and the rendered prompt together. Run a separate long-only verification for #4 and #3174 at 32,768 output tokens. All 144 long prompts and their gold targets matched the originals in a direct comparison. No change to the chat template or reasoning effort, same static concurrency, temperature, cache limits and real acceptance as the direct pairs. Keep v2 for primary results. Apply the same extension to other pairs missing the completeness target. Expect fewer capped requests and at least 137 of 144 responses with all six final values parsed per arm. If completeness still falls short or the patch loses ground on the same answered items, retain the accuracy concern and inspect the differing rows. The extended budget is for diagnosis and has its own timing.
