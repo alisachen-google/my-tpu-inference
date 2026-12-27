@@ -320,8 +320,8 @@ the first 15 minutes, on both hour-long runs.
 | Fix | Setting | Store per decode | Computed tokens, replay of the 96 and the 80-lane run (*estimates*) | Owed |
 |---|---|---|---|---|
 | [#14](https://github.com/alisachen-google/sglang-torchtpu/pull/14), settings only | `M_WPP=12 M_SGB=92` | 59,424 pages, 619 windows, 600 GiB | -11.2%, -11.5% | recall check (running), one hour at 80 lanes |
-| [#15](https://github.com/alisachen-google/sglang-torchtpu/pull/15), the store sizes itself | `M_SGB=75` and no `M_WPP` | the same | the same | the same, cheap after #14 |
-| #15, as much RAM as SP+EP's decode | `M_SGB=80` | 63,360 pages, 660 windows, 639 GiB | -11.7%, -12.6% | memory headroom of the pod |
+| [#15](https://github.com/alisachen-google/sglang-torchtpu/pull/15), the store sizes itself | `M_WPP=12 M_SGB=75` (the launcher passes 16 unless told otherwise) | the same | the same | the same, cheap after #14 |
+| #15, as much RAM as SP+EP's decode | `M_WPP=12 M_SGB=80` | 63,360 pages, 660 windows, 639 GiB | -11.7%, -12.6% | memory headroom of the pod |
 
 Expected at 80 lanes over an hour: +5% to +11% requests/s, level with SP+EP (*estimate*). The statement above that the cache is close to its ceiling holds for 15-minute runs only. Details: [the gap report](PERF_GAP_REPORT.md),
 section 3, and [the log](MAIN_PORT.md), 12:59 to 13:34 UTC.

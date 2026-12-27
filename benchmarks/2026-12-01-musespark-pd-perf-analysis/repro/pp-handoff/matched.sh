@@ -48,7 +48,8 @@ case $arm in
         dex=${D#SGLANG_TPU_DFLASH_FP8_DRAFT=0}; dex=${dex#,}
         # M_ND=<n>: decode engines behind the one PP prefill (default 1; 3 fills a 16-chip slice).
         # M_WPP=<n>: Full pages the PP decode's stage store holds per page of sliding window (default 16 = one window per 128
-        # pages). At 96 lanes 16 runs out of windows after 15 minutes; proposed: M_WPP=12 M_SGB=92 (MAIN_PORT.md, 2026-12-27).
+        # pages; empty = the tree's own default). 16 runs out of windows after 12 minutes at 80 lanes. Use M_WPP=12 with
+        # M_SGB=92, and with M_SGB=75 on trees that have fork draft #15 (92 would overrun the pod there).
         # M_OTR=0: no offload event trace. The SP+EP arm never traces, so a matched pair needs 0 (default 1).
         # M_COPY_MIB=<n>: MiB of one copy onto a decode rank's chips (trees from bc6f2c1067; unset = the tree's 256).
         # M_PEX=<K=V>: one more setting for the PP prefill engine only (e.g. SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF=1).
@@ -57,7 +58,7 @@ case $arm in
         # M_DEX=<K=V>: one more setting for the decode engines only (e.g. SGLANG_RAIDEN_PIPELINE_COORD_WORKERS=6). M_MT=<n>: decode transfer slots.
         [ -n "${M_DEX:-}" ] && dex="${dex:+$dex,}$M_DEX"
         [ -n "${M_COPY_MIB:-}" ] && { PEX="$PEX,SGLANG_RAIDEN_DECODE_COPY_MIB=$M_COPY_MIB"; dex="${dex:+$dex,}SGLANG_RAIDEN_DECODE_COPY_MIB=$M_COPY_MIB"; }
-        cd $T; r=$(env ${KVX:-} LEAD=${LEAD:-1600000} WPP=${M_WPP:-16} TGT=300 HC=$M_HC HSF=$M_HSF PFRUN=$pf MT=$mt SGB=$M_SGB DHC=$M_DHC OTR=${M_OTR-1} NP=1 ND=${M_ND:-1} TREE=$TREE \
+        cd $T; r=$(env ${KVX:-} LEAD=${LEAD:-1600000} WPP=${M_WPP-16} TGT=300 HC=$M_HC HSF=$M_HSF PFRUN=$pf MT=$mt SGB=$M_SGB DHC=$M_DHC OTR=${M_OTR-1} NP=1 ND=${M_ND:-1} TREE=$TREE \
           PEX="$PEX" ${dex:+DEX="$dex"} bash $MRUN $n $T/ppoff_submit_x.sh $l $cap $secs $n 2>&1 </dev/null);;
   *) echo "arm $arm?"; exit 1;;
 esac
