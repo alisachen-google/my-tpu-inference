@@ -19400,3 +19400,21 @@ The two PJRT log tools for slot pressure and return overlap now take PP_INFLIGHT
 ### 2026-12-27 15:11 UTC · Fixed test for #17 submitted
 
 NAP shared queue free 208, cohort 191 and zero pending, checked before launch and before each submission. Shipped kernels agree with #3020 3adf07f62c. s27-zref-8 63a81242-74a2-4149-aa23-d8aebbc835d2, s27-zmeta-8 6b7cc058-49dd-4e0d-bd8f-b7a887595e58, s27-zcopy-8 b5eb18c8-1849-4f1f-b5b8-897153cc351b. These are non-CDK static jobs.
+
+### 2026-12-27 15:19 UTC · Matched 40-client hour at cap 12 and the next PP8 comparison
+
+Default CDK, 1P:1D, eight effective chips, 4bdc541b18. Every request successful, zero output errors. All eight tracks per role, final server diagnostics passed. [Full dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641).
+
+| Run | Completed | Total tokens/s/chip | Output tokens/s/chip | P90 tokens/s | TTFT s | Input hit |
+|---|---:|---:|---:|---:|---:|---:|
+| f27-pp40-2 j-cc118caa-7b53-4b27-8541 | 5390 | 30875.82 | 204.5 | 178.87 | 3.28 | 97.31% |
+| f27-spep40-2 j-539fb4c6-7f7b-4d0a-8bdf | 5594 | 32958.60 | 211.8 | 186.38 | 2.35 | 97.30% |
+| PP common time | 5175 | 31338.70 | 207.11 | 178.50 | 3.361 | |
+| SP+EP common time | 5417 | 32873.91 | 212.67 | 186.31 | 2.335 | |
+
+* Measured overlap 14:08:49–15:06:58 UTC. Full PP gaps −6.32% total tokens/s/chip, −3.45% output, −4.03% P90. Of 5,373 matched turns, equal output lengths and input lengths within 64 tokens, PP computed 305,684 fewer input tokens. Eviction estimates 1.5% vs 1.6%. No sampled PP preallocation waiting, peak 23 in transfer. No basis for expecting #17 to fix this gap. Estimated bootstrap/queue/residual TTFT 0.39/0.12/2.76 s versus 0.06/0.16/2.12 s.
+* Perfetto 14,543 launches, zero order violations, 3,350 starting with eight outstanding. 1,225 waiting for a return account for 126.624 s idle. The time the pipeline is full only partly overlaps the time the device is idle.
+* Perreq/decode_context.py, 300–3500 s. Stratify each second by rounded TP0 running, estimated active prompt length in steps of 250K tokens and groups of four transfers. Weight by common step counts. Streaming spans are a client proxy. At 164,106 matched steps each, PP took 13.916 vs 13.315 ms, including 0.735 vs 0.351 ms empty before operations other than the two unquantized programs. Empty gaps over 5 ms account for 0.568 vs 0.262 ms. The first 40 pair independently shows 13.913 vs 13.247 ms on its own support.
+* Perreq/decode_boundaries.py, steady seconds with at least 15 steps. Device 0 empty 191.75 vs 96.33 s. After dflash_L1386, before spec_ops_L267 or an index copy, 148.68 vs 70.33 s combined. This localizes 78.35 s of 95.42 s excess but cannot tell which host work delayed the next launch. Check the previously observed store-offer overlap with #12.
+
+**Before submission.** f27-40-4, default CDK, 3600 s, paired 1P:1D. #11 plus #12 at depth five, c73561cf6d on both arms. Prior recall passed. Compare each dry manifest with its f27-40-2 counterpart. The only env changes are name and PP depth. Expect PP within 4% in total and P90 at 40, time waiting on full pipeline returns below 2% with 12 outstanding, empty queue difference under 0.3 ms per matched step. Check both gaps separately. This test has its own contemporaneous SP+EP. It does not isolate either PR. Keep the combined store test f27-40-3 conditional on real recall.

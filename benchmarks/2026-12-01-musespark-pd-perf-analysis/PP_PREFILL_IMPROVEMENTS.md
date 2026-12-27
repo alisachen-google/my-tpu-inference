@@ -337,3 +337,7 @@ The [one-hour dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) no
 ### 15:10 UTC · West8 matched 80-client rerun
 
 The [one-hour dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) now includes f27-pp80-2 and f27-spep80-2. At decode cap 12 the original PP8 setup trails by 14.84% total tokens/s/chip, 10.58% output tokens/s/chip and 10.71% P90. The gap persists on the common 3,459.5 seconds. Among 10,738 common turns only 51 account for 11.79M of 12.06M net excess tokens computed. Perfetto also shows 483.767 s waiting on full pipeline returns. See [the log](MAIN_PORT.md) for the separate store, pipeline and decode metadata experiments. No crossover demonstrated.
+
+### 15:19 UTC · Matched 40-client rerun
+
+f27-pp40-2 trails f27-spep40-2 by 6.32% total, 3.45% output and 4.03% P90. At 40 clients the hit rates are within 0.01 percentage point. Matching running load, client streaming prompt length and transfer bands leaves a 0.601 ms step gap, including 0.384 ms of empty time before operations other than the two main forward programs. See [the log](MAIN_PORT.md) for the planned #11 and #12 comparison.
