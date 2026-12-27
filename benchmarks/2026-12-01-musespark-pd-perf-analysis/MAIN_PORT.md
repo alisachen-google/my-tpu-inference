@@ -19329,3 +19329,19 @@ After verifying shared head 3adf07f62c. No changes in the PP kernel paths. Both 
 
 - Default 96, started submission with 31 hosts ready and 16 chips owned. f27-spep96-2 j-6250425c-24aa-4dff-b3d6, f27-pp96-2 j-68ed5dec-b01a-463b-849f by 14:24:34 and f27-pp96-3 j-d8d4c135-955e-4168-9438 at 14:24:44. Only the two intended store parameters differ between PP manifests after replacing run names. Version 4bdc541b18 on all, 3600s, see 13:49.
 - West8 80, 19 ready hosts and 32 chips owned. f27-pp80-3 j-f92212bc-8e29-4312-98c3 and f27-spep80-3 j-b9e42b37-fcb1-47a9-a453 by 14:25:12. Version c73561cf6d on both, 3600s, see 13:55. Earlier f27-80-2 uses the original PP depth.
+
+### 2026-12-27 14:32 UTC · Before integration on the long, forked input set
+
+The components cleared real recall separately. Check their interaction before making an AgentX claim. Compare three PP 1P:1D arms on the same site, 24 histories × 6 turns, fixed prompts, 32,768 output cap, 1M prefill pool, 18 GiB prefill host cache, real draft acceptance, same client and instrumentation as the store tests. Each server uses the same 16:4:64 profile. Test on idle shared NAP if available, otherwise use one CDK site once there is room.
+
+| Label | Revision | In flight | Store per stage, pages per window page | Question |
+|---|---|---:|---|---|
+| s27-mref-8 | 4bdc541b18 | 8 | 72:16 | Reference |
+| s27-mring-8 | c73561cf6d | 12 | 72:16 | Does #11 plus #12 still gain when forked prompts must be reloaded? |
+| s27-mall-8 | 6d2547def6 | 12 | 75:12 | Does adding #15 preserve that gain and recall? |
+
+Local unit check on 6d2547def6, 364 cases across 11 suites. Included 41 release-consensus cases using the test file from fbe4a497d7 on unchanged servers, 41/41 also on the base. The in-tree test file omits the preserve_write_horizon keyword in four mock expectations. Dry renders agree except names, depth and store settings.
+
+Predict 10–22% higher cold throughput from 12 in flight, up to 5% on repeats and within ±5% P90 on repeats. Expect little extra from the store unless the control actually runs out of windows. Report long-output caps separately and compare entire rounds without any capped request. Check 11–12 actual launches in flight, successful decode pulls, all eight stages, resident memory, safety logs, answer scores vs both controls and paired new errors. Stop for any hang, mismatch, failed pull, a persistent answer decline, any depth over 12 or a pod near its memory limit. Do not infer output equivalence from the simulated benchmark.
+
+If cleared, use the same tree for SP+EP and PP in each 3600s, cap 12, event-trace-off comparison. Start with 80 on West8 and 40 on default, then 96. Other settings as in the cap-12 pairs. Estimates vs contemporaneous SP+EP — 80 and 96 total tokens/chip within ±6%, P90 within ±8%, 40 within ±5% on both. Count a loss on either axis as a reason to inspect the decode and prefill traces separately. Check TTFT, output tokens/chip, per-minute cache work, time with all slots full, effective decode load and common-clock sensitivity. No comparison across hours as an estimate of an individual PR.

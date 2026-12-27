@@ -329,3 +329,7 @@ section 3, and [the log](MAIN_PORT.md), 12:59 to 13:34 UTC.
 ### 13:44 UTC · Full PP80 and the next two comparisons
 
 The [one-hour dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) now includes the successful PP80 replacement, 35,169.13 total tokens/s/chip, P90 166.41. Its measured interval had no overlap with SP+EP80. Keep that comparison out of the matched frontier. The 80-client store replay agrees with the 96-client replay on the direction of the change, −11.5% and −11.2% estimated work at 92:12. Independently, extending the pipeline to 12 batches with #11 and #12 cut time idle with a pending return from 18.84 to 2.88s in the fixed-input cold run. Test these separately before combining. See [the static data](PP8_STATIC_RESULTS.md) and the 13:34 and 13:44 entries in [the log](MAIN_PORT.md).
+
+### 14:32 UTC · Both store variants passed the fixed-input reload check
+
+[Measured results and length sensitivity](PP8_STATIC_RESULTS.md) now cover #14 and #15. The 92:12 settings on the original tree and 75:12 on #15 both yielded 59,424 pages and 619 windows per decode. The fixed test exercised reloads but did not exhaust the original store. Neither static result proves a speedup from capacity. The default cluster is testing #14 against 72:16 and SP+EP at 96, West8 is testing #11 plus #12 against SP+EP at 80. See [the log](MAIN_PORT.md) for IDs and the predeclared integrated test. No new frontier claim.
