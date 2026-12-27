@@ -18935,3 +18935,14 @@ Before launch, f27-80-2. West8 CDK 1P:2D 80 lanes, 3600 s, 12 serving chips each
 Confirmed actual sheet membership on full d-98daa381-510e-4d1f-8641 after collection, diagnostic checks and release. West8 f27-pp40-1 j-b3f53326-8d08-4ba4-a6cb and f27-spep40-1 j-fcfeb688-395f-4473-856b. Default f27-pp96-1 j-e968f84c-b023-4d54-b5a6, f27-spep96-1 j-94b34f59-a5e4-44b7-83e9 and f27-spep80-1 j-c08c6724-3f0d-414a-8719. The running f27-pp80-1 j-79bc982e-b9fe-4386-9fa0 replacement needs its own validation.
 
 Before any submission of combo1. Compare s27-cmbase-9 (4bdc541b18 depth 1), s27-cmthree-9 and s27-cmfive-9 (c73561cf6d, #11 and #12 on early vote, depths 3 and 5). Same static client and settings as ring1. Matched renders on both CDK sites, schedule once on one site. Ten pipeline suites passed 356 cases on each and the wave and offload suites passed 152 on base, 157 on candidate. Check Perfetto ordering, actual in-flight counts above 8 and 10 respectively on cold prompts, zero errors, successful 120K+ host reads and output score vs base. Expect 2–10% cold throughput gain, repeat P90 within 5%, investigate any accuracy decline or anomalous output lengths. A lower dispatch interval alone does not demonstrate faster service. Compare 3 against 5 directly before selecting the depth. Keep per-PR effects on the independent controls.
+
+### 2026-12-27 12:44 UTC · A small set of large misses, and the West8 full pair
+
+Submitted f27-80-2 after the free-host check returned 10 and active allocation 2, need 8 new hosts. SP+EP f27-spep80-2 j-0c9d3ddd-b392-41cb-8f32 and PP f27-pp80-2 j-ecfa0710-89f4-437d-a898. The two use the predeclared mv recipe, no #11.
+
+New `perreq/cache_tail_pair.py`, SP+EP first, on the two earlier full pairs. Results are by source turn, equal output length, observed cache hit counts. Every common input length differed by at most 64 tokens. Prompt bytes can differ.
+
+- Default 96, 10,421 matched turns. PP computed 15.88M more prompt tokens in total. Just 101 turns where the PP miss exceeded the SP+EP miss by over 65,536 tokens contributed +17.38M before offsets. Nine of the 562 long (400K+) turns contributed +3.81M against a net +3.57M. In the other direction, when both computed 4,096 or fewer tokens on long turns (496 pairs) mean TTFT was 12.93 → 20.18 s despite almost identical compute counts (1,858 → 1,846). Target large misses separately from ordinary latency.
+- West8 40, 5,380 matched turns. PP computed 0.29M fewer tokens, still took 1.62 → 2.55 s to first token. With at most 4,096 computed on either arm (4,440 turns), 1.44 → 2.38 s. A general decline in cache reuse cannot explain this result.
+
+The 12:40 combo1 plan remains a static validation. The first live #11 totals show two generation caps in the treatment and zero on the same-depth control. Hold AgentX adoption until the repeat accuracy loss is resolved.
