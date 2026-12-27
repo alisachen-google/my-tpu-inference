@@ -289,3 +289,14 @@ launch seven back. In the two runs at depth 3, nine other batches were in the pi
 
 **The cache is close to its ceiling with the larger pool.** 87% of the computed prompt tokens are new to the run and 5% are worded differently by the replay client; 6% could still be saved (measured,
 four runs). More throughput has to come from the pipeline and from 96 or more lanes. Evidence: the entries of 11:15 and 11:25 UTC in [the log](MAIN_PORT.md).
+
+## 2026-12-27 12:40 UTC · The hour-long comparisons
+
+The early vote and larger KV pool on `4bdc541b18` still trail SP+EP on both **total tokens per active chip** and **P90 interactivity**. Four verified points are on the [full dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641). Each row compares only runs from its own cluster with overlapping measured time. One pair per row, with extra offload tracing on PP. All rates are tokens/s.
+
+| Site, shape, lanes | Total/chip PP vs SP+EP | P90 PP vs SP+EP | Mean TTFT PP vs SP+EP |
+|---|---:|---:|---:|
+| West8 1P:1D 40 | 30,823 vs 32,739 (−5.85%) | 155.71 vs 161.47 (−3.57%) | 2.55 vs 1.64 s |
+| Default 1P:2D 96 | 32,160 vs 33,393 (−3.69%) | 155.60 vs 184.42 (−15.63%) | 18.65 vs 20.75 s |
+
+At 96 lanes PP completed 0.51% more turns but served 4.18% fewer tokens per turn. On 562 common 400K+ turns PP computed 14,395 uncached tokens per turn vs 8,042 and took 24.20 s to first token vs 15.97 s. A lower overall mean TTFT masks that penalty on long turns. On stage 0 an eighth outstanding result coincided with 467 of 977 idle seconds in matched spans, compared with 129 of 2,492 at 40 lanes. Test a deeper pipeline under load, and measure decode gaps separately at both loads. The 80-lane clients did not overlap after a restart. See the [engineering log](MAIN_PORT.md) for traces, pilot results and job IDs.
