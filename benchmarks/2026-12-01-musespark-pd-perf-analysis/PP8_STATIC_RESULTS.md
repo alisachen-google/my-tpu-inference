@@ -33,6 +33,7 @@ Read across a row only. Clusters, times, concurrency and parents differ. The ear
 | [#18 with #15](https://github.com/alisachen-google/sglang-torchtpu/pull/18) | +0.81% | 14,087.94 → 10,461.97 | −25.74% | 189.86 → 185.13 | 15.23 → 15.55 | 733 → 733 | 0.00 [−1.85, +1.74] | 0 → 1 | — |
 | [#19](https://github.com/alisachen-google/sglang-torchtpu/pull/19) | −1.20% | 12,029.89 → 12,238.31 | +1.73% | 217.27 → 270.48 | 17.79 → 17.71 | 738 → 755 | +1.97 [+0.46, +3.47] | 0 → 0 | — |
 | [#19 vs repeat](https://github.com/alisachen-google/sglang-torchtpu/pull/19) | −0.90% | 11,911.12 → 12,238.31 | +2.75% | 182.79 → 270.48 | 17.50 → 17.71 | 743 → 755 | +1.39 [0.00, +2.89] | 0 → 0 | — |
+| [#21](https://github.com/alisachen-google/sglang-torchtpu/pull/21) | −0.35% | 10,361.19 → 14,032.40 | +35.43% | 199.94 → 204.89 | 15.23 → 15.41 | 734 → 737 | +0.35 [−2.55, +3.36] | 2 → 0 | — |
 
 [#20](https://github.com/alisachen-google/sglang-torchtpu/pull/20) uses 36 documents and 1,296 values. [See the separate results](#decode-row-capacity-20) for both controls and generation caps.
 
@@ -188,3 +189,9 @@ Repeats with the full data changed total by −1.94% vs A and +10.46% vs B. P90 
 Score difference vs the average control +0.42 pp (paired document bootstrap 95% interval −1.20 to +1.97). The two controls matched on 114/216 parsed answers. The candidate matched A on 122 and B on 115. Across values where the controls agreed on correctness it lost 23 and gained 18. The score interval and single TP0 sample above 30 rows preclude a confident accuracy or performance conclusion.
 
 The device pool reported 6,614,784 tokens in every decode. In A / 36 / B order the reconstructed device traces contain 2,089 / 1,893 / 1,948 ordered forward pairs and zero ordering violations. Counted 27 / 34 / 35 successful recalls with no failed pulls. The candidate cleared the functional checks for a controlled pilot. Keep the default unchanged pending stronger evidence.
+
+## Landing size #21
+
+NAP 1P:1D, b541bcecd9, cap 12, 24 documents. The 32 MiB control measured 20:15:40–20:20:09 UTC and 24 MiB measured 20:16:44–20:20:22. The largest landing changed from 32 to 24 pages. Both showed 86.45% repeat hits. The same 5,892-page interval required 208 vs 266 transfers. The reconstructed traces show 1,026 / 1,019 ordered pairs, zero ordering errors, 7 / 3 host recalls and zero failed pulls.
+
+Two capped control answers explain much of the apparent +35.43% total and −52.42% output change. Restricting both to the same four complete uncapped repeat rounds gives −0.39% total, +7.13% output, +3.76% P90 and +0.55% TTFT. 78/144 parsed answers agreed. Excluding just the two capped request IDs from both arms yields 734 vs 727 correct of 852, −0.82 pp [−3.03, +1.18]. Accuracy equivalence is unresolved. Test the mechanism under simulated acceptance before drawing conclusions on speed.
