@@ -6,7 +6,7 @@ over Raiden, AgentX trace replay), against TPU aggregated serving and the VR200 
 
 The step-by-step record of every idea tried, including the wrong ones, is in [JOURNAL.md](JOURNAL.md).
 
-**Latest gap to VR200 and to aggregated: the update of 2026-12-25 at the end of this file.**
+**Latest gap to VR200, GB300 and aggregated, and what can close it: [PERF_GAP_REPORT.md](PERF_GAP_REPORT.md) (2026-12-27).**
 
 **Read first (2026-12-13, evening): section 19 at the end of this file, then the block at the top of [PD_VS_AGGREGATED_GAP.md](PD_VS_AGGREGATED_GAP.md). They supersede section 18 and the earlier conclusions about P/D against aggregated.**
 
@@ -2016,6 +2016,9 @@ For P/D itself:
   270" (19:55), and with the last runs "P/D is 10% to 14% behind below p90 215" (22:53: it is 15% to 21%).
 
 ## Update 2026-12-25: gap to VR200 and to aggregated with the latest points, and what can close it
+
+> **Superseded on 2026-12-27 by [PERF_GAP_REPORT.md](PERF_GAP_REPORT.md).** The VR200 curve used here (2026-12-08) has since been replaced by one that is 9% to 27%
+> higher (2026-12-19), so the per-dollar gaps below are too small.
 
 This replaces the numbers of section 9. No new runs. TPU points are measured (SP+EP prefill); the VR200 value is **interpolated** along its published curve
 of 2026-12-08 (dash sheet `musespark-vr200-dec08-curve`). Prices per chip-hour: TPU7x $1.03, VR200 $3.61.

@@ -18144,3 +18144,60 @@ run on a cluster**. Look for `compile cache of decode restored` in the init log 
 2. Early close next, in **two** arms instead of four, both with the bypass: `wave1227c.sh` (new; dry renders of the arms differ in that switch only). Prediction,
    *estimate*: +4% to +8% requests/s, time after admission 4.4 → 2.5 to 3 s. Wrong if the mean gain over four pairs is below one SE.
 3. Later, cheap, no code: looser limits (`M_BYP=6 M_PEX=SGLANG_TPU_PREFILL_HOL_BYPASS_HEAD_RATIO=0.5`) against `M_BYP=3`. *Estimate:* 0 to +2%; watch the longest prompts.
+
+### 2026-12-27 04:30 UTC: the PP prefill's KV pool is locked up, one stage sets its size, and a change that frees it; new gap report; an accidental launch from this VM
+
+No planned run. Built from saved logs, code and a queueing model. This VM launches nothing on the user's instruction; the test below is for whoever schedules.
+
+**New report:** [PERF_GAP_REPORT.md](PERF_GAP_REPORT.md), the gap to VR200 (curve of 2026-12-19), GB300 and aggregated, and what can close it. SP+EP P/D is 17% to 30% behind VR200
+per dollar, 8% to 121% ahead of GB300, and level with or ahead of aggregated.
+
+**Finding (measured, `w-ctl80` `j-7312c122-48f9-42db-b564`, 923 s, stretches with 5 or more queued):** the more of the KV pool running requests lock, the emptier the launches.
+
+| Pool locked | Time | Launches | Tokens a launch | Under 75% full | New tokens/s |
+|---|---|---|---|---|---|
+| under 60% | 100 s | 394 | 7,730 | 4% | 30.5K |
+| 60% to 80% | 109 s | 388 | 7,604 | 7% | 27.0K |
+| 80% to 90% | 88 s | 278 | 5,837 | 36% | 18.5K |
+| over 90% | 183 s | 557 | 4,255 | 61% | 12.9K |
+
+- At equal context the rate halves too (under 64K tokens: 32.0K to 16.3K; 64K to 192K: 30.8K to 17.2K), so long prompts are not the reason. `w-ca80` `j-736f50fe-f308-4811-97f4`
+  gives the same picture.
+- **Correction:** the handoff said memory costs only 5.6% of the time. That counted passes that launched nothing. Half-empty launches were missed.
+
+**Cause (calculated, `poolsize.py`):** the pool is the smallest over the stages. The last stage also holds the draft model and has room for 2.81M tokens; the first has 3.73M, the middle ones
+4.13M. 7.70 GiB on the last stage are draft weights (MLPs, output projections, convolutions, candidate selector) that a prefill never runs.
+
+| Setting | Pool | Against today | Free on a middle stage beyond the worst case of the hand-off (16.9 GiB) |
+|---|---|---|---|
+| today, share 0.90 | 2.81M | | |
+| share 0.93 alone | 3.33M | +18% | |
+| weights dropped, 0.90 | 3.73M | +33% | |
+| **weights dropped, 0.92** | **4.15M** | **+48%** | **1.3 GiB** |
+| weights dropped, 0.93 | 4.36M | +55% | 0.4 GiB, too little: #3102 reports up to 0.9 GiB lost to fragmentation |
+
+**Code:** `muse-main-pd-pp-mem` @ `2759857869` = `muse-main-pd-pp-next` + the pruning part of junyanxu's #3106, unchanged, with its 16 tests. The related suites fail in the same 35 places on
+this branch and on its base (missing packages on the VM and older failures); nothing new fails.
+
+**Queueing model (*estimate*, `perreq/poolqueue.py`):** closed loop driven by the requests of `b-ctl1` to `b-ctl4`. Control: 2.70 to 2.74 requests/s against 2.85 to 2.90 measured, 5.6 to 5.9
+rows a decode against 5.4 to 5.7, mean TTFT 12.0 to 14.1 s against 10.1 to 10.9. It gets the bypass wrong (-1% to -6%, measured +2.0%), so it ranks, it does not promise.
+
+| Against today at 80 lanes | Requests/s |
+|---|---|
+| pool 4.15M, 80 lanes | +3% to +12% |
+| pool 4.15M, 96 lanes, 0% to 15% more new tokens a request | +9% to +21% |
+| the same with 30% more new tokens | +4% to +10% |
+| today's pool, 120 lanes | -8% to 0% |
+| early close alone | 0% to +3% (from the latency split I had estimated +4% to +8%) |
+| pool, early close and early vote, 96 lanes | +21% to +28% |
+| third decode, today's pool, 80 lanes | -2% to 0% |
+
+**Next (not run):** `wave1227d.sh`: recall check, then `ctl`, `mem` (80 lanes), `ml` (96 lanes). If the early-close wave has not started, `"ctl mem ec em"` answers both questions in one wave.
+Prediction, falsifier and what to read in the boot log: handoff, section 10, step 0.
+
+**My mistake: four runs launched by accident, 03:58 to 04:01 UTC.** To check that a dry render had submitted nothing I ran `cnap.sh`, which I took for a kubectl wrapper. It is the launch loop
+of 2026-12-25 and takes no notice of its arguments. It submitted `c-ctl11`, `c-cov11`, `c-ctl12` and `c-cov12` on nap. Stopped at 04:00:50, the four JobSets deleted at 04:01:50.
+- **Damage to others:** the queue took back quota it had lent, so four running or admitted workloads of other people were evicted: three cdk jobs (2 h 42 min, 2 h 30 min and 15 min of run time
+  lost) and one 64-chip ubench job (at most about 10 min). All were admitted again by 04:04, from the start.
+- **Our data:** the stored results of these four names from 2026-12-25 are untouched; only their code archives were replaced by copies of the same commits.
+- **Since then:** every launcher on this VM refuses to submit while the file `NO_LAUNCH` exists; the loop is renamed `launch_loop_c_nap.sh`; two new traps in the handoff.

@@ -1,7 +1,7 @@
 # Handoff: Muse Spark P/D on TPU7x, make the PP prefill beat SP+EP
 
 Written 2026-12-25, 01:40 UTC, for an agent that has never launched a job here and knows neither the codebase nor the
-history. Sections 1, 2, 5.1, 6.4, 8 and 10 were brought up to date on 2026-12-27, 01:40 UTC. Numbers are measured unless marked *estimate*. If something here disagrees with the latest entry of
+history. Sections 1, 2, 5.1, 6.4, 7, 8, 10 and 12 were brought up to date on 2026-12-27, 04:30 UTC. Numbers are measured unless marked *estimate*. If something here disagrees with the latest entry of
 [`MAIN_PORT.md`](../benchmarks/2026-12-01-musespark-pd-perf-analysis/MAIN_PORT.md) (the running log), the log is newer.
 
 **Contents:** 1 The task · 2 First hour · 3 Access · 4 Words used here · 5 The codebase · 6 Launching a run ·
@@ -137,6 +137,7 @@ The serving engine is a fork of SGLang for TPU: upstream `sgl-project/sglang-tor
 |---|---|---|
 | `wt-pd-pprtcov` | `muse-main-pd-pp-rt-cov` @ `ded96a5168` | **the pinned best tree** (`BEST_TREE`), used for PP and SP+EP |
 | `wt-pd-ppnext` | `muse-main-pd-pp-next` @ `7f1c394795` | pinned + early close with a draft-write fence + queue bypass (#3104) + push-race fix. Recall check passed. The bypass alone gained 2.0% in AgentX; early close has no AgentX run yet |
+| `wt-pd-ppmem` | `muse-main-pd-pp-mem` @ `2759857869` | `wt-pd-ppnext` + the last stage drops the draft weights a prefill never runs (part of #3106): room for a KV pool of about 4.15M tokens instead of 2.81M. Unit tests pass; **recall check and AgentX owed** |
 | `wt-pd-ppla` | `muse-main-pd-pp-load-ahead` @ `64495494bb` | the pinned tree of 2026-12-24 + load-ahead |
 | `wt-pd-ppfd` | `muse-main-pd-pp-formdiag` @ `bcf7cc9c00` | the pinned tree of 2026-12-24 + diagnostic lines (measurement only) |
 
@@ -309,6 +310,8 @@ The single collectors print the headline (`RESULT ... tok/s/chip rps`), interact
 | How much of the scheduler's time goes to cache waits? | `python3 perreq/cwd.py stall/<name>.prefill.gz HH:MM:SS HH:MM:SS PP0` |
 | Where do requests wait before their first token? | `python3 perreq/waitsplit.py <name> [<name>...]` |
 | How long does the first PP stage hold a request's KV? | `python3 perreq/rowhold.py <name> [<name>...]` |
+| Does a locked KV pool slow the prefill? How full are its launches? | `python3 perreq/lockrate.py <name>`; `perreq/lockform.py`, `perreq/lockfill.py` (need the diagnostic tree) |
+| What would a larger pool, a shorter hold or more lanes give? (*estimate*) | `python3 perreq/poolqueue.py <name>,<name>` for the arms in the file; `python3 poolsize.py` for the pool size |
 | Which prompt lengths gain, which pay? | `python3 perreq/ttftlen.py <off names, comma> <on names, comma>` |
 | Is the draft still accepted as before (3.06 tokens a step)? | `stall/<name>.accept.txt`, or `python3 perreq/acceptlen.py <name>` while the decode logs are there |
 | How busy are the stages? | `python3 perreq/ppbusy.py stall/<name>.prefill.gz HH:MM:SS HH:MM:SS` |
@@ -374,7 +377,19 @@ recalls refused as "too slow" by a wrong time estimate, 202 are a warm-up effect
 **Newer, measured over the timed phase of `w-ctl80` (2026-12-25):** the first stage spends 64.6% of wall time waiting for one of the 8 in-flight
 slots (partly while its own device is busy) and only 5.6% with requests queued but no memory. The table above came from an older run and an inferred
 method: **trust these numbers over it.** A finished request's memory is held 1.9 s, 1.6 s of it waiting for the stage's own result, about one trip
-through the pipeline. So the main loss is the time a batch takes through the eight stages, not memory.
+through the pipeline.
+
+**Corrected on 2026-12-27: memory is a main loss after all.** The 5.6% counted only passes that launched *nothing*. With the pool nearly full most launches still leave, half
+empty. Same run, stretches with 5 or more requests queued (measured, `perreq/lockfill.py`):
+
+| Share of the KV pool locked | Time | Tokens a launch (limit 8,192) | New tokens/s |
+|---|---|---|---|
+| under 60% | 100 s | 7,730 | 30.5K |
+| 60% to 80% | 109 s | 7,604 | 27.0K |
+| 80% to 90% | 88 s | 5,837 | 18.5K |
+| over 90% | 183 s | 4,255 | 12.9K |
+
+One stage sets the pool for all eight: the last one, which also holds the draft model. 7.70 GiB of that are weights a prefill never runs. Section 10, step 0 removes them.
 
 ### 8.3 The changes: adopted, being tested, rejected
 
@@ -382,6 +397,7 @@ through the pipeline. So the main loss is the time a batch takes through the eig
 |---|---|---|
 | Recall time estimate | +3.1% (four pairs, se 1.1) | adopted 2026-12-25 |
 | Covered-offer drop | +1.6% (15 pairs, se 1.0) | adopted 2026-12-25 |
+| **Larger KV pool:** drop the unused draft weights (part of #3106), static memory share 0.92 | +3% to +12% at 80 lanes, +9% to +21% at 96 (*estimate*, queueing model) | unit tests pass; **recall check, then AgentX** (section 10) |
 | **Early close** (junyanxu's #3112, that part) + our draft-write fence `e77de8beb8` | +4% to +8% (*estimate*); +4.1% on 2026-12-06 on an older tree | unit tests and recall check pass; **AgentX is next** |
 | Queue bypass (junyanxu's #3104), 3 skips | +2.0% (four pairs, se 0.5) | adopted 2026-12-27: `M_BYP=3` in both arms of new comparisons. SP+EP has not run with it |
 | Push-race fix `a9818d1af3` | none expected (correct accounting) | unit tests and recall check pass |
@@ -419,6 +435,22 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
 
 ## 10. What to do next
 
+**State, 2026-12-27 04:30 UTC.** The first VM launches nothing any more; it prepared steps 0 and 1. Which waves are still open is in `MAIN_PORT.md` and your `jobs22.txt`.
+
+0. **The larger KV pool.** Recall check first (two runs of 8 chips on a cdk cluster), then AgentX. Render before you submit; every file must print "bad 0":
+   ```bash
+   cd /mnt/disks/scratch/alisachen/ubench-muse
+   bash wave1227d.sh 1 kv w8 && bash wave1227d.sh 0 kv w8          # m-kvc weights kept, m-kvm dropped; within 50 right answers of each other, 0 failed recalls
+   bash wave1227d.sh 1 "1" nap && python3 checkrender.py m-ctl1.rendered.yaml m-mem1.rendered.yaml m-ml1.rendered.yaml
+   bash wave1227d.sh 0 "1 2 3 4" nap                               # arms ctl, mem (80 lanes), ml (96 lanes): 48 chips a replicate
+   ```
+   **If early close (step 1) has not started yet, run both questions at once instead:** `bash wave1227d.sh 0 "1 2 3 4" nap "ctl mem ec em"`, 64 chips a replicate. Each change is then
+   measured in half of the runs, with and without the other.
+   - *Before the timed phase* read the boot log: `max_total_num_tokens=` about 4.15M in `mem`, `ml` and `em` (2.81M in the others), and on the last stage "Dropped unused PP
+     disaggregated-prefill DFlash draft submodules: 7.70 GiB". If a stage runs out of memory (`RESOURCE_EXHAUSTED`), use share 0.90 (about 3.73M tokens).
+   - *Prediction (estimates):* requests/s +3% to +12% for `mem`, +9% to +21% for `ml`; time with the pool over 90% locked falls by at least half; draft acceptance stays 3.06.
+     *Wrong if* `mem` gains less than 1% over four pairs: then the lock is a symptom, and the work goes back to the time a batch takes through the stages.
+   - In `ml` read the share of prompt tokens found in the cache. An older tree found 93.6% at 96 lanes, today's finds 95.0% at 80. Under 93.5% the extra lanes cost more than they bring.
 1. **Now: early close in AgentX, two arms, the queue bypass on in both.** Same hour, 1P:2D, 80 lanes, cap 16, 900 s, four pairs, 32 chips a pair:
    ```bash
    cd /mnt/disks/scratch/alisachen/ubench-muse
@@ -471,7 +503,7 @@ missing; step 3 is the next candidate.
 - Never kill processes you did not start; no `pkill`, no `killall`.
 
 **Code**
-- Push code only to the fork `alisachen-google/sglang-torchtpu`, never to `sgl-project`. The five branches of section 5.1 are public; ask before publishing others.
+- Push code only to the fork `alisachen-google/sglang-torchtpu`, never to `sgl-project`. The branches of section 5.1 are public; ask before publishing others.
 - **Any pull request to `sgl-project/sglang-torchtpu` is opened as a draft** (`gh pr create --draft`). Do not merge, and do not comment on others' PRs.
 - Commit as `alisachen-google <280552753+alisachen-google@users.noreply.github.com>`, without co-author or tool trailers.
 - No feature flags for our own features: they are the default of their mode. Tunables and measurement-only switches are fine.
@@ -493,6 +525,8 @@ upstream issues or pull requests.
 
 | Trap | What happens |
 |---|---|
+| Starting a script to see what it does | On 2026-12-27 `cnap.sh` was taken for a kubectl wrapper. It was a launch loop and submitted four runs. Read a script before you start it; it is now `launch_loop_c_nap.sh`. |
+| Free quota on nap taken for idle chips | Quota that `napfree.sh` calls free may be lent to others. A launch then evicts their running jobs, which start again from zero. |
 | Setting `DC_DRY` or `DC_RX` for `matched.sh` | It overrides both and submits a real job. Use `DRY=1` and `CCFROM=`. |
 | Another `TREE` without the PP variables | The run silently uses old settings. |
 | Editing a worktree while it is being submitted | The half-edited tree is what runs. |
@@ -514,7 +548,8 @@ upstream issues or pull requests.
 | PP summary: improvements, gap, next steps | `PP_PREFILL_IMPROVEMENTS.md` (same folder) |
 | Numbers of the four runs of 2026-12-25 | `results-2026-12-25-pp-agentx.csv` (same folder) |
 | Lessons by day | `LESSONS.md` (same folder) |
-| Aggregated and GPU comparisons | `PD_VS_AGGREGATED_GAP.md`, `ROOFLINE_PD_VS_AGG.md`, `GLM_PD_COMPARISON.md` (same folder) |
+| The gap to VR200, GB300 and aggregated, newest | `PERF_GAP_REPORT.md` (same folder) |
+| Older aggregated and GPU comparisons | `PD_VS_AGGREGATED_GAP.md`, `ROOFLINE_PD_VS_AGG.md`, `GLM_PD_COMPARISON.md` (same folder) |
 | Script snapshot | `repro/pp-handoff/` (same folder) |
 | Working scripts, your run records | your VM: `/mnt/disks/scratch/alisachen/ubench-muse/` (`jobs22.txt`, `*.collect.txt`, `stall/`) |
 | CDK: install, first commands, errors | `handoff/cdk-install.md`, `handoff/install_cdk.sh` |

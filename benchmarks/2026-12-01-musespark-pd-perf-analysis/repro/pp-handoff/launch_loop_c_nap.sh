@@ -1,5 +1,6 @@
 #!/bin/bash
-# cnap.sh: batch 2 of the covered-offer pairs. Launch pairs 11..15 on nap, one pair at a time, only while >= 32 chips of the queue's own quota are free
+# launch_loop_c_nap.sh (was cnap.sh; finished on 2026-12-25, kept as a record): STARTING THIS SCRIPT SUBMITS JOBS, whatever arguments it gets.
+# Batch 2 of the covered-offer pairs. Launch pairs 11..15 on nap, one pair at a time, only while >= 32 chips of the queue's own quota are free
 # (none after 20:30 UTC: no timed phase may cross 00:00). Then wait for every batch-2 run; return early on a failure.
 cd /mnt/disks/scratch/alisachen/ubench-muse; export PATH=$HOME/bin:$PATH KUBECONFIG=$HOME/.config/cdk/kubeconfig CDK_ROOT_DIR=$HOME/cloud-devkit
 NK="--kubeconfig $HOME/.config/cdk/kubeconfig-nap -n ubench-regression-tests"; todo=(11 12 13 14 15); up=0; last=; end=$((SECONDS+28800))

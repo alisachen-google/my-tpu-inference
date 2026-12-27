@@ -2499,3 +2499,18 @@ risk is known from `ndf56`: a decode that keeps nothing takes the whole prompt f
 7. **A score that checks six values per answer counts a cut answer as wrong.** One recall round scored 87 of 144, the lowest on record. Seven answers had reached the 500-token
    limit before the asked items; the values they did state were as right as ever (`perreq/kvcopied.py`).
 8. **Widen the sample before suspecting a small shift.** Draft acceptance 2.93 looked low beside five same-day runs (2.95 to 2.96) and lies inside 34 earlier ones (2.915 to 2.964).
+
+## AF. 2026-12-27, second part: memory hidden in half-empty batches, and a script I ran without reading it
+
+1. **Count the half-empty launches, not only the stalls.** "5.6% of the time queued without memory" counted passes that launched nothing. With over 90% of the pool locked 87% of the time still
+   launched, at 52% of the batch size. Rule: for a batch engine plot fill and rate against the resource; a stall counter sees only the last step of a shortage.
+2. **A pool shared by all stages is set by the poorest stage. Ask what that stage holds and never uses.** The last stage carried 7.70 GiB of draft weights for a draft that never runs on a prefill.
+3. **Compare the memory left with the worst case, then add the fragmentation others have measured.** Share 0.93 covered the worst case by 0.4 GiB and looked fine until #3102's 0.9 GiB was put
+   beside it. 0.92 costs nothing in the model.
+4. **Test a recommendation on its weakest assumption before writing it down.** The model said 120 lanes. With 30% more new tokens per request, which a run at 96 lanes had already hinted at, most
+   of the gain was gone; 96 lanes keep nearly all of it.
+5. **Never start a script to find out what it does.** `cnap.sh` read like a kubectl wrapper and was a launch loop. It submitted four runs against the user's instruction and evicted other people's
+   jobs, two of them two and a half hours in. Rule: read a script before its first use in a session; a script that submits says so in its name and does nothing without an explicit argument; a
+   stop is enforced by a lock in the launchers, not by memory.
+6. **Free quota is not the same as idle chips.** The queue had lent its free quota to others and took it back by evicting them. Rule: before a launch on a queue that lends, look at who runs on
+   the quota.

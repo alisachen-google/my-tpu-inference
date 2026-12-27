@@ -8,7 +8,7 @@ set -uo pipefail
 BASE=/mnt/disks/scratch/alisachen; H=$BASE/ubench-muse; T=$BASE/tmp
 DATA_DIR=${DATA_DIR:-$HOME/muse-data}; NOTES=$HOME/my-tpu-inference; CDKR=${CDK_ROOT_DIR:-$HOME/cloud-devkit}
 R=$NOTES/benchmarks/2026-12-01-musespark-pd-perf-analysis/repro; P=$R/pp-handoff; RCP=recipes/experimental/alisachen/musespark-pd-agentx.jsonnet
-TREES=${TREES:-wt-pd-pprtcov:muse-main-pd-pp-rt-cov@ded96a5168 wt-pd-ppnext:muse-main-pd-pp-next wt-pd-ppla:muse-main-pd-pp-load-ahead wt-pd-ppfd:muse-main-pd-pp-formdiag}
+TREES=${TREES:-wt-pd-pprtcov:muse-main-pd-pp-rt-cov@ded96a5168 wt-pd-ppnext:muse-main-pd-pp-next wt-pd-ppmem:muse-main-pd-pp-mem wt-pd-ppla:muse-main-pd-pp-load-ahead wt-pd-ppfd:muse-main-pd-pp-formdiag}
 export PATH="$HOME/bin:$PATH"; miss=0
 ok() { echo "  ok       $*"; }; no() { echo "  MISSING  $*"; miss=$((miss + 1)); }
 
