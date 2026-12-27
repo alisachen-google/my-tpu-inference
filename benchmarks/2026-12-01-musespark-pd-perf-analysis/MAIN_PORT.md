@@ -18374,3 +18374,20 @@ Both changes attack the wait for the oldest result. All numbers are *estimates*:
   one more batch in flight does not shorten the way of any single request.
 - **To combine them,** please push the branch of `263ac4e891` to the fork; I will merge it with `muse-main-pd-pp-relay` and test the merge on CPU. Both sit on `2759857869` and touch the exchange in
   `event_loop_pp_disagg_prefill`. In the merge `_pp_pd_relay_outputs` has to follow the late receive directly, and the early "post the outbound relay" must then find nothing left to send.
+
+### 2026-12-27 07:44 UTC · One-decode pilot slightly behind on both objectives. Relay validation next
+
+One simultaneous default-CDK comparison on `2759857869`, 40 lanes, 1P:1D, 8 active chips, same arguments as the 06:30 prediction. 900 s plus drain. Both succeeded. PP is within the predicted 5% on throughput.
+
+| Run and start UTC | successes / errors | req/s | total tok/s/chip | gain vs SP+EP | P90 / P50 interactivity | P90 gain | TTFT mean / P90 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `f27-spep1` 07:24:58 | 1,701 / 0 | 1.862 | 27,827 | ref | 158.24 / 207.67 | ref | 1.68 / 3.52 |
+| `f27-pp1` 07:22:58 | 1,664 / 0 | 1.840 | 27,168 | −2.4% | 154.12 / 230.91 | −2.6% | 2.32 / 4.33 |
+
+- PP had five or more queued for only 6 s in 905 s. The full pool is rarely the constraint here. Perfetto forward share 30.15% PP, 49.17% SP+EP. PP0 idle overlapping the oldest of eight forwards was 27.88 s (4,312/4,313 matched ordinals in the final diagnostic log). The raw Perfetto track counts differ at the window edges. Use the aligned PJRT estimate for the overlap.
+- Mean time after admission estimated at 1.96 s PP and 1.53 s SP+EP. The PP row hold was 1.44 s (0.92 + 0.52). Decode acceptance 3.061 vs 3.062. PP 285/285 traced pushes stored, zero length mismatches, seven pulls used. HBM plus host plus DRAM hit rate at the client 96.24% vs 96.15%.
+- On 1,647 common turns, mean total client time 6.71 vs 6.18 s. The 1,532 turns with positive rates in both give P90 154.08 vs 157.97. At least 4,096 output tokens (70 matched turns) give 154.98 vs 159.47. The 40-lane gap survives this check.
+
+**Plan change before launch.** Defer the standalone PP0 experiment `r27-pin` / `r27-ret`. The newly available relay change also removes the downstream wait for the previous step. The new replay predicts it has a larger effect. Use the first 16 free chips for `v-kvm` on `4bdc541b18` and `v-kvmvc` on `327c418677`, default CDK. Same 24 × 6 130K recall, cap 2M, static fraction 0.92, pruning and bypass 3 on both. The candidate adds early close with its checked vote, chunk admission and immediate relay. Both kernels match #3020 at `3adf07f62c`. Both dry scripts pass. Check 144 completions in each, no failures or consistency errors, within 50 answers on 720 repeated facts of the parallel control and of the earlier 527. Check voting, late launches, and draft correctness before testing the four AgentX arms. Use release time under load to assess the 0.3–0.5 s prediction.
+
+The local relay check covered 15 suites. Four assertions in the release-consensus suite on both parent and relay expect the old release signature. In temporary test copies only, explicitly expecting the supplied preserve_write_horizon argument (false on abort, true on retry success) gives 41/41 on parent, early-vote and relay. No change to serving trees. Together with these assertions the relay passed 384 tests.
