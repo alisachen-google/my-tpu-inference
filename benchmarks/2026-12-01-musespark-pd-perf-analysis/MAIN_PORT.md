@@ -19174,3 +19174,18 @@ Offline experiment only, default f27-pp96-1 store replay as above. Reordering sp
 - **Unit tests:** 507 pass. **Not run on a TPU.** It changes the compile key, so it costs one cold compile and the recall check.
 - **Your spare-window test and this one agree:** the order in which windows are given back is worth at most 1.4%, their number about 10%.
 - **Order:** finish `size1` first. If 92:12 holds up in the recall check and in the hour at 96 lanes, #15 at 75 GB has to give the same numbers, which makes its own check cheap.
+
+### 2026-12-27 13:31 UTC · PP96 slot contents and reader lifetimes in replay
+
+Added `perreq/store_integrity.py f27-pp96-1` (same input variables as storesize). Fill each Full/SWA slot with its projected path label, pin each matched path, and verify *every* returned id against the requested labels before releasing it. The stress mode holds the pins across eight more pushes/offers and aborts one in nineteen reserved writes after filling the slots. Both decodes must drain and clear. No mismatch in either mode. Evictions are Full pages. Counts below pool the two decode streams.
+
+| Tree | Settings | Hold | Aborted | Matched | Full ids checked | SWA ids checked | Evictions |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 4bdc541b18 | 72:16 | 0 | 0 | 2769 | 1866553 | 22152 | 421828 |
+| 4bdc541b18 | 72:16 | 8 | 127 | 2821 | 1895115 | 22568 | 419083 |
+| 4bdc541b18 | 92:12 | 0 | 0 | 3515 | 2342184 | 28120 | 357575 |
+| 4bdc541b18 | 92:12 | 8 | 127 | 3490 | 2256554 | 27920 | 340111 |
+| 4565f59939 | 72:12 host | 0 | 0 | 3390 | 2260282 | 27120 | 373392 |
+| 4565f59939 | 72:12 host | 8 | 127 | 3463 | 2294327 | 27704 | 364564 |
+
+With HOST_SIZE=1 on #15, 75:12 matched all the counts on 92:12 in both modes. This checks the store given the projected one-host layout. It cannot validate cross-rank agreement on the layout, TPU copy contents or model accuracy. Use the runtime checks too. Do not pass 92 to #15.
