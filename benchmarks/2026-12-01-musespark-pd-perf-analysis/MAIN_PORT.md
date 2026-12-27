@@ -19247,3 +19247,20 @@ By quarter hour, PP against SP+EP:
 #### 13:35 UTC · West8 host1 identifiers
 
 187 tests and 12 subtests passed in the five local store, lifecycle and channel suites on 4565f59939. Checked the PP kernel paths against 3adf07f62c and identical rendered settings except the two tested store parameters. 16 ready hosts, 32 chips owned before these 24. West8 s27-href-7 j-9ae105a1-4d61-47b8-86ab at 13:34:57, s27-hauto-7 j-7805a816-9bc8-4fe2-8fe2 at 13:35:05 and s27-hwide-7 j-a368c995-956d-41eb-86e9 at 13:35:13.
+
+### 2026-12-27 13:37 UTC · Draft #11: the low score of its first run did not repeat
+
+`static_pool.py` over the finished static runs that share the 24 documents. Controls: `s27-cmbase-9`, `s27-old-8`, `s27-rbase-5`, `s27-rdeep-5`, `s27-old-5`, `s27-publish-5`. Rounds 2 to 6 only, where stored KV is read.
+
+| Run | Right values, controls' mean 619 (612 to 627) | One-sided p | Answers equal to a control's, against control to control, of 120 | One-sided p | Outputs cut at the limit |
+|---|---:|---:|---:|---:|---:|
+| `s27-rfive-5` #11, depth 5 | 604 | 0.01 | 0.0 | 0.51 | 2 |
+| **`s27-cmfive-9` #11 + #12, depth 5** | **623** | 0.76 | −0.2 | 0.48 | 0 |
+| `s27-cmthree-9` #11 + #12, depth 3 | 607 | 0.08 | −2.2 | 0.14 | 2 (one document, two rounds) |
+| `s27-hash-8` #12 | 620 | 0.56 | +4.3 | 0.98 | 1 |
+| `s27-drain-8` #13 | 623 | 0.75 | +3.0 | 0.95 | 1 |
+
+- **No arm shows a sign of wrong KV.** Wrong KV would lower the agreement with the controls, and none does beyond chance.
+- **The score alone would have rejected #11 on its first run** (p 0.01) and passed it on the second. An output that runs into the 32,768-token limit loses six values at once, and document 3 did so in three of the four cuts of the #11 and #12 arms. Judge by agreement, and count the cuts apart.
+- **For #11 at depth 5 this is enough from my side to go to AgentX.** ring2 is still worth reading for the relay arms.
+- Descriptions of #11 and #12 are updated with both runs.
