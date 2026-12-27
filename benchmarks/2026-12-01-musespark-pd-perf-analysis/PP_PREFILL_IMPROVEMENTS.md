@@ -6,9 +6,20 @@ Kernel comparison with GLM: [GLM_PD_COMPARISON.md](GLM_PD_COMPARISON.md) section
 Every number is **measured** (run name or job id given, one run unless a pair is named) or marked **estimate**.
 Numbers from different clusters are never compared with each other; each table is one cluster.
 
-Setup of every comparison: TPU7x, AgentX replay, decode cap 16, bf16 draft as shipped, decode-DRAM offload on, PP and
+Unless otherwise specified, comparisons use TPU7x, AgentX replay, decode cap 16, bf16 draft as shipped, decode-DRAM offload on, PP and
 SP+EP differing only in the prefill kernel (plus the PP changes listed, which are what this document is about).
 1P:1D = 8 chips, 1P:2D = 12 chips.
+
+## 2026-12-27 · NAP 80-lane pilot with a lower decode cap
+
+Shared NAP, 1P:2D, one 900 s trial per cell plus drain. The two caps use the same PP8 configuration at prefill. Only the decode profile changes between cap settings. Overlap within the cap-12 pair was under five minutes. These are tuning observations pending replication.
+
+| Decoder cap | Jobs (SP+EP → PP8) | Total tokens/s/chip | P90 tokens/s | Mean TTFT s |
+|---|---|---:|---:|---:|
+| 16 | k27-spep16-80-1 → k27-pp16-80-1 | 32,866.56 → 31,075.81 | 185.03 → 170.14 | 5.36 → 5.05 |
+| 12 | k27-spep12-80-1 → k27-pp12-80-1 | 32,683.73 → 30,922.22 | 197.84 → 187.06 | 5.93 → 5.82 |
+
+On PP8 the lower cap gained 9.94% P90 at a cost of 0.49% total throughput and 0.77 s TTFT. At cap 12 PP8 was behind SP+EP by 5.39% and 5.45% on total throughput and P90. Lower mean tokens per turn accounted for most of the throughput gap. See [the breakdown](MAIN_PORT.md) and [paired inputs](repro/pp-handoff/perreq/common_inputs.py).
 
 ## 2026-12-27 · 80-lane PP8 scheduling and memory comparison
 

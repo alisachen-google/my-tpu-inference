@@ -18831,3 +18831,21 @@ Timing correction from dram_offload_hooks._checkpoint. The admit event marks the
 Use 128 chips in r-d0db2 for four independent pairs at 80 lanes, same mv commit `4bdc541b18` and recipe as k27 cap 12, both kernels. Cap 12 on each decoder. Retain the original 900 s scenario, wait for the corresponding peer before warmup, then record the actual overlap and archive a last server snapshot after client drain. Alternate submission order by pair. Require successful clients without errors, matching recipes, overlapping measured periods, adequate server coverage and no ordering or cache errors. Report every result, qualify conclusions by actual overlap, do not rematch by score. Baseline prediction from k27 is PP −3% to −7% total throughput and −3% to −8% P90 relative to SP+EP. Expect larger TTFT on common 400k+ turns and lower mean input per completed turn. Reconsider the long-context explanation if those gaps disappear across repeats, and the occupancy explanation if PP no longer has greater sampled running counts at equal caps. Check pipeline wait and release separately. Promote only on repeated matched evidence.
 
 Default CDK retry j-79bc982e-b9fe-4386-9fa0. The old failed client's aggregate has 2368 successes and 264 errors. Exclude it. The replacement client began warmup at 11:59:57 UTC. No valid overlap expected with the original SP+EP control.
+
+### 2026-12-27 12:12 UTC · Fixed prompts on NAP and next isolated checks
+
+The six NAP static jobs logged at 10:25 passed transport checks and were released after collection. All comparison legs below share the same 24 cold 130K documents, 120 continuation requests and 1319 GSM8K questions, temperature zero, 8192 generated token limit, actual acceptance. Source and input length checks passed. Changes are for total tokens/s/chip. Interactivity is P90 tokens/s. Scores count missing values as wrong.
+
+| PR | From → to (s27-…-2) | Cold change | Repeat change | Repeat P90 | GSM8K change | GSM8K correct /1319 | Repeat values /720 | Long answers complete /144 |
+|---|---|---:|---:|---|---:|---|---|---|
+| upstream #3172 | ref → ret | −4.36% | +6.23% | 171.46 → 168.56 | +2.25% | 1288 → 1286 | 570 → 599 | 129 → 134 |
+| fork #5 | ref → vote | −0.52% | −12.60% | 171.46 → 164.25 | +2.06% | 1288 → 1285 | 570 → 539 | 129 → 122 |
+| fork #6 | vote → fit | −7.43% | +22.16% | 164.25 → 164.74 | +0.46% | 1285 → 1281 | 539 → 580 | 122 → 128 |
+| upstream #3173 | fit → relay | +6.74% | −4.23% | 164.74 → 167.26 | +0.19% | 1281 → 1288 | 580 → 578 | 128 → 130 |
+| fork #7 | relay → both | −4.10% | +8.24% | 167.26 → 164.26 | +0.73% | 1288 → 1287 | 578 → 608 | 130 → 133 |
+
+Each draft has its measured timings, generated lengths, matched answer counts and whole-document or question paired intervals. No claim of accuracy equivalence. All missed the 137 complete response gate. For #6 the large repeat throughput change accompanies a reduction from 329038 to 259002 generated tokens, with little change to cold stage 0 service (175.5 to 176.3 ms). For #5 the post-result release mean on repeats fell 0.45 to 0.25 s while the cold unresolved result wait was nearly unchanged at 18.87 to 18.84 s. In #3173 stages 1–7 lost 13 to under 1 ms per batch after readiness. For #7 overlap above 10 ms on 162 launches vs zero, with idle waiting on the old result falling 18.78 to 16.06 s. PJRT log intervals on NAP. Performance signs varied by workload.
+
+West8 ring1 IDs for the three checks submitted 11:50:49–11:51:05 UTC, 24 chips. s27-rbase-5 j-35091b97-641f-423b-96bb, s27-rdeep-5 j-c8ab23b5-64a2-4b75-b7e7, s27-rfive-5 j-e8c6cfdd-a288-4039-a264. The two depth-5 jobs differ only by the #11 patch. The depth-1 reference uses the unpatched relay tree.
+
+For #8 and #9, prefer the first CDK site with six ready unallocated 4-chip hosts and enough capacity under 64 including terminating pods. Validated the three dry renders on both sites. Keep the test, gates and predictions recorded above for fork turns, including low effort and 32768 generated tokens. Use exactly one cluster, all three jobs there.
