@@ -21,7 +21,7 @@ for n,p,c,w in S:
         break
     a.plot(*zip(*q),color=c,lw=w,label=n,zorder=3 if w>2 else 2,solid_capstyle='round'); m=[t for t in p if t[0]<=X]
     a.plot(*zip(*m),'o',color=c,ms=7,mec='#ffffff',mew=1.4,zorder=4 if w>2 else 3)
-for t,x,y in (('VR200',338,130),('SP+EP P/D',268,118),('GB300',384,33),('aggregated',350,78),('PP P/D',92,97)): a.text(x,y,t,color='#191919',fontsize=11)
+for t,x,y in (('VR200',338,130),('SP+EP P/D',268,118),('GB300',384,33),('aggregated',350,78),('PP P/D',138,90)): a.text(x,y,t,color='#191919',fontsize=11)
 a.set_xlim(50,X); a.set_ylim(0,210); a.set_xlabel('p90 interactivity (tokens/s per user)',color='#666666'); a.set_ylabel('million tokens per dollar',color='#666666')
 a.grid(axis='y',color='#ececec',lw=1); a.set_axisbelow(True); [a.spines[s].set_visible(False) for s in ('top','right','left')]; a.tick_params(length=0)
 a.set_title('SP+EP P/D is 17% to 30% behind VR200 per dollar and ahead of GB300 at every point',loc='left',fontsize=13,fontweight='bold',pad=30)

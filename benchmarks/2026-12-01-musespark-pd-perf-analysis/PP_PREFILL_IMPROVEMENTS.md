@@ -306,3 +306,22 @@ At 96 lanes PP completed 0.51% more turns but served 4.18% fewer tokens per turn
 The full 96-lane replay makes retention important again. Of 101 common turns where PP missed over 65,536 more tokens, 85 had the equivalent source prefix in a completed request at least 120 s earlier. For 51 there is a host eviction and a decoder eviction since the last store of the same first 1,024 tokens. They account for 10.11M of 17.38M gross extra tokens. A shared beginning can name different branches. At 40 lanes PP computed slightly fewer prompt tokens in total on common turns. Measure a change to retention on the full high-load run, and check the low-load latency separately.
 
 The first fixed-input depth-5 check of #11 on the relay tree put 12 batches in flight and improved cold throughput 18.58%, but repeat throughput fell 74.80% with two capped generations. Correct final values fell from 748 to 729 of 864. Hold #11 for replication. The table of estimates above predates the TPU validation.
+
+## 2026-12-27 13:43 UTC · Why PP falls back within an hour, and the second depth-5 run
+
+**Update of the two lines above.** #11 is no longer on hold from the KV side. Its second run at depth 5 (with #12) got 623 values right in the rounds that read stored KV, the six runs without it 612 to 627; the 604 of the
+first run did not repeat. Cold throughput rose by 18.6% and 21.1%.
+
+**One hour, 1P:2D, 80 lanes (measured, one pair):** PP 35,169 tok/s per chip at p90 166.4, SP+EP 38,757 at 176.3. That is -9.3% and -5.6%; requests/s -6.2%. In the first 15 minutes requests/s differ by only 0.8%.
+
+**The cause: the store on PP's decodes has too few windows.** All 400 are taken after about 12 minutes. A stored prompt without a window cannot be continued, so the prefill computes it again: 10% to 24% of its tokens after
+the first 15 minutes, on both hour-long runs.
+
+| Fix | Setting | Store per decode | Computed tokens, replay of the 96 and the 80-lane run (*estimates*) | Owed |
+|---|---|---|---|---|
+| [#14](https://github.com/alisachen-google/sglang-torchtpu/pull/14), settings only | `M_WPP=12 M_SGB=92` | 59,424 pages, 619 windows, 600 GiB | -11.2%, -11.5% | recall check (running), one hour at 80 lanes |
+| [#15](https://github.com/alisachen-google/sglang-torchtpu/pull/15), the store sizes itself | `M_SGB=75` and no `M_WPP` | the same | the same | the same, cheap after #14 |
+| #15, as much RAM as SP+EP's decode | `M_SGB=80` | 63,360 pages, 660 windows, 639 GiB | -11.7%, -12.6% | memory headroom of the pod |
+
+Expected at 80 lanes over an hour: +5% to +11% requests/s, level with SP+EP (*estimate*). The statement above that the cache is close to its ceiling holds for 15-minute runs only. Details: [the gap report](PERF_GAP_REPORT.md),
+section 3, and [the log](MAIN_PORT.md), 12:59 to 13:34 UTC.

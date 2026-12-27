@@ -1,26 +1,24 @@
 # Muse Spark on TPU7x: the gap to VR200 and to aggregated serving, and what can close it
 
-2026-12-27, updated 11:26 UTC: steps 1 to 5 are measured (+13% requests/s), and the next limit of the PP prefill is found and has a fix in code. Built from saved runs and from the public
-InferenceX data fetched today. It replaces the README section "Update 2026-12-25", which used the older VR200 curve of 2026-12-08.
+2026-12-27, updated 13:45 UTC with the first one-hour pairs of PP against SP+EP. Built from saved runs and from the public InferenceX data fetched today.
 
 **Words.** *P/D*: prefill and decode run on separate 4-chip engines; 1P:2D is one prefill and two decodes (12 chips). *SP+EP* and *PP*: our two prefill
 kernels. SP+EP spreads each batch over all devices, PP sends it through 8 stages. *Cap*: the most requests one decode runs at once. *Lanes*:
-conversations running at once. *p90 interactivity*: the tokens/s that 90% of requests reach or exceed. *Measured* means a run; *estimate* means calculated.
+conversations running at once. *p90 interactivity*: the tokens/s that 90% of requests reach or exceed. *Store*: host RAM on a decode that keeps KV for the prefill.
+*Measured* means a run; *estimate* means calculated.
 
 ## 1. Short answer
 
-- **VR200, per dollar: we are 17% to 30% behind.** Its new curve (2026-12-19) is 9% to 27% higher than the one we used before. To be level we need
-  +21% to +42% tok/s per chip. Per chip VR200 does 4 to 5 times as much; that is not a target tuning can reach.
+- **VR200, per dollar: we are 17% to 30% behind.** To be level we need +21% to +42% tok/s per chip. Per chip VR200 does 4 to 5 times as much; that is not a target tuning can reach.
 - **GB300, per dollar: we are 8% to 121% ahead**, more the higher the interactivity.
-- **Aggregated serving on the same TPU: caught up.** Against the published sheet P/D is -1.5% at p90 149, +4% at 181 and +65% at 555. Only below p90 150 does
-  aggregated still show more tok/s per chip, because its runs have longer prompts; in requests per chip-second the two are level there (section 4).
-- **The PP prefill has made up most of its gap to SP+EP:** +13% requests/s and +14.5% tok/s per chip at 80 lanes from three changes (larger KV pool, early close,
-  early vote; one same-hour pair). Before them it was 10% to 15% behind in requests/s. The matched one-hour comparison with SP+EP at 40, 80 and 96 lanes is running.
-- **Its next limit is the number of batches in the pipeline:** eight, and the stages compute only 70% of the time while requests queue. The setting that should allow more
-  did not work; the fix is in code (draft #11) and gives +22% launches a second in a replay, about +3% to +8% requests/s at 80 lanes and +6% to +12% at 96 (*estimates*).
-- **Behind PP the decodes are idle 7% to 8% of the time, behind SP+EP 5%.** Found today: they hash every arriving prompt twice in their main loop. Fixed in code (draft #12), worth
-  +2% to +5% P90 (*estimate*).
-- **Nothing we know today closes the VR200 gap.** With that fix PP at 96 lanes would come to 0.29 to 0.34 requests per chip-second on paper; VR200's level there is 0.343 to 0.355.
+- **Aggregated serving on the same TPU: caught up.** Against the published sheet P/D is -1.5% at p90 149, **+5% at 176** (new one-hour run) and +65% at 555.
+- **PP prefill against SP+EP, one hour each: still behind.** At 80 lanes -9.3% tok/s per chip, -6.2% requests/s and -5.6% P90. At 96 lanes equal requests/s, but -15.6% P90. In the first 15 minutes the
+  two are level at 80 lanes (-0.8% requests/s).
+- **Why PP falls back, found today: its cache on the decodes runs out of room after about 12 minutes.** The prefill then computes a fifth to a third of its tokens a second time. The fix is a
+  setting (draft #14) or a small code change (draft #15). A replay of both runs gives 11% less prefill work, which would put PP about level with SP+EP at 80 lanes (*estimate*).
+- **The next limit, eight batches in the pipeline, has a fix that works on the TPU:** +19% and +21% cold throughput in two fixed tests (draft #11), with unchanged answers. AgentX is not run yet;
+  *estimate* +3% to +8% requests/s at 80 lanes.
+- **Both together would leave PP 8% to 17% short of VR200's level per dollar** (*estimate*, section 4). At 80 lanes that level needs a mean first-token wait of about 3.5 s; PP has 9.4 s, SP+EP 7.4 s.
 
 ## 2. Where we stand
 
@@ -31,7 +29,7 @@ Best measured P/D point (SP+EP prefill) at each interactivity. GPU and aggregate
 | p90 interactivity | P/D tok/s per chip | Job | VR200 per GPU | Per $ against VR200 | tok/s per chip needed | Per $ against GB300 | Against the aggregated sheet |
 |---|---|---|---|---|---|---|---|
 | 148.7 | 39,070 | `j-471b8079-9af7-4fc3-aac7` | 177,921 | -23% | 50,764 (+30%) | +8% | -1.5% |
-| 180.6 | 37,859 | `j-f2cacc68-614b-4543-9c8b` | 167,294 | -21% | 47,732 (+26%) | +14% | +4.4% |
+| **176.3** | **38,757** | `j-c08c6724-3f0d-414a-8719`, new | 168,726 | -19% | 48,141 (+24%) | +15% | +5.4% |
 | 226.4 | 33,927 | `j-030bf46f-19c5-4633-bb2c` | 152,036 | -22% | 43,379 (+28%) | +18% | +9.9% |
 | 259.8 | 32,949 | `j-a6004413-ebed-4137-8a17` | 140,909 | -18% | 40,204 (+22%) | +35% | +22.4% |
 | 317.1 | 30,048 | `j-7623f97a-087f-4e71-adff` | 127,644 | -17% | 36,419 (+21%) | +64% | +28.5% |
@@ -41,9 +39,29 @@ Best measured P/D point (SP+EP prefill) at each interactivity. GPU and aggregate
 
 - Prices per chip-hour: TPU7x $1.03, GB300 $2.31, VR200 $3.61. At $1.21 for the TPU every per-dollar value of ours is 15% lower.
 - The aggregated sheet is `kaimaeda-muse-dflash2-pallas-pareto-aa4b57268c`. Against our own aggregated line with small caps, P/D is level: -7% to +6%.
-- The PP prefill's best point is 35% behind VR200 per dollar: 31,415 tok/s per chip at p90 176.3 (`v-mv27`, `j-6007bf5b-7a95-4e83-8ac0`, 900 s). Until yesterday it was 40% to 47%.
+
+**PP against SP+EP, one hour each, 1P:2D, cap 16, same cluster (measured, one pair per row; PP and SP+EP at 80 lanes ran 75 minutes apart):**
+
+| Lanes | | PP | SP+EP | PP against SP+EP |
+|---|---|---|---|---|
+| 80 | Total tok/s per chip | 35,169 | 38,757 | -9.3% |
+| | p90 interactivity | 166.4 | 176.3 | -5.6% |
+| | Requests/s | 3.158 | 3.367 | -6.2% |
+| | Mean first token, s | 9.4 | 7.4 | +28% |
+| | Prompt tokens found in the cache | 95.5% | 96.4% | 23% more to compute |
+| 96 | Total tok/s per chip | 32,160 | 33,393 | -3.7% |
+| | p90 interactivity | 155.6 | 184.4 | -15.6% |
+| | Requests/s | 3.030 | 3.017 | +0.4% |
+| | Mean first token, s | 18.6 | 20.7 | -10% |
+| | Prompt tokens found in the cache | 94.6% | 96.0% | 30% more to compute |
+
+- PP: `j-79bc982e-b9fe-4386-9fa0` and `j-e968f84c-b023-4d54-b5a6`. SP+EP: `j-c08c6724-3f0d-414a-8719` and `j-94b34f59-a5e4-44b7-83e9`.
+- **96 lanes are too many for both prefills today:** requests/s fall by 4% (PP) and 10% (SP+EP) against 80 lanes.
+- PP's best point is 28% behind VR200 per dollar (35,169 at p90 166.4). Until 2026-12-25 it was 40% to 47%.
 
 ## 3. What limits us
+
+### SP+EP: the prefill is too slow to keep the decodes full
 
 | Region | Layout of the best point | tok/s per chip if the decodes were always full (*estimate*) | Needed for VR200's level | Still missing |
 |---|---|---|---|---|
@@ -51,126 +69,98 @@ Best measured P/D point (SP+EP prefill) at each interactivity. GPU and aggregate
 | p90 260 | 1P:2D, cap 6 | 38,900 | 40,204 | 3% |
 | p90 453 | 1P:3D, cap 2 | 25,700 | 28,377 | 10% |
 
-- **The decodes run at their cap only 63% to 76% of the time** (measured, these three points). In the rest of the time requests are in the prefill, in
-  transfer, or waiting for decode memory.
+- **The decodes run at their cap only 63% to 76% of the time** (measured, these three points). In the rest of the time requests are in the prefill, in transfer, or waiting for decode memory.
 - **At p90 149 full decodes are not enough.** One decode per prefill is too little. Two are needed, and then the prefill is the limit.
 - **Above p90 530 the decode step itself is the limit.** That needs kernel work on batches of 1 to 4 requests.
 
-### The PP prefill, first reason: its KV memory was locked
+### PP: five limits found, each with a fix
 
-Measured on `j-7312c122-48f9-42db-b564` (`w-ctl80`, 1P:2D, 80 lanes, 923 s), only stretches with 5 or more requests queued:
-
-| Share of the KV pool locked by running requests | Time | Tokens per launch (limit 8,192) | New tokens/s |
+| Limit | What the logs show (measured) | Fix | State |
 |---|---|---|---|
-| under 60% | 100 s | 7,730 | 30.5K |
-| 60% to 80% | 109 s | 7,604 | 27.0K |
-| 80% to 90% | 88 s | 5,837 | 18.5K |
-| **over 90%** | **183 s** | **4,255** | **12.9K** |
+| KV memory on the chips locked by requests that already left | Pool over 90% full in 53% of the seconds with a queue; new tokens/s fall from 30.5K to 12.9K | Larger pool, early close, early vote | **In all one-hour runs**: +13.0% requests/s in 15 minutes |
+| Stages wait for each other's results | Three of eight stages launch 37 to 64 ms late, four 17 to 24 ms | Pass results on at once | Works: 1 to 3 ms late. Not in the one-hour runs, as it gains nothing while only eight batches fit |
+| The decodes hash every arriving prompt twice | Decodes idle 7% to 8% of the time, 5% behind SP+EP | Hash once (draft #12) | In code, answers checked; no AgentX run |
+| Only eight batches fit in the pipeline | First stage computes 70% to 75% of the time while requests queue | The last stage passes results on one launch later at any depth (draft #11) | **Works on the TPU**: 88% busy, +19% and +21% cold throughput; no AgentX run |
+| The store on the decodes runs full | All 400 window slots taken from about minute 12 on | More slots (drafts #14, #15) | In code; recall check running |
 
-- With the pool nearly full the next request does not fit, so batches leave half empty. Longer prompts are not the reason: at equal context the rate halves too.
-- A request keeps its KV about 4.0 s on the first stage, 16 pipeline steps. With SP+EP, less than 40% of the pool is locked in 99% of the time with a queue.
-- **One stage sets the pool size for all eight.** The last stage also holds the draft model, and 7.70 GiB of that are weights a prefill never runs. It has room for
-  2.81M tokens. Without them, and with a memory share of 0.92, the boot log reads 4.11M.
+### The new one: the store runs full within the hour
 
-**Measured since (default cluster, 80 lanes, 900 s, one run each):** with the pool at 4.12M tokens, early close and early vote (`v-mv27`) the pool is over 90% full in 9% of the
-seconds with a queue instead of 53%, and the prefill puts out 23.7K new tokens/s then instead of 19.9K.
+A model with sliding-window attention can continue a stored prompt only where a stored *window* (2,048 tokens) ends. Each decode's store had 51,200 pages of full KV but only 400 windows. Once the
+windows are taken, old ones are dropped. Their pages stay but are useless.
 
-### The second reason: its stages wait for each other's results
+| Minutes | Requests/s, PP against SP+EP, 80 lanes | Computed tokens a request, PP / SP+EP, 80 lanes | Share of PP's computed tokens that a decode still stored without a window, 80 lanes | The same share, 96 lanes |
+|---|---|---|---|---|
+| 0 to 15 | -0.8% | 5,007 / 5,157 | 1.3% | 1.5% |
+| 15 to 30 | -4.5% | 6,194 / 5,157 | 11.1% | 12.2% |
+| 30 to 45 | -4.9% | 6,048 / 4,443 | 10.1% | 13.6% |
+| 45 to 60 | **-16.7%** | 7,316 / 4,919 | **24.4%** | 19.1% |
 
-Measured on eight runs from two clusters: stages 2, 4 and 6 launch a batch 37 to 64 ms after its input has arrived and their device is free, stages 1, 3, 5 and 7 only 17 to 24 ms. Together
-202 to 261 ms of a trip of about 2 s.
+- **Cached earlier, lost, and computed again:** PP 23% (80 lanes) and 31% (96 lanes) of all computed tokens, SP+EP 5% and 12%. New tokens are the same for both, so it is not the workload.
+- **Two causes, both in how the store is sized.** Our launcher asked for one window per 128 pages, set on 2026-12-22 together with a larger store and never tested alone. And the one device
+  that also holds the draft model set the size for all eight, so the other seven left 13 of their 72 GB unused.
+- **PP's decodes had less RAM for the store than SP+EP's:** 488 against 647 GiB. The pair was not matched in this.
+- **Replaying every push and lookup of both runs through the real store code** (*estimate*, computed tokens against today):
 
-- Results travel back through the stages on their way to the first one. A stage passed a result on one step after it had received it, and stages took turns by even and odd number. So a
-  stage could not launch until an earlier stage had formed the batch after next.
-- Passing results on at once takes the interval between two launches from 280 to 261 ms with the real scheduler loop on CPU (+7.1% launches a second).
-- Smaller, in the same loop: 11% of the launches under load carry only 1,024 tokens, because a long prompt's chunk is cut to make room for requests that memory then refuses (measured).
+  | Store per decode | 96 lanes | 80 lanes |
+  |---|---|---|
+  | Fewer windows, more pages (341 / 54,560) | +14.0% | +13.8% |
+  | 619 windows, 59,424 pages, 600 GiB (draft #14, or #15 at 75 GB) | **-11.2%** | **-11.5%** |
+  | 660 windows, 63,360 pages, 639 GiB, as much RAM as SP+EP (#15 at 80 GB) | -11.7% | -12.6% |
 
-- **Measured since:** passing results on at once cut the later stages' own delay from 8 to 40 ms to 1 to 3 ms a launch. Together with the chunk change it gave +5.1% requests/s on the small
-  pool, but nothing measurable on the large one (-1.3%, one pair, inside the noise): there the first stage waits for a free place in the pipeline.
-
-### The third reason: only eight batches fit in the pipeline
-
-Measured on `v-mv27` and `v-mvc27` while three or more requests queue: seven other batches are in the pipeline at 73% to 80% of the launches, the most the loop allows. Every stage
-computes 64% to 73% of the time. The first stage idles 74 to 84 ms a launch, 48 to 54 ms of it with all places taken.
-
-- `--pp-async-batch-depth 3` should allow ten. It did not, because the last stage held each result back by just as many launches. So the runs of 2026-12-23 that rejected the setting
-  had tested almost nothing: nine other batches in the pipeline at 2% of the launches.
-- With the fix (draft #11), launches a second against today in a replay of measured batches through the real scheduler loop: +12.8% with ten, **+22% with twelve**, +30% to +33% with
-  fifteen.
-- At 80 lanes three or more requests queue only a third of the time with the larger pool. So the gain shows at 96 lanes and more.
-
-### The cache is close to its ceiling
-
-Of the prompt tokens the PP prefill computes with the larger pool, 87% are new to the run and 5% are worded differently by the replay client. Only 6% could still be saved: 2.4% evicted, 2.1%
-being computed by a sibling at that moment, 1.5% without a window to resume from (measured, four runs).
+- **The cache is not where VR200 is ahead.** Its own points find 95.3% to 96.5% of the prompt tokens cached over their hour (its counters, chips plus host; the ceiling is 97%), SP+EP 96.0% to 96.4%, PP 94.6% to
+  95.5%. It is where PP is behind SP+EP: 95.5% instead of 96.4% means a quarter more tokens to compute.
 
 ## 4. How far it is to VR200, in requests
 
-Prompt length differs between runs and distorts tok/s, so this ladder counts requests per chip and second.
+Prompt length differs between runs and distorts tok/s, so this ladder counts requests per chip and second. All measured rows are runs of 45 to 60 minutes.
 
 | | Requests per chip-second | Kind |
 |---|---|---|
-| PP prefill until 2026-12-26, 1P:2D, 80 lanes, p90 190 | 0.245 | measured, four runs |
+| SP+EP, 1P:2D, 96 lanes, p90 184 | 0.251 | measured, `j-94b34f59-a5e4-44b7-83e9` |
+| PP, 1P:2D, 96 lanes, p90 156 | 0.253 | measured, `j-e968f84c-b023-4d54-b5a6` |
+| **PP, 1P:2D, 80 lanes, p90 166** | **0.263** | measured, `j-79bc982e-b9fe-4386-9fa0` |
 | Aggregated, 32 lanes on 4 chips | 0.264 | measured, `j-34ab7828-8c77-454d-aa22` |
-| SP+EP prefill, 1P:1D, 64 lanes, p90 149 | 0.265 | measured, `j-471b8079-9af7-4fc3-aac7` |
-| SP+EP prefill, 1P:2D, 80 lanes, p90 190 | 0.271 | measured, nap run `q-s80b` |
-| **PP prefill with steps 1, 2 and 5 below, 1P:2D, 80 lanes, p90 176** | **0.272** | measured, `v-mv27` `j-6007bf5b-7a95-4e83-8ac0` |
-| PP prefill with steps 1 to 5, 80 lanes, p90 169 | 0.269 | measured, `v-mvc27` `j-d413c3f9-06e0-4a86-8da3` |
-| the same, 96 lanes | 0.27 to 0.30 | *estimate*; one-hour run in progress |
-| the same with step 6, 96 lanes | 0.29 to 0.34 | *estimate* |
+| SP+EP, 1P:1D, 64 lanes, p90 149 | 0.265 | measured, `j-471b8079-9af7-4fc3-aac7` |
+| **SP+EP, 1P:2D, 80 lanes, p90 176** | **0.281** | measured, `j-c08c6724-3f0d-414a-8719` |
+| PP at 80 lanes with the larger store | 0.277 to 0.292 | *estimate* |
+| the same with twelve batches in the pipeline | 0.285 to 0.315 | *estimate* |
 | **VR200's level per dollar at p90 190 / 165 / 149** | **0.326 / 0.343 / 0.355** | its own requests per GPU-second x 1.03 / 3.61, interpolated |
 
-**So at 96 lanes the known steps would put PP 6% to 24% above SP+EP's best 80-lane point, and 2% to 19% short of VR200.** The upper end needs the cache hit rate of 80 lanes. A faster
-prefill also fills the decodes, which lowers p90 from 176 toward 150 to 165, so the estimates compare with 0.343 to 0.355.
+**The same in seconds.** At 80 lanes a conversation's turn takes 25.3 s with PP: 9.4 s to the first token, 5.0 s of answer, 11.0 s of pause that the trace prescribes. VR200's level is 4.1 requests/s on 12
+chips, a turn of 19.4 s. **So the first token has to come after 3.5 s instead of 9.4 s** (*estimate*, answer time unchanged). The decodes have room for it: they would run 20 requests of the 32 they can hold.
 
-VR200's level is 4.1 to 4.3 requests/s on 12 chips. The prefill then has to compute 22K to 25K new tokens/s. SP+EP reaches 21.9K at 100% busy, so it cannot
-get there. PP has shown 30.5K with a filled queue and an unlocked pool (table above): its kernel is fast enough, the engine around it is not. VR200's own points use a pipeline prefill too (4 stages).
+**The kernel is fast enough for that.** 4.1 requests/s at SP+EP's cache rate are 20K new tokens/s. PP has shown 30.5K with a filled queue and an unlocked pool, SP+EP 21.9K at 100% busy. What is missing is a full
+pipeline and, for PP, a cache that lasts the hour. VR200's own points use a pipeline prefill too (4 stages).
 
 ## 5. What can close it, in order
 
-| # | Step | Requests/s at 1P:2D, 80 lanes | State |
+| # | Step | Effect | State |
 |---|---|---|---|
-| 1 | Larger KV pool on the PP prefill: drop the unused draft weights (part of junyanxu's #3106), memory share 0.92. 2.81M → 4.12M tokens | **+6.4% measured**, one pair (estimate was +3% to +6%) | recall check passed |
-| 2 | Early close: hand the KV over while the later stages still compute | +2.9% alone; **1 + 2: +8.5% measured**, one pair | recall check passed |
-| 5 | Early vote: every stage reports its transfer as soon as it ended, so the KV is freed 1.4 s sooner | **1 + 2 + 5: +13.0% measured**, one pair | recall check passed; the candidate for the one-hour runs, `4bdc541b18` |
-| 3, 4 | Results passed on at once; a chunk is cut only for requests that memory admits | **+5.1% measured** on the small pool, -1.3% on top of 1 + 2 + 5 (one pair each) | recall check passed; worth another 7% launches a second under step 6 (replay) |
-| 6 | **Twelve batches in the pipeline instead of eight** (new) | +3% to +8%; at 96 lanes +6% to +12% (*estimates*) | coded, unit-tested, draft #11; static test on TPU planned, then AgentX |
-| 7 | 96 lanes instead of 80 | -2% to +10% on top of steps 1, 2 and 5 (*estimate*; the +11% to +24% written here before counted from the old 80-lane control) | one-hour runs in progress |
-| 8 | **The decode hashes an arriving prompt once, not twice** (new) | up to +1%, and **+2% to +5% P90** (*estimates*) | coded, unit-tested, draft #12 |
-| 9 | Queue bypass for SP+EP too | 0% to +3% (it gave PP +2.0%, measured) | a setting, not run |
-| 10 | Fuller decodes at caps 2 to 6 (p90 250 to 450), through a faster first token | up to +11% to +18% (*estimate*) | follows if PP is used there |
-| 11 | Shorter decode step at 1 to 4 requests (p90 over 530) | +37% to +42% needed | kernel work |
-| | Small ones: a resume window per 32,768 tokens (draft #8), 32 pushes in flight (draft #9) | at most +0.8% and +2.4% of the computed tokens saved | coded, unit-tested, share one cold compile |
+| 1 | **Larger store on the decodes** (draft #14 as a setting, #15 in code) | **+5% to +11% requests/s over an hour** (*estimate*); level with SP+EP at 80 lanes | recall check running; then the 80-lane hour |
+| 2 | **Twelve batches in the pipeline** (draft #11) | **+19% and +21% cold throughput, measured** in fixed tests. AgentX +3% to +8% at 80 lanes, +6% to +12% at 96 (*estimates*) | answers checked in two runs; ready for AgentX |
+| 3 | The decode hashes a prompt once (draft #12) | +2% to +5% P90 (*estimate*) | answers checked; goes with step 2 |
+| 4 | Results passed on at once; chunks cut only for requests that memory admits | +5.1% requests/s on the small pool, -1.3% on the large one (measured, one pair each); 7% more launches a second under step 2 (replay) | recall check passed; after step 2 |
+| 5 | 96 lanes, once steps 1 and 2 are in | today 96 lanes cost 4% to 10% requests/s (measured) | after steps 1 and 2 |
+| 6 | Queue bypass for SP+EP too | 0% to +3% (it gave PP +2.0%, measured) | a setting, not run |
+| 7 | Fuller decodes at caps 2 to 6 (p90 250 to 450), through a faster first token | up to +11% to +18% (*estimate*) | follows if PP is used there |
+| 8 | Shorter decode step at 1 to 4 requests (p90 over 530) | +37% to +42% needed | kernel work |
+| | Small ones: a resume window per 32,768 tokens (draft #8), 32 pushes in flight (draft #9) | at most +0.8% and +2.4% of the computed tokens saved | answers checked; share one cold compile |
 
-More lanes help only as far as the cache hit rate holds (section 6). The gains of step 6 come from two closed-loop models that leave out slower decodes and a lower hit rate.
+Done before: larger KV pool, early close, early vote (+13.0% requests/s and +14.5% tok/s per chip at 80 lanes in 15 minutes, one pair).
 
-**What does not help:** a third decode (model: 23% to 25% fewer requests per chip than two at the same 96 or 112 lanes), a larger pool for SP+EP (its pool is not locked), a packed 4.5-bit KV cache (it changes the model's numbers; withdrawn on 2026-12-19), and letting the decode compute short new parts of a prompt itself (model: first token 0.5 to 1.8 s sooner, but P90 -6% to -25% and no more requests/s, because every such pass stalls the 8 to 10 requests that are decoding).
+**What does not help:** a third decode (model: 23% to 25% fewer requests per chip than two at the same 96 or 112 lanes), a larger chip pool for SP+EP (its pool is not locked), a packed 4.5-bit KV cache (it changes the
+model's numbers), letting the decode compute short new parts of a prompt itself (P90 -6% to -25%, model), another order of dropping windows (at most 1.4%, replay), and moving memory from windows to pages (worse, replay).
 
-**Decisions.** Step 6 falls if launches a second while three or more requests queue rise by less than 10%, or if the recall check at the new depth fails. The older statement that a tenth place in the
-pipeline is worth +1 point came from a model in which the KV pool was the limit. With the larger pool it no longer is.
+**Decisions.** Step 1 falls if requests/s in the last quarter hour at 80 lanes stay under 2.55 (PP now 2.33, SP+EP 2.80). Step 2 falls if launches a second while three or more requests queue rise by less than 10%.
 
 ## 6. What is not certain
 
-- Every measured step above is one pair of runs; the noise between equal runs is about 3% to 4%. The one-hour runs and more pairs have to confirm the sizes.
-- The older estimates rest on a model of the scheduler loop (`repro/pp-handoff/perreq/ringsim.py`), calibrated on four runs. Where a measurement exists that it was not calibrated on:
-
-  | | Model | Measured |
-  |---|---|---|
-  | early close | +2.1% to +3.6% | +2.9% (one pair) |
-  | 9% fewer new tokens a request | +2.6% to +3.3% | +3.1% (four pairs) |
-  | queue bypass | +0.4% to +0.5% | +2.0% (four pairs) |
-  | smaller chunk spread | +0.1% to +0.3% | -3.1% (four pairs, standard error 2.0) |
-  | larger pool, early close and vote | +3.9% to +9.2% | +13.0% (one pair) |
-
-  It undervalues freeing the pool. Use it to rank steps, not to promise sizes.
-- A pool of 4.13M was neutral on 2026-12-22, with the old lockstep hand-off at 1P:1D.
-- Step 6 has run on CPU only. Its recall check at the new depth comes before any AgentX run. Step 8 has not run on TPU either.
-- **PP and SP+EP differed in one more setting than the prefill kernel:** the PP runs had an event trace on that costs their decodes about 1% of their time, the SP+EP runs did not. It counts
-  against PP in every comparison so far.
-- **More lanes need more cache.** At 96 lanes an older PP tree found 93.6% of its prompt tokens in the cache (`nh2d96`), at 80 lanes today's finds 95.0%. That is 28% more new tokens per
-  request. The ranges for 96 lanes assume 0% to 28% more, those for 112 lanes 0% to 50%.
-- **The first 300 s of every run are light load:** about half of the conversations start only then, when the client's cap on idle gaps ends (measured). Compare prefill changes over 300 to 900 s too.
-- The 1P:2D rows of section 4 come from 900 s phases, the 1P:1D and aggregated rows from 45 to 60 minutes. Longer phases have longer prompts.
+- **Each comparison is one pair of runs; equal runs differ by 3% to 4%.** Second pairs at 80 and 40 lanes are running.
+- **15-minute runs flatter PP.** Its store is not full before then: the same tree gave 0.272 requests per chip-second in 15 minutes and 0.263 in an hour. Use an hour for anything that touches the cache.
+- The store replay keeps the pushes of the recorded run, so it is a first-order estimate. It reproduces today's store within 3% to 7% of the computed tokens in the log. Differences of two points between two sizes are noise.
+- The AgentX gains of step 2 come from two closed-loop models that leave out slower decodes and a lower hit rate. Such models have been off by up to 4 points before, in both directions.
+- PP and SP+EP differed in two more settings than the prefill kernel: the store size (section 3), and an event trace on the PP decodes that costs about 1% of their time. Both count against PP.
+- **The first 300 s of every run are light load:** about half of the conversations start only then (measured).
 - The points of a curve come from different clusters and days. Only same-hour pairs carry a percentage between two of our own setups.
 
 ## 7. How to repeat it
@@ -191,4 +181,6 @@ python3 repro/pp-handoff/perreq/satstage.py v-mv27.prefill.gz 09:38:42 09:53:42 
 python3 repro/pp-handoff/perreq/ringhost.py g-d80.prefill.gz 18:35:01 18:50:01 3   # what the first stage's launches wait for, at a given depth
 bash repro/pp-handoff/perreq/ringloop.sh <tree> RUNS=now:1:late,now:5:sent BATCHES=<batches.json>   # launches a second of a deeper loop
 python3 repro/pp-handoff/perreq/kvcauses.py v-mv27                                 # computed prompt tokens by cause
+python3 repro/pp-handoff/perreq/storesize.py h-pp80 12:20:10                       # the decode store: tokens held without a window, and other sizes replayed
+python3 repro/pp-handoff/perreq/static_pool.py <dir> <patched run> <control>...    # does a patched run answer like the runs without the patch?
 ```

@@ -19,8 +19,17 @@ Three drafts target the PP stack in upstream #3020. Eight have dependencies in t
 | [Fork #9](https://github.com/alisachen-google/sglang-torchtpu/pull/9) | 32 pushes to decode DRAM in flight, cheaper proposal rounds | `muse-main-pd-pp-resume-points` | `49d53d6e1e` | 243 |
 | [Fork #10](https://github.com/alisachen-google/sglang-torchtpu/pull/10) | Publish a recalled prefix in the step that settles it | `muse-main-pd-pp-early-vote` | `4802b6a878` | 296 |
 | [Fork #11](https://github.com/alisachen-google/sglang-torchtpu/pull/11) | A deeper loop puts more forwards in the pipeline | `muse-main-pd-pp-relay` | `5ac732a242` | 614 |
+| [Fork #12](https://github.com/alisachen-google/sglang-torchtpu/pull/12) | The decode hashes an arriving prompt once, on the array it already is | `muse-main-pd-pp-early-vote` | `e8e5baca74` | 579 |
+| [Fork #13](https://github.com/alisachen-google/sglang-torchtpu/pull/13) | Share one completion scan between the decode's transfer polls | `muse-main-pd-pp-early-vote` | `a6ce5fea22` | see the PR |
+| [Fork #14](https://github.com/alisachen-google/sglang-torchtpu/pull/14) | Settings for a larger decode store, for hour-long runs (92 GB, 12 pages a window page) | `muse-main-pd-pp-early-vote` | `655b4000fc` | 68 |
+| [Fork #15](https://github.com/alisachen-google/sglang-torchtpu/pull/15) | The decode store sizes itself by the host's budget, with more windows by default. **75 GB here is #14's 92 GB** | `muse-main-pd-pp-early-vote` | `4565f59939` | 507 |
 
-Without a draft: `muse-main-pd-pp-early-vote-ring` @ `21bd3153d3`, the change of #11 on `muse-main-pd-pp-early-vote` (612 passed).
+Without a draft, for runs that need several changes:
+
+| Branch | Head | What is in it | CPU tests passed |
+|---|---|---|---:|
+| `muse-main-pd-pp-early-vote-ring` | `21bd3153d3` | early vote + #11 | 612 |
+| `muse-main-pd-pp-early-vote-ring-hash` | `c73561cf6d` | early vote + #11 + #12 | 579 |
 
 ## 1. New draft PRs (2026-12-26)
 
