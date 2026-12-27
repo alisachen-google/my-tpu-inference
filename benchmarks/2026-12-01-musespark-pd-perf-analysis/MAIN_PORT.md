@@ -19873,3 +19873,8 @@ stage1 shared quota checked immediately before each launch. No pending requests,
 * 19:55:01 UTC s27-stcut-8 d2242093-09a6-46e6-b61a-07667f253896
 
 First two rows1 archives complete. Baseline s27-rowbase-8 vs s27-rowplus-8. Only 19 s of overlap on repeat rounds. One 32,768-token cap in the candidate left six values missing and inflated output throughput. Over 216 responses each, right values 1,119 → 1,120 of 1,296, paired difference +0.077 pp with 95% interval −1.62 to +1.62. 122 identical parsed answers. On all five repeats, total −1.94%, output +66.65%, P90 −15.25%. Dropping the affected round from both gives +8.48%, +1.06%, −3.05% respectively. Sampled TP0 running + transfer + ready peaked at 30 and 31 with just one sample above 30. Hold the pilot until checking the second control and the cut.
+
+### 2026-12-27 19:57 UTC · #24 control and CPU fixture check
+
+* Shared NAP s27-jbase-8 99a45370-ce8c-4610-ac87-e251e014e2ff at 19:55:45 UTC, b541bcecd9. One pending workload in the cohort before uploading the candidate. Wait for zero pending and recheck capacity and identities before continuing with the untouched arms only.
+* Across the three failing CPU suites, 146/146 pass on each of 4bdc541b18, d92e37b865 and 9b0ea9ae69 with temporary test-only corrections. Supply empty result_queue on two mock schedulers and the explicit preserve_write_horizon=False in three mock release expectations (two from fbe4a497d7). No source changes. Original failures retained in the PR.
