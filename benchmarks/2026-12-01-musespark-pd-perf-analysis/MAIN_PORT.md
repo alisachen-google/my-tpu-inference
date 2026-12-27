@@ -19055,3 +19055,28 @@ More pages alone do nothing: fewer evictions free fewer slots.
 **Closed:** evicting conversations with a single request first. They return less often (7% against 62% to 74% after a minute), but in the same replay it saves under 1%. Knowing the future would save 24%.
 
 **For SP+EP:** its decodes also hold one window per 128 pages and lost 7.1M + 2.2M tokens. A larger `hicache_swa_fraction` there may help too; not examined.
+
+### 2026-12-27 13:04 UTC · Forked documents, and a fixed-input test for the larger store
+
+Default CDK forks1, [#8](https://github.com/alisachen-google/sglang-torchtpu/pull/8) on relay followed by [#9](https://github.com/alisachen-google/sglang-torchtpu/pull/9). Matched static prompts and usage, zero request errors, all three released and verified deleted. All 48 forked turns had the same aggregate 67.053% client cache metric on all arms. PP0 admissions and the actual new-token sum differ substantially. See `perreq/forked_static.py`, checks phase lengths and every repeat's aggregate against the PP0 batch log.
+
+| Measure | Base | #8 | #8 + #9 |
+|---|---:|---:|---:|
+| Fork PP0 hit % | 26.763 | 54.062 | 52.101 |
+| Fork tokens computed | 4,657,155 | 2,921,219 | 3,045,891 |
+| Fork total tok/s/chip | 5501.44 | 8090.19 | 7782.30 |
+| Fork P90 tok/s | 549.05 | 533.65 | 577.59 |
+| Fork mean TTFT s | 38.90 | 26.83 | 27.64 |
+| All 120 repeat PP0 batches | 640 | 424 | 443 |
+| Repeat pending-result idle s | 23.40 | 9.87 | 10.36 |
+| Peak pushes in flight | 4 | 4 | 12 |
+| Repeat total tok/s/chip | 12245.03 | 12278.72 | 16813.49 |
+| Repeat P90 tok/s | 177.58 | 169.33 | 169.91 |
+| Repeat cap count | 0 | 1 | 0 |
+| All 144 turns correct values /864 | 741 | 735 | 743 |
+
+#8 reduced compute 37.27% on forks and increased fork throughput 47.06%. Overall repeat throughput +0.28%, P90 −4.65%, TTFT −28.09%. #9 exceeded four pushes on 58 launches but fork throughput fell 3.81%. Repeat throughput +36.93% and P90 +0.34% relative to #8, with one capped turn on #8 taking its final round to 53.3 s vs 5.3 s. Ordinary extensions computed the same 58,942 tokens across all arms. The 95% document-paired accuracy intervals are [−2.66, +1.39] pp for #8 and [−1.27, +3.24] for #9. No conclusion of equivalence.
+
+Submitted the predeclared ring2 default replication at 13:00 UTC after the releases. s27-rdtest-6 j-32d75db1-6b97-4346-ba42, s27-rdref-6 j-5a98a2b0-2213-4461-afe5, s27-rdcopy-6 j-6dbed19b-87ff-4eea-9308. 15 ready hosts, 40 active chips plus 24 new.
+
+**Before size1, shared NAP only if idle.** Three 1P:1D static runs as in forks1 with decode own pool 6. Compare s27-pbase-9 (4bdc541b18 72:16), s27-pmore-9 (same 92:12) and s27-phash-9 (#12 e8e5baca74 92:12). Independently replayed the default full PP96 log and reproduced the 11.2% lower computed tokens estimate. Store unit tests 53 and 54 passed plus two subtests each. Check startup capacity 51,200/400 vs 59,424/619, real successful decode pulls, host reloads, end-to-end answer scores and safety. Static documents should not fill the store, expect no large direct size effect (within 5% if no output caps). This is a correctness gate before examining 96 lanes at full duration. Confirm memory separately as it fills. Use only free shared capacity and do not submit into the reservation.
