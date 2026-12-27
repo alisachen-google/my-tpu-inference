@@ -361,3 +361,7 @@ One matched 1P:2D triple, one hour on the default cluster. Kernel 3adf07f62c, se
 | PP8 92:12 | 35,586.31 | 281.4 | 166.13 | 16.87 |
 
 [Cache sizing #14](https://github.com/alisachen-google/sglang-torchtpu/pull/14) gained 5.92% total and 0.29% P90 over the PP control. Peak decode memory increased 751 → 859 GiB. PP leads SP+EP by 3.56% total but trails by 11.71% P90. The same directions hold in the shared 3,210 seconds. The full pipeline wait is still 498 seconds, and at similar streamed context sizes and concurrent load the decode step takes 1.74 ms longer in PP. See [the log](MAIN_PORT.md) for event counts, the overlapping windows and reproducible diagnostics. This is a single observation. The curve comparison remains open.
+
+### 17:24 UTC · At 40 clients PP8 is close in P90, behind on throughput
+
+One full default-cluster 1P:1D pair with #11 and #12, cap 12. [CDK](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) reports 31,149.17 vs 32,841.73 total tokens/s/chip (PP −5.15%), 206.1 vs 211.8 output tokens/s/chip and 184.25 vs 185.32 P90 (−0.58%). During the common interval total throughput was 2.61% behind. Of 5,402 common turns, PP spent 0.975 s more before the first token and 0.093 s less streaming on average. At matched load decode took 13.21 vs 13.04 ms per step. Queue gaps associated with large arrivals look similar in this pair. Only 16.2 seconds overlapped waits on a full pipeline. See [the experiment record](MAIN_PORT.md) for trace and KV details. Further depth-five runs use the #18 repair.
