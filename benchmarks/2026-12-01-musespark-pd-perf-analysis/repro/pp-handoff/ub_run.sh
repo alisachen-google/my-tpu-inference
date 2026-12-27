@@ -18,6 +18,13 @@ cdkx() {
   for x in ${UB_RX:-}; do kv+=("$x"); done   # UB_RX="K=V K=V": more recipe arguments, e.g. COMPILE_CACHE_SAVE=true
   local f=()
   for x in "${kv[@]}"; do case "$x" in MODEL_STORAGE_CLASS=*|EPHEMERAL_STORAGE=*|TPU_TOPOLOGY=*) ;; *) f+=("$x");; esac; done
+  # On PHX a four-host child Job places all 1P:2D pods on one 2x2x4 slice.
+  if [ "${UB_CLUSTER:-}" = phx ] && [ -n "${UB_HOSTS_PER_SLICE:-}" ]; then
+    case "$UB_HOSTS_PER_SLICE" in
+      1|2|4) f+=("SERVER_PODS_PER_JOB=$UB_HOSTS_PER_SLICE");;
+      *) echo "invalid UB_HOSTS_PER_SLICE" >&2; return 1;;
+    esac
+  fi
   UB_DTREE="${trees[1]:-}" bash "$UB_HERE/ubench_submit.sh" "$UB_NAME" "${trees[0]}" "${f[@]}" 1>&2 && echo "ub:$UB_NAME"
 }
 export -f cdkx

@@ -27,7 +27,7 @@ LINK = "set -e; " + " ".join(
 CC_FROM = os.environ.get("UB_CC_FROM", "")
 RESTORE = r"""
 _cch=$(hostname); _ccj=${_cch%-*}; _ccj=${_ccj##*-}; case "$_ccj" in ''|*[!0-9]*) _ccj=0;; esac
-idx=$(( _ccj * 2 + ${JOB_COMPLETION_INDEX:-${HOSTNAME##*-}} )); ccrole=decode; if [ "$idx" -lt "@NP@" ]; then ccrole=prefill; fi
+idx=$(( _ccj * @HOSTS@ + ${JOB_COMPLETION_INDEX:-${HOSTNAME##*-}} )); ccrole=decode; if [ "$idx" -lt "@NP@" ]; then ccrole=prefill; fi
 cccache=/models/sglang-cache; mkdir -p "$cccache"; cct0=$(date +%s)
 ccmark=$(ls /cc-from/*/sglang-server/sglang-cache-${ccrole}.parts 2>/dev/null | head -1)
 ccparts=""; if [ -n "$ccmark" ]; then ccparts=$(ls "${ccmark%.parts}".tar.* 2>/dev/null | sort); fi
@@ -131,7 +131,9 @@ for rj in sp["replicatedJobs"]:
             if CC_FROM:
                 mounts.append({"name": "cc-from", "mountPath": "/cc-from", "readOnly": True})
                 np_ = next((e.get("value") for e in c["env"] if e["name"] == "NUM_PREFILL"), None) or "1"
-                pre += RESTORE.replace("@FROM@", CC_FROM).replace("@NP@", str(np_))
+                hosts_per_job = int(rj["template"]["spec"].get("parallelism", 1))
+                pre += (RESTORE.replace("@FROM@", CC_FROM).replace("@NP@", str(np_))
+                        .replace("@HOSTS@", str(hosts_per_job)))
         for k, v in MODELS.items():
             args = args.replace(f"gs://cloud-devkit/ckpt/hf/{k}", f"gs://{MODEL_BUCKET}/{v}")
         assert "gs://cloud-devkit" not in args, "unported gs://cloud-devkit reference"

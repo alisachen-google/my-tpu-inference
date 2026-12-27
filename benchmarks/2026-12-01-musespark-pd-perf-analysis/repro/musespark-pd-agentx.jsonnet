@@ -83,11 +83,12 @@ local numDecode = cdk.numVar('NUM_DECODE', 1);
 // 2-host slices (1P:2D is NUM_PREFILL=1 NUM_DECODE=2 IDLE_PODS=1: 16 chips held, 12 serving and reported).
 local numIdle = cdk.numVar('IDLE_PODS', 0);
 local numServerPods = numPrefill + numDecode + numIdle;
-// gsc dynamic sub-slicing takes child Jobs of exactly one 2-host slice, so more than two server pods become
-// several 2-pod child Jobs (owner-launcher path only; the pod count must then be even).
-local podsPerServerJob = if numServerPods > 2 then 2 else numServerPods;
-local serverJobReplicas = if numServerPods > 2 then numServerPods / 2 else 1;
-assert numServerPods <= 2 || numServerPods % 2 == 0 : 'more than two server pods need an even count (and OWNER_LAUNCHER=true)';
+// Each child Job maps to a slice on GSC PHX. Preserve the two-host grouping
+// by default. A four-host Job fits 1P:2D plus one idle pod on one 2x2x4.
+local podsPerServerJob = cdk.numVar('SERVER_PODS_PER_JOB', std.min(2, numServerPods));
+assert std.member([1, 2, 4], podsPerServerJob) && numServerPods > 0 &&
+       numServerPods % podsPerServerJob == 0 : 'SERVER_PODS_PER_JOB must be 1, 2 or 4 and divide the server pod count';
+local serverJobReplicas = numServerPods / podsPerServerJob;
 local routerPolicy = cdk.var('ROUTER_POLICY', 'random');
 local routerSessionHeader = cdk.var('ROUTER_SESSION_HEADER', '');
 // ROUTER_KIND=gateway launches the image's own router (no mini-lb) with ROUTER_PREFILL_POLICY / ROUTER_DECODE_POLICY
@@ -744,9 +745,8 @@ local kvValidateOnly = cdk.boolVar('KV_VALIDATE_ONLY', false);
 local ownerServerScript = agentx.fill(
   |||
     set -x
-    # More than two server pods run as several 2-pod child Jobs (gsc slices are two hosts): the pod's index over
-    # the whole JobSet is its child Job's index (from the hostname <jobset>-<job>-<jobidx>-<podidx>) times 2 plus
-    # its completion index. With one child Job this is the completion index.
+    # The global index is the child Job index from the hostname times its
+    # parallelism plus the local completion index. See the router URLs below.
     _h=$(hostname); _j=${_h%-*}; _j=${_j##*-}; case "$_j" in ''|*[!0-9]*) _j=0;; esac
     GIDX=$(( _j * @SLICE@ + ${JOB_COMPLETION_INDEX:?} ))
     if [ "${GIDX:?}" -ge "$(( ${NUM_PREFILL:?} + ${NUM_DECODE:?} ))" ]; then
