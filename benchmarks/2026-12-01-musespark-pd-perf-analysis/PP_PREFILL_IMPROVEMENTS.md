@@ -300,3 +300,9 @@ The early vote and larger KV pool on `4bdc541b18` still trail SP+EP on both **to
 | Default 1P:2D 96 | 32,160 vs 33,393 (−3.69%) | 155.60 vs 184.42 (−15.63%) | 18.65 vs 20.75 s |
 
 At 96 lanes PP completed 0.51% more turns but served 4.18% fewer tokens per turn. On 562 common 400K+ turns PP computed 14,395 uncached tokens per turn vs 8,042 and took 24.20 s to first token vs 15.97 s. A lower overall mean TTFT masks that penalty on long turns. On stage 0 an eighth outstanding result coincided with 467 of 977 idle seconds in matched spans, compared with 129 of 2,492 at 40 lanes. Test a deeper pipeline under load, and measure decode gaps separately at both loads. The 80-lane clients did not overlap after a restart. See the [engineering log](MAIN_PORT.md) for traces, pilot results and job IDs.
+
+### 12:57 UTC · Reuse at 96 lanes
+
+The full 96-lane replay makes retention important again. Of 101 common turns where PP missed over 65,536 more tokens, 85 had the equivalent source prefix in a completed request at least 120 s earlier. For 51 there is a host eviction and a decoder eviction since the last store of the same first 1,024 tokens. They account for 10.11M of 17.38M gross extra tokens. A shared beginning can name different branches. At 40 lanes PP computed slightly fewer prompt tokens in total on common turns. Measure a change to retention on the full high-load run, and check the low-load latency separately.
+
+The first fixed-input depth-5 check of #11 on the relay tree put 12 batches in flight and improved cold throughput 18.58%, but repeat throughput fell 74.80% with two capped generations. Correct final values fell from 748 to 729 of 864. Hold #11 for replication. The table of estimates above predates the TPU validation.
