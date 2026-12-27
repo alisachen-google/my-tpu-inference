@@ -19273,3 +19273,16 @@ Verified the successful client n7mvt by remote profile file size and measurement
 
 - The PP80 replacement recorded 11,409/11,409 successes, 35,169.13 total and 276.8 output tokens/s/serving chip, P90 166.41 and 9.47s mean TTFT. Service on stage 0 was 61.0% of the aligned span. The all-stage join covers 13,705 of 14,384 launches. Perfetto matched all 14,384 first/last pairs, zero ordering or depth violations, 529.56s idle while a return was pending. In the narrower contiguous subset in slot_pressure, 384.59s of 792.98s idle were at depth eight. Do not add these estimates.
 - Result to release mean 0.74s, P90 1.33s. Only 8% of time with at least five queued had ≥90% locked KV. Recomputed despite Full held without a window by the asked decode, binned by PP0 admission time, 1.3%, 10.1%, 11.0% and 24.3%. 92:12 projects −11.5% on the store replay. The update on #14 distinguishes the observed control from this estimate.
+
+### 2026-12-27 13:49 UTC · Time alignment and the next full comparison
+
+`perreq/common_clock.py` prints a sensitivity check restricted to simultaneous UTC intervals between the first profiling start and the earlier one-hour cutoff. Throughput counts completions, and P90 uses positive per-user rates of requests started in that interval. The script checks site, serving revision and concurrency, rejecting the first 80-lane comparison for lack of overlap. Always use the full client result as the score. Removing non-overlap on the clock introduces a difference in trace position and cache age.
+
+| Lanes | Common seconds | Total tok/s/chip SP → PP | Output tok/s/chip | P90 | Mean TTFT s |
+|---|---:|---:|---:|---:|---:|
+| West8 40 | 3422.65 | 32483.52 → 31490.81 | 213.59 → 208.00 | 161.23 → 155.09 | 1.628 → 2.636 |
+| Default 96 | 3268.89 | 32816.34 → 33572.25 | 254.56 → 267.28 | 183.52 → 154.75 | 21.612 → 19.904 |
+
+At 96 lanes, throughput crosses zero relative change (+2.30% in this window vs −3.69% official). P90 remains −15.68% here. This is not a frontier win. West8 f27-80-2 began profiling at 13:45:43 and 13:48:03. Check both its full score and this diagnostic. In a separate PP80 stress replay with 122 aborted writes, 3,489 matches, 2,684,496 Full and 27,912 SWA ids checked, #15 at 75:12 gave the same counts as #14 at 92:12.
+
+**Before launch.** After size1 and only if the larger pool passes, run default at 96 clients for one hour with all three arms on 4bdc541b18, bf16, 1P:2D, prefill cap 16 and decode cap 12, bypass 3, offload event trace off for all. f27-spep96-2, f27-pp96-2 (92:12), plus f27-pp96-3 (72:16) when all twelve hosts fit. Compare the new PP point against SP+EP and the other PP point separately. Predict 8–14% fewer computed tokens/request vs the latter, +5 to +11% requests/s with P90 within 3%, monitor per-decode non-evictable peak against 880 GiB. If work falls by 8% without a 2% speedup, check the decode limit. With offer tracing disabled the primary work check is PP0 admissions and client uncached tokens. Direct missing-window attribution is available only on traced runs. Keep any such diagnostic separate.
