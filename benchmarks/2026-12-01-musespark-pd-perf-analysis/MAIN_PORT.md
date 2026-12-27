@@ -18179,7 +18179,8 @@ per dollar, 8% to 121% ahead of GB300, and level with or ahead of aggregated.
 **Code:** `muse-main-pd-pp-mem` @ `2759857869` = `muse-main-pd-pp-next` + the pruning part of junyanxu's #3106, unchanged, with its 16 tests. The related suites fail in the same 35 places on
 this branch and on its base (missing packages on the VM and older failures); nothing new fails.
 
-**Queueing model (*estimate*, `perreq/poolqueue.py`):** closed loop driven by the requests of `b-ctl1` to `b-ctl4`. Control: 2.70 to 2.74 requests/s against 2.85 to 2.90 measured, 5.6 to 5.9
+**Queueing model (*estimate*, `perreq/poolqueue.py`, more lanes: `perreq/poollanes.py`):** closed loop driven by the requests of `b-ctl1` to `b-ctl4`. Control: 2.72 requests/s against 2.93 measured over
+0 to 900 s, 2.47 against 2.54 over 60 to 600 s, 5.6 to 5.9
 rows a decode against 5.4 to 5.7, mean TTFT 12.0 to 14.1 s against 10.1 to 10.9. It gets the bypass wrong (-1% to -6%, measured +2.0%), so it ranks, it does not promise.
 
 | Against today at 80 lanes | Requests/s |
@@ -18187,10 +18188,17 @@ rows a decode against 5.4 to 5.7, mean TTFT 12.0 to 14.1 s against 10.1 to 10.9.
 | pool 4.15M, 80 lanes | +3% to +12% |
 | pool 4.15M, 96 lanes, 0% to 15% more new tokens a request | +9% to +21% |
 | the same with 30% more new tokens | +4% to +10% |
+| today's pool, 96 lanes, 0% to 15% more new tokens a request | -9% to +6% |
 | today's pool, 120 lanes | -8% to 0% |
-| early close alone | 0% to +3% (from the latency split I had estimated +4% to +8%) |
-| pool, early close and early vote, 96 lanes | +21% to +28% |
-| third decode, today's pool, 80 lanes | -2% to 0% |
+| early close alone | -2% to +3% (from the latency split I had estimated +4% to +8%) |
+| early close and early vote, today's pool, 80 lanes | +5% to +15% |
+| the same at 96 lanes, 0% to 15% more new tokens a request | +11% to +23% |
+| pool, early close and early vote, 80 lanes | +5% to +18% |
+| pool, early close and early vote, 96 lanes, 0% to 15% more new tokens a request | +21% to +28% |
+| third decode, today's pool, 80 lanes | -5% to 0% |
+
+The early vote and the larger pool relieve the same lock: each is worth about the same alone, together less than the sum. The early vote needs no extra memory, so it is the fallback
+if share 0.92 runs out of memory.
 
 **Next (not run):** `wave1227d.sh`: recall check, then `ctl`, `mem` (80 lanes), `ml` (96 lanes). If the early-close wave has not started, `"ctl mem ec em"` answers both questions in one wave.
 Prediction, falsifier and what to read in the boot log: handoff, section 10, step 0.
@@ -18198,6 +18206,7 @@ Prediction, falsifier and what to read in the boot log: handoff, section 10, ste
 **My mistake: four runs launched by accident, 03:58 to 04:01 UTC.** To check that a dry render had submitted nothing I ran `cnap.sh`, which I took for a kubectl wrapper. It is the launch loop
 of 2026-12-25 and takes no notice of its arguments. It submitted `c-ctl11`, `c-cov11`, `c-ctl12` and `c-cov12` on nap. Stopped at 04:00:50, the four JobSets deleted at 04:01:50.
 - **Damage to others:** the queue took back quota it had lent, so four running or admitted workloads of other people were evicted: three cdk jobs (2 h 42 min, 2 h 30 min and 15 min of run time
-  lost) and one 64-chip ubench job (at most about 10 min). All were admitted again by 04:04, from the start.
+  lost) and one 64-chip ubench job (at most about 10 min; it had been failing to start since 03:24, with two start-up timeouts before ours). All were running or starting again by
+  04:06, from the start. At 04:07:28 another ubench run, not ours and not caused by ours, evicted the same four again; at 04:23 they were waiting in the queue.
 - **Our data:** the stored results of these four names from 2026-12-25 are untouched; only their code archives were replaced by copies of the same commits.
 - **Since then:** every launcher on this VM refuses to submit while the file `NO_LAUNCH` exists; the loop is renamed `launch_loop_c_nap.sh`; two new traps in the handoff.

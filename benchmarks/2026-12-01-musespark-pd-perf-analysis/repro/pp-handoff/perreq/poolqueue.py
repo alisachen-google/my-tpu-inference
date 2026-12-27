@@ -1,4 +1,4 @@
-"""poolqueue.py <name>[,<name>...] [arm ...]: a queueing model of the PP8 prefill with its KV pool and the two decodes behind it, driven by a run's own requests.
+"""poolqueue.py <name>[,<name>...]: a queueing model of the PP8 prefill with its KV pool and the two decodes behind it, driven by a run's own requests.
 It answers one question: what do a larger KV pool and a shorter hold of finished requests do to requests/s at 80 lanes? Closed loop: a request starts
 when the request before it in its conversation (as seen in the run) has ended, plus the client's own pause. Metric: requests finished between T0 and T.
 A faster arm runs out of recorded turns near the end, which makes the gains over the whole phase too small and never too large. Compare arms; the levels are only as good as the calibration row says.
@@ -8,6 +8,7 @@ Model (numbers measured on our runs unless marked *):
   queue           longest prompt first; a head that does not fit the pool blocks the rest; bypass: 3 smaller ones, 25% of the head's need
   pool            a request locks its whole prompt from admission until HOLD s after its result came back
   hand-over       the decode starts HAND s after the result came back; bootstrap 0.9 s before the queue
+  (start it in the folder that holds <name>.jsonl; more lanes: poollanes.py)
   decode          2 engines, cap 16, conversation stays on its engine, tok/s a row by rows running (measured table)"""
 import json,sys,heapq,collections,statistics as st
 STEP=lambda rows,nxp: .0165+10.3e-6*rows+1.59e-10*nxp
@@ -126,10 +127,10 @@ if __name__=='__main__':
     names=sys.argv[1].split(','); D=[load(n) for n in names]
     ARMS=[('today, no bypass',dict(pool=2807040,hold=1.92,hand=2.2)),('today + bypass',dict(pool=2807040,hold=1.92,hand=2.2,byp=3)),
       ('+ pool 3.33M (share 0.93)',dict(pool=3330000,hold=1.92,hand=2.2,byp=3)),('+ pool 3.73M (draft weights dropped)',dict(pool=3730000,hold=1.92,hand=2.2,byp=3)),
-      ('+ pool 4.36M (dropped, 0.93)',dict(pool=4360000,hold=1.92,hand=2.2,byp=3)),('+ pool 4.78M (dropped, 0.95)',dict(pool=4780000,hold=1.92,hand=2.2,byp=3)),
+      ('+ pool 4.15M (dropped, 0.92)',dict(pool=4150000,hold=1.92,hand=2.2,byp=3)),('+ pool 4.78M (dropped, 0.95)',dict(pool=4780000,hold=1.92,hand=2.2,byp=3)),
       ('+ pool without limit',dict(pool=10**9,hold=1.92,hand=2.2,byp=3)),('early close only',dict(pool=2807040,hold=1.92,hand=.4,byp=3)),
-      ('early close + early vote',dict(pool=2807040,hold=.4,hand=.4,byp=3)),('early close, pool 4.36M',dict(pool=4360000,hold=1.92,hand=.4,byp=3)),
-      ('early close + early vote, pool 4.36M',dict(pool=4360000,hold=.4,hand=.4,byp=3))]
+      ('early close + early vote',dict(pool=2807040,hold=.4,hand=.4,byp=3)),('early close, pool 4.15M',dict(pool=4150000,hold=1.92,hand=.4,byp=3)),
+      ('early close + early vote, pool 4.15M',dict(pool=4150000,hold=.4,hand=.4,byp=3))]
     base=None; print('| arm | requests/s | against today + bypass | mean TTFT | 5 or more queued | of which pool over 90% locked | tokens a launch | rows a decode | decode at its cap |\n|'+'---|'*9)
     ref=[sim(R,**ARMS[1][1]) for R in D]
     for nm,kw in ARMS:

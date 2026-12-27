@@ -80,9 +80,10 @@ Prompt length differs between runs and distorts tok/s, so this ladder counts req
 | SP+EP prefill, 1P:2D, 80 lanes, p90 190 | 0.271 | measured, nap run `q-s80b` |
 | PP prefill, 1P:2D, 96 lanes, pool of 4.15M tokens | 0.27 to 0.30 | *estimate* |
 | the same with early close and early vote | 0.30 to 0.31 | *estimate* |
-| **VR200's level per dollar at p90 165 / 149** | **0.343 / 0.354** | interpolated |
+| **VR200's level per dollar at p90 190 / 165 / 149** | **0.326 / 0.343 / 0.355** | its own requests per GPU-second x 1.03 / 3.61, interpolated |
 
-**So the known steps would put PP 10% to 15% above SP+EP's best, and still 10% to 15% short of VR200.**
+**So the known steps would put PP 10% to 15% above SP+EP's best, and still 10% to 15% short of VR200.** (A faster prefill fills the decodes, which lowers p90 from 190 toward
+150 to 165, so the estimate rows compare with 0.343 to 0.355.)
 
 VR200's level is 4.1 to 4.3 requests/s on 12 chips. The prefill then has to compute 22K to 25K new tokens/s. SP+EP reaches 21.9K at 100% busy, so it cannot
 get there. PP has shown 30.5K with a filled queue and an unlocked pool (table above): its kernel is fast enough, the engine around it is not. VR200's own points use a pipeline prefill too (4 stages).
@@ -92,13 +93,13 @@ get there. PP has shown 30.5K with a filled queue and an unlocked pool (table ab
 | # | Step | Helps at | Expected (all *estimates*) | State |
 |---|---|---|---|---|
 | 1 | **Larger KV pool on the PP prefill:** drop the unused draft weights (part of junyanxu's #3106) and raise the static memory share from 0.90 to 0.92. 2.81M → 4.15M tokens | 1P:2D | +3% to +12% requests/s at 80 lanes, +9% to +21% at 96 | code `muse-main-pd-pp-mem` @ `2759857869`, unit tests pass; `wave1227d.sh` ready, **not run** |
-| 2 | Early close: hand the KV over while the later stages still compute | 1P:2D, first token | 0% to +8% | ready (`wave1227c.sh`), not run |
-| 3 | Early vote: a stage frees its KV once its own transfer has ended | 1P:2D | with 1 and 2 at 96 lanes +21% to +28% over today | idea, not coded |
+| 2 | Early close: hand the KV over while the later stages still compute | 1P:2D, first token | -2% to +3% in the model, +4% to +8% from the split of the first-token time | ready (`wave1227c.sh`), not run |
+| 3 | Early vote: a stage frees its KV once its own transfer has ended | 1P:2D | with 2 but without 1: +5% to +15% at 80 lanes; with 1 and 2 at 96 lanes: +21% to +28%. It relieves the same lock as step 1, so the gains do not add up | idea, not coded |
 | 4 | Queue bypass for SP+EP too | every 1P:2D point | 0% to +3% (it gave PP +2.0%, measured) | a setting, not run |
 | 5 | Fuller decodes at caps 2 to 6, through a faster first token | p90 250 to 450 | up to +11% to +18% | follows from 1 to 3 if PP is used there |
 | 6 | Shorter decode step at 1 to 4 requests | p90 over 530 | +37% to +42% needed | kernel work |
 
-**What does not help:** more lanes with today's pool (model), a third decode at 80 lanes (model: no gain), a larger pool for SP+EP (its pool is not locked), and a
+**What does not help:** more lanes with today's pool (model: no clear gain at 96, -8% to 0% at 120), a third decode at 80 lanes (model: no gain), a larger pool for SP+EP (its pool is not locked), and a
 packed 4.5-bit KV cache (it changes the model's numbers; withdrawn on 2026-12-19).
 
 **First decision after step 1:** if `mem` gains less than 1% over at least four pairs, the lock is a symptom and steps 1 and 3 fall; the work goes back to the time a
@@ -124,4 +125,5 @@ python3 repro/gapfig.py muse.json spep.rows pp.rows agg.rows out.png  # the figu
 python3 repro/pp-handoff/poolsize.py                                  # the pool per stage and memory share
 python3 repro/pp-handoff/perreq/lockfill.py w-ctl80                   # section 3, needs the collected log of the run
 python3 repro/pp-handoff/perreq/poolqueue.py b-ctl1,b-ctl2,b-ctl3,b-ctl4   # the queueing model, needs the per-request files
+python3 repro/pp-handoff/perreq/poollanes.py b-ctl1,b-ctl2,b-ctl3,b-ctl4   # the same for 96 and 120 lanes and more new tokens a request
 ```
