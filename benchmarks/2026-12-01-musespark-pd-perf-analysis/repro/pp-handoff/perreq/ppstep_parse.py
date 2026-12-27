@@ -15,7 +15,10 @@ n = 0; lastdev_t = 0.0
 for l in gzip.open(f, 'rt', errors='ignore'):
     n += 1
     # a line can hold a progress bar followed by an I line; find the I part
-    i = l.find('I1223 ')
+    i = -1
+    if 'Executables' in l and 'tpu_pjrt_client.cc' in l:
+        stamp = re.search(r'I\d{4} ', l)
+        if stamp: i = stamp.start()
     if i >= 0 and 'Executables' in l:
         m = rx.match(l[i:])
         if m:
