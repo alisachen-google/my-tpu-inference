@@ -90,3 +90,7 @@ One TPU7x 1P:1D cohort, eight serving chips per client. Two instances of e8e5bac
 * All 144 cached lengths agreed. Repeat prefill work was 4,716,097 / 4,716,097 / 4,716,098 tokens. Successful long pulls 5 / 5 / 4, no failed pulls or stage store evictions. In 147 patch offers, 37 missed at the first page. Trace depths imply 27,604 of 74,257 complete pages did not need hashing. Idle time while the eighth previous forward was outstanding on repeats was 23.60 / 23.68 / 23.54 s.
 
 The trace and CPU checks have not identified an incorrect KV match. A replication with independent controls and direct checks of retrieved content is needed before attributing the score change to lookup semantics or accepting the patch.
+
+### Which requests used the stage store?
+
+Matched each successful stage pull to its PP0 admission by room, verified all 24 prompt lengths against the client in each round, then included every same-length request as a possible match. All 14 pulls across the three arms occurred in round 5. The union of possible pull recipients scored 75 / 74 / 74 out of 84 values in control A / patch / control B. The other 130 requests scored 676 / 649 / 657 out of 780. In round 3 alone, before any such pull, the scores were 123 / 115 / 121 out of 144 without truncation. A wrong page returned by a stage pull cannot explain that earlier difference. Scheduling effects, other cache paths and between-run variability remain possible. Keep the hold.
