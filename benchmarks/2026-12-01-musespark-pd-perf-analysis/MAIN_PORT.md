@@ -19189,3 +19189,17 @@ Added `perreq/store_integrity.py f27-pp96-1` (same input variables as storesize)
 | 4565f59939 | 72:12 host | 8 | 127 | 3463 | 2294327 | 27704 | 364564 |
 
 With HOST_SIZE=1 on #15, 75:12 matched all the counts on 92:12 in both modes. This checks the store given the projected one-host layout. It cannot validate cross-rank agreement on the layout, TPU copy contents or model accuracy. Use the runtime checks too. Do not pass 92 to #15.
+
+### 2026-12-27 13:34 UTC · Combined static results, and a same-budget #15 check
+
+West8 combo1 on fixed long inputs. All 3 × 144 requests passed transport and input checks, no PP0 consistency alerts. All three archived and verified deleted. The live and archived scores matched. Actual first-stage launch depths were 8, 10 and 12 without an overrun. Base on 4bdc541b18, others #11 plus #12 on c73561cf6d. The combined effect cannot be assigned to either PR individually.
+
+| Setting | Cold total tok/s/chip | P90 | TTFT s | Repeat total tok/s/chip | P90 | TTFT s | Correct /864 | Caps | 120K+ host reloads |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Base | 4261.02 | 704.57 | 49.71 | 78181.21 | 170.40 | 2.69 | 743 | 0 | 90 |
+| Depth 3 | 4626.77 | 642.13 | 46.53 | 16780.91 | 164.95 | 2.69 | 733 | 2 | 95 |
+| Depth 5 | 5158.41 | 622.02 | 41.86 | 80835.28 | 174.10 | 2.66 | 748 | 0 | 92 |
+
+At depth 5 vs base, cold +21.06% throughput and −11.72% P90. Repeat +3.40% throughput and +2.17% P90. Document-paired correctness change +0.58 pp [−0.46, +1.62]. Mean stage 0 device service hardly changed (175.7, 176.0 and 176.2 ms), but service fraction climbed 72.5% → 79.3% → 87.6%. Perfetto idle with oldest result outstanding 18.840 → 10.838 → 2.879 seconds. Of 383 launches at depth 5, 279 had 11–12 in flight. Keep depth 5 for the next candidate pending the independent ring2 comparison.
+
+Next, static only on West8 while the other site warms up. The shared NAP queue had no free nominal quota. After local unit checks compare s27-href-7 (4bdc541b18 72:16) with s27-hauto-7 (4565f59939 72:12 host) and s27-hwide-7 (4565f59939 75:12 host), same inputs as size1. Check 51200/400, 57024/594, 59424/619 at startup, respectively. Neither new setting exceeds the 600 GiB pool projection. Same-prompt check for #15, predict less than 5% change in cold throughput and repeat P90 in absence of caps. Reject any failed registration, bad recall, wrong pool size, alert, or material unexplained answer loss. No #15 serving arm before separate verification.
