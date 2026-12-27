@@ -2,6 +2,20 @@
 
 State of 2026-12-27, against `sgl-project/sglang-torchtpu` main `b502d91fa4`. Covers both prefills (SP+EP and PP8). A commit counts as published if it, or a commit with the same title, is on the fork `alisachen-google/sglang-torchtpu`.
 
+## PP8 draft PRs opened on 2026-12-27
+
+Three drafts target the PP stack in upstream #3020. Four have dependencies in this fork and target the branch immediately before the change. Each draft distinguishes the size of the opportunity from a measured gain. CPU counts apply to the selected suites on that branch. The combined branch also had eight skips.
+
+| Review | Change | Base branch | Head | CPU tests passed |
+|---|---|---|---|---:|
+| [Upstream #3172](https://github.com/sgl-project/sglang-torchtpu/pull/3172) | Overlap the first prefill launch with receipt of the oldest host result | `musespark_submission_v3` | `7ae34dbebe` | 74 |
+| [Upstream #3173](https://github.com/sgl-project/sglang-torchtpu/pull/3173) | Relay the host result immediately on a buffered pipeline | `musespark_submission_v3` | `21f4c34c19` | 72 |
+| [Upstream #3174](https://github.com/sgl-project/sglang-torchtpu/pull/3174) | Wait for the draft KV write before closing the final share | `musespark_submission_v3` | `8323e2df3a` | 103 |
+| [Fork #4](https://github.com/alisachen-google/sglang-torchtpu/pull/4) | Re-offer a branch taken back during its push | `muse-main-pd-pp-rt-cov` | `9d3f3e788f` | 115 |
+| [Fork #5](https://github.com/alisachen-google/sglang-torchtpu/pull/5) | Vote early on completed transfers after checking page and metadata agreement | `muse-main-pd-pp-mem` | `494b02dfbd` | 135 |
+| [Fork #6](https://github.com/alisachen-google/sglang-torchtpu/pull/6) | Only reserve chunk space that requests can use | `muse-main-pd-pp-early-vote` | `a2f13ab3a4` | 149 |
+| [Fork #7](https://github.com/alisachen-google/sglang-torchtpu/pull/7) | First-stage overlap on top of immediate relay | `muse-main-pd-pp-relay` | `defa13a64b` | 686 |
+
 ## 1. New draft PRs (2026-12-26)
 
 | PR | What | Commits | Unit tests on the branch | Overlaps open PRs by others |

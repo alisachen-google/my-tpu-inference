@@ -18413,3 +18413,23 @@ Rechecked the earlier default CDK pilots with `perreq/steady_window.py`. From 30
 | 80, e-ec27 | 3.408 | 35,944 | −13.8% | 95.43% | 206.27 | +15.3% | 10.89 |
 
 At 80 lanes and five or more queued, the solitary 1,024-token continuation signature appears in 184/1,556 control launches (11.8%) and 77/1,494 early-close launches (5.2%). These span 10.2% and 5.8% of the corresponding intervals. The larger pool and early release could reduce the opportunity for chunk scheduling alone. Test it in each pair. The earlier streaming caveat applies here as well.
+
+### 2026-12-27 08:09 UTC · Static A/B tests for each draft, and a separate AgentX test for #3172
+
+[Draft index, bases and selected tests](CODE_LIST.md). All seven drafts are open. The combined serving commit `defa13a64b` shares the immediate relay with `327c418677` and overlaps the first launch only when the output slot is empty and the buffered transport has space. With and without a free slot, the multistage CPU test preserved order and output lifetimes. In a separate stress test each stage ran 59 forwards at buffer depths 1, 2 and 3 with exactly 413 activation sends per run. The 686 passing CPU tests include the corrected multistage fixture, which now sets TP size and the routed-expert field.
+
+**Static protocol before launch.** Prioritize `ref` vs `ret` on the next four free four-chip hosts. Compare within the same cluster and wave. 1P:1D, PP8, 8 active chips, decode cap 16, bf16 draft, greedy sampling. The client checks both dataset files against fixed checksums at revision `3101c7d5072418e28b9008a6636bde82a006892c`. Score the 1,319 five-shot GSM8K questions at concurrency 40, and 24 seeded 130K documents in six growing rounds of 100 extra pairs, with six answers per request. Score the final text separately from the historical last-1,200-character rule that also includes reasoning. Keep the first cold round separate. A short warmup is excluded. Report throughput per active chip, positive-rate coverage, lower-decile per-user speed, TTFT, failures, truncation, matched answer changes and accuracy deltas. No prompt or output text in the client telemetry.
+
+| Draft | Before → after | Prediction and falsifier |
+|---|---|---|
+| upstream #3172 | ref → ret | Only the scheduling patch changes. Look for overlap with PP7, check PP1 for transferred wait. A model predicts a small gain under load. |
+| fork #5 | ref → vote | Earlier release when early close succeeds. Watch for result-to-release above 1 s and mismatched pages. |
+| fork #6 | vote → fit | Fewer solitary 1,024-token continuations under pressure. No claim if the control never cuts a chunk. |
+| upstream #3173 | fit → relay | Earlier downstream launches. Check each stage on matching sizes. |
+| fork #7 | relay → both | Marginal gain above relay, possibly hidden by variability. Check exact output order. |
+| upstream #3174 | nofence → fence | Check draft acceptance and correctness with early close on. An isolated wait can cost time. |
+| fork #4 | pre → back | Fewer recomputes when pushes race with take-back. Check event counters, actual pushes and pulls. |
+
+First five rows use 2M prefill tokens, 80 GB of host cache per rank, early close, queue bypass 3, retained weights and 24 long prompts in flight. Fence pair uses the parent before bypass was introduced. Take-back pair uses the earlier pressure recipe with a 1M pool, 12 GB host cache, no early close and eight long prompts in flight. Both pairs keep all other settings equal within the pair. Where adjacent changes share a control, the serving files match exactly apart from the specified change. Require zero errors, examine per-question regressions and any lower score, and require actual path coverage. A single noisy score or a non-significant difference cannot prove accuracy equivalence.
+
+**AgentX #3172.** Separately compare `d2fe5c0d55` and `263ac4e891` after the 130K correctness check, preferably 1P:2D with 80 lanes. Their only difference has the same stable patch ID as upstream draft #3172. Both use normal pool, retained weights, no early close, bypass 3, 900 s plus drain. The rendered 80-lane environment is identical. Prediction +0.6% to +0.7% requests/s from the replay, with a possible increase in PP1 wait. Report a loss too. Use a 40-lane 1P:1D pair if capacity only fits four hosts. No cross-workload comparison. Kernel paths checked equal to #3020 at `3adf07f62c`.
