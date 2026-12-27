@@ -23,7 +23,7 @@ def report(duration, groups):
     for group in groups:
         revision, members = group.split('=')
         for name in members.split(','):
-            m = re.fullmatch(r'[fmx]27-(?:pp|spep)(40|80|96)-[0-9]+', name)
+            m = re.fullmatch(r'[fmxy]27-(?:pp|spep)(40|80|96)-[0-9]+', name)
             if not m or name in arms:
                 raise ValueError(name)
             row, = [r for r in ledger if r[0] == name]
