@@ -19927,3 +19927,19 @@ All four CDK metric reports matched all nine exported values and the tag and add
 ### 20:35 UTC · Recovery and pressure checks
 
 The cohort still had pending work at the last successful check. Close join1 to the submitted control and main treatment. The more aggressive stress setting was never uploaded. Perreq/static_join_rows.py counts each TP0 observation by running count when the ready queue is nonempty in complete seconds of each measured static phase. If #24 does not actually constrain running streams in this pair, require a separate mechanism check before a pilot. After recovery the conditional h27 test can follow the submitted pair under its original capacity and timing constraints. Leave the remaining tests in order. No changes to cluster permissions.
+
+### 20:40 UTC · Recheck the decode tail on all cores
+
+Perreq/core_spread.py takes a running cap followed by SP and PP names. It reuses the rank_critical.py reader. Verified byte-identical rank_critical.py results before and after the refactor on the z27 cap-10 pair. Restrict to full TP0 samples after 180 s on the shared clock, with ≥15 dflash2 steps per second on each core. Match the modal seven-operation pattern across all eight cores. Require previous and next dflash2 completions each to span at most 3 ms. Count >4 ms across stride completions with no requirement that a particular core be slow. Selection by complete steps can omit the most extreme events. Frequencies are conditional on the full batch. Only compare horizontally within one pair.
+
+| Pair | Cap | SP+EP events / retained | PP8 events / retained | PP8 also over 4 ms at first unquant | PP8 final two within 1 ms on same chip |
+|---|---:|---:|---:|---:|---:|
+| y27 suffix 1, actual 80 | 12 | 15/7719 | 125/13965 | 91 | 61 |
+| y27 suffix 2, actual 80 | 10 | 84/32466 | 417/40321 | 291 | 203 |
+| z27 suffix 1, 96 | 12 | 102/23675 | 521/46152 | 313 | 210 |
+| z27 suffix 2, 96 | 10 | 44/44308 | 867/57300 | 550 | 378 |
+| f27-96-4 full hour, 96 | 12 | 285/65918 | 2558/165082 | 325 | 412 |
+
+At z27 cap 10, match each spread event to the median duration of at least ten low-spread steps in the same decoder-second. 863 of 867 PP events have a reference and contribute 7,995 ms above that median, around 0.14 ms per retained step. SP+EP contributes 565 ms over 44 events, 0.013 ms per retained step. This is descriptive, with a different selection than the 0.468 ms matched service gap. Removing all such delays alone may be insufficient. The dflash2 boundaries are synchronized by construction and the completion timestamps include callback latency. A PP transfer cause remains unproven. Updated #21 and #23 with baseline exposure.
+
+Built and locally checked two four-way 80-client manifests for #23 and #24, both at cap 12. For #23 vary only the decode host staging budget, 96 vs 64 GiB, with the current 32 MiB copy limit. For #24 use the same 9b0ea9ae69 on both sides, comparing the default to a 2M input budget with a ten-stream floor. Each has both prefill implementations. Both are local plans only, pending static verification, online validation, prediction, source check and spare capacity.

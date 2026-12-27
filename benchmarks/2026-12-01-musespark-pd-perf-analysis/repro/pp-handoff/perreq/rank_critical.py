@@ -23,7 +23,7 @@ CHRONO = (b'unquant_', b'spec_ops_L839', b'dflash_L1386', b'spec_ops_L267',
 LABELS = ('target', 'reorg', 'spec', 'index', 'stride', 'draft', 'next')
 
 
-def read(args):
+def read_cores(args):
     name, role, cap, a, b = args
     prev, ends = {}, {}
     ops, steps = defaultdict(list), defaultdict(list)
@@ -63,6 +63,12 @@ def read(args):
                 ops[d] = []
             prev[d] = t
     assert len(steps) == 8
+    return steps, batches, raw
+
+
+def read(args):
+    name, role, cap, a, b = args
+    steps, batches, raw = read_cores(args)
     order = sorted(steps)
     anchor = order[0]
     times = {k: [r[0] for r in v] for k,v in steps.items()}
