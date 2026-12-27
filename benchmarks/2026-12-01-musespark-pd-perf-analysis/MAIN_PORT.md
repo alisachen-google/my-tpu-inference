@@ -19129,3 +19129,17 @@ Round 1 ran with 11 to 12 batches in the pipeline. Rounds 2 to 6 use the KV that
 - **The 16 was my choice, and it was never tested alone.** The screen of 2026-12-22 (`npst`) raised the store from 50 to 62 GB and the ratio from 10 to 16 in one step, ran 25 minutes at 64 lanes, and gained. I kept both. The tree's own recipe still says 10, for the reason seen again now: "the windows were all taken with 71% of the pages used".
 - Since that screen a push also brings the window where the turn before ended, so a branch needs more window slots than it did then.
 - **The prefills are matched:** both kernels hold 13.67M tokens of Full KV in host RAM. Only the decode stores differ.
+
+### 2026-12-27 13:16 UTC · Static drain1, and a second 40-lane hour
+
+All three default CDK 1P:1D long tests archived, released and verified deleted. Same 24 documents and five follow-ups each, 130K initial prompts. Real generation. All 144 requests per arm succeeded. Includes capped answers. The shared scan marker was present. [Draft #13](https://github.com/alisachen-google/sglang-torchtpu/pull/13) now includes both positive and negative results.
+
+| Arm | Cold total tok/s/chip | Cold P90 | Repeat total tok/s/chip | Repeat P90 | Repeat mean TTFT s | 120K+ host loads | Correct /864 | 32K caps |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| s27-old-8 | 4224.60 | 699.47 | 65601.11 | 214.36 | 3.55 | 120 | 753 | 0 |
+| s27-drain-8 #13 | 4254.95 | 692.71 | 26236.04 | 218.51 | 3.23 | 114 | 748 | 1 |
+| s27-hash-8 #12 | 4216.49 | 618.19 | 24894.86 | 178.33 | 3.28 | 116 | 746 | 1 |
+
+#13 last round took 53.51s vs 5.44s. #12 first repeat took 52.90s vs 6.42s. Generated repeat tokens 29969 / 61336 / 63357. This prevents an isolated estimate of cost per step. Even on the three repeat rounds without caps across all arms, device gaps under 2 ms fell 0.620 → 0.263 / 0.265 ms per verify while 2–300 ms gaps rose 0.565 → 0.855 / 0.691 ms. No rollout. For the 96-lane size replay count only the canonical files where multiple dated snapshots exist. This leaves 1232 + 1268 pushes. [Draft #14](https://github.com/alisachen-google/sglang-torchtpu/pull/14) captures the isolated 92:12 configuration and footprint test. The replay projects an 11.2% reduction in computed tokens. This is a hypothesis pending a measured test.
+
+Next predeclared full comparison f27-40-2 on default CDK, 1P:1D, 40 lanes, 3600s, both arms 4bdc541b18, bf16, decode cap 12, prefill cap 16, event trace off, 3 skips. Original PP store 72:16. Kernel comparison with 3adf07f62c clean. Expect PP8 within 8% of SP+EP on total throughput and within 5% on P90. At low pressure test whether queueing on decode hides any improvement in PP at lower cap. A throughput gap above 8% with equal useful decode rates and low recomputation directs work to pipeline bubbles. Treat this as a new paired point, never infer the isolated effect of cap from a different cluster or hour.

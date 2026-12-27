@@ -55,6 +55,10 @@ class Run:
         for v in self.sessions.values(): v.sort()
         self.calls, unknown = [], {}
         for path in sorted(glob.glob(stall + ".decode*.gz")):
+            # Archived .first.gz and .latest.gz are snapshots of the same
+            # role. Replay the canonical merged file only, once per decoder.
+            if not re.fullmatch(r"\.decode[0-9]*\.gz", path[len(stall):]):
+                continue
             calls = []
             for t, ev, k in trace_lines(path, "TP0"):
                 if ev == "store_offer" and "landing_pages" in k: calls.append(("offer", k["room"], int(k["stored_pages"]), int(k["resumable_pages"])))
