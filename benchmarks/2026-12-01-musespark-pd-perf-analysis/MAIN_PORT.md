@@ -18773,3 +18773,32 @@ So on AgentX at 80 lanes with the large pool expect under 1% requests/s from #8 
 | `v-mvc27`, all | +3.5 to +16.1% | +11.6% (inside) |
 
 The model undervalued releasing the KV sooner. Still open: +11 to +24% for 96 lanes against 80, on the large pool.
+
+### 2026-12-27 11:40 UTC · Static reruns, first observed #4 takebacks under a controlled delay, and the 96-lane pipeline
+
+Same device family and 1P:1D on West8 within each row. 24 fixed 130K documents × 6 rounds with six scored values per response. Real speculative acceptance. Throughput counts input and generated tokens per second per serving chip. Each row is a single pair and the output lengths differ. Longer budgets used the original reasoning setting.
+
+| Change | Cold throughput | Cold P90 | Repeat throughput | Repeat P90 | Correct values / 864 | Complete / 144 |
+|---|---:|---:|---:|---:|---:|---:|
+| #3174, 32K | 4,184.63 → 3,350.52 | 391.18 → 400.81 | 5,325.60 → 5,107.19 | 168.00 → 167.88 | 698 → 699 | 130 → 130 |
+| Fork #4, 32K | 4,168.06 → 4,102.71 | 408.91 → 382.45 | 5,657.72 → 5,125.10 | 242.97 → 231.54 | 724 → 734 | 135 → 133 |
+| Fork #4, 8K with fixed delays, scored requests only | 4,017.90 → 4,166.93 | 414.60 → 412.76 | 9,399.08 → 9,348.94 | 200.93 → 195.47 | 670 → 656 | 123 → 122 |
+
+#3174 cold launch service on PP0 stayed near 176 ms, waiting with a pending result 18.85 → 18.80 s. 20.4% more generated tokens on the treatment. 87 and 105 host reloads. No evidence of an end-to-end gain. #4 saw zero takebacks on the longer output test, 119 host reloads per side and 23.2% more repeat tokens generated on the treatment. In the delayed run all eight stages recorded 0 → 12 takebacks, 163 → 176 completed PP0 stores. 161 → 159 host reloads, 78 → 80 HBM hits. Mean PP0 result to release fell 0.54 → 0.45 s, p90 1.18 → 0.90 s, mean TTFT fell 21.6%. Including primer traffic the total token rate fell 0.61%. Neither client objective improved. Delayed score delta −1.62 pp, paired document interval [−10.07, +6.71]. No stage ordering or consistency alerts. All three pairs missed the 137 complete target. Keep investigating. PR bodies updated.
+
+All six West8 jobs archived, deleted and confirmed Deleted. Records in table order are
+
+- `s27-nofence-3` `j-2e0bacbe-e419-4aa6-8b57` `196b32848e`
+- `s27-fence-3` `j-5982c88a-a44a-419c-9809` `e77de8beb8`
+- `s27-pre-3` `j-44d46126-6898-4682-a5c3` `78a004e306`
+- `s27-back-3` `j-b3b2a047-64ab-4073-80ca` `9d3f3e788f`
+- `s27-pre-4` `j-7f0e22d1-d42d-4493-984f` `78a004e306`
+- `s27-back-4` `j-46189d2a-4497-4a3b-94ec` `9d3f3e788f`
+
+At 11:31 UTC submitted the planned pair for fork #10 on West8, 16 chips on five unallocated hosts. Control s27-old-5 j-d67bf062-25df-48e2-99b9 and patch s27-publish-5 j-c33c231c-1ddc-41b2-8fda. The pair is pending. The four arms for #11 have priority on eight free hosts. Latest checked #3020 is 3adf07f62c. No repeated submission.
+
+Non-CDK NAP exports raw PJRT in the server logs without the CDK trace. Added perreq/pjrt_intervals.py to create labeled prefill forward intervals. For each core match executable starts and completions in FIFO order. Clip interval start to the prior executable completion on that core. Keep the time queued separately. Comparing every Muse and unquant forward with the CDK export on s27-pre-3 and s27-nofence-3 matched counts, core, executable and both timestamps exactly at microsecond precision for 5,080 + 4,600 events. These are PJRT intervals with input waits, not hardware counters. No inferred decode time. On live timelines allow an unfinished tail only beyond the measured range with a full common prefix in stage order.
+
+Live diagnostics, not dashboard points. Age 300–1300 s in the 96-lane CDK run. Device forward fraction across PP stages 70.4%, SP+EP 93.5%. 3,561 PP0 launches, zero ordering errors, 1,120 with an earlier result still pending when the prior local forward finished. 162.55 s idle before that result, no ninth forward in flight. At queue ≥3, 3,144 launches, 79 ms idle per launch, about 41 ms waiting on PP7 completion, 25 ms on PP7 launch and 12 ms after both. 3,489 PP0 rows. Mean launch to result 2.76 s, result to release 0.76 s, p90 release 1.31 s. In the West8 40-lane run at ages 300–840 s that earlier-result wait accounted for 24.82 s in 540 s. Prioritize the higher load for the depth test.
+
+Within the 96-lane comparison the sampled engine counters gave 3.53 vs 3.10 decode completions/s, 20.0 vs 48.1% effective tokens from device, 74.9 vs 47.5% from host, transfer metric mean 1,101 vs 819 ms. The decode transfer gauge includes pending prefills after destination setup. Per decoder the PP test averaged 19.5 in the transfer queue and 9.7 running. Different samples near each endpoint. Wait for full client scores and replicated comparisons.
