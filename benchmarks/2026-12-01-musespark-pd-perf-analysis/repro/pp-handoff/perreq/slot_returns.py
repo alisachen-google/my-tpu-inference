@@ -1,9 +1,11 @@
 """PP8 depth 1: does stage 0 run out of work before the oldest batch returns?
 
-Run with the same arguments as stagewait.py. Requires PPFORM diagnostics.
+Run with the same arguments as stagewait.py. Append --device-only for runs
+without PPFORM. In that case in-flight counts are from device events alone.
 Gaps measure absence of forward work on the stage-0 track. The overlap with
 the tail of a previous batch is not a causal estimate of recoverable time.
 """
+import bisect
 import collections
 import contextlib
 import gzip
@@ -12,6 +14,7 @@ from pathlib import Path
 import re
 import runpy
 import statistics as st
+import sys
 
 
 def read_host(trace):
@@ -28,9 +31,42 @@ def read_host(trace):
     return launches
 
 
+def device_gaps(trace):
+    """Count launches preceding the next last-stage completion in positive gaps."""
+    first, last = trace["ORDER"][0], trace["ORDER"][-1]
+    start = sorted(trace["al"][first][k][0] for k in trace["R"])
+    end = sorted(trace["al"][last][k][1] for k in trace["R"])
+    groups = collections.defaultdict(list)
+    for k in trace["R"]:
+        previous = trace["prev"][first][k]
+        launch = trace["al"][first][k][0]
+        if launch <= previous:
+            continue
+        finished = bisect.bisect_right(end, previous)
+        if finished == len(end):
+            continue
+        depth = bisect.bisect_right(start, previous) - finished
+        gap = launch - previous
+        overlap = min(launch, end[finished]) - previous if depth > 0 else 0
+        lag = launch - end[finished]
+        groups[depth].append((gap, overlap, lag))
+    print("depth | gaps | gap s | overlap s | before | within 20ms | median lag ms")
+    for depth, rows in sorted(groups.items()):
+        gaps, overlaps, lags = zip(*rows)
+        print(depth, len(rows), round(sum(gaps), 2), round(sum(overlaps), 2),
+              sum(lag < 0 for lag in lags), sum(0 <= lag <= 0.02 for lag in lags),
+              round(st.median(lags) * 1000, 1), sep=" | ")
+
+
 def main():
     with contextlib.redirect_stdout(io.StringIO()):
         trace = runpy.run_path(str(Path(__file__).with_name("stagewait.py")))
+    if "--device-only" in sys.argv[4:]:
+        expected = sum(trace["A"] <= event[0] for _, event in trace["src"])
+        if not expected or len(trace["R"]) != expected:
+            raise ValueError("Device-only depth counts require a complete eight-stage match")
+        device_gaps(trace)
+        return
     order, aligned, prev = (trace[k] for k in ("ORDER", "al", "prev"))
     first, last = order[0], order[-1]
     keys = trace["R"]
