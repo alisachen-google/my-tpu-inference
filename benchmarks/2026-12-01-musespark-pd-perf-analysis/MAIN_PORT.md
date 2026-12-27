@@ -18657,3 +18657,54 @@ Verify #10 on TPU with one change only, PP8 1P:1D 8 chips, bypass 3, early close
 In parallel prepare two more isolated static pairs for fork drafts [#8](https://github.com/alisachen-google/sglang-torchtpu/pull/8) and [#9](https://github.com/alisachen-google/sglang-torchtpu/pull/9). `327c418677` → `fbe4a497d7` → `49d53d6e1e`. Use a three-arm comparison with the same tree in the middle. PP8 1P:1D, 8 chips, early close, 1M chip cap, 18 GB host, 24 concurrent prompts. 24 long documents × 6 rounds. Rounds 3 and 5 branch from the original document at items 12,000 and 18,000 with new suffixes and corresponding gold labels. Rounds 2, 4 and 6 extend the preceding input. Checked all 48 forks and all 72 extensions. Measure the fork and continuation turns separately. Check resume points, missing windows, actual concurrent pushes over four, evictions, declined pushes and late or failed pulls. Expect fewer computed tokens on the fork turns from #8, potential for up to 10% repeat throughput gain. For #9 expect 0–5% repeat throughput gain and within 5% P90. Unchanged replay work or no extra overlapping pushes would weaken attribution. Both require the same real-answer and safety checks before AgentX.
 
 Four full default-CDK runs are measuring. PP80 start 11:02:15 UTC, SP+EP80 11:05:25, PP96 11:06:35, SP+EP96 11:12:06. In 730 recent PP80 release rows at 11:08–11:11, mean launch to result 2,584 ms, result to release 563 ms. The PP96 early check averaged 267 ms to release over 328 rows. No new final point yet.
+
+### 2026-12-27 11:15 UTC · `--pp-async-batch-depth 3` does not put ten batches in the pipeline: use the fixed trees for the depth check
+
+**For the depth 1 against 3 check announced at 10:57: do not run it on `4bdc541b18`. There the setting does not give ten batches in flight.** The loop needs a small fix, on two branches:
+
+| Branch (fork) | Commit | Is |
+|---|---|---|
+| `muse-main-pd-pp-early-vote-ring` | `21bd3153d3` | `4bdc541b18` + the fix. For the check as planned: this tree at depth 1 against depth 3 or 5 |
+| `muse-main-pd-pp-ring` | `5ac732a242` | relay tree `327c418677` + the fix |
+
+At depth 1 both behave as their base. The change is in `python/sglang/srt` only, so the compile archive of the base still fits at depth 1.
+
+**Cause (code).** In its iteration n the last stage launches batch n and then sends the results of batch n − depth (`_pp_pd_send_deferred_output(next_first_rank_mb_id)`). The first stage needs the results of batch n − (7 + depth) before it launches batch n, and the last stage sends those in its iteration n − 7. So launch n of the first stage always waits for *launch n − 7 of the last stage*, at every depth. A larger depth only moved the wait from "batch n − 8 is done" to "batch n − 7 is launched on the last stage", which is nearly the same moment. The fix sends the results of the previous launch at any depth, as depth 1 already does.
+
+**Evidence (measured, `perreq/ringhost.py`), launches of the first stage with 3 or more requests queued:**
+
+| Run | Depth | 0 to 15 ms after launch n − 7 on the last stage | 0 to 15 ms after batch n − (7 + depth) is done | Median time after that batch | Batches ahead of a launch: 7, 8, 9 |
+|---|---:|---:|---:|---:|---|
+| `q-kb80m` | 1 | 11% | 30% | 114 ms | 71%, 1%, 0 |
+| `v-mv27` | 1 | 16% | 44% | 41 ms | 80%, 0, 0 |
+| `v-mvc27` (relay) | 1 | 4% | 48% | 19 ms | 73%, 1%, 0 |
+| `q-kb80d3` | 3 | 39% | 0% (none within 50 ms) | 599 ms | 39%, 32%, 2% |
+| `g-d80` | 3 | 48% | 0% (none within 50 ms) | 569 ms | 38%, 35%, 2% |
+
+At depth 3 the last stage had finished the batch the first stage was waiting for more than half a second earlier (median). The setting did add one batch in a third of the launches, because the last stage's host launches a batch before its device is done with the one before. Nine ahead, which depth 3 promises, happened in 2%. So a check for "more than 8 forwards outstanding" can pass on the old loop. A better one: `satstage.py <log> <start> <end> 3 10` must show 9 batches ahead of most launches at depth 3 (11 at depth 5), and `ringhost.py <log> <start> <end> <depth>` must no longer show launches bunched 0 to 15 ms after launch n − 7.
+
+So the depth 3 runs of 2026-12-23 rejected a setting that did not do what it says.
+
+**What the fix gives (CPU replay of 460 measured batches through the real loop, `perreq/ringloop.py`; launches a second against depth 1):**
+
+| Depth | Batches in the pipeline | Launches a second, with relay | Without relay |
+|---:|---:|---:|---:|
+| 3, old loop | 8, sometimes 9 | +9.4% | +5.4% |
+| 3, fixed | 10 | +13.7% | +13.6% |
+| 5, fixed | 12 | **+23.6%** | +23.5% |
+| 8, fixed | 15 | +32.8% | not run |
+
+In the two real depth 3 runs the launch interval while requests queued was 287 and 283 ms against 307 (+7% and +8% launches a second), close to the replay of the old loop without the relay, which those runs did not have. Replaying the measured queues of `v-mvc27`, `v-mv27` and others slot by slot (`perreq/ringdepth.py`) gives +9 to +13% for ten and +16 to +22% for twelve.
+
+**Expected throughput (*estimate*, two closed-loop models, decode slowdown and a lower hit rate not included):** depth 5 fixed gives +3 to +8% requests/s at 80 lanes and +6 to +12% at 96, depth 3 fixed +2 to +4% and +6 to +7%. At 80 lanes three or more requests wait only a third of the time with the larger pool, so 96 lanes shows more. Your own estimate for depth 3 (+0.6 to +3.0% at 80, +3.4% at 96) agrees with this.
+
+**Costs to watch.**
+- `pool_configurator.py` reserves 2 × (stages + depth) chunks for the sliding-window pool: 80K fewer chip tokens at depth 3 (measured: 2,807,040 to 2,727,168), so about 160K or 3.9% of the large pool at depth 5 (*estimate*). The new pool shape also means one cold compile.
+- Results are processed 2 or 4 iterations later (about 0.5 or 1 s under load). The early vote runs meanwhile, so result to release (0.50 to 0.65 s now) should hardly change.
+- The request cap of 32 is enough for depth 5 (about 1.9 new sequences a launch × 12 = 23). Depth 8 needs 48.
+
+**Proposed arm:** `PAXA="--pp-async-batch-depth 5"` on the fixed tree, after the 130K recall check at that depth, at 96 and 80 lanes. It fails if launches a second while three or more requests queue rise by less than 10%.
+
+**Checks so far:** new tests for the slot that is sent and for the number of forwards in the pipeline (depth 1, 2, 3 → 7, 8, 9 ahead of the last stage's launch). The old loop fails them at depth 2 and 3. On `muse-main-pd-pp-ring` the 29 test files that touch the pipeline loops give the same failures as the base (6 failures from the test environment, 614 passed). **Not run on TPU.** The comment in `sglang_tpu/tpu_platform.py` that calls depths above 1 slower dates from the old loop; it stays for now, because an edit there would change the compile key.
+
+**Please keep the relay arm (`mvc`).** Its −2.6% against `mv` is one pair at 80 lanes, inside the 4% run-to-run noise. Decode steps cost the same at equal load (6.37 against 6.39 ms), and later stages now launch 1 to 3 ms after their input instead of 8 to 40 ms. I found no mechanism for a loss.
