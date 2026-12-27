@@ -19,22 +19,12 @@ from decoder_gaps import BATCH, EXE, sec
 from steady_window import samples
 
 
-def windows(name):
-    assert not Path('stall', name + '.decode2.gz').exists()
-    a, b = map(sec, Path('stall', name + '.collect.txt').read_text().split()[2:5:2])
-    assert b - a >= 3599
+def intervals(name, role, a, b):
     rows = defaultdict(list)
     bins = defaultdict(Counter)
-    for opened, done, _, prompt, _, ttft, _ in samples(name):
-        start = opened / 1e9 % 86400 + ttft
-        end = done / 1e9 % 86400
-        for s in range(int(start), math.ceil(end)):
-            part = min(s + 1, end) - max(s, start)
-            bins[s]['streams'] += part
-            bins[s]['tokens'] += part * prompt / 1e6
     prev = tag = None
     empty = pos = 0
-    with gzip.open('stall/' + name + '.decode.gz') as f:
+    with gzip.open('stall/' + name + '.' + role + '.gz') as f:
         for line in f:
             if b'Decode batch' in line and b' TP0 ' in line[:55] and line.startswith(b'[20'):
                 if m := BATCH.search(line):
@@ -67,6 +57,21 @@ def windows(name):
                 if empty > 5:
                     v['long_gap'] += empty
             prev, empty = t, 0
+    return rows, bins
+
+
+def windows(name):
+    assert not Path('stall', name + '.decode2.gz').exists()
+    a, b = map(sec, Path('stall', name + '.collect.txt').read_text().split()[2:5:2])
+    assert b - a >= 3599
+    rows, bins = intervals(name, 'decode', a, b)
+    for opened, done, _, prompt, _, ttft, _ in samples(name):
+        start = opened / 1e9 % 86400 + ttft
+        end = done / 1e9 % 86400
+        for s in range(int(start), math.ceil(end)):
+            part = min(s + 1, end) - max(s, start)
+            bins[s]['streams'] += part
+            bins[s]['tokens'] += part * prompt / 1e6
     groups = defaultdict(Counter)
     for s, v in bins.items():
         if not (a + 300 <= s < a + 3500 and s in rows and v['steps'] >= 15):

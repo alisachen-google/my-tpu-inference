@@ -349,3 +349,15 @@ The West8 f27-pp80-3 attempt stalled before profiling. With a matching receive r
 ### 15:44 UTC · The pipeline can fill twelve slots
 
 [Static fork tests](PP8_STATIC_RESULTS.md) have 383 cold and 641 repeat batches per arm. In 373 of the 383 cold starts at depth five the device already had more than eight batches in flight including the new launch. Cold throughput increased 21.63% with #11 and #12, with a 20.18% P90 loss. After excluding one entire round with a capped control response in a secondary check, repeat throughput and P90 improved 14.61% and 7.20%, with 12 fewer correct values out of 576. Keep the progress and accuracy checks for #18 before using this path on AgentX.
+
+### 16:53 UTC · Higher throughput at 96, interactivity still behind
+
+One matched 1P:2D triple, one hour on the default cluster. Kernel 3adf07f62c, serving code 4bdc541b18, decode cap 12, bf16. [One-hour dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641).
+
+| Prefill and decode store | Total tok/s/chip | Output tok/s/chip | P90 tok/s | Mean TTFT s |
+|---|---:|---:|---:|---:|
+| SP+EP | 34,361.79 | 259.5 | 188.16 | 22.15 |
+| PP8 72:16 | 33,598.80 | 266.2 | 165.65 | 20.21 |
+| PP8 92:12 | 35,586.31 | 281.4 | 166.13 | 16.87 |
+
+[Cache sizing #14](https://github.com/alisachen-google/sglang-torchtpu/pull/14) gained 5.92% total and 0.29% P90 over the PP control. Peak decode memory increased 751 → 859 GiB. PP leads SP+EP by 3.56% total but trails by 11.71% P90. The same directions hold in the shared 3,210 seconds. The full pipeline wait is still 498 seconds, and at similar streamed context sizes and concurrent load the decode step takes 1.74 ms longer in PP. See [the log](MAIN_PORT.md) for event counts, the overlapping windows and reproducible diagnostics. This is a single observation. The curve comparison remains open.
