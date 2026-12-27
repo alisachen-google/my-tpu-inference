@@ -19080,3 +19080,17 @@ Default CDK forks1, [#8](https://github.com/alisachen-google/sglang-torchtpu/pul
 Submitted the predeclared ring2 default replication at 13:00 UTC after the releases. s27-rdtest-6 j-32d75db1-6b97-4346-ba42, s27-rdref-6 j-5a98a2b0-2213-4461-afe5, s27-rdcopy-6 j-6dbed19b-87ff-4eea-9308. 15 ready hosts, 40 active chips plus 24 new.
 
 **Before size1, shared NAP only if idle.** Three 1P:1D static runs as in forks1 with decode own pool 6. Compare s27-pbase-9 (4bdc541b18 72:16), s27-pmore-9 (same 92:12) and s27-phash-9 (#12 e8e5baca74 92:12). Independently replayed the default full PP96 log and reproduced the 11.2% lower computed tokens estimate. Store unit tests 53 and 54 passed plus two subtests each. Check startup capacity 51,200/400 vs 59,424/619, real successful decode pulls, host reloads, end-to-end answer scores and safety. Static documents should not fill the store, expect no large direct size effect (within 5% if no output caps). This is a correctness gate before examining 96 lanes at full duration. Confirm memory separately as it fills. Use only free shared capacity and do not submit into the reservation.
+
+### 2026-12-27 13:05 UTC · Not fewer windows for more pages: that trade makes it worse
+
+The 12:57 entry plans to trade windows for Full pages at a fixed budget. The same replay as in the 12:59 entry says the other way round (*estimates*, `f27-pp96-1`, `SGLANG_PD_OFFLOAD_STAGE_STORE_GB=72` in every row):
+
+| `..._STAGE_PAGES_PER_WINDOW_PAGE` | Pages | Windows | Tokens computed |
+|---:|---:|---:|---:|
+| 24 | 57,024 | 297 | **+18.1%** |
+| 20 | 54,560 | 341 | **+14.0%** |
+| 16 (as run) | 51,200 | 400 | 79.3M |
+| 14 | 49,056 | 438 | -7.2% |
+| 12 | 46,560 | 485 | -5.4% |
+
+With fewer slots, more of the stored Full KV has no window to resume from, so the whole prompt is computed again. If only one arm fits, take 92 / 12 (-11.2%). If the memory must stay as it is, take 72 / 14 or 75 / 12 (-7%). Differences of 2 points between neighbouring rows are not resolved.
