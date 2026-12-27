@@ -136,8 +136,10 @@ The serving engine is a fork of SGLang for TPU: upstream `sgl-project/sglang-tor
 | Directory | Branch @ commit | What it is |
 |---|---|---|
 | `wt-pd-pprtcov` | `muse-main-pd-pp-rt-cov` @ `ded96a5168` | **the pinned best tree** (`BEST_TREE`), used for PP and SP+EP |
-| `wt-pd-ppnext` | `muse-main-pd-pp-next` @ `7f1c394795` | pinned + early close with a draft-write fence + queue bypass (#3104) + push-race fix. Recall check passed. The bypass alone gained 2.0% in AgentX; early close has no AgentX run yet |
-| `wt-pd-ppmem` | `muse-main-pd-pp-mem` @ `2759857869` | `wt-pd-ppnext` + the last stage drops the draft weights a prefill never runs (part of #3106): room for a KV pool of about 4.15M tokens instead of 2.81M. Unit tests pass; **recall check and AgentX owed** |
+| `wt-pd-ppnext` | `muse-main-pd-pp-next` @ `7f1c394795` | pinned + early close with a draft-write fence + queue bypass (#3104) + push-race fix. Recall check passed. The bypass alone gained 2.0% in AgentX; early close +2.9% in one pair |
+| `wt-pd-ppmem` | `muse-main-pd-pp-mem` @ `2759857869` | `wt-pd-ppnext` + the last stage drops the draft weights a prefill never runs (part of #3106): room for a KV pool of 4.11M tokens instead of 2.81M. Unit tests and recall check pass; AgentX under way |
+| `wt-pd-ppev` | `muse-main-pd-pp-early-vote` @ `4bdc541b18` | `wt-pd-ppmem` + early vote: with early close every stage reports its transfer as soon as it has ended, the KV is freed about 1.4 s sooner. Unit tests pass; **recall check owed** |
+| `wt-pd-pprelay` | `muse-main-pd-pp-relay` @ `327c418677` | `wt-pd-ppev` + two fixes of the scheduler loop: results are passed on at once, and a prompt's chunk is cut only for requests that memory admits. **The newest candidate.** Unit tests pass; **recall check, then AgentX** (section 10) |
 | `wt-pd-ppla` | `muse-main-pd-pp-load-ahead` @ `64495494bb` | the pinned tree of 2026-12-24 + load-ahead |
 | `wt-pd-ppfd` | `muse-main-pd-pp-formdiag` @ `bcf7cc9c00` | the pinned tree of 2026-12-24 + diagnostic lines (measurement only) |
 
@@ -389,7 +391,11 @@ empty. Same run, stretches with 5 or more requests queued (measured, `perreq/loc
 | 80% to 90% | 88 s | 5,837 | 18.5K |
 | over 90% | 183 s | 4,255 | 12.9K |
 
-One stage sets the pool for all eight: the last one, which also holds the draft model. 7.70 GiB of that are weights a prefill never runs. Section 10, step 0 removes them.
+One stage sets the pool for all eight: the last one, which also holds the draft model. 7.70 GiB of that are weights a prefill never runs. `wt-pd-ppmem` removes them.
+
+**A second cause: the stages wait for each other's results** (measured on eight runs, nap and cdk). Stages 2, 4 and 6 launch 37 to 64 ms after their input and their device are ready, the
+others 17 to 24 ms; together 202 to 261 ms a batch. A result on its way back to stage 0 used to wait one loop step on every stage. `wt-pd-pprelay` passes it on at once: +7.1% launches
+a second with the real loop on CPU. Details: `MAIN_PORT.md`, 2026-12-27, "Why the stages launch late".
 
 ### 8.3 The changes: adopted, being tested, rejected
 
@@ -397,8 +403,11 @@ One stage sets the pool for all eight: the last one, which also holds the draft 
 |---|---|---|
 | Recall time estimate | +3.1% (four pairs, se 1.1) | adopted 2026-12-25 |
 | Covered-offer drop | +1.6% (15 pairs, se 1.0) | adopted 2026-12-25 |
-| **Larger KV pool:** drop the unused draft weights (part of #3106), static memory share 0.92 | +3% to +12% at 80 lanes, +9% to +21% at 96 (*estimate*, queueing model) | unit tests pass; **recall check, then AgentX** (section 10) |
-| **Early close** (junyanxu's #3112, that part) + our draft-write fence `e77de8beb8` | +4% to +8% (*estimate*); +4.1% on 2026-12-06 on an older tree | unit tests and recall check pass; **AgentX is next** |
+| **Results passed on at once** `327c418677` | +4% to +5% (*estimate*) | unit tests pass; **recall check, then AgentX** (section 10) |
+| **Chunk cut only for requests memory admits** `a2f13ab3a4` | +1% to +2% (*estimate*) | same branch |
+| **Early vote** `26d83f8364` | +1 to +4 points on top of early close, 0 to 1 with the larger pool (*estimate*) | same branch |
+| **Larger KV pool:** drop the unused draft weights (part of #3106), static memory share 0.92 | +3% to +6% at 80 lanes (*estimate*) | unit tests and recall check pass; AgentX running (`m-mem27`) |
+| **Early close** (junyanxu's #3112, that part) + our draft-write fence `e77de8beb8` | +2.9% (one pair), +4.1% on 2026-12-06 on an older tree | unit tests and recall check pass; more pairs owed |
 | Queue bypass (junyanxu's #3104), 3 skips | +2.0% (four pairs, se 0.5) | adopted 2026-12-27: `M_BYP=3` in both arms of new comparisons. SP+EP has not run with it |
 | Push-race fix `a9818d1af3` | none expected (correct accounting) | unit tests and recall check pass |
 | Load-ahead `64495494bb` | up to about +5% (*estimate*) | **not cleared:** two recall checks had 0 failures but used it 3 times each |
@@ -435,38 +444,37 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
 
 ## 10. What to do next
 
-**State, 2026-12-27 04:30 UTC.** The first VM launches nothing any more; it prepared steps 0 and 1. Which waves are still open is in `MAIN_PORT.md` and your `jobs22.txt`.
+**State, 2026-12-27 07:40 UTC.** The first VM launches nothing any more; it analyses and prepares code. Done by the launching agent: the recall check of the larger pool (passed), one
+early-close pair (+2.9%). Running: `m-ctl27`, `m-mem27`, `m-em27` and the one-decode pair. Which waves are open is in `MAIN_PORT.md` and your `jobs22.txt`.
 
-0. **The larger KV pool.** Recall check first (two runs of 8 chips on a cdk cluster), then AgentX. Render before you submit; every file must print "bad 0":
+0. **Recall check of the newest branch** (8 chips on a cdk cluster). The early vote frees KV up to 1.4 s sooner, so this comes before any AgentX run with `v` in its name:
    ```bash
+   cd ~/my-tpu-inference && git pull && bash handoff/setup_new_vm.sh               # adds wt-pd-ppev and wt-pd-pprelay; launches nothing
    cd /mnt/disks/scratch/alisachen/ubench-muse
-   bash wave1227d.sh 1 kv w8 && bash wave1227d.sh 0 kv w8          # m-kvc weights kept, m-kvm dropped; within 50 right answers of each other, 0 failed recalls
-   bash wave1227d.sh 1 "1" nap && python3 checkrender.py m-ctl1.rendered.yaml m-mem1.rendered.yaml m-ml1.rendered.yaml
-   bash wave1227d.sh 0 "1 2 3 4" nap                               # arms ctl, mem (80 lanes), ml (96 lanes): 48 chips a replicate
+   bash wave1227e.sh 1 kv dc mvc && python3 checkrender.py v-kvmvc.dc.rendered.yaml   # must print "bad 0"
+   bash wave1227e.sh 0 kv dc mvc                                                   # control: your m-kvm, 527 of 720
    ```
-   **If early close (step 1) has not started yet, run both questions at once instead:** `bash wave1227d.sh 0 "1 2 3 4" nap "ctl mem ec em"`, 64 chips a replicate. Each change is then
-   measured in half of the runs, with and without the other.
-   - *Before the timed phase* read the boot log: `max_total_num_tokens=` about 4.15M in `mem`, `ml` and `em` (2.81M in the others), and on the last stage "Dropped unused PP
-     disaggregated-prefill DFlash draft submodules: 7.70 GiB". If a stage runs out of memory (`RESOURCE_EXHAUSTED`), use share 0.90 (about 3.73M tokens).
-   - *Prediction (estimates):* requests/s +3% to +12% for `mem`, +9% to +21% for `ml`; time with the pool over 90% locked falls by at least half; draft acceptance stays 3.06.
-     *Wrong if* `mem` gains less than 1% over four pairs: then the lock is a symptom, and the work goes back to the time a batch takes through the stages.
-   - In `ml` read the share of prompt tokens found in the cache. An older tree found 93.6% at 96 lanes, today's finds 95.0% at 80. Under 93.5% the extra lanes cost more than they bring.
-1. **Now: early close in AgentX, two arms, the queue bypass on in both.** Same hour, 1P:2D, 80 lanes, cap 16, 900 s, four pairs, 32 chips a pair:
+   The control differs only in early close and the tree. *Pass:* 0 failed recalls, no consistency error, no server traceback, within 50 right answers of the control.
+1. **Then the four arms in AgentX**, 1P:2D, 80 lanes, cap 16, 900 s, 64 chips a replicate. The letters: `m` larger pool, `v` early close with the early vote, `c` the two loop fixes,
+   `l` 96 lanes; `ctl` is today.
    ```bash
-   cd /mnt/disks/scratch/alisachen/ubench-muse
-   bash wave1227c.sh 1 "1" nap && python3 checkrender.py e-ec1.rendered.yaml      # render only; must print "bad 0"
-   bash napfree.sh                                                              # 32 free chips a pair
-   bash wave1227c.sh 0 "1 2 3 4" nap                                            # submit; dc or w8 instead of nap for the cdk clusters
+   bash wave1227e.sh 1 "1" nap && python3 checkrender.py v-ctl1.rendered.yaml v-c1.rendered.yaml v-mv1.rendered.yaml v-mvc1.rendered.yaml
+   bash napfree.sh                                                                 # 64 free chips a replicate; look who runs on lent quota (section 12)
+   bash wave1227e.sh 0 "1 2 3 4" nap                                               # arms ctl c mv mvc; dc or w8: one replicate at a time
    ```
-   Prediction (*estimates*): the time after admission falls from 4.4 s to 2.5 to 3 s and requests/s gain 4% to 8%. Wrong if the mean gain over at least four pairs is below
-   one standard error. Collect and read the pairs as section 7 says. The draft's acceptance must stay at 3.06.
-   Both arms compile (no archive fits). On nap such a run takes 99 to 106 of the 120 minutes it may take, so do not lengthen the timed phase.
+   Every question is answered by all four runs: the loop fixes by `c` against `ctl` and `mvc` against `mv`, the relieved pool by `mv` against `ctl` and `mvc` against `c`.
+   - *Prediction (estimates), requests/s against `ctl`:* `c` +4% to +7%, `mv` +4% to +9%, `mvc` +4% to +16%. The draft's acceptance stays at 3.06.
+   - *Read early:* `max_total_num_tokens=` on every stage (4.11M with `m`); after about 100 requests, result to release on the first stage: 0.3 to 0.5 s with `v`, 1.9 s without. Above 1 s
+     with `v` the early vote does not work: stop that arm and read why.
+   - *Read after:* `perreq/stagewait.py <run>.prefill.gz <start + 330 s> <start + 900 s>`, the line "launched after input and device were ready": 200 to 260 ms a batch without `c`, under 60 with it. `perreq/cutalone.py`: 11% of the
+     launches cut for nobody without `c`, 0 with it. *Wrong if* the lateness with `c` stays above 100 ms: then results are not what holds the launches on TPU.
+   - Compare requests/s over 300 to 900 s as well. The first 300 s are light load in every run and hide a prefill change.
+   - **Next:** the better of `mv` and `mvc` with 96 lanes, `"mvc mvcl"`. Read the share of prompt tokens found in the cache: 95.0% at 80 lanes today, 93.6% on an older tree at 96. With the
+     hit rate of 80 lanes the model gives +24% over today, with 93.6% +11%.
+   - If a stage runs out of memory with `m`, use share 0.90 (about 3.73M tokens). On nap a run that compiles takes 99 to 106 of its 120 minutes: do not lengthen the timed phase.
 2. **Then SP+EP against the best PP tree, `M_BYP=3` in both.** The bypass is not part of the prefill kernel, so both arms get it. SP+EP waits about 3 s in the queue and
    may gain too; the last pairs (-14.8%, -10.2%) were measured without it on either side.
-3. **Idea from reading the code, not tested: free the KV earlier.** A request's KV is freed once every stage has voted, and a stage votes only after its own result point
-   (`_pp_pd_get_prefill_transferred_ids` in `scheduler_pp_mixin.py`). The hold would then stay near 16 steps even with early close. Letting a stage vote as soon as its early
-   transfer has ended could relieve the KV pool, which is 81% to 85% full. It changes how long KV lives: unit tests and a recall check come first.
-   **Cheap, no code:** looser bypass limits, `M_BYP=6 M_PEX=SGLANG_TPU_PREFILL_HOL_BYPASS_HEAD_RATIO=0.5` against `M_BYP=3`. In 20% of the passes with a blocked head something
+3. **Cheap, no code:** looser bypass limits, `M_BYP=6 M_PEX=SGLANG_TPU_PREFILL_HOL_BYPASS_HEAD_RATIO=0.5` against `M_BYP=3`. In 20% of the passes with a blocked head something
    fitted, but the cap (25% of the head's need) refused it. *Estimate:* 0 to +2%. Watch the longest prompts with `perreq/ttftlen.py`.
 4. **Then the candidate tree against the pinned one** in same-hour pairs. A tree becomes the pinned one only after unit tests, a recall check and an AgentX gain. Change
    `BEST_TREE` and the first entry of `TREES` in `handoff/setup_new_vm.sh` together, and log it.
@@ -489,8 +497,8 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
      sglang_tpu/megakernels/muse_megakernel/prefill/pp sglang_tpu/attention/pallas/batched_rpa sglang_tpu/moe/pallas
    ```
 
-*Estimate:* to be level PP needs about +14% requests/s (1 ÷ 0.875). The bypass gives 2.0 of it, if SP+EP gains nothing from it. With early close at its predicted size 4% to 8% are still
-missing; step 3 is the next candidate.
+*Estimate:* to be level PP needs about +14% requests/s (1 ÷ 0.875). The bypass gives 2.0 of it, if SP+EP gains nothing from it. The arm `mvc` is predicted at +4% to +16% at 80 lanes and +11%
+to +24% at 96, so level or up to 12% above SP+EP's best point.
 
 ## 11. Rules
 

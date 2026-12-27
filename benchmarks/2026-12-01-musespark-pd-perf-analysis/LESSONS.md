@@ -2514,3 +2514,20 @@ risk is known from `ndf56`: a decode that keeps nothing takes the whole prompt f
    stop is enforced by a lock in the launchers, not by memory.
 6. **Free quota is not the same as idle chips.** The queue had lent its free quota to others and took it back by evicting them. Rule: before a launch on a queue that lends, look at who runs on
    the quota.
+
+## AG. 2026-12-27, third part: stages that wait for each other, and models checked before they are believed
+
+1. **An odd/even pattern in a pipeline points at the order of its messages.** Stages 2, 4 and 6 launched about 50 ms late, the odd ones about 20 ms, and I had put it down to host work. The
+   loop lets even stages send first and odd ones receive first. That rule was written for a transport whose sends block. On TPU they do not, and it costs about 7% of the launch rate (measured with
+   the real loop on CPU). Rule: print lateness per stage, read who waits for whose message, and test the guess against the other stage's clock before changing code.
+2. **Check what a column counts before quoting it.** "Host launch late" in `stagewait.py` starts at the input even while the device is still busy: 434 ms a batch, of which 237 are lost. The
+   tool now prints the strict value beside it.
+3. **A model may rank ideas only after it has reproduced experiments it was not fitted on.** My first queue model made "shortest prefill first" worth +18%. Calibrated on the launch pace and
+   checked against known results, it was -0.8% to +4.2%. Rule: write a model's misses beside its hits, and withdraw what the better model does not support.
+4. **Look at the load over time before comparing arms.** Half of the conversations start at 300 s, when the client's cap on idle gaps ends. Before that the prefill is mostly idle, and a third of a
+   900 s phase says nothing about it. Rule: compare arms over the loaded part too.
+5. **Count an event from its own log line.** Chunks cut for nobody were 317 by a rule of thumb on the gaps, 674 by the batch line itself.
+6. **Run the wide suite before a push and compare the failing ids, not their number.** The early vote passed its own suites and failed 12 subtests of a file I had not thought of, because a
+   mock there lacked the new call.
+7. **Break the change on purpose before trusting its tests.** Two of fifteen broken variants of the chunk fix passed all tests at first; two more tests closed the gap.
+8. **Pull the other agent's log before writing yours.** Its pilot had just measured one of my open questions and had left another open that I could answer.

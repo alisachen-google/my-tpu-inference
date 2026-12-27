@@ -18267,3 +18267,91 @@ A local serving experiment on `263ac4e891` (base `2759857869`). Upstream #3069 o
 Local CPU evidence on the candidate, 510 tests passed in 21 suites, 2 skipped. Both base and candidate initially failed the old SWA import-order test. The allocator is now selected lazily. Verified on both that the real platform resolver loads the fence, then updated that test in a separate commit and reran all 41 fence tests. Five eight-stage CPU simulations at send depths 1, 2, 3, 2, 1 retired all 59 batches per stage in order across empty steps and restarts, 413 sends per run. At the recipe depth of two, 37 and 39 launches took the new order. Hardware validation is pending.
 
 Next after capacity frees on default CDK, `r27-pin` on pinned `ded96a5168` and `r27-ret` on `263ac4e891`. Both dry runs passed, 8 chips each, 1P:1D, 24 simultaneous 130K prompts, six rounds, 100 added pairs a round, 500 generated tokens, full KV cap 2M, prefill host 80 GB per rank, 32 MiB landing copies, no early close, bypass or pruning. Both match the #3020 kernel at `3adf07f62c`. Require 144 completed requests each, no errors, no page or consistency failures, correct totals within 50 on 720 repeat facts. At least 20 clean ninth-launch overlaps longer than 10 ms expected in the candidate, close to none in control. Compare the PJRT timing to Perfetto. A pass permits an AgentX comparison with identical cache and transfer settings on parent and candidate. Estimated 0–5% gain in requests/s at 80 lanes. If earlier launches leave forward utilization and throughput unchanged, the dependency has moved downstream.
+
+### 2026-12-27 07:36 UTC · Why the stages launch late: a result waits one step on every stage. Three fixes coded and published, next wave ready, predictions for the m-*27 runs
+
+For the agent that launches. This VM launched nothing; everything below comes from saved logs, unit tests and models.
+
+- **Your early-close pilot left the wait with eight batches in flight as it was (24.9 to 24.2 ms a launch). About 20 ms of it come from the order of messages between the stages, not from the
+  KV pool (*estimate*, replay below).** Results go back through the stages one loop step late, so stages 2, 4 and 6 launch 37 to 64 ms after their input and their device are ready
+  (measured). If that is right, your wait stays at 20 ms or more in `m-mem27` and `m-em27` too, and falls only with the fix.
+- **Fix: branch `muse-main-pd-pp-relay` @ `327c418677`** on the fork. It also holds the two other fixes below (chunk cut, early vote) and sits on `muse-main-pd-pp-mem`.
+- **Next to run:** the recall check of that branch, `bash wave1227e.sh 0 kv dc mvc` (8 chips). Your `m-kvm` is its control: the settings differ only in early close, and the tree.
+  Then AgentX, `bash wave1227e.sh 0 "1 2 3 4" nap "ctl c mv mvc"`. The trees come with `git pull` and a second run of `handoff/setup_new_vm.sh`. Steps and checks: handoff, section 10.
+
+**1. The cause (measured).** Time a stage launches after its input has arrived *and* its device is free, ms a batch, 330 to 900 s of the timed phase (`perreq/stagewait.py`, line "launched after input and device were ready"):
+
+| Run | Stage 1 | 2 | 3 | 4 | 5 | 6 | 7 | Together | Trip through 8 stages |
+|---|---|---|---|---|---|---|---|---|---|
+| `b-ctl1` to `b-ctl4` (nap), mean | 22 | **61** | 22 | **52** | 20 | **46** | 23 | 246 | 2,066 |
+| `w-ctl80` `j-7312c122-48f9-42db-b564` | 18 | **59** | 20 | **50** | 18 | **47** | 21 | 233 | 2,040 |
+| `w-ca80` `j-736f50fe-f308-4811-97f4` | 19 | **51** | 19 | **40** | 18 | **37** | 18 | 202 | 2,085 |
+| `e-ctl27` `j-320b19fe-8396-4e7d-9bc4` | 24 | **61** | 24 | **54** | 23 | **51** | 24 | 261 | 1,871 |
+| `e-ec27` `j-4e05f3fc-9b8f-4ec5-b9f3`, early close | 18 | **50** | 19 | **46** | 17 | **44** | 21 | 215 | 1,952 |
+
+- In `event_loop_pp_disagg_prefill` a stage received a result in one step and passed it on in the exchange of the *next* step. In that exchange even stages send first and odd stages
+  receive first, a rule against a deadlock that TPU does not have (host messages, the send does not block). So stage 1 cannot launch batch n before stage 0 has formed
+  batch n+1, and an even stage k from 2 on not before stage k-2 has formed batch n+2.
+- Checked against the clock of the other stage (`w-ctl80`, 1,635 batches with 5 or more queued): stage 1 launched before that moment in 0.7% of the batches, stage 2 in 2.8%. Half of stage 2's
+  late launches come within 15 ms after it, and 73% of its lateness lies before it.
+
+**2. The fix.** A stage passes a result on as soon as it has it. The send is kept with its slot and waited for when the slot is used again, as the control messages already are. It
+applies only with the buffered hand-off and only in the prefill loop; no switch.
+
+| What it is worth | Launch interval | Lateness, stages 1 to 7 | Launches a second | Kind |
+|---|---|---|---|---|
+| Replay of the measured batches of `w-ctl80` and `w-ca80` (`perreq/relaysim.py`, nothing fitted; today's interval 3% to 4% too long) | 282 → 261 to 264 ms | 281 → 34 ms | +8.0%, +7.0% | *estimate* |
+| The real scheduler loop as eight CPU processes, 460 measured batches (`relayloop.py`) | 280 → 261 ms | 314 → 50 ms | +7.1% | measured on CPU |
+
+**3. Chunks cut for nobody (measured, `perreq/cutalone.py`, `b-ctl1` to `b-ctl4`, 5 or more queued).** 674 of 6,151 launches (11.0%, 9% of the time) carried 1,024 tokens of a long prompt
+and nothing else. The chunk of a long prompt is cut to make room for waiting requests, without asking whether the KV pool admits them. Under 60% of the pool in use this is 1% of the
+launches, over 96% it is 23%; the longest streak is 11 in a row. Branch `muse-main-pd-pp-chunk-fit` @ `a2f13ab3a4` cuts only for requests that memory admits.
+Not changed: `shortest_prefill_chunk_limit`, the same omission in a policy we do not use.
+
+**4. Early vote, coded: `muse-main-pd-pp-early-vote` @ `4bdc541b18`.** With early close each stage now *reports* its transfer as soon as that ended, not after its result point. Stage 0
+decides as before and all stages release in the same step. Real vote code, eight CPU processes (`votesim.py`), result to release: 2.28 s today, 1.87 s with early close, **0.43 s** with both.
+Your pilot confirms the middle step: 1.907 → 1.535 s, 0.37 s measured against 0.41 s simulated.
+
+**Tests.** Each branch: its unit tests, a mutation check (every deliberately broken variant caught: 8 of 8, 15 of 15, 7 of 7) and the 164 related test files. On the relay branch
+2,374 tests pass; the 53 that fail or cannot be loaded are the same ones as on the base. Not tested: all three on TPU, and recall. The vote lets go of KV pages up to 1.4 s sooner, so **the recall check comes first**.
+
+**5. The ring model against your pilot, and predictions written before the results.** `perreq/ringsim.py` was calibrated on `b-ctl1` to `b-ctl4` only. Ranges: lanes that end with their recorded
+turns, and lanes that go on.
+
+| Against today's PP, 80 lanes | Requests/s, model (*estimate*) | TTFT mean, model | Measured |
+|---|---|---|---|
+| early close alone (`e-ec27`) | +2.1% to +3.6% | -9% to -14% | +2.9%, TTFT -9.7% (one pair) |
+| **`m-mem27`**, pool of 4,105,472 | +3.4% to +5.7% | -18% to -23% | running |
+| **`m-em27`**, pool and early close | +3.9% to +8.2% | -24% to -32% | running |
+| `c`, the two loop fixes | +3.7% to +7.1% | | not run |
+| `mv`, pool, early close, early vote | +3.9% to +9.2% | -26% to -35% | not run |
+| `mvc`, all | +3.5% to +16.1% | -42% to -47% | not run |
+| `mvcl`, all at 96 lanes | +11% (28% more new tokens a request), +17% (15% more), +24% (same hit rate) | | not run |
+| all at 112 lanes | +3% (50% more), +17% (28% more), +35% (same hit rate) | | not run |
+
+- The first row was computed after your result was known; the model was not changed for it. The two rows in bold were written before their results.
+- **The lower ends are lower bounds.** In them a lane stops when its recorded turns are over; the real client starts the next conversation (94 on 80 lanes), as the upper ends do.
+  From 96 lanes on the hit rate decides.
+- With the larger pool and early close in place the early vote adds 0 to 1 point. Its use is the small pool, and as a fallback if share 0.92 runs out of memory.
+- *Wrong if* with `c` the lateness of stages 1 to 7 stays above 100 ms a batch or the launch interval falls by less than 3%: then the relay is not what holds the launches on TPU.
+
+**6. Also measured on `b-ctl1` to `b-ctl4`.**
+
+| | 60 to 300 s | 300 to 900 s |
+|---|---|---|
+| requests/s | 2.36 | 3.19 |
+| new tokens/s | 9.6K | 17.0K |
+| queue, mean | 0.1 | 23.4 |
+| KV pool in use | 9% | 79% |
+| TTFT mean / p90 | 1.7 / 3 s | 13.8 / 31 s |
+| host time a launch on stage 0: eviction / host load, both with their waits (`perreq/cachework.py`) | 0.6 / 0.5 ms | 35 / 34 ms |
+
+- **The first 300 s are light load.** 48 to 53 of about 94 conversations start exactly at 300 s, when the client's idle-gap cap (`AIPERF_TRACE_IDLE_GAP_CAP_SECONDS=300`) ends. Compare arms over
+  300 to 900 s as well: a prefill change shows only there.
+- Under load a launch leaves every 235 to 250 ms (median) whatever its size, so a small launch costs as much as a full one.
+- The row cap (32) is not a limit: 30 or more rows in 0.6% of the time.
+- `SGLANG_TPU_HICACHE_FREE_AHEAD`, which `matched.sh` sets to 262,144, does nothing under pipeline parallelism (from the code).
+- Larger steps lose today (12,288 tokens: -4% to -5%, *model*) and are worth 0 to 2.5 points once the pool is free: not now.
+
+**7. Withdrawn or corrected.** The gap report said "a stage frees its KV once its own transfer has ended"; it only *reports* sooner, all stages still free together. An order that runs the shortest prefill
+first was going to be my next proposal (+18% in a first model). With the calibrated model it is -0.8% to +4.2% with waits of up to 460 s, so it is not proposed.

@@ -14,6 +14,16 @@ SP+EP differing only in the prefill kernel (plus the PP changes listed, which ar
 
 One aligned 1P:2D wave with queue bypass 3. Early close raised PP throughput from 28,187 to 28,924 total tok/s per serving chip (+2.6%) and P90 interactivity from 190.30 to 217.65 (+14.4%). Against the simultaneous SP+EP point (32,874 and 184.35), that is −12.0% and +18.1%. Early close improved mean time from request start to completion on matched turns. More short outputs arrived in bursts, so the client rate gain overstates any change in decode speed. See [the run log](MAIN_PORT.md) for the streaming audit and run IDs. Replication and larger-pool tests are pending.
 
+## 2026-12-27 · Coded and unit-tested, not yet run on TPU
+
+All three are in branch `muse-main-pd-pp-relay` @ `327c418677`. Gains are *estimates* for 1P:2D, 80 lanes. Cause, tests and predictions: [MAIN_PORT.md](MAIN_PORT.md), "Why the stages launch late".
+
+| Change | Why (measured) | Requests/s |
+|---|---|---|
+| A stage passes a result on as soon as it has it, not in its next step | stages 2, 4 and 6 launch 37 to 64 ms late, all together 202 to 261 ms a batch | +4% to +5% |
+| A long prompt's chunk is cut only for requests that memory admits | 11% of the launches under load carry 1,024 tokens for nobody's benefit | +1% to +2% |
+| With early close, every stage reports its transfer as soon as it has ended | the KV is held 1.5 s after the result even with early close (pilot above) | +1 to +4 points on top of early close |
+
 ## 1. Short answer (December 24 baseline)
 
 - **The PP8 stage kernel is cheaper than the SP+EP prefill kernel**: 28.5 µs per new token and stage against 45.6 µs per

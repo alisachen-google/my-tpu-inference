@@ -1,7 +1,9 @@
 """stagewait.py <PP prefill log gz> <start> <end>: per stage, wall time split into forward service and idle before each forward.
 The nth forward of every stage's device is batch n. A forward can begin once: the device finished the previous forward (P), the previous
 stage finished this batch (I), and its own host launched it (L). Idle = max(I, L) - P when positive; charged to 'input' if I >= L, else 'host launch'.
-Transfer between stages is not separated from service."""
+Transfer between stages is not separated from service. 'host launch late' counts from the input even while the device is still busy;
+the last line counts only what is lost, launch after both input and device: 20 ms on odd and 50 to 60 ms on even stages while results
+travel a step late (relaysim.py), about 5 ms once they are passed on at once (branch muse-main-pd-pp-relay)."""
 import sys,re,gzip,collections
 f,a,b=sys.argv[1:4]; sec=lambda s:int(s[:2])*3600+int(s[3:5])*60+float(s[6:]); A,B=sec(a),sec(b); W=B-A
 ORDER=['0x0x0_TC0','0x0x0_TC1','0x1x0_TC0','0x1x0_TC1','1x1x0_TC0','1x1x0_TC1','1x0x0_TC0','1x0x0_TC1']
@@ -60,6 +62,8 @@ for i,d in enumerate(ORDER):
     print(f'| {i} | {100*sv/W:.1f}% | {100*ii/W:.1f}% | {100*ih/W:.1f}% | {len(R)} | {1000*sv/len(R):.1f} |')
 n=len(R); tot=sum(al[ORDER[7]][k][1]-al[ORDER[0]][k][0] for k in R)/n
 print('mean time through the pipeline %.0f ms; per batch ms:'%(1000*tot),{k:round(1000*v/n) for k,v in lat.items()})
+late=[1000*sum(max(0,al[d][k][0]-max(prev[d][k],al[ORDER[i]][k][1])) for k in R)/n for i,d in enumerate(ORDER[1:])]
+print('launched after input and device were ready, ms a batch on stages 1 to 7: '+' '.join('%.0f'%x for x in late)+', together %.0f'%sum(late))
 zs=sorted({z for i,z in svc})
 print('service ms by size (split id): '+'; '.join('split%d n=%d '%(z,svc[(0,z)][0])+' '.join('%.0f'%(1000*svc[(i,z)][1]/max(1,svc[(i,z)][0])) for i in range(8)) for z in zs))
 # service of a stage by whether all stages equal: bottleneck per batch
