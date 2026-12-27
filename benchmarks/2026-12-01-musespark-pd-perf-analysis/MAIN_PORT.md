@@ -18210,3 +18210,10 @@ of 2026-12-25 and takes no notice of its arguments. It submitted `c-ctl11`, `c-c
   04:06, from the start. At 04:07:28 another ubench run, not ours and not caused by ours, evicted the same four again; at 04:23 they were waiting in the queue.
 - **Our data:** the stored results of these four names from 2026-12-25 are untouched; only their code archives were replaced by copies of the same commits.
 - **Since then:** every launcher on this VM refuses to submit while the file `NO_LAUNCH` exists; the loop is renamed `launch_loop_c_nap.sh`; two new traps in the handoff.
+
+### 2026-12-27 05:43 UTC · Launch plan on the default CDK cluster
+
+The new VM is the sole launcher. No booking is open yet. Default CDK had 21 free four-chip single-host nodes on the last check. The nap queue's nominal headroom is in use by borrowers. Upstream #3020 at `3adf07f62c` matches the three PP kernel directories on both trees. All five dry manifests pass script checks.
+
+- `m-kvc` and `m-kvm` on `2759857869`, 8 chips each, 24 x 6 round recall. The 16 pruning tests pass locally. Keep all weights vs. prune unused draft layers on the prefill and set the static fraction to 0.92. Require actual pruning, zero failed requests, no consistency errors and scores within 50 of each other on 720 facts. The 2M validation pool cap means this checks correctness, not an increase in capacity. A failure blocks the larger-pool AgentX runs.
+- `e-ctl27`, `e-ec27` and `e-sp27` on `7f1c394795`, 16 chips each, 1P:2D, 80 lanes, 900 s, cap 16, prefill cap 32, no transfer limit, bypass 3, bf16 draft and decode DRAM on. Baseline PP vs early close only, with a simultaneous SP+EP reference. Estimate +4% to +8% requests/s for early close if the shorter result path is limiting, near zero if the KV release is still gated by result votes. Check the direction in this pilot, require at least four aligned pairs to size a gain. Compare both decode logs, the Perfetto forward timeline, result-to-release and eight-in-flight gaps, P90 interactivity and total tokens/s per active chip. A gain below one standard error over four pairs would refute a material early-close benefit in isolation.
