@@ -365,3 +365,7 @@ One matched 1P:2D triple, one hour on the default cluster. Kernel 3adf07f62c, se
 ### 17:24 UTC · At 40 clients PP8 is close in P90, behind on throughput
 
 One full default-cluster 1P:1D pair with #11 and #12, cap 12. [CDK](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) reports 31,149.17 vs 32,841.73 total tokens/s/chip (PP −5.15%), 206.1 vs 211.8 output tokens/s/chip and 184.25 vs 185.32 P90 (−0.58%). During the common interval total throughput was 2.61% behind. Of 5,402 common turns, PP spent 0.975 s more before the first token and 0.093 s less streaming on average. At matched load decode took 13.21 vs 13.04 ms per step. Queue gaps associated with large arrivals look similar in this pair. Only 16.2 seconds overlapped waits on a full pipeline. See [the experiment record](MAIN_PORT.md) for trace and KV details. Further depth-five runs use the #18 repair.
+
+### 17:59 UTC · Isolated decode prefix lookup on West8
+
+[Draft #12](https://github.com/alisachen-google/sglang-torchtpu/pull/12) on 40 clients raised P90 from 177.12 to 181.48 tok/s (+2.46%). After ≥200K-token arrivals the estimated empty time on the decode fell from 43.81 to 20.72 ms per request. SP+EP measured 20.76 ms. Both PP arms completed 5,143 turns over the same 3,460 seconds with virtually identical output throughput. The full hour still trails SP+EP by 4.91% total throughput and 1.78% P90. See the [three-arm results](MAIN_PORT.md) and [CDK](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641). This is one paired observation.
