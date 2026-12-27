@@ -19888,3 +19888,5 @@ Shared quota briefly cleared with 19 cohort chips free. s27-jlim-8 79a79bcf-893d
 ### 2026-12-27 20:06 UTC · Before the West8 replacement
 
 The West8 f27-80-7 pair ended before profiling and is gone. When at least eight suitable Ready hosts remain, run f27-pp80-9 and f27-spep80-9 at the same site, 80 clients, 1P:2D cap 10, b541bcecd9, 3,600 s and the same #3020 3adf07f62c. Separate site and job IDs from the default-cluster experiment. Dry checks passed. Expect a smaller P90 deficit than the earlier cap-12 pair, subject to load. Use only the concurrent new control for relative performance. Require common-clock and matched-turn checks and report either direction.
+
+West8 submitted at 20:06 UTC. Both capacity checks saw nine appropriate free hosts with zero held by these experiments. f27-pp80-9 j-08026116-7cdd-4a8d-a92b, f27-spep80-9 j-8fb26f5f-688e-4b45-a39d.
