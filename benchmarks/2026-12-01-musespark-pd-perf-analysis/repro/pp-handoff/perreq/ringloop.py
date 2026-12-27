@@ -11,7 +11,9 @@ RUNS=<relay>:<depth>:<how>,... The first run is the reference of the rest.
   depth  --pp-async-batch-depth
   how    late = the loop as the tree has it, sent = the last stage sends a launch's results after its next launch at any depth
 Run it on branch muse-main-pd-pp-relay to compare the two; on muse-main-pd-pp-ring "late" already is the changed loop.
-  ringloop.sh <tree> RUNS=now:1:late,now:3:late,now:3:sent,now:5:sent BATCHES=<file> COUNT=500"""
+  ringloop.sh <tree> RUNS=now:1:late,now:3:late,now:3:sent,now:5:sent BATCHES=<file> COUNT=500
+A stage may have two transfers waiting to be sent (SGLANG_TPU_PP_BUFFERED_SEND_DEPTH). POST=1 adds that a send ends only once the next
+stage has posted its receive, which it does when its own loop reaches that batch."""
 import json, os, sys, threading, time
 from types import SimpleNamespace
 
@@ -25,6 +27,7 @@ from sglang.srt.model_executor.forward_mode import ForwardMode
 COUNT = int(os.environ.get("COUNT", 500))
 BATCHES = json.load(open(os.environ["BATCHES"]))[:COUNT]
 SIZE, DEPTH = 8, 2
+POST = os.environ.get("POST") == "1"
 
 
 class Device:
@@ -60,6 +63,13 @@ class Device:
             end = self.end[k, n]
         time.sleep(max(0, end - time.monotonic()))
 
+    def posted(self, k, n, stop):
+        with self.cv:
+            while n >= 0 and (k, n) not in self.at:
+                self.cv.wait(0.05)
+                if stop.is_set():
+                    raise ms.Stopped
+
 
 class Handoff(ms.BufferedHandoff):
     def __init__(self, rank, device, stop):
@@ -70,6 +80,8 @@ class Handoff(ms.BufferedHandoff):
         if tensors is not None:
             self.n += 1
             self.device.wait(self.rank, self.n - DEPTH, self.stop)  # room for one more transfer
+            if POST and self.rank < SIZE - 1:
+                self.device.posted(self.rank + 1, self.n - DEPTH, self.stop)
 
 
 def run(variant):
