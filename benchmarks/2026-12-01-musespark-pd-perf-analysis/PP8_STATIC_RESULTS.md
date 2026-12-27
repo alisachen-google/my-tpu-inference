@@ -22,6 +22,8 @@ Read across a row only. Clusters, times, concurrency and parents differ. The ear
 | [#14](https://github.com/alisachen-google/sglang-torchtpu/pull/14) | −1.01% | 9329.63 → 12234.48 | +31.14% | 231.74 → 222.50 | 17.86 → 17.65 | 733 → 742 | +1.04 [−0.93, +3.01] | 1 → 0 | — |
 | [#15, 72 GiB](https://github.com/alisachen-google/sglang-torchtpu/pull/15) | −0.07% | 9362.11 → 12090.83 | +29.15% | 212.75 → 223.60 | 17.59 → 17.72 | 738 → 741 | +0.35 [−1.97, +2.78] | 1 → 0 | — |
 | [#15, 75 GiB](https://github.com/alisachen-google/sglang-torchtpu/pull/15) | +0.60% | 9362.11 → 11709.53 | +25.07% | 212.75 → 206.01 | 17.59 → 17.73 | 738 → 746 | +0.93 [−1.27, +3.01] | 1 → 0 | — |
+| [#16, control A](https://github.com/alisachen-google/sglang-torchtpu/pull/16) | +0.50% | 11,930.87 → 10,841.61 | −9.13% | 205.09 → 229.95 | 17.63 → 17.62 | 751 → 723 | −3.24 [−5.32, −1.27] | 0 → 1 | — |
+| [#16, control B](https://github.com/alisachen-google/sglang-torchtpu/pull/16) | +0.46% | 9,584.58 → 10,841.61 | +13.12% | 216.24 → 229.95 | 17.54 → 17.62 | 731 → 723 | −0.93 [−3.13, +1.27] | 1 → 1 | — |
 
 ## Interpretation
 
@@ -63,3 +65,28 @@ The control generated 64,099 tokens across repeats, including a capped response 
 On rounds 3–6, without the round affected by the cap, the control measured 10,130.60 tok/s/chip and 236.41 P90. The deeper pipeline reached 11,610.68 and 253.44 (+14.61%, +7.20%). With #15 it reached 11,713.77 and 268.88 (+15.63%, +13.74%). This post-hoc check had 497, 485 and 495 correct values out of 576. The depth-five build without #15 lost 2.08 pp [−4.34, 0.00] in this subset. Adding #15 alone changed all-repeat throughput −0.84% and P90 −0.77% against the deeper pipeline. There is no evidence of a gain from extra store capacity here.
 
 Perfetto shows a maximum of 8 → 12 batches in flight. During cold work, stage 0 idle time coinciding with the last stage still computing the batch one pipeline depth back fell from 18.827 s to 2.794 s and 2.848 s. This explains a scheduling opportunity without using output length as a proxy for prefill progress. Unpatched depth five remains on hold due to an AgentX warmup stall.
+
+## #16 on NAP, two controls and a hold for accuracy
+
+**Hold this patch out of the AgentX stack pending a repeat of the answer check.** A faster CPU lookup did not translate into a reliable end-to-end gain. There is a negative score signal on forked inputs.
+
+One TPU7x 1P:1D cohort, eight serving chips per client. Two instances of e8e5baca74 and the patch a7e54d3bf5 used the same 24 documents of about 130K tokens and five follow-ups per document, including two forks. Temperature zero, real speculative acceptance, 32,768-token generation limit. All 144 requests succeeded on each build. Compiles finished at different times, so the short client intervals were staggered. Each score counts six requested values per turn with missing values counted as wrong.
+
+| Measure | Parent A | Patch | Parent B |
+|---|---:|---:|---:|
+| Cold total tok/s/chip | 4,229.02 | 4,250.04 | 4,230.78 |
+| Cold P90 tok/s | 648.76 | 705.86 | 531.01 |
+| Repeat total tok/s/chip | 11,930.87 | 10,841.61 | 9,584.58 |
+| Repeat output tok/s/chip | 26.34 | 44.23 | 38.00 |
+| Repeat P90 tok/s | 205.09 | 229.95 | 216.24 |
+| Repeat mean TTFT s | 17.63 | 17.62 | 17.54 |
+| Repeat generated tokens | 35,172 | 65,119 | 63,282 |
+| Capped generations | 0 | 1 | 1 |
+| Correct /864 | 751 | 723 | 731 |
+| Forks correct /288 | 250 | 234 | 245 |
+
+* Against A and B respectively, all-repeat throughput changed −9.13% and +13.12%, P90 +12.12% and +6.34%. On the three repeat rounds without caps on any build, throughput was 10,971.03 / 11,357.43 / 11,242.97 and P90 was 159.94 / 248.97 / 188.18. Generated lengths still differed.
+* The patch scored −3.24 pp [−5.32, −1.27] against A and −0.93 pp [−3.13, +1.27] against B. A and B themselves differed by 20 values and agreed on 77/144 full parsed answers. The patch agreed with A on 85 and B on 68. Exploratory difference vs the mean of A and B was −2.08 pp [−3.99, −0.29], or −1.94 pp [−3.65, −0.35] after dropping both cap-affected requests. These document-bootstrap intervals do not account for between-run variation.
+* All 144 cached lengths agreed. Repeat prefill work was 4,716,097 / 4,716,097 / 4,716,098 tokens. Successful long pulls 5 / 5 / 4, no failed pulls or stage store evictions. In 147 patch offers, 37 missed at the first page. Trace depths imply 27,604 of 74,257 complete pages did not need hashing. Idle time while the eighth previous forward was outstanding on repeats was 23.60 / 23.68 / 23.54 s.
+
+The trace and CPU checks have not identified an incorrect KV match. A replication with independent controls and direct checks of retrieved content is needed before attributing the score change to lookup semantics or accepting the patch.
