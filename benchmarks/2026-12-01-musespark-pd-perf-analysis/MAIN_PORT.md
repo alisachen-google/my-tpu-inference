@@ -18946,3 +18946,26 @@ New `perreq/cache_tail_pair.py`, SP+EP first, on the two earlier full pairs. Res
 - West8 40, 5,380 matched turns. PP computed 0.29M fewer tokens, still took 1.62 → 2.55 s to first token. With at most 4,096 computed on either arm (4,440 turns), 1.44 → 2.38 s. A general decline in cache reuse cannot explain this result.
 
 The 12:40 combo1 plan remains a static validation. The first live #11 totals show two generation caps in the treatment and zero on the same-depth control. Hold AgentX adoption until the repeat accuracy loss is resolved.
+
+### 2026-12-27 12:48 UTC · Ring1 static result, admission diagnostics and replication plan
+
+**Measured, West8 static, [fork #11](https://github.com/alisachen-google/sglang-torchtpu/pull/11).** All 3 × 144 long requests produced usage, no request errors, verified live vs archived scores and Perfetto. On the relay tree at depth 5 (rdeep → rfive), cold 130K throughput +18.58%, P90 −28.47%, mean TTFT −15.27%. PP0 service fraction 74.9% → 89.0%, same mean step 176.4 → 176.5 ms, idle waiting for host launch 21.4% → 7.4%. Of 383 cold launches, 202 had 11–12 in flight on the patch, maximum 9 on the control. Zero ordering errors. The slowest stage also sped up from 202.5 to 179.6 ms across these individual hosts. Relative to unmodified depth 1 (rbase) cold throughput +21.74%, P90 −21.5%. Cold rates include short, sometimes buffered responses.
+
+| Phase | Depth 1 | Depth 5 | #11 depth 5 |
+|---|---:|---:|---:|
+| Cold total tok/s/chip | 4294.29 | 4408.89 | 5227.95 |
+| Cold P90 tok/s | 626.71 | 687.74 | 491.95 |
+| Cold correct /144 | 125 | 124 | 125 |
+| Repeat total tok/s/chip | 26892.98 | 66438.49 | 16742.13 |
+| Repeat generated tokens | 63892 | 32599 | 94690 |
+| Repeat capped responses | 1 | 0 | 2 |
+| Repeat correct /720 | 612 | 624 | 604 |
+| Host reloads over 120K | 91 | 89 | 89 |
+
+At depth 5 repeats took 29.97 → 119.40 s (−74.80% total throughput), P90 179.46 → 169.50, TTFT 3.10 → 2.61 s. Cache reads 99.355% across all three. Two 32,768-token caps made rounds 3 and 4 last 52.30 and 51.33 s. Of the 20 fewer correct values, 10 were previously correct and missing after the patch, with a net loss of another 10 among reported answers. All-round score 748 → 729 /864, −2.20 pp, document-paired 95% bootstrap interval [−3.82, −0.81]. Depth 1 also capped once, 737 → 729 /864, −0.93 pp [−3.24, +1.50]. The patch improved cold throughput in this sample but failed the repeat and accuracy checks. Need replication before deployment. Released all three after archiving.
+
+**Separate combined static jobs.** At 12:45:35–51, West8 issued the predeclared combo1 (24 chips in addition to full pair 32, terminating ring arm at most 8). s27-cmbase-9 j-992df3c0-830d-40fc-94d0, s27-cmthree-9 j-58d75e6c-3145-4442-b84d and s27-cmfive-9 j-23f109ca-157e-4fce-91b0.
+
+**Before launch, ring2.** Replicate on a fresh default CDK set at fixed depth 5. Two independent controls s27-rdref-6 and s27-rdcopy-6 (327c418677), patched s27-rdtest-6 (5ac732a242). Reverse launch order, otherwise ring1 settings and checks. Expect more than 10 in flight on the patch, fewer than 11 on the controls. Report cold and repeat separately, show all capped turns. Compare the patch against both controls and quantify the control-to-control spread. Repeated loss in both comparisons, unexplained timeouts or ordering errors keeps it blocked. Require the unit, long-input correctness and mechanism checks before AgentX.
+
+**Default full 96 cache tail.** New `perreq/cache_tail_admit.py` uses only unique first admissions joined by time, length and uncached count. 100 of 101 large PP miss regressions joined. Of the 17.21M net extra tokens in those 100, at most 0.41M had a longer full-KV match available at admission. Four of nine 400K+ cases found fewer than 1,024 full-KV tokens, and only 0.13M of 3.81M net extra tokens had a longer full-KV match. None had a host promise exceeding loaded tokens. The data point to little immediate gain from restoring SWA alone, but cannot separately identify changed replay input, late siblings and eviction.
