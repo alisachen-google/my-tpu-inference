@@ -1,4 +1,5 @@
 """Relate PP8 stage-0 gaps to KV pressure. Usage as for stagewait.py.
+Set PP_INFLIGHT_LIMIT to the maximum number of outstanding batches (default 8).
 
 Matches are restricted to contiguous, order-preserving spans across all stages.
 Occupancy is the average of batch reports in the UTC second containing the
@@ -10,6 +11,7 @@ import collections
 import contextlib
 import gzip
 import io
+import os
 import re
 import runpy
 import statistics as st
@@ -17,6 +19,10 @@ from pathlib import Path
 
 
 def main():
+    limit = int(os.environ.get("PP_INFLIGHT_LIMIT", "8"))
+    if limit < 2:
+        raise ValueError("PP_INFLIGHT_LIMIT must be at least two")
+    lookback = limit + 2
     with contextlib.redirect_stdout(io.StringIO()):
         g = runpy.run_path(str(Path(__file__).with_name("stagewait.py")))
     order, idx, prev, al = (g[name] for name in ("ORDER", "idx", "prev", "al"))
@@ -39,32 +45,34 @@ def main():
     cases = collections.defaultdict(list)
     skipped = collections.Counter()
     for k in g["R"]:
-        # Check the 10 preceding launches plus the one that closes the interval.
+        # Include two earlier launches to bound the number in flight.
         if any(
-            k - 10 not in idx[d]
-            or idx[d][k] - idx[d][k - 10] != 10
-            or any(k - i not in idx[d] for i in range(1, 10))
+            k - lookback not in idx[d]
+            or idx[d][k] - idx[d][k - lookback] != lookback
+            or any(k - i not in idx[d] for i in range(1, lookback))
             for d in order
         ):
             skipped["break"] += 1
             continue
         start = prev[first][k]
-        if start < g["A"] or al[last][k - 10][1] > start:
+        if start < g["A"] or al[last][k - lookback][1] > start:
             skipped["edge_or_unbounded_depth"] += 1
             continue
         launch = al[first][k][0]
         gap = max(0.0, launch - start)
-        depth = sum(al[last][k - i][1] > start for i in range(1, 10))
-        if depth > 8:
-            skipped["depth>8"] += 1
+        depth = sum(al[last][k - i][1] > start for i in range(1, lookback))
+        if depth > limit:
+            skipped[f"depth>{limit}"] += 1
             continue
-        wait = max(0.0, al[last][k - 8][1] - start) if depth == 8 else 0.0
+        wait = max(0.0, al[last][k - limit][1] - start) if depth == limit else 0.0
         tail = min(wait, gap)
-        slow = service(k - 8) >= 1.5 * st.mean(service(k - i) for i in range(1, 8))
+        slow = service(k - limit) >= 1.5 * st.mean(
+            service(k - i) for i in range(1, limit)
+        )
         row = (
             gap,
-            depth == 8 and gap > 0,
-            gap if depth == 8 else 0.0,
+            depth == limit and gap > 0,
+            gap if depth == limit else 0.0,
             tail,
             tail if slow else 0.0,
             wait > gap + 1e-5,
@@ -89,7 +97,8 @@ def main():
         cases[group].append(row)
     print("P0", total, "matched", len(g["R"]), "excluded", dict(skipped))
     print(
-        "KV | launches | gap_s | gaps_at_8 | gap8_s | tail8_s | slow_tail_s | before_tail | tail_ms_per_launch"
+        f"KV | launches | gap_s | gaps_at_{limit} | gap{limit}_s | tail{limit}_s | "
+        "slow_tail_s | before_tail | tail_ms_per_launch"
     )
     for name in ["all", "unknown", "queue<5", "low", "60-80", "80-90", "90+"]:
         if rows := cases[name]:
