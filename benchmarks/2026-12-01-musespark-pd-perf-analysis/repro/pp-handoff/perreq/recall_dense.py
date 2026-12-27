@@ -20,6 +20,9 @@ def analyze(name):
     path = Path('stall', name + '.window.gz')
     with gzip.open(path, 'rt', errors='ignore') as log:
         start = next(l[12:20] for l in log if 'Prefill batch' in l and ' PP0 ' in l[:45])
+    # Batch lines can lag PJRT start across a second boundary.
+    from datetime import datetime, timedelta
+    start = (datetime.strptime(start,"%H:%M:%S")-timedelta(seconds=3)).strftime("%H:%M:%S")
     runner = str(Path(__file__).with_name('stagewait.py'))
     with contextlib.redirect_stdout(io.StringIO()):
         sys.argv = [runner, str(path), start, '23:59:59']
