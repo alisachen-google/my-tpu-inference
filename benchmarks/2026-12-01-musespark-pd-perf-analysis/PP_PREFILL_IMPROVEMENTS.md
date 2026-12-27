@@ -10,6 +10,19 @@ Unless otherwise specified, comparisons use TPU7x, AgentX replay, decode cap 16,
 SP+EP differing only in the prefill kernel (plus the PP changes listed, which are what this document is about).
 1P:1D = 8 chips, 1P:2D = 12 chips.
 
+## 2026-12-27 · One-hour PP8 depth-five comparisons at decode limit 12
+
+Build b541bcecd9 includes #11, #12, #15 and the #18 deferred wait repair. PP uses the 75 GiB stage store at 12 full pages per window page. Both sides keep decode-DRAM offload, use bf16 draft with simulated acceptance, and run for 3,600 seconds plus drain. Only compare within a site and client count. One pair per site. The results measure the integrated configuration, with no isolated performance claim for the repair.
+
+| Site, clients | SP+EP → PP8 | Total tok/s/chip | Output tok/s/chip | P90 tok/s | Mean TTFT s |
+|---|---|---:|---:|---:|---:|
+| Default, 40 | f27-spep40-3 → f27-pp40-3 | 32,864.30 → 31,206.87 | 211.7 → 206.2 | 185.98 → 184.32 | 2.40 → 3.09 |
+| West8, 80 | f27-spep80-4 → f27-pp80-4 | 37,774.30 → 37,670.55 | 284.3 → 294.5 | 192.38 → 178.53 | 9.35 → 8.21 |
+
+At 40 clients PP8 was behind by 5.04% total throughput, 2.60% output and 0.89% P90. At 80 clients total throughput was within 0.27% and output was up 3.59%, but P90 was down 7.20%. Across 10,742 identical-length responses with a valid rate on both sides at 80, mean latency improved 1.03 s. For 3,131 long responses of at least 1,024 tokens it worsened 0.93 s. PP8 has yet to match both axes.
+
+At 80, PP8 admitted more work into active decoding. In the common steady interval the average number of other streams in the second before the first token was 16.23 → 18.02. Balancing observed request lengths, active stream count and input load narrowed the P90 deficit to 4.46%. Decode steps at matched load took 14.447 → 15.101 ms. Minute counters show more slow steps while taking more incoming KV. The remaining experiments test cap 10, extra request rows, transfer granularity and admission overhead.
+
 ## 2026-12-27 · NAP 80-lane pilot with a lower decode cap
 
 Shared NAP, 1P:2D, one 900 s trial per cell plus drain. The two caps use the same PP8 configuration at prefill. Only the decode profile changes between cap settings. Overlap within the cap-12 pair was under five minutes. These are tuning observations pending replication.
