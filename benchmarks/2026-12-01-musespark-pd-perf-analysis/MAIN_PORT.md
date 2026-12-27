@@ -19480,3 +19480,16 @@ Between 15:48 and 16:02, the two decodes on 92:12 had 658 misses without a windo
 
 * lazy2, NAP only if genuinely spare. Repeat the exact earlier test, reverse the balance to two #16 copies s27-lfast-9 and s27-lfastb-9 a7e54d3bf5 around one parent s27-lctrl-9 e8e5baca74. All three dry runs verified the static client byte for byte. Cache and depth as in lazy1. Compare the mean of both patches with the control within this cohort. Inspect all 864 scores, the two forks separately, caps and pulled rooms. The first experiment's −2.08 pp, −4.69 pp on forks, is the signal to reproduce. Losing to the parent on both builds and again on forks supports a regression. Mixed scores would leave the result unresolved. Require zero failed pulls, observe first misses and compare all hit lengths. Keep #16 off AgentX pending this check.
 * m27-80-1, shared NAP conditional on meta1 clearing the previously stated checks. Four 900 s AgentX arms, PP and SP+EP on 4bdc541b18 (m27-pp80-1 and m27-spep80-1) and both on 6abae1cb8d (m27-pp80-2 and m27-spep80-2). Cap 12 decode, 16 prefill, bypass three, original 72:16 and depth one, bf16 all, trace off. Keep one prefill and two decodes on 16 physical chips per arm, 12 serving. Wait for health on all four owned endpoints before the unmodified client warmup, bounded by 20 minutes. Check actual overlap and require successful completed client profiles. Compare the change within each kernel as well as PP vs SP+EP on the same source. Predictions from 15:10 stand. Require peak above 24 on the pilot to attribute gains to extra slots. Report verified measurements only to the 900 s sheet. Dry renders and validation passed, #3020 3adf07f62c.
+
+### 2026-12-27 16:21 UTC · #17 cleared for pilot and both NAP cohorts launched
+
+All three meta1 jobs archived, verified by UID, released and confirmed gone. Updated [draft #17](https://github.com/alisachen-google/sglang-torchtpu/pull/17) and [static measurements](PP8_STATIC_RESULTS.md). 23 peak transfers, 54 samples above 16, five successful pulls, no alerts. Patch 749/864, controls 740 and 748. Against the uncapped control, repeat throughput +2.18%, P90 +4.63%, output −7.62%, TTFT −2.17%. No accuracy equivalence claim. Both f27-40-4 clients completed warmup (PP 16:09:42 and SP+EP 16:12:31 profiling). PP0 sampled at 16:18 had 250 ms result to release.
+
+NAP shared first showed 248 free in queue and 283 in cohort before lazy2, 232 and 255 before m27-80-1. No pending work on checks before each submission, new reservations within remaining quota. All submissions on the shared queue. No booking permission change.
+* 16:17:16 UTC s27-lfast-9 f41aab0f-8891-4a9b-9b2e-13bff8147911 on a7e54d3bf5
+* 16:17:28 UTC s27-lctrl-9 c0141cab-d86f-4e4a-b8fd-08d32687de66 on e8e5baca74
+* 16:17:41 UTC s27-lfastb-9 b4eefc7a-9cd1-459b-9db6-60d1226e480f on a7e54d3bf5
+* 16:19:59 UTC m27-pp80-1 d3f63c06-9530-4631-af50-56f4cd356726 on 4bdc541b18
+* 16:20:11 UTC m27-spep80-1 4076e441-526a-4973-b980-274844798321 on 4bdc541b18
+* 16:20:24 UTC m27-spep80-2 ac3941f5-9cd4-493f-9ceb-6c2e1eed32ba on 6abae1cb8d
+* 16:20:36 UTC m27-pp80-2 0ba93d5d-ee15-4950-be8d-552435c4a46a on 6abae1cb8d

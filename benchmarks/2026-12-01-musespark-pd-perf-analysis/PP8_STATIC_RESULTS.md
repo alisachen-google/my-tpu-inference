@@ -24,6 +24,8 @@ Read across a row only. Clusters, times, concurrency and parents differ. The ear
 | [#15, 75 GiB](https://github.com/alisachen-google/sglang-torchtpu/pull/15) | +0.60% | 9362.11 → 11709.53 | +25.07% | 212.75 → 206.01 | 17.59 → 17.73 | 738 → 746 | +0.93 [−1.27, +3.01] | 1 → 0 | — |
 | [#16, control A](https://github.com/alisachen-google/sglang-torchtpu/pull/16) | +0.50% | 11,930.87 → 10,841.61 | −9.13% | 205.09 → 229.95 | 17.63 → 17.62 | 751 → 723 | −3.24 [−5.32, −1.27] | 0 → 1 | — |
 | [#16, control B](https://github.com/alisachen-google/sglang-torchtpu/pull/16) | +0.46% | 9,584.58 → 10,841.61 | +13.12% | 216.24 → 229.95 | 17.54 → 17.62 | 731 → 723 | −0.93 [−3.13, +1.27] | 1 → 1 | — |
+| [#17, control A](https://github.com/alisachen-google/sglang-torchtpu/pull/17) | −1.37% | 10,715.76 → 12,316.74 | +14.94% | 239.84 → 235.06 | 17.46 → 17.39 | 740 → 749 | +1.04 [−1.27, +3.70] | 1 → 0 | — |
+| [#17, control B](https://github.com/alisachen-google/sglang-torchtpu/pull/17) | −1.35% | 12,054.40 → 12,316.74 | +2.18% | 224.66 → 235.06 | 17.77 → 17.39 | 748 → 749 | +0.12 [−1.62, +1.97] | 0 → 0 | — |
 
 ## Interpretation
 
@@ -94,3 +96,29 @@ The trace and CPU checks have not identified an incorrect KV match. A replicatio
 ### Which requests used the stage store?
 
 Matched each successful stage pull to its PP0 admission by room, verified all 24 prompt lengths against the client in each round, then included every same-length request as a possible match. All 14 pulls across the three arms occurred in round 5. The union of possible pull recipients scored 75 / 74 / 74 out of 84 values in control A / patch / control B. The other 130 requests scored 676 / 649 / 657 out of 780. In round 3 alone, before any such pull, the scores were 123 / 115 / 121 out of 144 without truncation. A wrong page returned by a stage pull cannot explain that earlier difference. Scheduling effects, other cache paths and between-run variability remain possible. Keep the hold.
+
+## #17 on NAP, transfer metadata at decode cap eight
+
+The new capacity was used. With decode cap eight, the patch allocated 24 metadata indices. On 54 TP0 log samples, more than 16 requests were in transfer. Neither parent exceeded 16. This supports a matched AgentX test at cap 12.
+
+Three 1P:1D runs, eight serving chips each, same 24 long documents and six rounds per document, real speculative acceptance, temperature zero, generation limit 32,768 tokens. Both controls ran the same 4bdc541b18 parent. 6abae1cb8d changes only metadata capacity. All 144 requests per run succeeded, with no failed pulls. The short client measurements started at different times in one cohort due to compilation.
+
+| Measure | Parent A | Patch | Parent B |
+|---|---:|---:|---:|
+| Peak concurrent transfers | 16 | 23 | 16 |
+| Successful stage pulls | 3 | 5 | 4 |
+| Cold total tok/s/chip | 4,263.92 | 4,205.35 | 4,262.74 |
+| Cold P90 tok/s | 551.66 | 659.69 | 534.61 |
+| Repeat total tok/s/chip | 10,715.76 | 12,316.74 | 12,054.40 |
+| Repeat output tok/s/chip | 41.12 | 23.17 | 25.08 |
+| Repeat P90 tok/s | 239.84 | 235.06 | 224.66 |
+| Repeat mean TTFT s | 17.46 | 17.39 | 17.77 |
+| Repeat generated tokens | 61,242 | 29,958 | 33,149 |
+| Capped requests | 1 | 0 | 0 |
+| Correct /864 | 740 | 749 | 748 |
+
+* Against parent B, with no caps on either build, repeat total throughput gained 2.18%, P90 gained 4.63% and output throughput fell 7.62%. The patch generated 9.6% fewer tokens. Cold total throughput fell 1.35%.
+* Against A, all-repeat total throughput gained 14.94% and P90 fell 1.99%. Excluding the entire fifth round affected by the cap on A changes those deltas to +0.08% and −1.95%. Device idle while waiting on the eighth previous forward was 23.45 / 23.55 / 23.55 s during repeats. The cache hit fraction was 86.451% on each.
+* Accuracy changed +1.04 pp [−1.27, +3.70] and +0.12 pp [−1.62, +1.97] against A and B. The patch matched 79 and 78 of 144 parsed answers respectively. The controls matched each other on 74. Missing values count as wrong, and 95% intervals resample whole documents. No observed aggregate loss, with remaining uncertainty in both directions.
+
+These measurements exercise the extra slots. They do not establish a gain on the replay curve. Compare both PP8 and SP+EP against the parent at the same cap, including time at transfer capacity, throughput, interactivity and TTFT.
