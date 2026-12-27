@@ -19653,3 +19653,16 @@ All four m27 NAP 900 s runs succeeded, archived client summaries and per-request
 I set CLIENT_CONCURRENCIES to 96 on y27 but missed the embedded CONC_SWEEP=(80) in all four NAP clients. Their warmups have 884 turns. Keep the four jobs intact, check the exported conc, paths and AIPerf metrics and report them only at measured load. No 96 result from this set. Audited all existing f27, m27 and x27 rendered clients, where both fields agree. The full 96 profiles have 1,061 warmup turns, with the current f27-96-4 pair measuring from 17:51:12 and 18:04:53 UTC. The corrected revision_clock.py reads the actual export and warns on a disagreeing name. The m27 result is unchanged.
 
 **Before submission.** z27-96-1 will repeat the planned y27 experiment at actual 96 on shared NAP only with spare capacity, after the #19 static launch if both are ready. Same four arms, suffix 1 for cap 12, 2 for cap 10, source b541bcecd9. Same target of ≥5% PP P90 gain for ≤5% total loss. Check TTFT, output, context mix, transfers, and the matched SP+EP tradeoff. Dry run of all four validated both the embedded sweep and environment against 96. Compare within each wave only.
+
+### 2026-12-27 18:10 UTC · m27 decode service under similar load
+
+Perreq/pilot_service.py compares two clients on the same site at the exported concurrency. Require both decoders in both arms to show complete-looking seconds after 180 s in each profile. Restrict to busy seconds with TP0 rows, at least 15 steps, 900–1100 ms of program-plus-gap intervals and no irregular draft sequences. Then use the existing balance buckets for running count, transfers, active context and load imbalance. This excludes hangs and many slow seconds. Do not infer throughput from these timings.
+
+| m27 comparison | Shared busy seconds before matching | Matched steps | Running in both decodes | Transfer requests | Active input, M | Queue gap before ancillary ops, ms | Step ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| PP 1 → 2 | 648 | 30,574 | 17.77 → 17.76 | 11.12 → 11.39 | 2.53 → 2.50 | 0.527 → 0.506 | 12.744 → 12.820 |
+| SP+EP 1 → 2 | 587 | 27,119 | 11.18 → 11.08 | 6.33 → 6.41 | 1.44 → 1.43 | 0.235 → 0.243 | 9.517 → 9.484 |
+| SP+EP 1 → PP 1 | 554 | 4,589 | 23.85 → 23.73 | 23.24 → 23.09 | 4.39 → 4.34 | 0.357 → 0.590 | 16.075 → 16.683 |
+| SP+EP 2 → PP 2 | 524 | 6,433 | 23.01 → 23.06 | 18.59 → 18.44 | 3.72 → 3.71 | 0.418 → 0.667 | 15.634 → 16.121 |
+
+Read within a row only. No measurable PP step acceleration from extra metadata. Improved admission is a more plausible explanation for the modest throughput result. The small high-load intersections between kernels still show a gap before ancillary operations.
