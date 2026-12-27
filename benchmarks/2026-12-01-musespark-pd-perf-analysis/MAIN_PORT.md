@@ -17955,3 +17955,9 @@ KV cache or the transfer, so it needs no recall check. #3104 is junyanxu's.
 - Why: in `w-ctl80` the head of the queue did not fit while others waited for 47.4 s of the phase (5.4%), 62% of that with a head of 500K tokens or more.
 - Prediction (*estimate*): +1% to +4% requests/s, shorter mean TTFT, a longer TTFT for the largest prompts. Four pairs give a standard error of about 2%, so only the
   upper half of that range would show. Falsifier: a mean gain at or below 0.
+
+### 2026-12-27 01:24 UTC: PP8 AgentX baseline on nap, prediction before submission
+
+Run `p27-pp80` repeats the PP8 recipe at `ded96a5168` on TPU7x with the compile archive from `c-cov4`. All 14,619 tracked files matched that run's staged source. Both renders matched every recorded field in [recipe/pp.json](recipe/pp.json). The PP kernel matches the prefill paths of #3020 at `3adf07f62c`. This baseline excludes the take-back fix, queue bypass and separate #3010 update. It uses 1P:2D, 80 lanes, decode cap 16, 900 s timed, buffered hand-off, decode-DRAM offload and the shipped bf16 draft. It occupies 16 chips and counts 12.
+
+Prediction from earlier PP runs (estimate) is 2.7 to 3.1 requests/s, 25K to 30K tok/s/chip and p90 interactivity of 180 to 215 tok/s. A completed run outside a range refutes that prediction. Report mean and p90 TTFT, verify both decode engines and active KV offload, and check for failed requests and engine tracebacks. This single run tests reproducibility. A gain over SP+EP requires matched pairs.
