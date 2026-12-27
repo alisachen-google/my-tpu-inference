@@ -2,7 +2,7 @@
 
 Each row compares the indicated draft against its matching control. The test uses real generation, temperature zero, 1P:1D on 8 chips. Each client sends 24 initial prompts of about 130K tokens and five follow-ups per document. Throughput includes input and output tokens per second per serving chip. P90 interactivity is the lower tenth percentile of per-request output rates after the first token. Missing answers count as wrong. The confidence interval resamples documents across turns. Capped answers stay in every measurement.
 
-Read across a row only. Clusters, times, concurrency and parents differ. The earlier runs allowed 8,192 generated tokens and also included GSM8K. Later ones used low reasoning effort and 32,768 tokens. #8 and #9 include forked prefixes. The numbers describe these samples. A confidence interval containing zero leaves both benefit and harm possible. No row alone certifies accuracy equivalence or predicts an AgentX curve.
+Read across a row only. Clusters, times, concurrency and parents differ. The earlier runs allowed 8,192 generated tokens and also included GSM8K. Later ones used low reasoning effort and 32,768 tokens. #8, #9, #14 and #15 include forked prefixes. The numbers describe these samples. A confidence interval containing zero leaves both benefit and harm possible. No row alone certifies accuracy equivalence or predicts an AgentX curve.
 
 | Draft | Cold tok/s/chip change | Repeat tok/s/chip | Change | Repeat P90 tok/s | Repeat TTFT s | Correct /864 | Change in pp [95% CI] | Capped /144 | GSM8K correct /1319 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -19,7 +19,9 @@ Read across a row only. Clusters, times, concurrency and parents differ. The ear
 | [#11](https://github.com/alisachen-google/sglang-torchtpu/pull/11) | +18.58% | 66,438.49 → 16,742.13 | -74.80% | 179.46 → 169.50 | 3.10 → 2.61 | 748 → 729 | -2.20 [-3.82, -0.81] | 0 → 2 | — |
 | [#12](https://github.com/alisachen-google/sglang-torchtpu/pull/12) | -0.19% | 65,601.11 → 24,894.86 | -62.05% | 214.36 → 178.33 | 3.55 → 3.28 | 753 → 746 | -0.81 [-3.24, +0.93] | 0 → 1 | — |
 | [#13](https://github.com/alisachen-google/sglang-torchtpu/pull/13) | +0.72% | 65,601.11 → 26,236.04 | -60.01% | 214.36 → 218.51 | 3.55 → 3.23 | 753 → 748 | -0.58 [-2.78, +1.62] | 0 → 1 | — |
-| [#14](https://github.com/alisachen-google/sglang-torchtpu/pull/14) | Pending | | | | | | | | |
+| [#14](https://github.com/alisachen-google/sglang-torchtpu/pull/14) | −1.01% | 9329.63 → 12234.48 | +31.14% | 231.74 → 222.50 | 17.86 → 17.65 | 733 → 742 | +1.04 [−0.93, +3.01] | 1 → 0 | — |
+| [#15, 72 GiB](https://github.com/alisachen-google/sglang-torchtpu/pull/15) | −0.07% | 9362.11 → 12090.83 | +29.15% | 212.75 → 223.60 | 17.59 → 17.72 | 738 → 741 | +0.35 [−1.97, +2.78] | 1 → 0 | — |
+| [#15, 75 GiB](https://github.com/alisachen-google/sglang-torchtpu/pull/15) | +0.60% | 9362.11 → 11709.53 | +25.07% | 212.75 → 206.01 | 17.59 → 17.73 | 738 → 746 | +0.93 [−1.27, +3.01] | 1 → 0 | — |
 
 ## Interpretation
 
@@ -38,3 +40,10 @@ The second run kept the initial result above in the record. It used two identica
 | Control B → #11 | +19.22% | −15.52% | +8.02% | −6.30% | 742 → 742 | 0.00 [−0.81, +0.81] |
 
 The two controls agreed on 66 of 120 complete repeat answers. The patch agreed with A on 64 and B on 71. Cold throughput rose in both replications. Repeat throughput and accuracy need more observations. The separate combination of #11 and #12 at depth five scored 743 → 748 /864, paired interval [−0.46, +1.62] pp, repeat throughput +3.40% and repeat P90 +2.17%.
+
+## Store size and output length
+
+All three builds in each comparison did within two tokens of the same 4,716,097 new tokens of PP0 work on repeats. None evicted a stage store entry. All arms served real pulls. Throughput gains in the table are dominated by one baseline generation hitting the limit in each control. Retain all rounds in the headline result.
+
+- NAP #14 repeats generated 63,697 → 29,776 tokens. In the two fork rounds without caps on all three builds, throughput changed −0.58% and P90 +8.90%. With #12 added on the larger store, all five repeats fell 36.85% vs #14 alone with two capped generations. P90 rose 3.33%. Correct values 742 → 733 /864, paired interval [−3.47, +1.50] pp.
+- West8 #15 fourth round lasted 56.52s on the control vs 7.60s and 6.72s. In the four rounds without caps, throughput vs control was −0.31% at 72 and −4.11% at 75. On the two fork rounds, throughput changed +0.04% and −0.25%. These are post-hoc diagnostics with output lengths still varying. Only a longer run that fills the old store can decide the benefit of extra capacity.

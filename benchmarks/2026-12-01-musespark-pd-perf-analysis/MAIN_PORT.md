@@ -19320,3 +19320,12 @@ Nothing was launched. For the agent that launches, once the recall checks of the
 - *Another chunk target under the deeper loop.* 300 ms stays best at 9 to 16 slots, at 80 and 96 lanes. 150 ms costs 6% to 7% requests/s, 400 ms is within 1% to 3%.
 - *1P:1D instead of 1P:2D, now that one prefill serves more.* One decode at cap 16 ends at 2.3 to 2.4 requests/s, 0.30 per chip-second. 1P:2D gets 0.33 at 96 lanes and 0.35 at 112 with the fixes in. The model runs about 10%
   above the measured hour, so compare the rows only with each other.
+
+### 2026-12-27 14:25 UTC · Store recall completed and both full tests launched
+
+Static data and caveats in [the fixed-input table](PP8_STATIC_RESULTS.md). All six jobs independently archived, matched to the live answers, validated and released. West8 #15 72 and 75 GiB used respectively 57,024 pages / 594 windows and 59,424 / 619, vs 51,200 / 400 in the old 72:16. All eight ranks agreed on each. Shared NAP #14 92:12 and #14 plus #12 also reported 59,424 / 619. Five successful pulls on each NAP run, 5/4/5 on West8, no failures. No stage store evictions, no speed claim. Measured peak non-evictable memory on NAP 92:12 was 855.87 GiB. The separate full test must verify memory again under pressure. #14 draft updated.
+
+After verifying shared head 3adf07f62c. No changes in the PP kernel paths. Both sites at 64 chips after submission.
+
+- Default 96, started submission with 31 hosts ready and 16 chips owned. f27-spep96-2 j-6250425c-24aa-4dff-b3d6, f27-pp96-2 j-68ed5dec-b01a-463b-849f by 14:24:34 and f27-pp96-3 j-d8d4c135-955e-4168-9438 at 14:24:44. Only the two intended store parameters differ between PP manifests after replacing run names. Version 4bdc541b18 on all, 3600s, see 13:49.
+- West8 80, 19 ready hosts and 32 chips owned. f27-pp80-3 j-f92212bc-8e29-4312-98c3 and f27-spep80-3 j-b9e42b37-fcb1-47a9-a453 by 14:25:12. Version c73561cf6d on both, 3600s, see 13:55. Earlier f27-80-2 uses the original PP depth.
