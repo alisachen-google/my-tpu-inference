@@ -26,6 +26,8 @@ Read across a row only. Clusters, times, concurrency and parents differ. The ear
 | [#16, control B](https://github.com/alisachen-google/sglang-torchtpu/pull/16) | +0.46% | 9,584.58 → 10,841.61 | +13.12% | 216.24 → 229.95 | 17.54 → 17.62 | 731 → 723 | −0.93 [−3.13, +1.27] | 1 → 1 | — |
 | [#17, control A](https://github.com/alisachen-google/sglang-torchtpu/pull/17) | −1.37% | 10,715.76 → 12,316.74 | +14.94% | 239.84 → 235.06 | 17.46 → 17.39 | 740 → 749 | +1.04 [−1.27, +3.70] | 1 → 0 | — |
 | [#17, control B](https://github.com/alisachen-google/sglang-torchtpu/pull/17) | −1.35% | 12,054.40 → 12,316.74 | +2.18% | 224.66 → 235.06 | 17.77 → 17.39 | 748 → 749 | +0.12 [−1.62, +1.97] | 0 → 0 | — |
+| [#18](https://github.com/alisachen-google/sglang-torchtpu/pull/18) | +0.80% | 14,087.94 → 8,456.10 | −39.98% | 189.86 → 193.01 | 15.23 → 15.19 | 733 → 729 | −0.46 [−3.70, +2.20] | 0 → 2 | — |
+| [#18 with #15](https://github.com/alisachen-google/sglang-torchtpu/pull/18) | +0.81% | 14,087.94 → 10,461.97 | −25.74% | 189.86 → 185.13 | 15.23 → 15.55 | 733 → 733 | 0.00 [−1.85, +1.74] | 0 → 1 | — |
 
 ## Interpretation
 
@@ -122,3 +124,26 @@ Three 1P:1D runs, eight serving chips each, same 24 long documents and six round
 * Accuracy changed +1.04 pp [−1.27, +3.70] and +0.12 pp [−1.62, +1.97] against A and B. The patch matched 79 and 78 of 144 parsed answers respectively. The controls matched each other on 74. Missing values count as wrong, and 95% intervals resample whole documents. No observed aggregate loss, with remaining uncertainty in both directions.
 
 These measurements exercise the extra slots. They do not establish a gain on the replay curve. Compare both PP8 and SP+EP against the parent at the same cap, including time at transfer capacity, throughput, interactivity and TTFT.
+
+## Deferred waits on the last PP stage (#18)
+
+West8 ret1, depth 5. In table order c73561cf6d, b9bdc5a64d and b541bcecd9. The cache split changed from 72:16 to 75:12 in the third arm.
+
+24 concurrent requests, six rounds on the same 24 documents, including two rounds of forks. Real speculative acceptance, bf16, 32,768-token generation limit. The first comparison isolates the send wait change. The last includes a different host-cache partition as well. Each build reached 12 in flight. Across cold and repeated prompts, Perfetto found zero order or depth violations and all eight TPU tracks were present. All three completed the workload.
+
+| Measurement | Parent | Deferred wait | Deferred wait + cache split |
+|---|---:|---:|---:|
+| Successful long KV pulls / failures | 6 / 0 | 8 / 0 | 4 / 0 |
+| Cold total tok/s/chip | 5182.44 | 5224.07 | 5224.14 |
+| Cold P90 tok/s | 571.57 | 531.87 | 549.02 |
+| Cold PP0 idle with the oldest return outstanding, s | 2.828 | 2.182 | 2.011 |
+| Repeat total tok/s/chip | 14087.94 | 8456.10 | 10461.97 |
+| Repeat output tok/s/chip | 28.60 | 54.47 | 40.95 |
+| Repeat P90 tok/s | 189.86 | 193.01 | 185.13 |
+| Repeat mean TTFT, s | 15.23 | 15.19 | 15.55 |
+| Repeat generated tokens / capped requests | 32345 / 0 | 103076 / 2 | 62465 / 1 |
+| Correct values / 864, including caps | 733 | 729 | 733 |
+
+The isolated change lost 39.98% in repeat total throughput with 3.19× as many generated tokens. Across the three repeat rounds uncapped on both parent and isolated change, total throughput fell 1.07% and P90 fell 11.22%. On the two rounds uncapped across all three, total throughput changed +0.95% and +0.97%, P90 +13.09% and +13.80% vs parent. These post-hoc subsets give different answers. No stable interactivity benefit established.
+
+Score changes vs parent were −0.46 pp (paired 95% interval −3.70 to +2.20) and 0.00 pp (−1.85 to +1.74). Across the 18 requests with a real pull on any build, counts were 93, 93 and 97 correct of 108. All capped generations occurred on requests without a pull. No evidence here of a pull-specific loss. Aggregate equivalence is unresolved. The static test does not reproduce the original warmup stall. A matched stress trial is still required.
