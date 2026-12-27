@@ -18917,3 +18917,15 @@ West8 40 PP lost 5.85% total throughput and 3.57% P90. 5380 common turns, 70 SP-
 Default 96 PP lost 3.69% total throughput and 15.63% P90. Requests per second +0.51% and tokens per turn −4.18%. Of the 10421 common turns, the 562 at 400k+ had TTFT 15.97 → 24.20 s and uncached tokens 8042 → 14395. The 90 SP-only vs 17 PP-only at 400k+ account for 50.10M extra input tokens on SP. In 2770 common turns with long outputs P90 177.5 → 152.8. Reweighting by concurrent client streams alone brought PP to 157.9. PP0 467.4 s of 976.6 s idle time in contiguous matched spans had a pending eighth result. Stage 0 mean launch to result 2.77 s, release another 0.90 s (p90 1.92). Only 7% of queued seconds had ≥90% of KV locked. The prefill forward fraction was 70.4% vs SP+EP 87.0% overall.
 
 Independent check of the offer hypothesis in both full PP runs. Between seconds 300 and 3500, offers overlapped 89% of the 20–50 ms empty-queue time on the first West8 decode core, 10% with shifted timestamps. On the default site 93% and 88% on the two decoders, 10% and 9% shifted. Bracketed by log lines, not a direct timing of hash CPU work. Also 2–300 ms overlap only 53% and 47% in the default pair's PP arm, leaving room for other explanations such as repeated polling. The 80-lane default control had 12142 successes, 38756.61 total tok/s/chip, 176.25 P90 and 7.51 s mean TTFT. The PP replacement began profiling only at 12:20:09 UTC. Keep these separate.
+
+### 2026-12-27 12:37 UTC — booking startup and next full pair
+
+The first r-d0db2 submission started after LocalQueue admission. Found a model-read 403 before any benchmark work. Stopped submissions, recorded startup diagnostics and verified release of all five owned JobSets (including one suspended). No scores. Awaiting owner confirmation before any bucket grant. No retries with those IDs.
+
+- rd0db2-pp80-1 cb4b12c2-2f70-4c51-9572-89546263348c
+- rd0db2-spep80-1 e840f943-d585-4b51-bf27-4caa5968e6d9
+- rd0db2-spep80-2 bfcf2dd5-18ae-4cd0-89bb-a8560f6053e3
+- rd0db2-pp80-2 2116524f-a1f1-4ff3-8693-a24e672f996b
+- rd0db2-pp80-3 93ea4b18-a3c7-4908-b81a-4d90a12e0f09
+
+Before launch, f27-80-2. West8 CDK 1P:2D 80 lanes, 3600 s, 12 serving chips each, 4bdc541b18 both, #3020 3adf07f62c checked. Same settings as the previous 80 pair with two changes. Set only DECODE_ENV profile to 12:4:64 on both, leave PREFILL_ENV profile 16:4:64 and max running 32. Disable offload event trace on both. Standard schedule, KV and profiler diagnostics stay enabled. Both renders passed. Expect a PP gap under 6% on total tokens per chip and P90 interactivity given the earlier pilot. A larger deficit on either rejects this target. Test residual decode dispatch gaps, long-request coverage and stage idle. No causal estimate of tracing overhead from this comparison. Require overlapping runs, no client errors, full measurements and archive verification. No new serving code here.
