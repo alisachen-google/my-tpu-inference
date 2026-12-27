@@ -19670,3 +19670,13 @@ Read within a row only. No measurable PP step acceleration from extra metadata. 
 ### 2026-12-27 18:16 UTC · A repeated configuration at 80 clients
 
 Before any x27 or y27 scores, all seven NAP client logs show concurrency 80. Compared both original manifests for x27-pp80-5 against y27-pp96-1, and x27-spep80-1 against y27-spep96-1. Each pair has identical source b541bcecd9 and manifests after replacing the job name, removing only the peer startup gate and normalizing the unused concurrency variable. Each bench command has the same literal sweep and no reference to the variable. Treat these as repeatability checks at measured 80 if the exports agree. The PP profiles start 18:02:07 and 18:09:00, SP+EP 18:05:25 and 18:13:54. Their overlap is short and ramp timing differs. Also check the first 900 s of each job and the common requests. Report both controls even if the sign changes.
+
+### 2026-12-27 18:21 UTC · #19 static control pair and repeat
+
+24 shared chips were free at 18:18:54 with no pending work, #3020 3adf07f62c. After two of the #19 jobs submitted, cohort capacity dropped to zero with four pending. The check stopped before staging the third job. Verified both existing job UIDs and manifests, checked the last control independently and submitted just that job once eight chips became available again at 18:20:42 with no pending work.
+
+* 18:19:12 s27-iref-8 99cae626-0260-48c6-bf9b-6656ebb81ce8 on 4bdc541b18
+* 18:19:24 s27-idle-8 839fc868-3073-410c-abc8-46594828bed2 on 6874303732
+* 18:21:00 s27-icopy-8 e9cfbd57-5b8b-4a3a-88b5-0a15fbd33d38 on 4bdc541b18
+
+Next cap comparison candidates only, pending pilot review and capacity. f27-80-7 on West8 and f27-96-5 on default passed dry runs matching both the environment and embedded sweep. Same b541bcecd9 as their respective cap 12 pairs at depth five, same 3600 s and 1P:2D, cap 10 only. A change from 12 to 10 also reduces extra rows from 24 to 20 with the defaults in pd_disaggregation_hook.py. Require a matched SP+EP reference and assess both kernels. Look for ≥5% PP P90 gain at ≤5% cost to total throughput. Cap attribution only with simultaneous cap 12 results.
