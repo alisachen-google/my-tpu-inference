@@ -325,3 +325,7 @@ the first 15 minutes, on both hour-long runs.
 
 Expected at 80 lanes over an hour: +5% to +11% requests/s, level with SP+EP (*estimate*). The statement above that the cache is close to its ceiling holds for 15-minute runs only. Details: [the gap report](PERF_GAP_REPORT.md),
 section 3, and [the log](MAIN_PORT.md), 12:59 to 13:34 UTC.
+
+### 13:44 UTC · Full PP80 and the next two comparisons
+
+The [one-hour dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) now includes the successful PP80 replacement, 35,169.13 total tokens/s/chip, P90 166.41. Its measured interval had no overlap with SP+EP80. Keep that comparison out of the matched frontier. The 80-client store replay agrees with the 96-client replay on the direction of the change, −11.5% and −11.2% estimated work at 92:12. Independently, extending the pipeline to 12 batches with #11 and #12 cut time idle with a pending return from 18.84 to 2.88s in the fixed-input cold run. Test these separately before combining. See [the static data](PP8_STATIC_RESULTS.md) and the 13:34 and 13:44 entries in [the log](MAIN_PORT.md).

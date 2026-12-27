@@ -19264,3 +19264,12 @@ By quarter hour, PP against SP+EP:
 - **The score alone would have rejected #11 on its first run** (p 0.01) and passed it on the second. An output that runs into the 32,768-token limit loses six values at once, and document 3 did so in three of the four cuts of the #11 and #12 arms. Judge by agreement, and count the cuts apart.
 - **For #11 at depth 5 this is enough from my side to go to AgentX.** ring2 is still worth reading for the relay arms.
 - Descriptions of #11 and #12 are updated with both runs.
+
+### 2026-12-27 13:44 UTC · Full-dashboard confirmation and wait attribution for PP80
+
+Verified the successful client n7mvt by remote profile file size and measurement timestamps, official CDK results against the raw client metrics, and all 8 tracks in each of the three active server roles. Released f27-pp80-1 j-79bc982e-b9fe-4386-9fa0, tagged and queried the PP8 sheet on [the full dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641). Confirmed all six full runs there. Excluded the incomplete earlier attempt.
+
+**For the matched frontier, treat the 80-lane points separately.** f27-spep80-1 timed 11:05:25–12:05:52 including drain. f27-pp80-1 timed 12:20:09–13:20:36. The cross-hour arithmetic at 13:34 cannot establish a matched performance difference. The fresh West8 runs use the same cap on each side and both disable the offload event trace.
+
+- The PP80 replacement recorded 11,409/11,409 successes, 35,169.13 total and 276.8 output tokens/s/serving chip, P90 166.41 and 9.47s mean TTFT. Service on stage 0 was 61.0% of the aligned span. The all-stage join covers 13,705 of 14,384 launches. Perfetto matched all 14,384 first/last pairs, zero ordering or depth violations, 529.56s idle while a return was pending. In the narrower contiguous subset in slot_pressure, 384.59s of 792.98s idle were at depth eight. Do not add these estimates.
+- Result to release mean 0.74s, P90 1.33s. Only 8% of time with at least five queued had ≥90% locked KV. Recomputed despite Full held without a window by the asked decode, binned by PP0 admission time, 1.3%, 10.1%, 11.0% and 24.3%. 92:12 projects −11.5% on the store replay. The update on #14 distinguishes the observed control from this estimate.
