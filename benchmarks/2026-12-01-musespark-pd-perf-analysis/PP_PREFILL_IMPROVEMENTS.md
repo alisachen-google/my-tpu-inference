@@ -14,7 +14,11 @@ SP+EP differing only in the prefill kernel (plus the PP changes listed, which ar
 
 One aligned 1P:2D wave with queue bypass 3. Early close raised PP throughput from 28,187 to 28,924 total tok/s per serving chip (+2.6%) and P90 interactivity from 190.30 to 217.65 (+14.4%). Against the simultaneous SP+EP point (32,874 and 184.35), that is −12.0% and +18.1%. Early close improved mean time from request start to completion on matched turns. More short outputs arrived in bursts, so the client rate gain overstates any change in decode speed. See [the run log](MAIN_PORT.md) for the streaming audit and run IDs. Replication and larger-pool tests are pending.
 
-## 2026-12-27 · Coded and unit-tested, not yet run on TPU
+## 2026-12-27 · Default CDK pilot, 40 lanes
+
+One 1P:1D pair at cap 16, 900 s. PP8 with the larger pool and early close (`f27-pp1`) reached 27,168 total tok/s/chip and P90 interactivity 154.12. SP+EP (`f27-spep1`) reached 27,827 and 158.24. PP trails by 2.4% and 2.6%, with mean TTFT 2.32 vs 1.68 s. Five or more requests waited for just six seconds on PP. Shortening the pipeline transit time could help more than expanding the pool at this load. See [the paired run log](MAIN_PORT.md) for the post-ramp and matched-turn checks.
+
+## 2026-12-27 · Coded and unit-tested, TPU recall in progress
 
 All three are in branch `muse-main-pd-pp-relay` @ `327c418677`. Gains are *estimates* for 1P:2D, 80 lanes. Cause, tests and predictions: [MAIN_PORT.md](MAIN_PORT.md), "Why the stages launch late".
 

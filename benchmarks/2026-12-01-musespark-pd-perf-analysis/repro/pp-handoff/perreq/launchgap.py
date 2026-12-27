@@ -8,7 +8,7 @@ S=lambda s:int(s[:2])*3600+int(s[3:5])*60+int(s[6:8])
 B=re.compile(r'^\[\S+ (\d\d:\d\d:\d\d) PP0 .*Prefill batch, #new-seq: (\d+), #new-token: (\d+), #cached-token: (\d+), .*full token usage: ([\d.]+), .*#queue-req: (\d+), .*#inflight-req: (\d+), .*input throughput \(token/s\): ([\d.]+)')
 D=re.compile(r'^\[\S+ (\d\d:\d\d:\d\d) PP0 .*Recompute diag: rid=(\S+) isl=(\d+) .*prefix=(\d+) uncached=(\d+)')
 def rows(run):
-    base='/mnt/disks/scratch/alisachen/ubench-muse/stall/'; a=re.search(r'timed phase (\S+) to (\S+)',open(base+run+'.collect.txt').read()); A=S(a[1]); out=[]; new=[]; cont=None
+    base='/mnt/disks/scratch/alisachen/ubench-muse/stall/'; a=re.search(r'timed (?:phase|window) (\S+) to (\S+)',open(base+run+'.collect.txt').read()); A=S(a[1]); out=[]; new=[]; cont=None
     for l in gzip.open(base+run+'.prefill.gz','rt',errors='ignore'):
         m=D.match(l)
         if m: new.append((int(m[4]),int(m[5]))); continue

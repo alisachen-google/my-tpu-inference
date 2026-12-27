@@ -18397,3 +18397,19 @@ The local relay check covered 15 suites. Four assertions in the release-consensu
 The one-decode pilot is archived and both jobs were deleted. Default CDK `v-kvm` `j-c65a82f2-3e76-4fd2-bdb9` and `v-kvmvc` `j-47af3b44-8b9c-4699-a8be` now use those 16 chips. The 80-lane pilots report 2,807,040 full tokens in `m-ctl27` and 4,119,040 in `m-mem27` and `m-em27` (+46.7%). Both larger arms dropped 7.70 GiB of unused draft weights.
 
 Independent us-west8 CDK now shows six Ready, unallocated four-chip hosts. Use four of them for the previously deferred `r27-pin` and `r27-ret` validation under the 07:28 protocol. The two dry renders pass, and the three PP kernel directories on both trees still match #3020 at `3adf07f62c`. Check whether the first downstream stage now launches at least 60 ms late on average in the saturated part of the trace, as the replay predicts. A shift of the wait downstream argues for the immediate relay even with earlier launch. Only compare within this pair. This is not an AgentX run.
+
+### 2026-12-27 07:50 UTC · First-stage IDs and post-ramp checks
+
+us-west8 CDK validation submitted at 07:45 UTC. `r27-pin` `j-d2adbd04-a481-409e-b587` on `ded96a5168`, `r27-ret` `j-4cee3e33-439a-421e-b5cf` on `263ac4e891`. Both use unpruned weights at 0.90 and no early close.
+
+Rechecked the earlier default CDK pilots with `perreq/steady_window.py`. From 300 to 900 s count tokens and requests at completion, and take P90 from all positive rates of requests started in that window including those that drain later. Gains within each wave only. Official scores above cover the whole replay.
+
+| Wave, run | Completions/s | Total tok/s/chip | Gain vs SP+EP | Prompt hit | Client P90 | P90 gain | Mean TTFT (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 40, f27-spep1 | 2.080 | 33,558 | ref | 96.68% | 156.17 | ref | 2.00 |
+| 40, f27-pp1 | 2.023 | 32,092 | −4.4% | 96.78% | 151.52 | −3.0% | 2.70 |
+| 80, e-sp27 | 3.768 | 41,685 | ref | 96.06% | 178.86 | ref | 7.11 |
+| 80, e-ctl27 | 3.252 | 34,679 | −16.8% | 95.68% | 184.00 | +2.9% | 12.37 |
+| 80, e-ec27 | 3.408 | 35,944 | −13.8% | 95.43% | 206.27 | +15.3% | 10.89 |
+
+At 80 lanes and five or more queued, the solitary 1,024-token continuation signature appears in 184/1,556 control launches (11.8%) and 77/1,494 early-close launches (5.2%). These span 10.2% and 5.8% of the corresponding intervals. The larger pool and early release could reduce the opportunity for chunk scheduling alone. Test it in each pair. The earlier streaming caveat applies here as well.
