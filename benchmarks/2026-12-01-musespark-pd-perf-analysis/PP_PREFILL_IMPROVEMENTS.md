@@ -10,6 +10,19 @@ Unless otherwise specified, comparisons use TPU7x, AgentX replay, decode cap 16,
 SP+EP differing only in the prefill kernel (plus the PP changes listed, which are what this document is about).
 1P:1D = 8 chips, 1P:2D = 12 chips.
 
+## 2026-12-27 · 96 clients, higher throughput and lower P90
+
+Default CDK, depth five on b541bcecd9, cap 12, 1P:2D. The two one-hour profiles overlap by 2,779 s. PP led in total throughput and lost in P90 in both the full and overlapping windows. Replication and other load points are needed.
+
+| SP+EP → PP8 | Total tok/s/chip | Output tok/s/chip | P90 tok/s | Mean TTFT s |
+|---|---:|---:|---:|---:|
+| f27-spep96-4 → f27-pp96-4 | 35,775.66 → 37,880.17 | 267.8 → 303.1 | 190.48 → 172.45 | 20.27 → 13.03 |
+| Wall clock overlap | 37,041.76 → 37,461.53 | 272.51 → 307.31 | 190.96 → 173.70 | 22.70 → 13.49 |
+
+Total +5.88%, output +13.18%, P90 −9.47%. Over the common clock, the total advantage was 1.13%. Paired P90 −9.47% on 10,384 turns, mean TTFT −7.16 s and end-to-end latency −6.58 s. Even with a similar number of other streams, active input load and request lengths, P90 was down 7.54%.
+
+The two PP decoders handled 6,275 and 6,224 transfers at room granularity, but received an average 264 and 84 full pages per room. Check KV occupancy and arrivals separately from request counts.
+
 ## 2026-12-27 · One-hour PP8 depth-five comparisons at decode limit 12
 
 Build b541bcecd9 includes #11, #12, #15 and the #18 deferred wait repair. PP uses the 75 GiB stage store at 12 full pages per window page. Both sides keep decode-DRAM offload, use bf16 draft with simulated acceptance, and run for 3,600 seconds plus drain. Only compare within a site and client count. One pair per site. The results measure the integrated configuration, with no isolated performance claim for the repair.
