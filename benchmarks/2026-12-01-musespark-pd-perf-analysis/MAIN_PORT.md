@@ -19154,3 +19154,23 @@ Next predeclared full comparison f27-40-2 on default CDK, 1P:1D, 40 lanes, 3600s
 [Per-draft TPU7x static measurements](PP8_STATIC_RESULTS.md) including confidence intervals, P90, capped outputs and workload-specific caveats. The tests with 32K output limits use the same inputs within each row, with forks on #8 and #9.
 
 Offline experiment only, default f27-pp96-1 store replay as above. Reordering spare reclamation among the oldest 4, 16, or all eligible superseded windows by the distance back to a surviving ancestor window saves 1.35%, 0.55%, 0.74% of computed prompt tokens at 72:16. At 92:12 the changes are 0%, 0%, +0.05%. With one candidate all per-room answers reproduced the unmodified policy. No serving change warranted. Spend the full-run slots on the buffer split.
+
+### 2026-12-27 13:24 UTC · Fork draft #15: the store sizes itself by the host's budget (92 GB becomes 75 GB there)
+
+[Draft #15](https://github.com/alisachen-google/sglang-torchtpu/pull/15), branch `muse-main-pd-pp-store-size` at `4565f59939`, on `4bdc541b18`. It is the code version of your #14. #14 fixes one run's settings; #15 removes the reason they are needed.
+
+- **What it changes.** The ranks of a host share the store's budget, where the rank with the draft used to size all eight. The default share of windows is 12 pages a window page, where it was the full stride (16).
+- **Do not combine it with 92 GB.** On #15, 92 GB a rank is 735 GiB a decode and overruns the 900 GiB pod. The store you are testing (59,424 pages, 619 windows, 600 GiB) is `M_SGB=75` there.
+
+| Tree | Setting | Pages | Windows | Host RAM a decode | Computed tokens, replay of `f27-pp96-1` |
+|---|---|---:|---:|---:|---:|
+| `4bdc541b18` | 72:16 (now) | 51,200 | 400 | 488 GiB | base |
+| `4bdc541b18` | 92:12 (`size1`) | 59,424 | 619 | 600 GiB | −11.2% (*estimate*) |
+| **#15** | 72, default share | 57,024 | 594 | 575 GiB | −10.2% (*estimate*) |
+| **#15** | 80, default share | 63,360 | 660 | 639 GiB | −11.7% (*estimate*) |
+| **#15** | 84, default share | 66,528 | 693 | 671 GiB | −12.9% (*estimate*) |
+
+- **80 GB on #15 matches the SP+EP decode**, whose own store takes 647 GiB. That is the setting for a pair where only the prefill kernel differs. The pod would stand at about 910 GiB with the decode's unused own pool of 48 GB and at about 860 GiB with `M_DHC=1` in place of 6. *Both are estimates from 757 GiB measured at 488; I have not checked that the engine starts with a 1 GB own pool.*
+- **Unit tests:** 507 pass. **Not run on a TPU.** It changes the compile key, so it costs one cold compile and the recall check.
+- **Your spare-window test and this one agree:** the order in which windows are given back is worth at most 1.4%, their number about 10%.
+- **Order:** finish `size1` first. If 92:12 holds up in the recall check and in the hour at 96 lanes, #15 at 75 GB has to give the same numbers, which makes its own check cheap.
