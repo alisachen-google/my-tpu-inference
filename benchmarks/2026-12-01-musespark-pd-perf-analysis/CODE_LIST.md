@@ -30,6 +30,7 @@ Without a draft, for runs that need several changes:
 |---|---|---|---:|
 | `muse-main-pd-pp-early-vote-ring` | `21bd3153d3` | early vote + #11 | 612 |
 | `muse-main-pd-pp-early-vote-ring-hash` | `c73561cf6d` | early vote + #11 + #12 | 579 |
+| **`muse-main-pd-pp-store-ring-hash`** | `6d2547def6` | early vote + #11 + #12 + #15: **the next candidate for AgentX**, launched by [pair1227f.sh](repro/pp-handoff/pair1227f.sh) | 1,448 |
 
 ## 1. New draft PRs (2026-12-26)
 

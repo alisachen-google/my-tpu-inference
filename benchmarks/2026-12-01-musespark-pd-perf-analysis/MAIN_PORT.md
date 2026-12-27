@@ -19302,3 +19302,21 @@ Default CDK ring2 on fixed 130K inputs and five repeats. Two depth-five controls
 - Across both isolated replications 2/288 candidate requests hit the limit (0.69%). The reproducible result is cold throughput. Repeat interactivity remains inconclusive.
 
 **Before the next speed test:** one West8 80-client 3600s matched pair, f27-pp80-3 and f27-spep80-3 on c73561cf6d (#11 and #12 on 4bdc541b18). Pipeline depth 5 on PP8, store 72:16 unchanged. Both cap 12 decode, cap 16 prefill, bf16 draft, 3 skips, offload event trace disabled. After 32 chips available under shared limits. Predict 11–12 in flight under load, lower idle share on PP0, within 5% of SP+EP on total throughput and P90. If the longer residence raises locked KV to ≥90% for over a quarter of queued time, test a smaller depth before assuming a compute limit. If P90 still lags, compare per-decode occupancy, gaps and active step times. This is a combined recipe check.
+
+### 2026-12-27 13:58 UTC · One tree with the three open PP fixes, and the launch script for its hour-long pair
+
+Nothing was launched. For the agent that launches, once the recall checks of the larger store and of depth 5 have passed:
+
+- **Tree:** `muse-main-pd-pp-store-ring-hash` @ `6d2547def6` on the fork = `4bdc541b18` + the store sized by the host's budget (#15) + twelve batches in the pipeline (#11) + one hash per prompt (#12). 1,448 unit
+  tests pass (offload, transfer and pipeline suites); the tests that fail also fail on the unchanged tree, for missing modules in the test environment.
+- **Launch:** `bash pair1227f.sh <1|0: dry> <lanes> <dc|w8|nap>` in `repro/pp-handoff/` starts SP+EP and PP with everything else equal, trace off in both. Proposed: 80 lanes, then 96, 3,600 s each.
+- **Checked with dry renders** against the recipes of the finished jobs (new tool `perreq/envdiff.py`): the SP+EP arm equals `f27-spep80-1` `j-c08c6724-3f0d-414a-8719` in all 106 settings but the name. The PP arm differs from
+  `f27-pp80-1` `j-79bc982e-b9fe-4386-9fa0` in four: store 75 GB instead of 72, 12 pages a window page instead of 16, `pp_async_batch_depth` 5 instead of 1, trace off.
+- **One pair judges all three fixes,** as each has its own counter: `miss_no_window` for the store, batches in the pipeline and launches a second for the loop, milliseconds per offered prompt for the hash. The expected
+  values and the failure limits are in the head of the script. Expected (*estimates*): 3.4 to 3.8 requests/s at 80 lanes (PP 3.16 and SP+EP 3.37 measured), 3.5 to 4.0 at 96 (3.03 and 3.02 measured).
+
+**Two ideas checked in the closed-loop model (`ringsim.py`, driven by `f27-pp80-1`) and dropped:**
+
+- *Another chunk target under the deeper loop.* 300 ms stays best at 9 to 16 slots, at 80 and 96 lanes. 150 ms costs 6% to 7% requests/s, 400 ms is within 1% to 3%.
+- *1P:1D instead of 1P:2D, now that one prefill serves more.* One decode at cap 16 ends at 2.3 to 2.4 requests/s, 0.30 per chip-second. 1P:2D gets 0.33 at 96 lanes and 0.35 at 112 with the fixes in. The model runs about 10%
+  above the measured hour, so compare the rows only with each other.
