@@ -2489,3 +2489,13 @@ risk is known from `ndf56`: a decode that keeps nothing takes the whole prompt f
    writes that after the first token is sampled. Early close waited for the token only. Rule: list the programs that write into the shipped pages and wait for the last one.
 3. **When the pinned tree changes, the setup script changes in the same commit.** `BEST_TREE` moved twice on 2026-12-25; the tree list of `setup_new_vm.sh` did not, and the
    launcher would have refused every pinned run on a new VM. Rule: change `BEST_TREE` and `TREES` together, then run the setup script's dry render.
+4. **A restored cache is not a used cache.** The start log said "compile cache of prefill restored", and I recommended that archive in the handoff. Its size file showed the cache doubling
+   from 10 to 20 GB: every program was compiled again, because the archive came from a recall check with a smaller pool. The same file showed that the second decode of every
+   1P:2D run on the cdk clusters had restored the prefill's archive. Rule: judge a cache by what is compiled after the restore (first against last size), not by the restore message.
+5. **A new counter has to pass the recipe's log filter before the run.** The bypass logs its counters, the saved log drops every line the filter does not name, and the eight
+   runs were already compiling when I looked. The lines could still be read from the live pods. Rule: for a new diagnostic, search its prefix in the rendered recipe first.
+6. **When a mechanism works, read what stops it.** The bypass gained 2.0%; its counters say its own limits stopped it in 32% of the passes with a blocked head and it acted in 17%.
+   Rule: log the refusals of a limit beside its uses, the next experiment is in them.
+7. **A score that checks six values per answer counts a cut answer as wrong.** One recall round scored 87 of 144, the lowest on record. Seven answers had reached the 500-token
+   limit before the asked items; the values they did state were as right as ever (`perreq/kvcopied.py`).
+8. **Widen the sample before suspecting a small shift.** Draft acceptance 2.93 looked low beside five same-day runs (2.95 to 2.96) and lies inside 34 earlier ones (2.915 to 2.964).

@@ -33,11 +33,15 @@ M_HC=${M_HC:-80}; M_HSF=0.3; M_PFRUN=${M_PFRUN:-16}; M_MT=${M_MT:-12}; M_DDRAM=$
 M_FREE_AHEAD=262144; M_COPY_AHEAD=${M_COPY_AHEAD:-32768}
 OFFD="SGLANG_TPU_DFLASH_DRAFT_MEGAKERNEL=0,SGLANG_TPU_DFLASH_FUSED_HEAD_TOPK=0,SGLANG_TPU_DFLASH_FUSED_KV_WRITER=0"
 D="SGLANG_TPU_DFLASH_FP8_DRAFT=0"; [ "${DRAFT:-off}" = off ] && D="$D,$OFFD"
+# M_BYP=<skips>: the queue bypass (#3104) on the prefill of EITHER arm: at most <skips> smaller requests may pass a queue head that does not fit
+# into memory (3 = the setting measured on 2026-12-27). Needs a tree that has it; refused otherwise, because the engine would ignore it silently.
+BYP=${M_BYP:+,SGLANG_TPU_PREFILL_HOL_BYPASS_MAX_SKIPS=$M_BYP}
+[ -n "$BYP" ] && ! grep -q SGLANG_TPU_PREFILL_HOL_BYPASS_MAX_SKIPS "$TREE/sglang_tpu/envs.py" && { echo "matched.sh: $TREE has no queue bypass, M_BYP would do nothing: not launching"; exit 1; }
 # MRUN=<runner> (default w8_run.sh: us-west8 cdk). A booking on the phx cluster: MRUN=$H/ub_run.sh UB_CLUSTER=phx UB_NS=r-xxxxx.
 MRUN=${MRUN:-$H/w8_run.sh}
 export DC_RX="COMPILE_CACHE_SAVE=true${CCFROM:+ COMPILE_CACHE_FROM=$CCFROM}" UB_RX="COMPILE_CACHE_SAVE=true"; [ "${DRY:-0}" = 1 ] && export DC_DRY=1 UB_DRY=1 DRY=1 || unset DC_DRY UB_DRY DRY
 case $arm in
-  spep) cd $H; r=$(VERQ=4 HC=$M_HC PFRUN=$M_PFRUN PEAX=SGLANG_TPU_DFLASH_FP8_DRAFT=0 DAXX='\"hicache_size\":'$M_DDRAM TREE=$TREE RUNNER=$MRUN \
+  spep) cd $H; r=$(VERQ=4 HC=$M_HC PFRUN=$M_PFRUN PEAX=SGLANG_TPU_DFLASH_FP8_DRAFT=0$BYP DAXX='\"hicache_size\":'$M_DDRAM TREE=$TREE RUNNER=$MRUN \
           bash nap_1p1d_lpf.sh "$n $l $cap $secs $M_MT $D" 2>&1 </dev/null);;
   pp|ppt) pf=$M_PFRUN; mt=$M_MT; ca=$M_COPY_AHEAD; [ $arm = ppt ] && { pf=32; mt=24; ca=1048576; }
         PEX="SGLANG_RECOMPUTE_DIAG_MIN_TOKENS=4096,SGLANG_CACHE_WAIT_DIAG=1,SGLANG_HICACHE_SWA_HOST_KEEP_CHAINED=1,SGLANG_HICACHE_SWA_BACKUP_BACKED_NODES=1,SGLANG_TPU_HICACHE_BACKUP_PAST_WRITE_HORIZON=1,SGLANG_TPU_HICACHE_FREE_AHEAD=$M_FREE_AHEAD,SGLANG_TPU_HICACHE_WRITE_BACK_COPY_AHEAD_TOKENS=$ca"
@@ -46,6 +50,7 @@ case $arm in
         # M_COPY_MIB=<n>: MiB of one copy onto a decode rank's chips (trees from bc6f2c1067; unset = the tree's 256).
         # M_PEX=<K=V>: one more setting for the PP prefill engine only (e.g. SGLANG_TPU_ENABLE_PP_BUFFERED_HANDOFF=1).
         [ -n "${M_PEX:-}" ] && PEX="$PEX,$M_PEX"
+        PEX="$PEX$BYP"
         # M_DEX=<K=V>: one more setting for the decode engines only (e.g. SGLANG_RAIDEN_PIPELINE_COORD_WORKERS=6). M_MT=<n>: decode transfer slots.
         [ -n "${M_DEX:-}" ] && dex="${dex:+$dex,}$M_DEX"
         [ -n "${M_COPY_MIB:-}" ] && { PEX="$PEX,SGLANG_RAIDEN_DECODE_COPY_MIB=$M_COPY_MIB"; dex="${dex:+$dex,}SGLANG_RAIDEN_DECODE_COPY_MIB=$M_COPY_MIB"; }

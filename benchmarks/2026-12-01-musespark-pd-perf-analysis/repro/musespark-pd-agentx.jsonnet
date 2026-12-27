@@ -196,7 +196,10 @@ local fetchScript = agentx.fill(
     done
     du -sh "@ROOT@"/*/*
   ||| + (if compileCacheFrom == '' then '' else |||
-    idx="${JOB_COMPLETION_INDEX:-${HOSTNAME##*-}}"; role=decode; if [ "$idx" -lt "@NP@" ]; then role=prefill; fi
+    # The pod's index over the whole JobSet, as in the server script: with more than one child Job (1P:2D and up) the
+    # completion index alone made pod 0 of the second Job, a decode, restore the prefill's archive and compile it all.
+    _j=${HOSTNAME%-*}; _j=${_j##*-}; case "$_j" in ''|*[!0-9]*) _j=0;; esac
+    idx=$(( _j * @SLICE@ + ${JOB_COMPLETION_INDEX:-${HOSTNAME##*-}} )); role=decode; if [ "$idx" -lt "@NP@" ]; then role=prefill; fi
     cache="@ROOT@/sglang-cache"; mkdir -p "$cache"
     # The archive is complete only once its .parts file is there; it holds the number of parts.
     mark=$(gcloud storage ls "gs://@BUCKET@/jobs/@FROM@/outputs/@FROM@-@SJOB@-0/*/@SJOB@/sglang-cache-${role}.parts" 2>/dev/null | head -1 || true)
@@ -210,7 +213,7 @@ local fetchScript = agentx.fill(
     fi
   |||),
   { MODEL: modelName, DRAFT: draftModelName, ROOT: modelRoot, GCS: gcsCkptRoot, FROM: compileCacheFrom,
-    BUCKET: outputsBucket, SJOB: serverJobName, NP: numPrefill }
+    BUCKET: outputsBucket, SJOB: serverJobName, NP: numPrefill, SLICE: podsPerServerJob }
 );
 
 local fetchContainer = {

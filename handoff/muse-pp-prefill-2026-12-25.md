@@ -38,12 +38,11 @@ You work on **your own VM**. The previous agent's VM is not needed: code, recipe
 4. **Who launches:** on 2026-12-27 the owner moved the scheduling from the old VM to another agent. The old VM launches nothing more. If the owner has not told you that
    you are the one who launches, ask first.
 5. Look at free chips and running jobs: `bash /mnt/disks/scratch/alisachen/ubench-muse/w8free.sh`
-6. Follow section 10. **Eight runs of the old VM are still open** (nap). Do not launch them again: its agent collects them and logs the results in `MAIN_PORT.md`. They
-   hold 128 of that queue's 256 chips; the queue's 120-minute limit ends them by about 03:20 UTC on 2026-12-27.
+6. Follow section 10. The ten runs that were open when the scheduling moved are finished and logged in `MAIN_PORT.md`. The old VM has nothing running.
 
-| Runs | Where | What they answer | How to judge |
+| Runs | Where | What they answer | Result |
 |---|---|---|---|
-| `b-ctl1..4` against `b-byp1..4` | nap, 16 chips each | queue bypass (#3104) off and on, tree `muse-main-pd-pp-bypass` @ `4d8575af88` | predicted +1% to +4% requests/s (*estimate*); wrong if the mean gain is 0 or less |
+| `b-ctl1..4` against `b-byp1..4` | nap, 16 chips each | queue bypass (#3104) off and on, tree `muse-main-pd-pp-bypass` @ `4d8575af88` | **done: +2.0% requests/s, better in four of four pairs.** Adopted |
 | `h-kvn` `j-0c5f523b-8a88-443d-9bfa`, `h-kvnr` `j-5732c487-153d-4c7b-ab30` | default cluster, 8 chips each | recall check of early close and bypass together, tree `muse-main-pd-pp-next` @ `7f1c394795` | **done, both pass:** 0 failed, 562 and 524 of 720 right, no page mismatch, no traceback |
 
 ## 3. Access and setup
@@ -137,7 +136,7 @@ The serving engine is a fork of SGLang for TPU: upstream `sgl-project/sglang-tor
 | Directory | Branch @ commit | What it is |
 |---|---|---|
 | `wt-pd-pprtcov` | `muse-main-pd-pp-rt-cov` @ `ded96a5168` | **the pinned best tree** (`BEST_TREE`), used for PP and SP+EP |
-| `wt-pd-ppnext` | `muse-main-pd-pp-next` @ `7f1c394795` | pinned + early close with a draft-write fence + queue bypass (#3104) + push-race fix. Passed the recall check on 2026-12-27; no AgentX run yet |
+| `wt-pd-ppnext` | `muse-main-pd-pp-next` @ `7f1c394795` | pinned + early close with a draft-write fence + queue bypass (#3104) + push-race fix. Recall check passed. The bypass alone gained 2.0% in AgentX; early close has no AgentX run yet |
 | `wt-pd-ppla` | `muse-main-pd-pp-load-ahead` @ `64495494bb` | the pinned tree of 2026-12-24 + load-ahead |
 | `wt-pd-ppfd` | `muse-main-pd-pp-formdiag` @ `bcf7cc9c00` | the pinned tree of 2026-12-24 + diagnostic lines (measurement only) |
 
@@ -212,6 +211,7 @@ changes, and appends name, job id and commit to `jobs22.txt`. Settings are envir
 | `M_MT` | decode transfer slots (0: no limit) | `0` |
 | `M_PFRUN` | requests the prefill runs at once | `32` |
 | `M_COPY_MIB` | size of one landing copy on the decode | `32` |
+| `M_BYP` | queue bypass on the prefill of either arm, most skips; refused on a tree without it | `3`, with `wt-pd-ppnext` |
 | `M_COPY_AHEAD` | copy-ahead window, tokens | `32768` (1,048,576 lost 4.5%) |
 | `M_PEX`, `M_DEX` | one more `K=V` for the prefill or the decode | `SGLANG_PP_PREFILL_FORM_DIAG=1` turns the diagnostic lines on |
 | `DRAFT` | fused draft kernels | `off` (both arms) |
@@ -224,7 +224,7 @@ changes, and appends name, job id and commit to `jobs22.txt`. Settings are envir
 H=/mnt/disks/scratch/alisachen/ubench-muse; T=/mnt/disks/scratch/alisachen/tmp
 bash $H/w8free.sh                                   # 1. free nodes? 1P:2D needs 4 nodes (16 chips), 1P:1D needs 2
 export MRUN=$H/w8_run.sh PPBUF=1 PPART=8,8,8,8,8,8,8,6 M_ND=2 M_MT=0 M_PFRUN=32 M_COPY_MIB=32 DRAFT=off
-export M_PEX=SGLANG_PP_PREFILL_FORM_DIAG=1 CCFROM=j-62adb991-8b8d-49b2-8fbc
+export M_PEX=SGLANG_PP_PREFILL_FORM_DIAG=1 CCFROM=j-7312c122-48f9-42db-b564
 DRY=1 TREE=$T/wt-pd-ppfd bash $H/matched.sh pp my-test 80 16 900        # 2. render, submit nothing
 python3 $H/checkrender.py $H/my-test.dc.rendered.yaml                   # 3. must print "bad 0"
 #   4. write the prediction and what would falsify it into MAIN_PORT.md, commit, push
@@ -238,8 +238,8 @@ bash $H/w8watch.sh /tmp/my-test.done <job id> [<job id>...]             # 6. in 
 - **Never let a timed phase cross 00:00 UTC.** The client's prompts contain the date, so every cached prefix is lost at midnight.
 - Submit both arms of a comparison together, on the same cluster.
 - `w8watch.sh` watches us-west8 only. `anywait.sh "<cdk names>" "<nap names>"` returns when any of the named runs ends, on every cluster.
-- Early close: `export ECLOSE=1`. Queue bypass: `M_PEX=SGLANG_TPU_PREFILL_HOL_BYPASS_MAX_SKIPS=3`. Both need `TREE=$T/wt-pd-ppnext`; `wave1227a.sh` and `wave1227b.sh` are examples
-  (they name the tree `wt-prs`, its folder on the old VM).
+- Early close: `export ECLOSE=1`. Queue bypass: `export M_BYP=3`. Both need `TREE=$T/wt-pd-ppnext`. `wave1227c.sh` is ready to use; `wave1227a.sh` and `wave1227b.sh`
+  (finished waves) name the tree `wt-prs`, its folder on the old VM.
 
 ### 6.3 A recall check (KV correctness), needed before AgentX for any KV cache change
 
@@ -251,12 +251,19 @@ names and `CCFROM`. Always run the pinned tree beside it with the same settings.
 
 ### 6.4 Compile caches to start from (`CCFROM`)
 
-| Tree | us-west8 or default cluster | nap |
-|---|---|---|
-| pinned (`ded96a5168`) | `j-f50128b3-ea85-432a-b1d2` | `c-cov4` (`UB_CC_FROM`) |
-| `wt-pd-ppnext` | `j-0c5f523b-8a88-443d-9bfa` | none |
-| `wt-pd-ppfd` | `j-62adb991-8b8d-49b2-8fbc`, `j-885b2a5e-d702-45c9-ae44` | `q-kb80m` |
-| `wt-pd-ppla` | `j-1472d03c-35e3-4e05-816f` | none |
+**An archive fits only the same `sglang_tpu/` sources with the same settings.** An archive of a recall check does not fit an AgentX run, and early close on or off, or the bypass, changes the
+key as well. A wrong archive costs nothing but saves nothing, and no message says so: compare the first and last line of `sglang-cache-size-<role>.txt` in the outputs. A hit
+stays level, a miss doubles. On nap a fitting archive cut the start from 61 to 68 minutes to 41.
+
+| Tree | AgentX, cdk clusters | AgentX, nap (`UB_CC_FROM`) | Recall check, cdk clusters |
+|---|---|---|---|
+| pinned (`ded96a5168`) | PP `j-18b39931-9cd0-4fbc-91b3`, SP+EP `j-3cf21570-349f-4a78-acde` (*not tried yet*) | PP `c-cov4` (hit) | `j-f50128b3-ea85-432a-b1d2` |
+| `wt-pd-ppnext` | none: the first wave compiles | none | `j-0c5f523b-8a88-443d-9bfa` (early close and bypass on) |
+| `wt-pd-ppfd` | `j-7312c122-48f9-42db-b564` (*not tried yet*) | `q-kb80m` (hit on `z-ct1`, `z-ct2`: another tree with the same `sglang_tpu/`) | `j-62adb991-8b8d-49b2-8fbc` |
+| `wt-pd-ppla` | none | none | `j-1472d03c-35e3-4e05-816f` (prefill only, the decode's is incomplete) |
+
+Until 2026-12-27 a recipe bug made the second decode of 1P:2D restore the prefill's archive on the cdk clusters and compile everything: a fitting archive saved about 4 minutes
+there instead of the 20 to 27 on nap. It is fixed in the recipe and tested on the rendered script, not yet on a cluster. The first run should show `compile cache of decode restored` in the init log of pod `...-sglang-server-1-0`.
 
 ### 6.5 When a job does not start
 
@@ -284,7 +291,16 @@ bash kvcollect_cdk.sh <name> <job id> | tee <name>.collect.txt             # rec
 bash napcollect.sh <name> 16 12 | tee <name>.collect.txt                   # AgentX on nap
 ```
 
-They print the headline (`RESULT ... tok/s/chip rps`), interactivity and TTFT, and leave engine logs in `stall/<name>.prefill.gz` and
+**For a comparison of two arms** collect all runs with one command. It takes cluster and job id from `jobs22.txt`, submits nothing, needs about 2 minutes a run, and writes
+the files the paired scripts read (`stall/<name>.collect.txt`, `.boot.txt`, `perreq/<name>.jsonl`):
+
+```bash
+bash paircollect.sh e-ctl1 e-ec1 e-ctl2 e-ec2                               # after the runs have ended
+python3 perreq/pairsum.py e-ctl e-ec 1,2                                    # paired gains with standard errors
+python3 perreq/waitsplit.py e-ctl1 e-ec1 e-ctl2 e-ec2                       # where the wait before the first token is
+```
+
+The single collectors print the headline (`RESULT ... tok/s/chip rps`), interactivity and TTFT, and leave engine logs in `stall/<name>.prefill.gz` and
 `stall/<name>.decode.gz`. A cdk run with two decodes stores only one decode log this way; nap collection fetches both. Then:
 
 | Question | Command |
@@ -293,6 +309,8 @@ They print the headline (`RESULT ... tok/s/chip rps`), interactivity and TTFT, a
 | How much of the scheduler's time goes to cache waits? | `python3 perreq/cwd.py stall/<name>.prefill.gz HH:MM:SS HH:MM:SS PP0` |
 | Where do requests wait before their first token? | `python3 perreq/waitsplit.py <name> [<name>...]` |
 | How long does the first PP stage hold a request's KV? | `python3 perreq/rowhold.py <name> [<name>...]` |
+| Which prompt lengths gain, which pay? | `python3 perreq/ttftlen.py <off names, comma> <on names, comma>` |
+| Is the draft still accepted as before (3.06 tokens a step)? | `stall/<name>.accept.txt`, or `python3 perreq/acceptlen.py <name>` while the decode logs are there |
 | How busy are the stages? | `python3 perreq/ppbusy.py stall/<name>.prefill.gz HH:MM:SS HH:MM:SS` |
 | Did the offload work? | `python3 perreq/offaudit.py <name> HH:MM:SS HH:MM:SS` |
 
@@ -365,7 +383,7 @@ through the pipeline. So the main loss is the time a batch takes through the eig
 | Recall time estimate | +3.1% (four pairs, se 1.1) | adopted 2026-12-25 |
 | Covered-offer drop | +1.6% (15 pairs, se 1.0) | adopted 2026-12-25 |
 | **Early close** (junyanxu's #3112, that part) + our draft-write fence `e77de8beb8` | +4% to +8% (*estimate*); +4.1% on 2026-12-06 on an older tree | unit tests and recall check pass; **AgentX is next** |
-| **Queue bypass** (junyanxu's #3104) | +1% to +4% (*estimate*) | unit tests pass; four pairs running |
+| Queue bypass (junyanxu's #3104), 3 skips | +2.0% (four pairs, se 0.5) | adopted 2026-12-27: `M_BYP=3` in both arms of new comparisons. SP+EP has not run with it |
 | Push-race fix `a9818d1af3` | none expected (correct accounting) | unit tests and recall check pass |
 | Load-ahead `64495494bb` | up to about +5% (*estimate*) | **not cleared:** two recall checks had 0 failures but used it 3 times each |
 | Chunk spread 1 | -3.1% | rejected |
@@ -401,14 +419,23 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
 
 ## 10. What to do next
 
-1. **Do not repeat the open nap runs of section 2** (queue bypass alone). Their result decides whether the bypass arms of step 2 are worth their chips.
-2. **Now: early close in AgentX.** Both recall checks passed on 2026-12-27. One tree (`wt-pd-ppnext`), four arms in the same hour: control, `ECLOSE=1`, bypass, both. 1P:2D, 80 lanes, cap 16,
-   900 s, about four runs an arm. Prediction (*estimates*): the time after admission falls from 4.3 s to 2.5 to 3 s and requests/s gain 4% to 8%. Wrong if the mean gain
-   over at least four pairs is below one standard error. Compare the draft's acceptance length between the arms as well. On cdk clusters start from
-   `CCFROM=j-0c5f523b-8a88-443d-9bfa`.
+1. **Now: early close in AgentX, two arms, the queue bypass on in both.** Same hour, 1P:2D, 80 lanes, cap 16, 900 s, four pairs, 32 chips a pair:
+   ```bash
+   cd /mnt/disks/scratch/alisachen/ubench-muse
+   bash wave1227c.sh 1 "1" nap && python3 checkrender.py e-ec1.rendered.yaml      # render only; must print "bad 0"
+   bash napfree.sh                                                              # 32 free chips a pair
+   bash wave1227c.sh 0 "1 2 3 4" nap                                            # submit; dc or w8 instead of nap for the cdk clusters
+   ```
+   Prediction (*estimates*): the time after admission falls from 4.4 s to 2.5 to 3 s and requests/s gain 4% to 8%. Wrong if the mean gain over at least four pairs is below
+   one standard error. Collect and read the pairs as section 7 says. The draft's acceptance must stay at 3.06.
+   Both arms compile (no archive fits). On nap such a run takes 99 to 106 of the 120 minutes it may take, so do not lengthen the timed phase.
+2. **Then SP+EP against the best PP tree, `M_BYP=3` in both.** The bypass is not part of the prefill kernel, so both arms get it. SP+EP waits about 3 s in the queue and
+   may gain too; the last pairs (-14.8%, -10.2%) were measured without it on either side.
 3. **Idea from reading the code, not tested: free the KV earlier.** A request's KV is freed once every stage has voted, and a stage votes only after its own result point
    (`_pp_pd_get_prefill_transferred_ids` in `scheduler_pp_mixin.py`). The hold would then stay near 16 steps even with early close. Letting a stage vote as soon as its early
    transfer has ended could relieve the KV pool, which is 81% to 85% full. It changes how long KV lives: unit tests and a recall check come first.
+   **Cheap, no code:** looser bypass limits, `M_BYP=6 M_PEX=SGLANG_TPU_PREFILL_HOL_BYPASS_HEAD_RATIO=0.5` against `M_BYP=3`. In 20% of the passes with a blocked head something
+   fitted, but the cap (25% of the head's need) refused it. *Estimate:* 0 to +2%. Watch the longest prompts with `perreq/ttftlen.py`.
 4. **Then the candidate tree against the pinned one** in same-hour pairs. A tree becomes the pinned one only after unit tests, a recall check and an AgentX gain. Change
    `BEST_TREE` and the first entry of `TREES` in `handoff/setup_new_vm.sh` together, and log it.
 5. **Give load-ahead a recall check that uses it.** Both checks so far ran it 3 times: with `KVPOOL=2000000` every later round was served from chips, so nothing was loaded
@@ -430,7 +457,8 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
      sglang_tpu/megakernels/muse_megakernel/prefill/pp sglang_tpu/attention/pallas/batched_rpa sglang_tpu/moe/pallas
    ```
 
-*Estimate:* to be level PP needs about +14% requests/s (1 ÷ 0.875). Early close and the bypass at their predicted sizes do not reach that alone; step 3 is the next candidate.
+*Estimate:* to be level PP needs about +14% requests/s (1 ÷ 0.875). The bypass gives 2.0 of it, if SP+EP gains nothing from it. With early close at its predicted size 4% to 8% are still
+missing; step 3 is the next candidate.
 
 ## 11. Rules
 
@@ -470,6 +498,7 @@ upstream issues or pull requests.
 | Editing a worktree while it is being submitted | The half-edited tree is what runs. |
 | Editing a script while it runs | Bash reads it as it goes. Copy it first. |
 | Watching jobs with `cdkx job list -A` | It lists active jobs only, so a finished one vanishes. Use `-n 60 -o json`. |
+| `CCFROM` with an archive of other settings | Everything compiles again and no message says so. See 6.4. |
 | `sleep` loops in the foreground | Run watchers in the background. |
 | Believing a check that passed | Confirm from its log lines that the new code ran. |
 | Reading one decode's log at 1P:2D | It once made half the pushes look missing. |

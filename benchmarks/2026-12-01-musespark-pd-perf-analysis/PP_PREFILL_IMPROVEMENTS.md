@@ -205,3 +205,15 @@ forwards. Details at the end of `MAIN_PORT.md`.
 
 The estimate stops refusing large recalls and the prefill computes 265 fewer tokens per request, as predicted. +1.7% requests/s in one pair is a direction,
 not a size. It stays a candidate until three more pairs agree. All four runs of the day: [`results-2026-12-25-pp-agentx.csv`](results-2026-12-25-pp-agentx.csv).
+
+## Update 2026-12-27: three more changes adopted, the gap today
+
+| # | Change | What it fixed | Measured gain in requests/s | Where |
+|---|---|---|---|---|
+| 10 | Recall time estimate: a fixed part plus a per-page part | large recalls refused as too slow although the decode's store held the prefix | +3.1% (four pairs, SE 1.1) | in the pinned tree `ded96a5168` |
+| 11 | Covered-offer drop | requests waited in bootstrap for offers that brought nothing new | +1.6% (15 pairs, SE 1.0) | in the pinned tree `ded96a5168` |
+| 12 | Queue bypass (junyanxu's #3104), 3 skips | a queue head too large for the free memory blocked every smaller request behind it | **+2.0% (four pairs, SE 0.5); mean TTFT -10.5%, p90 interactivity unchanged** | `muse-main-pd-pp-next`, `M_BYP=3` |
+
+**The gap:** on the pinned tree, in the same hour, PP is at -14.8% and -10.2% requests/s against SP+EP (default cluster, 2026-12-25, without the bypass on either side). PP loses
+after admission: 4.4 and 4.2 s a request against 1.6 and 1.5 s. The bypass does not touch that part. **Next:** early close, which aims at it, passed its recall checks and is ready
+for AgentX. State and next steps: [handoff](../../handoff/muse-pp-prefill-2026-12-25.md), sections 8 and 10.

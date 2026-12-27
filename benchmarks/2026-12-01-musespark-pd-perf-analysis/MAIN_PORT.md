@@ -18038,7 +18038,8 @@ run each:
   It changes the admission order only, not KV or transfers.
 - **Recipe change:** the saved engine log dropped that counter line (`prefill_hol_bypass:`). The filter in `musespark-pd-agentx.jsonnet` now keeps it (rendered and checked). For the
   open nap runs `b-byp1..4` the lines are being read from the live logs.
-- Both runs took 37 minutes, not the 95 expected. Their compile archives are complete (prefill 10.8 GB, decode 11.3 GB): `CCFROM=j-0c5f523b-8a88-443d-9bfa`.
+- Both runs took 37 minutes, not the 95 expected. Their compile archives are complete (prefill 10.8 GB, decode 11.3 GB): `CCFROM=j-0c5f523b-8a88-443d-9bfa`, **for
+  another recall check only** (corrected the same day, next entry of this agent: an AgentX run compiles everything again from it).
 
 **Next, for whoever schedules:** section 10, step 2 of the [handoff](../../handoff/muse-pp-prefill-2026-12-25.md).
 
@@ -18069,3 +18070,77 @@ Reanalysis of the PPFORM control `w-ctl80`, `j-7312c122-48f9-42db-b564`, `bcf7cc
 On the full client windows of `b-ctl1..4` and `b-byp1..4`, 21,530 requests succeeded with zero errors. Total tokens/s per active chip rose from 27,472 to 28,010. All four pairs improved, with mean paired gain +1.96% (SE 0.19 percentage points), within the predicted +1% to +4%. P90 interactivity moved from 193.74 to 193.84 tokens/s (+0.05%, SE 1.51 points). Across 333 matched turns with at least 500K input tokens, the mean of the four run-level P90 TTFTs rose from 20.08 to 20.89 seconds, with mixed directions by pair.
 
 Some archived prefill logs stop up to about 135 seconds before the client finishes. Restricting the server comparison to the first 750 seconds of each run, mean time with at least 30 queued requests fell in each pair, from 183.4 to 115.8 seconds on average. The mean fraction of full KV unavailable for eviction went from 51.2% to 52.0%. These observations support admitting requests that fit existing space and give no evidence for earlier page release. Keep bypass in the early-close comparison. Measure result-to-release latency and the eight-in-flight gaps separately.
+
+### 2026-12-27 03:24 UTC: queue bypass +2.0% requests/s (four pairs), what it did and what limits it; compile archives corrected, a recipe bug fixed
+
+Second reading of the runs of the 03:02 entry, by the agent that launched them. Both readings agree on tokens (+1.96%, SE 0.19). New here: requests/s, the bypass's own
+counters (read from the live logs, the saved ones do not have them), the split of the wait, and who pays. nap, tree `muse-main-pd-pp-bypass` `4d8575af88`, PP8, 1P:2D, 80
+lanes, cap 16, 900 s, all eight runs in the same hour, 0 errors. All numbers measured.
+
+| Run | requests/s | tok/s per chip | interactivity p90 / p50 | TTFT mean / p90 (s) |
+|---|---|---|---|---|
+| `b-ctl1`, off | 2.845 | 27,303 | 195.6 / 293.6 | 10.9 / 24.2 |
+| `b-ctl2`, off | 2.883 | 27,486 | 189.8 / 290.0 | 10.7 / 23.1 |
+| `b-ctl3`, off | 2.896 | 27,660 | 198.7 / 286.5 | 10.1 / 21.1 |
+| `b-ctl4`, off | 2.889 | 27,438 | 190.9 / 293.8 | 10.2 / 22.0 |
+| `b-byp1`, 3 skips | 2.920 | 27,899 | 203.9 / 290.3 | 10.0 / 20.8 |
+| `b-byp2`, 3 skips | 2.951 | 28,127 | 189.8 / 285.9 | 9.0 / 19.2 |
+| `b-byp3`, 3 skips | 2.946 | 28,063 | 193.2 / 288.5 | 9.4 / 19.8 |
+| `b-byp4`, 3 skips | 2.922 | 27,951 | 188.4 / 287.1 | 9.1 / 20.9 |
+| **gain** (mean of four pairs, SE) | **+2.0%** (0.3) | **+2.0%** (0.2) | **+0.0%** (1.5) / **-1.0%** (0.6) | **-10.5%** (2.0) / **-10.5%** (2.9) |
+
+**Prediction met** (+1% to +4%, mean TTFT shorter). Better in four of four pairs in requests/s, tokens and TTFT. The pairing inside one hour is arbitrary; without it the
+SE of requests/s is 0.5 points. One hour, one cluster, one layout.
+
+**Who pays** (runs pooled, `perreq/ttftlen.py`):
+
+| Prompt tokens | Requests off, on | Mean TTFT off → on (s) | p90 TTFT off → on (s) |
+|---|---|---|---|
+| under 50K | 3,127, 3,159 | 12.3 → 10.5 (-15%) | 30.0 → 26.5 (-12%) |
+| 50K to 150K | 5,554, 5,662 | 9.2 → 8.3 (-10%) | 18.8 → 16.9 (-10%) |
+| 150K to 300K | 1,167, 1,226 | 11.5 → 10.3 (-11%) | 21.1 → 18.5 (-12%) |
+| 300K to 500K | 468, 469 | 11.0 → 10.7 (-3%) | 19.5 → 18.9 (-3%) |
+| 500K and more | 347, 351 | 11.2 → 11.3 (+0%) | 19.9 → 21.9 (+10%) |
+
+The longest prompts pay nothing on average. Their p90 is up 10% here and 4% on matched turns (03:02 entry), with about 90 such requests a run: a small cost at most, not settled.
+
+**What the bypass did.** Counters from boot to 1.5 to 3 minutes before the end of the timed phase, four runs added up: 4,783 scheduling passes found the queue's head too large for the free memory.
+
+| In those passes | Passes | Share |
+|---|---|---|
+| a smaller request was let past | 794 | 16.6% |
+| the one let past earlier was still in front | 1,983 | 41.5% |
+| **something fitted, but the token cap refused it** (25% of the head's own need) | 957 | **20.0%** |
+| the head had used up its 3 skips | 568 | 11.9% |
+| nothing behind it fitted | 481 | 10.1% |
+
+So its limits stop it more often than it acts. Passes are not requests: one waiting request can count many times.
+
+**What it did not change:** the time after admission (4.43 s off, 4.47 s on), how long the first stage holds a request's KV (4.05, 4.06 s), the prompt share served from cache
+(94.94%, 94.99%), the draft's accepted tokens a step (3.06 in both). The gain is in the wait before admission: queue 5.17 → 4.04 s a request, bootstrap 1.24 → 1.06 s, and 30
+or more requests queued 22% → 13.5% of the time.
+The largest difference to SP+EP, the 4.4 s after admission, is untouched. That is what early close aims at.
+
+**Correction: a compile archive fits only the same tree with the same settings.** I had recommended archives of recall checks for AgentX runs. They do not fit: the recall
+check runs a smaller chip pool. Measured from the cache size the engines log every 4 minutes (first and last value):
+
+| Run | Started from | Prefill's cache | Result |
+|---|---|---|---|
+| `p27-pp80` (nap, AgentX) | `c-cov4` (AgentX, same tree) | 10,309 → 10,309 MB | hit: 41 min from staging to warm-up, against 61 to 68 min in the eight cold runs above |
+| `g-pp1` `j-18b39931-9cd0-4fbc-91b3` (AgentX) | `j-f50128b3-ea85-432a-b1d2` (recall check, same tree) | 10,349 → 20,509 MB | everything compiled again |
+
+`SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE` and the bypass's settings are part of the key too, so each arm of a comparison needs an archive of its own.
+
+**Recipe bug, fixed: at 1P:2D on the cdk clusters the second decode restored the prefill's archive** and compiled everything, also when the archive fitted
+(`y-sp3` `j-8ba2dc2d-828f-4c63-9b79`: prefill 4,016 → 4,268 MB, first decode 10,961 → 11,171, second decode 4,137 → 15,187). The server is ready when the slowest engine is, so
+the fitting archive saved about 4 minutes there (pod start to warm-up 43 min, against 47 in the cold `g-sp1` and `g-sp2`, same cluster and day), against 20 to 27 on nap. The
+restore step looked only at the pod's number inside its child Job. It now counts over all pods, as the server script and the nap port do. Tested on the rendered script for every pod of 1P:1D, 1P:2D and 1P:3D; **not yet
+run on a cluster**. Look for `compile cache of decode restored` in the init log of pod `...-sglang-server-1-0`.
+
+**Launcher:** `M_BYP=3` turns the bypass on in either arm of `matched.sh` and refuses a tree that does not have it.
+
+**For whoever schedules**
+1. The bypass is adopted: on in **both** arms of every new comparison. SP+EP has not run with it; its queue wait is about 3 s too, so it may gain as well and the gap may stay.
+2. Early close next, in **two** arms instead of four, both with the bypass: `wave1227c.sh` (new; dry renders of the arms differ in that switch only). Prediction,
+   *estimate*: +4% to +8% requests/s, time after admission 4.4 → 2.5 to 3 s. Wrong if the mean gain over four pairs is below one SE.
+3. Later, cheap, no code: looser limits (`M_BYP=6 M_PEX=SGLANG_TPU_PREFILL_HOL_BYPASS_HEAD_RATIO=0.5`) against `M_BYP=3`. *Estimate:* 0 to +2%; watch the longest prompts.
