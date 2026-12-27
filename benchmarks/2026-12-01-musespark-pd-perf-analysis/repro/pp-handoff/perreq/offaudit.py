@@ -93,7 +93,10 @@ print('proposed %d, begun %d, done %d, stored %d, not stored %d, stale %d' % (
 print('  not-stored reasons:', dict(collections.Counter(pd[s][1].get('reason') for s in done if pd[s][1].get('stored') != '1')))
 print('  stale reasons:', dict(collections.Counter(kv.get('reason') for t, e, kv in P if e == 'push_stale' and inw(t))))
 secs = sorted(float(pd[s][1].get('secs', 0)) for s in done)
-print('  tokens pushed %.1fM (len sum), seconds a push p50 %.2f p90 %.2f max %.2f' % (sum(I(pd[s][1], 'len') for s in done) / 1e6, secs[len(secs) // 2], secs[int(.9 * len(secs))], secs[-1]))
+if secs:
+    print('  tokens pushed %.1fM (len sum), seconds a push p50 %.2f p90 %.2f max %.2f' % (sum(I(pd[s][1], 'len') for s in done) / 1e6, secs[len(secs) // 2], secs[int(.9 * len(secs))], secs[-1]))
+else:
+    print("  no completed pushes in window, no latency samples")
 both = [s for s in w if s in sp]
 print('  the %d decodes saw %d of these %d pushes (%s); result %s; length mismatches %d%s' % (ND, len(both), len(w), ', '.join('decode %d: %d' % (i + 1, sum(1 for s in both if sp[s][2] == i)) for i in range(ND)),
     dict(collections.Counter(sp[s][1].get('result') for s in both)), sum(1 for s in both if I(sp[s][1], 'len') != I(pb[s][1], 'len')), '; %d seq in more than one decode log' % twice if twice else ''))
