@@ -19723,3 +19723,25 @@ All four y27 exports show 80. The job names are historical. Use measured80 on d-
   * 18:42:19 UTC z27-pp96-2 afd680d0-ba56-49c5-8689-067fc3fbdf1c
 * Before submission, draft alisachen-google/sglang-torchtpu#20 b2dd865646 on 4bdc541b18 supplies a recipe only. Unit tests passed 15 launcher and two request table tests. One of 25 cleanup tests fails identically on the parent with no result_queue on the mock. With result_queue=[] only on a temporary mock all 25 passed. No runtime changes.
 * rows1, shared NAP if ≥24 free and no pending requests. Dry renders of s27-rowbase-8 and s27-rowcopy-8 (defaults) vs s27-rowplus-8 (decode argument from #20). Integrated b541bcecd9 on all arms, depth five, 75:12, PP8 1P:1D, cap 10, same as the 24-document static check except 36 documents and concurrency 36. This permits testing >30 live requests. Six rounds, 216 long turns and 1,296 values per arm. Require active host recalls, occupancy above the original row count, no errors and no indication of worse scores before replay. Report truncation and paired task deltas, plus both controls. Predict fewer seconds queued before admission when all 30 rows would have been in use, no isolated static speedup assumed.
+
+### 2026-12-27 18:49 UTC · Transfer counters, new runs and next copy-size test
+
+The rows1 submission had 144+ free own chips, initially 35 free in the cohort and no pending work, checked before each submission. Kernel 3adf07f62c, b541bcecd9. Shared NAP UIDs:
+* 18:43:10 UTC s27-rowbase-8 f9cd7b3f-6ff9-4717-95e0-119e2c1865d9
+* 18:43:22 UTC s27-rowplus-8 9d6ce688-e805-4cad-8140-5b17ff6ec755
+* 18:43:34 UTC s27-rowcopy-8 11c6f5fd-11b7-4f13-8606-666f0ca0547e
+
+The selected West8 cap 10 pair at 80 clients was submitted after cdkx showed at least eight unused four-chip hosts and at most eight still occupied by us. Fresh #3020 check 3adf07f62c. f27-pp80-7 j-3bb7f2b9-dd03-4124-824f and f27-spep80-7 j-62fd57c6-47aa-4556-b40c. Source b541bcecd9, 3600 s. The earlier cap 12 pair finished before this submission. No simultaneous cap effect can be inferred here.
+
+In perreq/landing_tail.py use 10:y27-pp96-2, 12:y27-pp96-1, 12:x27-pp80-5, 12:x27-pp80-1, 12:m27-pp80-2, 12:m27-pp80-1 and 12:f27-pp40-3, passed as space-separated arguments. Require full TP0 batch readings, ≥15 cycles in that second, the modal unquant pair and ≥120 eligible cycles for the minute. Compare the lighter and heavier halves by incoming pages independently within each decoder, dropping the middle minute when odd. The slow fraction pools eligible steps. Count only first-core intervals >5 ms at the second unquant completion. Step mean weights qualifying minutes equally. Minute counters have no host prefix restores here.
+
+| Group | Minutes per half | Pages per minute | Slow fraction | Step ms |
+|---|---:|---:|---:|---:|
+| NAP x27 | 16 | 6355 → 15044 | 114/17225 → 384/22763 | 15.83 → 16.62 |
+| NAP y27 | 16 | 6167 → 15466 | 176/25595 → 597/26448 | 15.08 → 15.69 |
+| NAP m27 | 16 | 5567 → 14114 | 163/23574 → 312/17677 | 15.94 → 16.71 |
+| Default f27-pp40-3 | 13 | 5439 → 10228 | 81/24551 → 97/16936 | 16.24 → 16.81 |
+
+Time in the profile and the mix of requests could drive both outcomes. The 32 MiB limit is visible in the counters as 32 pages. Testing the per-copy size can separate copy scheduling from differences in the prefill forward. A prior 16 MiB experiment in a different setup showed a throughput risk.
+
+**Before submission.** Draft alisachen-google/sglang-torchtpu#21 4e1d4b9178, 55 CPU passes. Use the existing decode-only tunable on integrated b541bcecd9. size24 on shared NAP when ≥24 chips are spare in our queue and cohort and no work is pending. Dry renders checked s27-copyref-8 and s27-copyrep-8 at 32 MiB against s27-copy24-8 at 24 MiB. 24 documents, six long rounds, cap 12, PP8 depth five, 75:12, 1P:1D. Require a changed landing maximum, actual prefix recalls and healthy scores for replay. If cleared, target ≥2% P90 gain at ≤2% total cost in a matched 1P:2D pilot at 80. Check transfer volume, pieces, running batch and TTFT for starvation. An improvement in step timing alone is insufficient.
