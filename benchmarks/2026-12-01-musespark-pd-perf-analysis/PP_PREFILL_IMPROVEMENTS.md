@@ -235,3 +235,9 @@ not a size. It stays a candidate until three more pairs agree. All four runs of 
 **The gap:** on the pinned tree, in the same hour, PP is at -14.8% and -10.2% requests/s against SP+EP (default cluster, 2026-12-25, without the bypass on either side). PP loses
 after admission: 4.4 and 4.2 s a request against 1.6 and 1.5 s. The bypass does not touch that part. **Next:** early close, which aims at it, passed its recall checks and is ready
 for AgentX. State and next steps: [handoff](../../handoff/muse-pp-prefill-2026-12-25.md), sections 8 and 10.
+
+## 2026-12-27 08:41 UTC · Larger pool plus early close is the next candidate
+
+Same-hour default CDK, PP8 1P:2D, 80 lanes, 900 s plus drain, bypass 3. Dropping 7.70 GiB of unused draft weights on the final stage and using a 0.92 static memory fraction increased KV capacity by 46.7%. On its own the larger pool hurt P90. Combined with early close it moved **27,991 → 30,429 total tokens/s per serving chip (+8.7%)**, 2.945 → 3.195 requests/s and 196.20 → 200.85 P90 tok/s (+2.4%). Mean TTFT fell from 9.33 to 6.19 s. Mean engine queue time fell 2.31 s. Oldest-result blocking per PP0 launch stayed near 23 ms. P90 fell 1.8% in 111 matched turns with at least 4,096 output tokens. Small responses can be buffered, so keep this split.
+
+Single PP-only comparison, no change to the pinned tree. Use simultaneous SP+EP at each lane count for the frontier. The four-arm loop comparison is in progress. See the 08:41 entry in [the experiment log](MAIN_PORT.md).
