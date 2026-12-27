@@ -71,7 +71,7 @@ gcloud auth application-default print-access-token >/dev/null 2>&1 && ok "applic
 gsutil ls gs://cloud-devkit/tools/ >/dev/null 2>&1 && ok "gs://cloud-devkit readable" || no "gs://cloud-devkit not readable by the active gcloud account (gcloud auth login)"
 for x in kubeconfig-cdkw8:cloud-devkit-jobs kubeconfig:cloud-devkit-jobs kubeconfig-nap:ubench-regression-tests; do
   f=$HOME/.config/cdk/${x%%:*}
-  if e=$(timeout 40 kubectl --kubeconfig "$f" get localqueue -n "${x#*:}" -o name 2>&1 >/dev/null); then ok "$f"; else no "$f (section 3.1, steps 3 and 4): $(echo "$e" | tail -1 | cut -c1-140)"; fi
+  if e=$(timeout 40 kubectl --kubeconfig "$f" get localqueue -n "${x#*:}" -o name 2>&1 >/dev/null); then ok "$f"; else no "$f: run install_cdk.sh (section 3.1, step 3): $(echo "$e" | tail -1 | cut -c1-140)"; fi
 done
 
 echo "== dry render (submits nothing)"
