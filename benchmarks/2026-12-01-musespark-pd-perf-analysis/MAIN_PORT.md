@@ -18567,3 +18567,22 @@ West8 static v2 will be split into smaller groups if needed. Repeat the shared p
 `perreq/decode_bands.py v-ctl27 v-mv27 v-mvc27 v-c27`, seconds 300–900. In periodic TP0 batch samples on both replicas, the share with 13–16 running rose from 8.44% in the control to 21.39% in mv. Weighting samples by running count puts 33.94% of mv's active rows in this band. At 9–12 and 13–16 running on mv, mean sampled generation throughput divided by running count was 197.83 and 163.78 tokens/s. Acceptance was 3.060 and 3.062. Samples are not individual requests. The fixed-lane and replenished-lane replays both suggest that limiting running to 12 could raise long-turn P90 at some throughput cost. Their absolute rates are biased. No simulation value is a benchmark point.
 
 The NAP shared queue had 248 chips of nominal headroom, with 251 free in the cohort and 0 pending at 10:21. If still free, launch a single 64-chip, four-arm matched trial, 80 lanes at 1P:2D, 900 s plus drain, `4bdc541b18`, 12 serving chips per arm. PP8 vs SP+EP at decode cap 16 and at cap 12. Change only the decode profile from 16:4:64 to 12:4:64 with its corresponding shapes. Retain the prefill profile in both arms. Validated the effective configs with the model's dry runner. Predictions for PP from reducing cap: P90 +5 to +15%, total throughput −6 to +1%, mean TTFT +5 to +25%. Falsified as a practical trade if P90 improves less than 5%, throughput drops more than 6% or any correctness errors appear. Check the observed batch ceiling, matched long turns, time to release, queue waits, per-stage delays and host hit rate on each. Compare PP and SP only at equal settings. The AgentX recipe uses golden acceptance 3.06 and bf16 draft. Static correctness runs use real acceptance separately.
+
+### 2026-12-27 10:27 UTC · Additional matched comparisons submitted
+
+The shared NAP queue had 248 chips of headroom and 255 available to the cohort at submission. Checked both before every launch. No borrowing. All four 900 s tests passed the same checks as the NAP reservation manifests. Normalized environments for cap 16 were identical to those manifests. Only DECODE_ENV changed at cap 12. All #3020 checks here return `3adf07f62c` with the PP kernels unchanged. The six fixed-set jobs use the exact static v2 benchmark code and real speculative acceptance. They add a copy of the metric records and a final diagnostics export to the NAP artifact path.
+
+| Time UTC | NAP shared run | JobSet UID | Tree |
+|---|---|---|---|
+| 10:22:30 | `k27-pp16-80-1` | `f047f23d-6036-4c9e-83e4-421e298994ca` | `4bdc541b18` |
+| 10:22:36 | `k27-spep16-80-1` | `a41f29ba-a08b-44bb-b539-05249bdf4483` | `4bdc541b18` |
+| 10:22:42 | `k27-spep12-80-1` | `68850577-7513-4d89-b573-adb8c87eaa1d` | `4bdc541b18` |
+| 10:22:48 | `k27-pp12-80-1` | `0a7901ff-bc10-4b65-94d2-c18c1331516d` | `4bdc541b18` |
+| 10:25:15 | `s27-ref-2` | `59a4b0e8-d34e-498e-ac71-f6442708494a` | `d2fe5c0d55` |
+| 10:25:27 | `s27-ret-2` | `aa01c58f-57e5-44a3-a2bd-91f42ad524ba` | `263ac4e891` |
+| 10:25:39 | `s27-vote-2` | `83c2d49f-d777-4997-840e-e6680da5f850` | `494b02dfbd` |
+| 10:25:51 | `s27-fit-2` | `049bd625-aa7e-4ef5-9cd9-754e8e3fe7ae` | `a2f13ab3a4` |
+| 10:26:04 | `s27-relay-2` | `ee49e787-1e40-4e68-9aad-2c79b1ea502b` | `327c418677` |
+| 10:26:16 | `s27-both-2` | `e2d85e23-319c-4310-8e49-0c4043ee442d` | `defa13a64b` |
+
+At 10:24 UTC the 3,600 s West8 comparison at 40 lanes was submitted, PP8 `f27-pp40-1` `j-b3f53326-8d08-4ba4-a6cb` and SP+EP `f27-spep40-1` `j-fcfeb688-395f-4473-856b`. Both 1P:1D on `4bdc541b18`, 8 chips each, cap 16, bypass 3 and the offline reporting prelude. The 80 and 96 lane full comparisons remain within default CDK. The PP8 clients there reported pools of 4,105,472 and 4,119,040 respectively at initialization. Check all stages in final logs.
