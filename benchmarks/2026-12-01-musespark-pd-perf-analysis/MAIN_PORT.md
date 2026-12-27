@@ -19830,3 +19830,7 @@ A s27-iref-8, B s27-icopy-8, #19 s27-idle-8. All three UIDs, archive inputs and 
 Shared NAP, depth one, cap 16 and 72:16. Both table rows use the same 6874303732 patch run. The two 4bdc541b18 controls ran at 19:12:10–19:16:28 and 19:15:23–19:19:43 UTC. The candidate ran at 19:21:58–19:26:14. No overlap with its controls. Repeat total throughput was higher against both, output throughput +1.24% and −1.57%. The observed P90 differences +24.49% and +47.97% exceed the throughput changes. Two copies of the parent differed by 34.48 tok/s on P90. No causal speedup estimate.
 
 Controls agreed on 85/144 parsed answers. The patch agreed with A on 77, B on 87. The patch reversed eight values the controls both got right and gained thirteen both missed. Relative to the mean control score it gained 1.68 pp (paired document bootstrap +0.46 to +2.95 pp). No caps or omissions, no failed pulls or ordering violations. These results do not establish answer equivalence.
+
+### 2026-12-27 19:32 UTC · Default site at 80 clients
+
+16 free hosts, eight occupied by the 96-client pair and eight added. b541bcecd9, #3020 3adf07f62c, as predicted above. f27-spep80-8 j-89c5109c-46a7-45fe-abaf, f27-pp80-8 j-fe140f28-ad06-4f97-af2f. Separate site from f27-80-7.
