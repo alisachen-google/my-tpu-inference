@@ -24,6 +24,8 @@ Read across a row only. Clusters, times, concurrency and parents differ. The ear
 | [#15, 75 GiB](https://github.com/alisachen-google/sglang-torchtpu/pull/15) | +0.60% | 9362.11 → 11709.53 | +25.07% | 212.75 → 206.01 | 17.59 → 17.73 | 738 → 746 | +0.93 [−1.27, +3.01] | 1 → 0 | — |
 | [#16, control A](https://github.com/alisachen-google/sglang-torchtpu/pull/16) | +0.50% | 11,930.87 → 10,841.61 | −9.13% | 205.09 → 229.95 | 17.63 → 17.62 | 751 → 723 | −3.24 [−5.32, −1.27] | 0 → 1 | — |
 | [#16, control B](https://github.com/alisachen-google/sglang-torchtpu/pull/16) | +0.46% | 9,584.58 → 10,841.61 | +13.12% | 216.24 → 229.95 | 17.54 → 17.62 | 731 → 723 | −0.93 [−3.13, +1.27] | 1 → 1 | — |
+| [#16, repeat A](https://github.com/alisachen-google/sglang-torchtpu/pull/16) | +0.36% | 12,253.00 → 12,000.06 | −2.06% | 171.49 → 190.85 | 17.36 → 17.43 | 741 → 740 | −0.12 [−1.27, +1.16] | 0 → 0 | — |
+| [#16, repeat B](https://github.com/alisachen-google/sglang-torchtpu/pull/16) | −0.44% | 12,253.00 → 12,169.44 | −0.68% | 171.49 → 183.82 | 17.36 → 17.80 | 741 → 738 | −0.35 [−1.39, +0.69] | 0 → 0 | — |
 | [#17, control A](https://github.com/alisachen-google/sglang-torchtpu/pull/17) | −1.37% | 10,715.76 → 12,316.74 | +14.94% | 239.84 → 235.06 | 17.46 → 17.39 | 740 → 749 | +1.04 [−1.27, +3.70] | 1 → 0 | — |
 | [#17, control B](https://github.com/alisachen-google/sglang-torchtpu/pull/17) | −1.35% | 12,054.40 → 12,316.74 | +2.18% | 224.66 → 235.06 | 17.77 → 17.39 | 748 → 749 | +0.12 [−1.62, +1.97] | 0 → 0 | — |
 | [#18](https://github.com/alisachen-google/sglang-torchtpu/pull/18) | +0.80% | 14,087.94 → 8,456.10 | −39.98% | 189.86 → 193.01 | 15.23 → 15.19 | 733 → 729 | −0.46 [−3.70, +2.20] | 0 → 2 | — |
@@ -98,6 +100,12 @@ The trace and CPU checks have not identified an incorrect KV match. A replicatio
 ### Which requests used the stage store?
 
 Matched each successful stage pull to its PP0 admission by room, verified all 24 prompt lengths against the client in each round, then included every same-length request as a possible match. All 14 pulls across the three arms occurred in round 5. The union of possible pull recipients scored 75 / 74 / 74 out of 84 values in control A / patch / control B. The other 130 requests scored 676 / 649 / 657 out of 780. In round 3 alone, before any such pull, the scores were 123 / 115 / 121 out of 144 without truncation. A wrong page returned by a stage pull cannot explain that earlier difference. Scheduling effects, other cache paths and between-run variability remain possible. Keep the hold.
+
+### A second cohort in reverse order
+
+In the replication the parent scored 741/864. Two new copies of #16 scored 740 and 738. Neither had a cap or missing answer. Their repeat P90 was 11.29% and 7.19% faster than the fresh parent. Repeat total tokens/s/chip fell 2.06% and 0.68%, and output tokens/s/chip increased 8.16% and 11.41%. These are observations with staggered starts and variable generated lengths. All three had 86.451% repeat hit rates. Of 16 possible stage-pull recipients the parent scored 78/96, the two copies scored 81 and 84. Every pull was in round five.
+
+**Keep #16 out of the curve.** In the second cohort the mean patch score minus the parent score was −0.23 pp [−1.04, +0.52]. The forked turns moved in the opposite direction from the first cohort. Average the two within-cohort contrasts for each document, then resample the 24 documents 10,000 times. The score change was −1.16 pp [−2.29, −0.06], or −1.14 pp [−2.16, −0.18] on the turns uncapped across all six arms. The intervals condition on these runs and leave variation between servers unresolved. This evidence cannot confirm output equivalence or locate a KV fault. Reproduce with [reversed_pairs.py](repro/pp-handoff/static/reversed_pairs.py) using the first cohort in parent, patch, parent order and the second in patch, parent, patch order.
 
 ## #17 on NAP, transfer metadata at decode cap eight
 
