@@ -19553,3 +19553,20 @@ NAP y27 submitted after the previous three jobs were admitted. Queue 120 free, c
 * Run `python /path/to/repro/pp-handoff/bench_receive_checks.py /path/to/parent` with the unit test dependencies at the head checkout and PYTHONPATH=python:. Compare the actual methods on real Receive records, varying the follower rank, deadline, acceptance, done, failure, armed state, partial receipts and ring holds. All 2,304 failure and release comparisons matched. Ten targeted suites passed 485 checks with 6 split-cache skips. The separately run platform suite has the same two failures at both commits (existing extra TPU import in decode and missing write-back method in the patch inventory).
 * Synthetic per-sweep results (µs of thread CPU, median of ten, half waiting, one quarter closing accepted and one quarter part accepted). 12 receivers and 12 rooms on each drain, leader 117.13 → 54.73, follower 135.94 → 78.12. At 4 receivers, 12.91 → 5.99 and 14.94 → 8.55. This excludes engine, locking, scheduling and device cost. 20 transfers across two decoders is not 20 rooms on each.
 * Predeclare idle1 on NAP only when the queue and cohort are both clear with 24 chips. Parent / #19 / identical parent, 1P:1D, 8 serving chips each, 24 × 6 forked 130K real turns, 32,768 maximum generation, 72:16, cap 16, depth one, bf16. Validate all 864 values, reloaded prefixes, admission lifetimes and score variation relative to A/A. Track raw repeat throughput, P90, TTFT, capped outputs and same uncapped rounds. A failure, missing pull or score drop outside control variation blocks promotion. Expect little change to cold throughput. No material performance claim unless matched AgentX decode service, chip throughput or P90 improve in repeated trials. Pending queue capacity, #3020 was `3adf07f62c` at dry run.
+
+### 2026-12-27 17:09 UTC · Where the next decode program starts late
+
+The added perreq/matched_edges.py splits the previously measured empty intervals by next executable, with exactly the same matched step counts and all previous columns unchanged. The TPU program after a gap gives a location in the sequence. Its execution time is outside the gap.
+
+| Pair, steady matched steps | Next executable | SP+EP ms/step | PP8 ms/step | PP8 excess | Excess in gaps >5 ms |
+|---|---|---:|---:|---:|---:|
+| f27-96-2, 124310 | index_copy | 0.157 | 0.509 | 0.352 | 0.330 |
+| same | spec_ops_L267 | 0.409 | 0.779 | 0.370 | 0.230 |
+| same | force strides | 0.272 | 0.422 | 0.150 | 0.011 |
+| f27-40-2, 164106 | index_copy | 0.039 | 0.128 | 0.089 | 0.072 |
+| same | spec_ops_L267 | 0.237 | 0.471 | 0.234 | 0.230 |
+| same | force strides | 0.074 | 0.126 | 0.052 | 0.000 |
+
+At 96 the frequency of >5 ms gaps preceding index_copy rose from 3.32 to 12.12 per thousand steps with a mean of 42.4 → 38.8 ms. Before spec_ops_L267 it rose from 15.61 to 31.71 per thousand steps, with a mean of 13.8 → 14.0 ms. At 40, the latter also became longer (17.4 → 27.6 ms).
+
+Additional f27-40-2 check with perreq/arrival_boundary.py. Fit the arrival time by prompt size, first token and finish simultaneously in 50 ms bins with 10 s block means removed. Responses are busy-second empty intervals of 2–300 ms by next program. After a ≥200K-token arrival, the fitted 0–1 s excess on PP over SP+EP is 20.71 ms before spec_ops_L267, 2.42 ms before index_copy and −0.35 ms elsewhere. Before spec_ops_L267, the preceding half second was similar (PP +0.19, SP+EP +0.36 ms). This association is strongest near arrivals. The client clocks also reflect queueing. A causal claim still needs a paired intervention. Test whether #12 alone shrinks this component on the contemporaneous West8 triplet.

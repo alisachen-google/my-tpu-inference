@@ -52,6 +52,18 @@ def intervals(name, role, a, b):
                 v['outliers'] += int(pos != 2)
                 pos = 0
             if prev is not None and t >= prev:
+                # Label queue gaps by the next completion. The label locates
+                # a boundary, not the host call responsible for a delay.
+                if empty and tag == 'other':
+                    edge = ('index' if program.startswith(b'tt_jit_index_copy') else
+                            'spec' if program.startswith(b'spec_ops_L267') else
+                            'stride' if program.startswith(b'tt_jit_execute_force') else
+                            'misc')
+                    v[edge + '_count'] += 1
+                    v[edge + '_gap'] += empty
+                    if empty > 5:
+                        v[edge + '_long'] += empty
+                        v[edge + '_over'] += 1
                 v[tag] += max(0, (t - prev) * 1000 - empty)
                 v['gap_' + tag] += empty
                 if empty > 5:
