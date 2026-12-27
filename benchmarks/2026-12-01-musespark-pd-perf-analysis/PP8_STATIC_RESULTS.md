@@ -19,6 +19,7 @@ Read across a row only. Clusters, times, concurrency and parents differ. The ear
 | [#11](https://github.com/alisachen-google/sglang-torchtpu/pull/11) | +18.58% | 66,438.49 → 16,742.13 | -74.80% | 179.46 → 169.50 | 3.10 → 2.61 | 748 → 729 | -2.20 [-3.82, -0.81] | 0 → 2 | — |
 | [#12](https://github.com/alisachen-google/sglang-torchtpu/pull/12) | -0.19% | 65,601.11 → 24,894.86 | -62.05% | 214.36 → 178.33 | 3.55 → 3.28 | 753 → 746 | -0.81 [-3.24, +0.93] | 0 → 1 | — |
 | [#13](https://github.com/alisachen-google/sglang-torchtpu/pull/13) | +0.72% | 65,601.11 → 26,236.04 | -60.01% | 214.36 → 218.51 | 3.55 → 3.23 | 753 → 748 | -0.58 [-2.78, +1.62] | 0 → 1 | — |
+| [#13 integrated](https://github.com/alisachen-google/sglang-torchtpu/pull/13) | +0.93% | 14,109.82 → 8,553.34 | −39.38% | 205.95 → 209.80 | 15.08 → 15.17 | 750 → 736 | −1.62 [−3.36, +0.12] | 0 → 2 | — |
 | [#14](https://github.com/alisachen-google/sglang-torchtpu/pull/14) | −1.01% | 9329.63 → 12234.48 | +31.14% | 231.74 → 222.50 | 17.86 → 17.65 | 733 → 742 | +1.04 [−0.93, +3.01] | 1 → 0 | — |
 | [#15, 72 GiB](https://github.com/alisachen-google/sglang-torchtpu/pull/15) | −0.07% | 9362.11 → 12090.83 | +29.15% | 212.75 → 223.60 | 17.59 → 17.72 | 738 → 741 | +0.35 [−1.97, +2.78] | 1 → 0 | — |
 | [#15, 75 GiB](https://github.com/alisachen-google/sglang-torchtpu/pull/15) | +0.60% | 9362.11 → 11709.53 | +25.07% | 212.75 → 206.01 | 17.59 → 17.73 | 738 → 746 | +0.93 [−1.27, +3.01] | 1 → 0 | — |
@@ -155,3 +156,7 @@ West8 ret1, depth 5. In table order c73561cf6d, b9bdc5a64d and b541bcecd9. The c
 The isolated change lost 39.98% in repeat total throughput with 3.19× as many generated tokens. Across the three repeat rounds uncapped on both parent and isolated change, total throughput fell 1.07% and P90 fell 11.22%. On the two rounds uncapped across all three, total throughput changed +0.95% and +0.97%, P90 +13.09% and +13.80% vs parent. These post-hoc subsets give different answers. No stable interactivity benefit established.
 
 Score changes vs parent were −0.46 pp (paired 95% interval −3.70 to +2.20) and 0.00 pp (−1.85 to +1.74). Across the 18 requests with a real pull on any build, counts were 93, 93 and 97 correct of 108. All capped generations occurred on requests without a pull. No evidence here of a pull-specific loss. Aggregate equivalence is unresolved. The static test does not reproduce the original warmup stall. A matched stress trial is still required.
+
+## Shared scan (#13) on the depth-five build
+
+Two candidate responses reached the 32,768-token cap in rounds five and six. Among 118 repeat pairs below the cap on both builds, total throughput still fell 1.87% after recomputing each round's span. Output throughput rose from 27.11 to 27.47 and P90 from 205.93 to 209.45. The omitted requests were still running during the experiment. Across all 142 uncapped pairs the score was 740 → 736 of 852 (−0.47 pp, paired interval −2.21 to +1.31). No demonstrated gain or accuracy equivalence. Hold.
