@@ -47,6 +47,9 @@ def service(p):
         c.update(seconds=1,running=r,transfer=x)
         for k in (key,'all',('rows',int((r-.01)//4))):
             groups[k].update(c)
+        if b-a >= 3500:
+            phase = 'early' if s-a < 1800 else 'late'
+            groups[(phase, *key)].update(c)
     total=groups['all']
     assert abs(total['unquant_parts']/total['steps']-2)<.05
     return name,role,groups
@@ -74,4 +77,19 @@ def pair(xs):
         print(n,'matched',*combine(g,weights))
         for i in range(4):
             if ('rows',i) in g:print(n,4*i+1,4*i+4,*combine({'all':g['rows',i]}))
+    # Compare within the same part of the measured hour. Identical
+    # weights in both periods and arms remove changes in the load mix on
+    # this common support. These coarse bins do not match exact KV lengths.
+    strata = [k for k in weights if all(
+        g[(phase, *k)]['seconds'] >= 5
+        for g in (x, y) for phase in ('early', 'late')
+    )]
+    if strata:
+        common = {k:min(g[(phase, *k)]['steps'] for g in (x, y)
+                        for phase in ('early', 'late')) for k in strata}
+        for n,g in arms.items():
+            for phase in ('early', 'late'):
+                grid = {k:g[(phase, *k)] for k in common}
+                print(n, phase, *combine(grid, common))
+
 if __name__=='__main__':pair(sys.argv[1:])

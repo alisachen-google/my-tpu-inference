@@ -333,3 +333,7 @@ The [one-hour dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) no
 ### 14:32 UTC · Both store variants passed the fixed-input reload check
 
 [Measured results and length sensitivity](PP8_STATIC_RESULTS.md) now cover #14 and #15. The 92:12 settings on the original tree and 75:12 on #15 both yielded 59,424 pages and 619 windows per decode. The fixed test exercised reloads but did not exhaust the original store. Neither static result proves a speedup from capacity. The default cluster is testing #14 against 72:16 and SP+EP at 96, West8 is testing #11 plus #12 against SP+EP at 80. See [the log](MAIN_PORT.md) for IDs and the predeclared integrated test. No new frontier claim.
+
+### 15:10 UTC · West8 matched 80-client rerun
+
+The [one-hour dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) now includes f27-pp80-2 and f27-spep80-2. At decode cap 12 the original PP8 setup trails by 14.84% total tokens/s/chip, 10.58% output tokens/s/chip and 10.71% P90. The gap persists on the common 3,459.5 seconds. Among 10,738 common turns only 51 account for 11.79M of 12.06M net excess tokens computed. Perfetto also shows 483.767 s waiting on full pipeline returns. See [the log](MAIN_PORT.md) for the separate store, pipeline and decode metadata experiments. No crossover demonstrated.
