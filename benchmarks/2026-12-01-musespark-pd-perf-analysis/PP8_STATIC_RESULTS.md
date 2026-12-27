@@ -1,6 +1,6 @@
 # PP8 fixed-input tests on TPU7x, December 27
 
-Each row compares the indicated draft against its matching control. The test uses real generation, temperature zero, 1P:1D on 8 chips. Each client sends 24 initial prompts of about 130K tokens and five follow-ups per document. Throughput includes input and output tokens per second per serving chip. P90 interactivity is the lower tenth percentile of per-request output rates after the first token. Missing answers count as wrong. The confidence interval resamples documents across turns. Capped answers stay in every measurement.
+Each row compares the indicated draft against its matching control. The test uses real generation, temperature zero, 1P:1D on 8 chips. Except for the 36-document #20 experiment below, each client sends 24 initial prompts of about 130K tokens and five follow-ups per document. Throughput includes input and output tokens per second per serving chip. P90 interactivity is the lower tenth percentile of per-request output rates after the first token. Missing answers count as wrong. The confidence interval resamples documents across turns. Capped answers stay in every measurement.
 
 Read across a row only. Clusters, times, concurrency and parents differ. The earlier runs allowed 8,192 generated tokens and also included GSM8K. Later ones used low reasoning effort and 32,768 tokens. #8, #9, #14 and #15 include forked prefixes. The numbers describe these samples. A confidence interval containing zero leaves both benefit and harm possible. No row alone certifies accuracy equivalence or predicts an AgentX curve.
 
@@ -33,6 +33,8 @@ Read across a row only. Clusters, times, concurrency and parents differ. The ear
 | [#18 with #15](https://github.com/alisachen-google/sglang-torchtpu/pull/18) | +0.81% | 14,087.94 → 10,461.97 | −25.74% | 189.86 → 185.13 | 15.23 → 15.55 | 733 → 733 | 0.00 [−1.85, +1.74] | 0 → 1 | — |
 | [#19](https://github.com/alisachen-google/sglang-torchtpu/pull/19) | −1.20% | 12,029.89 → 12,238.31 | +1.73% | 217.27 → 270.48 | 17.79 → 17.71 | 738 → 755 | +1.97 [+0.46, +3.47] | 0 → 0 | — |
 | [#19 vs repeat](https://github.com/alisachen-google/sglang-torchtpu/pull/19) | −0.90% | 11,911.12 → 12,238.31 | +2.75% | 182.79 → 270.48 | 17.50 → 17.71 | 743 → 755 | +1.39 [0.00, +2.89] | 0 → 0 | — |
+
+[#20](https://github.com/alisachen-google/sglang-torchtpu/pull/20) uses 36 documents and 1,296 values. [See the separate results](#decode-row-capacity-20) for both controls and generation caps.
 
 ## Interpretation
 
@@ -168,3 +170,21 @@ Two candidate responses reached the 32,768-token cap in rounds five and six. Amo
 Shared NAP, depth one, cap 16 and 72:16. Both table rows use the same 6874303732 patch run. The two 4bdc541b18 controls ran at 19:12:10–19:16:28 and 19:15:23–19:19:43 UTC. The candidate ran at 19:21:58–19:26:14. No overlap with its controls. Repeat total throughput was higher against both, output throughput +1.24% and −1.57%. The observed P90 differences +24.49% and +47.97% exceed the throughput changes. Two copies of the parent differed by 34.48 tok/s on P90. No causal speedup estimate.
 
 Controls agreed on 85/144 parsed answers. The patch agreed with A on 77, B on 87. The patch reversed eight values the controls both got right and gained thirteen both missed. Relative to the mean control score it gained 1.68 pp (paired document bootstrap +0.46 to +2.95 pp). No caps or omissions, no failed pulls or ordering violations. These results do not establish answer equivalence.
+
+## Decode row capacity (#20)
+
+[Draft #20](https://github.com/alisachen-google/sglang-torchtpu/pull/20). Shared NAP, b541bcecd9. Cold total −0.33% vs A and −0.36% vs B. Repeat profile times in UTC were A 19:46:50–19:51:55, 36 rows 19:41:58–19:47:09 and B 20:02:26–20:08:09. The second control finished later and its repeat profile did not overlap either of the first two.
+
+**Inconclusive.** Applied the recipe setting to the same integrated build on all arms. 1P:1D, cap 10, PP8 depth five, real greedy generation, 36 documents × six turns of about 130K prompt tokens. The two 30-row controls bound substantial variability. The treatment overlapped the first control for only 19 s of repeated turns and had no overlap with the second.
+
+| Rows | Repeat total tok/s/chip | Output tok/s/chip | P90 tok/s | TTFT s | Correct /1,296 | Capped /216 |
+|---|---:|---:|---:|---:|---:|---:|
+| 30 A | 9,842.87 | 18.92 | 253.00 | 27.93 | 1,119 | 0 |
+| 36 | 9,652.20 | 31.53 | 214.42 | 25.87 | 1,120 | 1 |
+| 30 B | 8,737.83 | 39.89 | 212.19 | 25.50 | 1,110 | 2 |
+
+Repeats with the full data changed total by −1.94% vs A and +10.46% vs B. P90 changed by −15.25% and +1.05%. Responses reaching 32,768 tokens distort output throughput. Restricting **all three** to the same three complete uncapped repeat rounds, total changed +9.99% and +1.80%, output −1.03% and −0.19%, P90 +6.06% and +4.29%. The controls themselves differ by 8.04% in total on those rounds.
+
+Score difference vs the average control +0.42 pp (paired document bootstrap 95% interval −1.20 to +1.97). The two controls matched on 114/216 parsed answers. The candidate matched A on 122 and B on 115. Across values where the controls agreed on correctness it lost 23 and gained 18. The score interval and single TP0 sample above 30 rows preclude a confident accuracy or performance conclusion.
+
+The device pool reported 6,614,784 tokens in every decode. In A / 36 / B order the reconstructed device traces contain 2,089 / 1,893 / 1,948 ordered forward pairs and zero ordering violations. Counted 27 / 34 / 35 successful recalls with no failed pulls. The candidate cleared the functional checks for a controlled pilot. Keep the default unchanged pending stronger evidence.
