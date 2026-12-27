@@ -54,44 +54,47 @@ the owner at the keyboard: a login cannot be done by an agent, and credentials a
 
 1. **Tools:** `git gh docker kubectl gcloud gsutil gke-gcloud-auth-plugin uv python3` (with `pyyaml`) and `curl`.
    `gcloud components install kubectl gke-gcloud-auth-plugin` gives two of them (or the matching apt packages, if gcloud came from apt).
-2. **(owner) The team's cdk client:** the `cdk` program at `~/bin/cdk` and the `cloud-devkit-recipes` repository at `~/cloud-devkit`, by the team's normal
-   setup for a new VM (go/cdk-doc). The repository is internal and holds libraries our recipe imports. If it is already somewhere else, set `CDK_ROOT_DIR`.
-3. **(owner) Logins:**
+2. **(owner) Logins:**
    ```bash
-   gcloud auth login                          # used by gsutil and by kubectl
+   gcloud auth login                          # downloads cdk and the recipes; used by gsutil and by kubectl
    gcloud auth application-default login      # used by cdk and by our scripts
    gh auth login                              # to push to the fork and the notes repo
    ```
-4. **Cluster files.** The scripts expect one file per cluster under exactly these names:
+3. **CDK, the team's job tool:** the program, its wrapper `cdkx`, the internal `cloud-devkit-recipes` repository (our recipe imports `cdk.agentx` and
+   `cdk.common` from it, for runs on nap too) and the files of the two cdk clusters. Repeat it until the last line is `CDK READY`:
    ```bash
-   mkdir -p ~/.config/cdk; S="--project cloud-tpu-shared-capacity --region us-west8 --dns-endpoint"
-   KUBECONFIG=~/.config/cdk/kubeconfig-cdkw8  gcloud container clusters get-credentials bodaborg-tpu7x-cdk $S
+   git clone https://github.com/alisachen-google/my-tpu-inference.git ~/my-tpu-inference
+   bash ~/my-tpu-inference/handoff/install_cdk.sh
+   ```
+   What it does, the same steps by hand, and fixes for its errors: [cdk-install.md](cdk-install.md).
+4. **Files of the two clusters outside cdk.** The scripts expect exactly these names:
+   ```bash
+   S="--project cloud-tpu-shared-capacity --region us-west8 --dns-endpoint"
    KUBECONFIG=~/.config/cdk/kubeconfig-nap    gcloud container clusters get-credentials bodaborg-tpu7x-nap $S
    KUBECONFIG=~/.config/cdk/kubeconfig-gscphx gcloud container clusters get-credentials bodaborg-tpu7x-gsc-phx $S
-   KUBECONFIG=~/.config/cdk/kubeconfig        gcloud container clusters get-credentials cloud-devkit-gke \
-     --project cloud-tpu-inference-test --region us-central1
    ```
-   Do not merge them into one file and do not rename the contexts: cdk looks for the names gcloud gives them.
+   Do not merge the files into one and do not rename the contexts: cdk looks for the names gcloud gives them.
 5. **Everything else, in one script.** It clones the code and notes, creates the folders, installs the recipe and the unit-test environment, and
    then checks tools, logins, clusters and a dry render. It launches nothing and can be run again at any time.
    ```bash
-   git clone https://github.com/alisachen-google/my-tpu-inference.git ~/my-tpu-inference
    DATA_DIR=$HOME/muse-data bash ~/my-tpu-inference/handoff/setup_new_vm.sh
    ```
    Repeat it until the last line is `READY: nothing missing`. Later, `setup_new_vm.sh --check` only runs the checks. The scripts use fixed paths, so it
    makes `/mnt/disks/scratch/alisachen` a link to your `DATA_DIR`; **every path in this guide then works on your VM.**
 
 *Tested 2026-12-25 in an empty container:* cloning, folders, two of the trees, recipe, cluster reads and the dry render; the package list resolves.
-*Not tested:* installing the packages on a new machine, and the commands of step 4 (the old VM used hand-written files). If the default
+*Tested 2026-12-27:* step 3 in an empty home folder, except its `get-credentials` commands; our job renders identically from the recipes checkout it makes and
+from the old VM's.
+*Not tested:* installing the packages on a new machine, and the `get-credentials` commands of steps 3 and 4 (the old VM used hand-written files). If the default
 cluster is unreachable from your VM, go on without it: current work runs on us-west8.
 
 ### 3.2 Things to know about access
 
 - **Logins expire, about once a day on the old VM.** Symptoms: `invalid_rapt`, `cdkx: failed to parse ack codes`, `Unable to connect to the server`. Ask the
-  owner to repeat step 3. Jobs already running continue.
+  owner to repeat the first two commands of step 2. Jobs already running continue.
 - Always call cdk as `cdkx` (`~/bin/cdkx`, installed by the script): it adds the acknowledgement codes the tool demands from agents. Read the rules once
   with `~/bin/cdk agent-letter`.
-- Never print, copy or edit `~/.cdk.ini`, credential files or tokens.
+- Never print, copy or edit credential files or tokens. An old `~/.cdk.ini` may exist: leave it alone, cdk no longer reads it.
 - cdk records a user name for each job. The old VM's jobs read `alisachen_google_com`; yours may differ. Check with `cdkx job desc <your first job>` and use
   that value when you test whether a job is yours.
 - Set the commit identity in every clone you commit from (section 11). The setup script does not do it.
@@ -465,6 +468,7 @@ upstream issues or pull requests.
 | Aggregated and GPU comparisons | `PD_VS_AGGREGATED_GAP.md`, `ROOFLINE_PD_VS_AGG.md`, `GLM_PD_COMPARISON.md` (same folder) |
 | Script snapshot | `repro/pp-handoff/` (same folder) |
 | Working scripts, your run records | your VM: `/mnt/disks/scratch/alisachen/ubench-muse/` (`jobs22.txt`, `*.collect.txt`, `stall/`) |
+| CDK: install, first commands, errors | `handoff/cdk-install.md`, `handoff/install_cdk.sh` |
 | Setup and check of a new VM | `handoff/setup_new_vm.sh` |
 | Job outputs | `gs://cloud-devkit/jobs/<job id>/outputs` (cdk), `gs://ubench-logs/alisachen-tpu7x/muse-pd/<name>/outputs` (nap) |
 | cdk manual | `~/cloud-devkit/skills/cdk/` in the team's recipes repository |

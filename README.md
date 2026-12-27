@@ -13,6 +13,8 @@ reviewers already covered so nothing is repeated.
 written for an agent with no background: access, code map, how to launch and read a run, where PP stands against SP+EP, what was
 already tried, what to do next, and the owner's rules.
 
+Setting up a machine to launch jobs: [handoff/cdk-install.md](handoff/cdk-install.md) installs CDK, the team's job tool, with one script.
+
 ## Muse Spark optimization (added 2026-12-03)
 
 [musespark-optimization/](musespark-optimization/README.md) is the directory for work on Muse Spark serving speed
