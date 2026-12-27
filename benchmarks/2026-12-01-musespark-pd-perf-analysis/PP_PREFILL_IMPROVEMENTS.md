@@ -395,3 +395,7 @@ One full default-cluster 1P:1D pair with #11 and #12, cap 12. [CDK](http://go/cd
 ### 17:59 UTC · Isolated decode prefix lookup on West8
 
 [Draft #12](https://github.com/alisachen-google/sglang-torchtpu/pull/12) on 40 clients raised P90 from 177.12 to 181.48 tok/s (+2.46%). After ≥200K-token arrivals the estimated empty time on the decode fell from 43.81 to 20.72 ms per request. SP+EP measured 20.76 ms. Both PP arms completed 5,143 turns over the same 3,460 seconds with virtually identical output throughput. The full hour still trails SP+EP by 4.91% total throughput and 1.78% P90. See the [three-arm results](MAIN_PORT.md) and [CDK](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641). This is one paired observation.
+
+### 19:37 UTC · Different limits at 40 and 96
+
+The integrated b541bcecd9 pair at 40 and cap 10 on the default site lost 4.98% total, 2.73% output and 1.31% P90. Among 5,325 matched turns, PP8 added 1.004 s to mean TTFT and saved 0.050 s while streaming. Only 18 s of 2,496 s of stage-zero gaps overlap an outstanding oldest result at full depth. At 96 and cap 12 PP8 gained 5.88% total and 13.18% output while losing 9.47% P90. The 96-client total advantage narrowed to 1.13% on the common clock. No joint win. See [full runs](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) and [the experiment log](MAIN_PORT.md) for pairing, ramp effects and transfer pressure.

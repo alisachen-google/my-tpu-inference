@@ -19834,3 +19834,22 @@ Controls agreed on 85/144 parsed answers. The patch agreed with A on 77, B on 87
 ### 2026-12-27 19:32 UTC · Default site at 80 clients
 
 16 free hosts, eight occupied by the 96-client pair and eight added. b541bcecd9, #3020 3adf07f62c, as predicted above. f27-spep80-8 j-89c5109c-46a7-45fe-abaf, f27-pp80-8 j-fe140f28-ad06-4f97-af2f. Separate site from f27-80-7.
+
+### 2026-12-27 19:37 UTC · Default site 40 clients, decode cap 10
+
+f27-spep40-7 j-edaecbf5-abf7-42ab-b20e and f27-pp40-7 j-4add922f-3a78-4a88-ace6. Traces, per-request outputs, counters and all 8 tracks per role verified before releasing both jobs. Added to d-98daa381-510e-4d1f-8641 and [draft #18](https://github.com/alisachen-google/sglang-torchtpu/pull/18). Only 11 minutes overlapped the earlier cap-12 pair and at different ramp stages. Avoid inferring a cap effect.
+
+One same-site comparison, eight serving chips, 3,600 s per arm plus drain, integrated b541bcecd9 and simulated acceptance. Both arms had zero output errors. This measures the combined recipe against SP+EP. It cannot isolate this change or establish an effect of lowering the decode cap.
+
+| Prefill | Completed | Total tok/s/chip | Output tok/s/chip | P90 tok/s | Mean TTFT s |
+|---|---:|---:|---:|---:|---:|
+| SP+EP | 5,501 | 32,453.13 | 209.0 | 198.91 | 3.15 |
+| PP8 | 5,346 | 30,835.40 | 203.3 | 196.30 | 4.19 |
+
+PP8 trails by 4.98% on total throughput, 2.73% on output throughput and 1.31% on P90. The common 3,389 s interval also favors SP+EP. On 5,325 matched turns with equal output length, mean TTFT rose 3.199 → 4.203 s while streaming fell 4.798 → 4.748 s. On the 5,052 turns with both rates, P90 fell 1.17% (within-run 95% interval −1.71 to −0.67% by source trace). Rates were unavailable on 70 vs 245 common turns.
+
+The PP8 trace has 14,309 ordered pairs with zero violations. Only 18.05 of 2,496.13 measured idle seconds on stage zero coincided with the oldest return still outstanding at the 12-slot limit. Hit rate was 97.34% vs 97.33%. The current evidence favors studying the first-token path over adding more return slots at this load.
+
+* Common clock 18:25:08–19:21:37 UTC, total 33,371.21 → 30,396.38 and P90 198.31 → 196.35. All turns, estimated mean through bootstrap 0.03 → 0.46 s, to first checkpoint after that 0.12 → 0.10, remaining time to first token 3.00 → 3.63 s. The checkpoint may include execution. PP0 mean service 76.3 ms, median final stage finish 491 ms after PP0 across the 14,298 aligned steps.
+* Perreq/buffer_exposure.py 12:f27-pp96-4 12:f27-pp80-4 12:f27-pp40-3 10:f27-pp40-7. A hypothetical reserve of one context while at least one batch is in transfer could touch 450 and 26 sample seconds with waiters at 96. In 98 and 4 of them running was under half the cap. At 80 only 14 and 19 seconds, at 40 zero in both profiles. These are estimates using rounded token usage. Low exposure at 40/80 and risk of starving decode at 96 argue against introducing this limit.
+* West8 f27-pp80-7 j-3bb7f2b9-dd03-4124-824f and f27-spep80-7 j-62fd57c6-47aa-4556-b40c. Both returned to Pending at 19:29 and Failed by 19:34. Both bench clients exited 1 after many ClientConnectorError events. No verified cause of simultaneous loss of service. Preserved client logs and failure summaries privately, released both owned jobs and excluded them from all charts.
