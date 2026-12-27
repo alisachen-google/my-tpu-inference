@@ -19286,3 +19286,19 @@ Verified the successful client n7mvt by remote profile file size and measurement
 At 96 lanes, throughput crosses zero relative change (+2.30% in this window vs −3.69% official). P90 remains −15.68% here. This is not a frontier win. West8 f27-80-2 began profiling at 13:45:43 and 13:48:03. Check both its full score and this diagnostic. In a separate PP80 stress replay with 122 aborted writes, 3,489 matches, 2,684,496 Full and 27,912 SWA ids checked, #15 at 75:12 gave the same counts as #14 at 92:12.
 
 **Before launch.** After size1 and only if the larger pool passes, run default at 96 clients for one hour with all three arms on 4bdc541b18, bf16, 1P:2D, prefill cap 16 and decode cap 12, bypass 3, offload event trace off for all. f27-spep96-2, f27-pp96-2 (92:12), plus f27-pp96-3 (72:16) when all twelve hosts fit. Compare the new PP point against SP+EP and the other PP point separately. Predict 8–14% fewer computed tokens/request vs the latter, +5 to +11% requests/s with P90 within 3%, monitor per-decode non-evictable peak against 880 GiB. If work falls by 8% without a 2% speedup, check the decode limit. With offer tracing disabled the primary work check is PP0 admissions and client uncached tokens. Direct missing-window attribution is available only on traced runs. Keep any such diagnostic separate.
+
+### 2026-12-27 13:55 UTC · Independent depth-five replication with two controls
+
+Default CDK ring2 on fixed 130K inputs and five repeats. Two depth-five controls on 327c418677 and #11 on 5ac732a242. CDK replaced the test pod after a startup failure. The valid complete client ran later within the hour. Matched client input hashes, 144/144 requests in each archive, no alert, all scores independently reproduced. All three jobs verified deleted.
+
+| Arm | Cold tok/s/chip | P90 | TTFT s | Repeat tok/s/chip | P90 | TTFT s | Right /864 | Capped |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| s27-rdref-6 | 4438.76 | 562.70 | 48.13 | 69014.70 | 162.53 | 2.94 | 750 | 0 |
+| s27-rdcopy-6 | 4437.99 | 642.99 | 47.90 | 73989.44 | 180.56 | 3.02 | 742 | 0 |
+| s27-rdtest-6 | 5290.80 | 543.17 | 40.34 | 79920.13 | 169.18 | 2.70 | 742 | 0 |
+
+- Of 383 launches on each, none out of order, at most nine in flight on either control, 11–12 on 200 candidate launches. Stage 0 service 75.8%, 75.9%, 90.2%, at 176.0, 176.3, 176.6 ms. Loads over 120K from host 94, 93, 90. Perfetto checks the actual mechanism. Compare service and count rather than idle waiting for a twelfth launch, which neither control reached.
+- At depth five cold throughput +19.19% / +19.22% vs each control and P90 −3.47% / −15.52%. Repeat throughput +15.80% / +8.02%, P90 +4.09% / −6.30%. Equal parsed answers for cold 22 and 24, controls 22. Repeats 64 and 71 vs controls 66. Document permutation p=0.69 for lower agreement on repeats, p=0.23 for fewer right values. The predeclared issue did not reproduce. A small loss remains possible.
+- Across both isolated replications 2/288 candidate requests hit the limit (0.69%). The reproducible result is cold throughput. Repeat interactivity remains inconclusive.
+
+**Before the next speed test:** one West8 80-client 3600s matched pair, f27-pp80-3 and f27-spep80-3 on c73561cf6d (#11 and #12 on 4bdc541b18). Pipeline depth 5 on PP8, store 72:16 unchanged. Both cap 12 decode, cap 16 prefill, bf16 draft, 3 skips, offload event trace disabled. After 32 chips available under shared limits. Predict 11–12 in flight under load, lower idle share on PP0, within 5% of SP+EP on total throughput and P90. If the longer residence raises locked KV to ≥90% for over a quarter of queued time, test a smaller depth before assuming a compute limit. If P90 still lags, compare per-decode occupancy, gaps and active step times. This is a combined recipe check.

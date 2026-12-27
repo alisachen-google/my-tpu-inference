@@ -24,6 +24,17 @@ Read across a row only. Clusters, times, concurrency and parents differ. The ear
 ## Interpretation
 
 - #4 had zero takebacks in the main comparison. The conditional path requires a separate forced-return run. #9 is incremental to #8. Its control had one capped repeat.
-- #11 compares depth five on both sides. Two candidate answers hit the output limit. The first pair showed a lower score. Check independent control-to-control agreement before assigning the difference to the patch.
+- #11 compares depth five on both sides. Two candidate answers hit the output limit. The first pair showed a lower score. The independent run below includes two identical controls.
 - #12 and #13 each had one capped repeat. Their control had none. The wall time includes the longer answer. The observation does not isolate cache or scheduling cost.
 - Full runs and short screening runs have separate [one-hour](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) and [15-minute](http://go/cdk-portal/dash/d-af659615-7e3f-4848-9430) CDK dashboards. See [the engineering log](MAIN_PORT.md) for job identifiers and mechanism checks.
+
+## Independent #11 check at depth five
+
+The second run kept the initial result above in the record. It used two identical controls, the same inputs and no capped answers.
+
+| Comparison | Cold tok/s/chip | Cold P90 | Repeat tok/s/chip | Repeat P90 | Correct /864 | Change in pp [95% CI] |
+|---|---:|---:|---:|---:|---:|---:|
+| Control A → #11 | +19.20% | −3.47% | +15.80% | +4.09% | 750 → 742 | −0.93 [−2.20, +0.23] |
+| Control B → #11 | +19.22% | −15.52% | +8.02% | −6.30% | 742 → 742 | 0.00 [−0.81, +0.81] |
+
+The two controls agreed on 66 of 120 complete repeat answers. The patch agreed with A on 64 and B on 71. Cold throughput rose in both replications. Repeat throughput and accuracy need more observations. The separate combination of #11 and #12 at depth five scored 743 → 748 /864, paired interval [−0.46, +1.62] pp, repeat throughput +3.40% and repeat P90 +2.17%.
