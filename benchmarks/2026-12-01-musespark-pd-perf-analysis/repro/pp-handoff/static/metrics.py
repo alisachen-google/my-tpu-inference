@@ -83,6 +83,11 @@ def compare(a,b,scope):
             right=b[k]["rows"][i]
             if left["prompt"]!=right["prompt"] or left["isl"]!=right["isl"]:
                 raise ValueError("request mismatch")
+            if len(left["score"])!=len(right["score"]):
+                raise ValueError("different expected answer count")
+            if "M" not in left["score"] and "M" not in right["score"]:
+                paired["answered_both"]+=1
+                paired["answered_equal"]+=int(left["answer"]==right["answer"])
             for field in ("answer","full","exact"):
                 paired[field+"_equal"]+=int(left[field]==right[field])
             for l,r in zip(left["score"],right["score"],strict=True):

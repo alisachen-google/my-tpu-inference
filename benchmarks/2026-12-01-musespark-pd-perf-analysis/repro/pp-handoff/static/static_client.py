@@ -11,6 +11,7 @@ import urllib.request
 REV = "3101c7d5072418e28b9008a6636bde82a006892c"
 SHA = {"train": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465",
        "test": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"}
+LONG_LIMIT = 8192
 PAIRS = 21900
 ASK = [7, PAIRS // 6, PAIRS // 3, PAIRS // 2, 2 * PAIRS // 3, PAIRS - 3]
 TIMING = time.monotonic
@@ -55,7 +56,7 @@ def long_input(i, r):
             "extra%d_%d=%d" % (rr, k, g.randrange(100000)) for k in range(100))
     q = " Question: list the values of " + ", ".join("item%d" % k for k in ASK)
     q += ". Write one line per item in the form itemN=value and nothing else."
-    return ("Document %d. " % i + body + q, [values[k] for k in ASK], 500)
+    return ("Document %d. " % i + body + q, [values[k] for k in ASK], LONG_LIMIT)
 
 
 def extract(text):
@@ -161,7 +162,7 @@ def main():
     dataset = gsm8k(rows("train"), rows("test"))
     if len(dataset) != 1319:
         raise ValueError("gsm8k count")
-    emit(kind="config", rev=REV, version=1)
+    emit(kind="config", rev=REV, version=2, long_limit=LONG_LIMIT)
     warm = [("Compute %d + 7. Reply in the form #### [number]." % i, str(i+7), 160) for i in range(16)]
     warm_rows = run(url, model, "warmup", warm, 8)
     if any(not r.get("isl") or not r.get("osl") for r in warm_rows):
