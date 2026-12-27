@@ -19593,3 +19593,16 @@ Both clients used `c73561cf6d`, cap 12, including #11 and #12, depth five on PP.
 
 * All three lazy2 static jobs were archived, verified by UID, released and confirmed gone. [Draft #16](https://github.com/alisachen-google/sglang-torchtpu/pull/16) and the [static table](PP8_STATIC_RESULTS.md) include the reverse comparison. Mean score difference −0.23 pp in the replication, −1.16 pp across the two fixed cohorts. Scores and speed use all measured turns. No cap in this replication. Repeat forward idle with the oldest of eight pending was 23.47, 23.38 and 23.46 s in submission order. End-to-end accuracy remains uncertain. Do not promote.
 * The integrated #18 and #15 build on f27-pp80-4 j-d6c8d249-b9db-4f3e-aac3 completed warmup 884/884, zero errors or cancellations, started measuring at 17:36:24. The old 115/884 stall did not recur here. The first 326 row releases averaged 746 ms from launch to result plus 178 ms to release. These initial seconds are light load. Updated [draft #18](https://github.com/alisachen-google/sglang-torchtpu/pull/18) with the progress check. Await the complete paired interval.
+
+### 2026-12-27 17:43 UTC · Sensitivity to source traces
+
+Use perreq/trace_sensitivity.py on f27-spep40-4 f27-pp40-4 and separately on f27-spep96-2 f27-pp96-2. Take only turns with equal output length and positive rates on both sides. Resample whole source traces with all paired turns together, 2,000 draws. The 95% ranges below describe the prompt mix conditional on each pair of runs. Load interactions, scheduling and between-run variation still require fresh pairs.
+
+| Pair | Paired turns / traces | P90 change | 95% range | Mean client latency change |
+|---|---:|---:|---:|---:|
+| 40 | 5,128 / 83 | −0.545% | −0.915 to −0.097% | +0.873 s |
+| 40, ≥1,024 output tokens | 1,485 / 76 | −0.666% | −1.156 to +0.101% | +1.066 s |
+| 96 | 9,926 / 173 | −11.312% | −12.352 to −10.108% | −4.728 s |
+| 96, ≥1,024 output tokens | 2,863 / 159 | −11.520% | −12.643 to −10.374% | −3.722 s |
+
+At 96 the faster first token offsets slower streaming on mean end-to-end latency. Interactivity still trails in both subsets. At West8 the 80-client SP+EP partner began profiling at 17:42:32, about six minutes after PP8. Check the common interval when both finish.
