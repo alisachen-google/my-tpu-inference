@@ -17993,3 +17993,21 @@ Tested on a small repository, not on a new VM. The new scripts moved to `repro/p
 - The hold is about 16 pipeline steps of 256 ms: 8 to the first stage's result, about 8 more until the last stage has voted. It agrees with the estimate of entry 01:15.
 - **Consequence, from reading the code, not tested:** a stage votes for the release only after its own result point, so early close would move the transfer forward but
   not the release. Voting as soon as the early transfer has ended is the next idea (section 10, step 3 of the handoff).
+
+### 2026-12-27 01:58 UTC · PP8 stalls under load, by matched turns and Perfetto
+
+Re-analysis of the 12-25 default-cluster overlapping runs on `ded96a5168`, 1P:2D, 80 lanes, decode cap 16. SP+EP `g-sp1` `j-3cf21570-349f-4a78-acde` and PP8 `g-pp1` `j-18b39931-9cd0-4fbc-91b3`. The earlier prediction of 12% to 16% fewer requests/s held in this pair (−14.8%). PP8 gained 15.5% in p90 interactivity and lost 17.5% in total tokens/s/chip. The owner values either metric and allows a longer TTFT.
+
+- Of 2,585 common conversation turns, all agree on output length and differ by up to four input tokens. For the 2,522 turns with exactly equal cache-read tokens, mean TTFT was 10.85 s on PP and 5.40 s on SP+EP. PP missed an extra 909,568 tokens on 40 turns (669,952 of them on just four) and saved 295,424 on 23. The common turns cost PP about 237 more new tokens per request, versus 460 over the two full samples.
+- The first prefill rank found 22.3% of its hits in HBM on PP versus 68.1% on SP+EP. Host hits amounted to 84.6K versus 36.0K per client success. The full pools held 2.81M versus 6.18M tokens. The decode DRAM backup audit on both PP decodes saw 519 of 519 completed pushes stored without length mismatches and all 125 completed pulls found at admission.
+- The union of forward intervals per TPU execution track, averaged over eight prefill tracks, covered 45.96% of the client window on PP, 81.68% on SP+EP. This includes draft forwards and measures trace coverage, distinct from outstanding PJRT work or hardware utilization. Bin by mean queue depth each second, carrying a missing queue reading for at most two seconds.
+
+| Queue | SP+EP seconds, forward coverage, locked full pool, new tok/s | PP8 same | PP gain in new tok/s |
+|---|---|---|---|
+| 5 to 14 | 195, 95.1%, 11.1%, 21,376 | 114, 58.2%, 80.5%, 21,082 | −1.4% |
+| 15 to 29 | 289, 96.3%, 11.3%, 22,402 | 193, 50.5%, 82.4%, 19,463 | −13.1% |
+| 30 or more | 7, too few for comparison | 198, 47.6%, 84.2%, 15,442 | — |
+
+The PP batch shrinks from 6,341 to 5,029 new tokens across these bins. The launch rate falls from 3.32 to 3.07/s. Context mix varies. These are associations. The decode transfer limit is 0 on PP and 12 on SP+EP in the archived recipes. The clients averaged 10.96 and 14.65 requests generating concurrently across the two decodes. At 16 to 20 overlapping requests, p90 interactivity was 183.9 and 187.1 tok/s respectively. Measure both throughput and p90 when feeding the decodes faster.
+
+Reproduce with [perfetto_queue.py](repro/pp-handoff/perreq/perfetto_queue.py) and `ijson`. For each job use `debugging/perfetto/trace.json.gz`, the prefill diagnostic and the client export. For the early-close experiment, measure the time to first token and result-to-release separately. In `bcf7cc9c00` the PPFORM field `res_own_ms` means result to **own vote**, including the poll interval. It is contained in `res_all_ms`. Neither field isolates network transfer.
