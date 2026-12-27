@@ -19777,3 +19777,24 @@ Perreq scripts use SP+EP then PP below. Conditional intervals resample source tr
 * 18:59 UTC default cap 10 at 96 submitted after 15 hosts free and 8 active, #3020 3adf07f62c. f27-pp96-5 j-8988df70-2db8-4f46-9230 and f27-spep96-5 j-ecb2d338-5c95-4202-bed1.
 * Preflight only, u27-80-1 compares #20 on both prefill implementations and v27-80-1 compares #21 with PP control and SP+EP at 80. Dry checks passed. Neither can launch without an exercised static validation.
 * **Before submission.** Draft alisachen-google/sglang-torchtpu#22 290296f37b checks the part's local state before looking at each source's cut flag. 485 CPU passes and six skips on both that tree and its cherry-pick 3f9da3372d on b541bcecd9. Decisions agree on 1,372 synthetic 3-part states. On 32 cuts with 16 completed, follower admission 30.39 → 8.16 µs. Expect the largest saving during long transfers, no hardware claim. If eight spare chips are available within six minutes of the size24 submissions and no pending work, add s27-cutpoll-8 with exactly the two 32 MiB controls' settings, on NAP. Compare real answers, multi-part landings, time and ordering only with overlapping profiles. A candidate without overlapping profiles needs a fresh pair.
+
+### 2026-12-27 19:18 UTC · Reuse distance, eviction sensitivity and the staging budget
+
+**Distance.** Use perreq/prefix_distance.py on the hour pairs with the block index from kvcauses.py. Count distinct projected prompt pages across both decoders between the previous request's completion and the present one's admission. Same routing key at a comparable prefix, last use at least 120 s ago, losses exceeding 1,024 tokens. Projected distinct inputs exclude prompts already active at the beginning and generated pages. The resulting distance is a load indicator. It cannot establish where pages resided.
+
+| Matched site and hour, SP+EP → PP8 | Known prefix | Missing | Missing at distance 15–25M | Missing with ≤1,024 tokens held |
+|---|---:|---:|---:|---:|
+| West8 f27 80-4 | 125.85 → 123.81M | 2.19 → 7.99M (1.74 → 6.46%) | 1.28 → 7.50M | 1.18 → 5.94M |
+| Default f27 96-4 | 132.44 → 132.62M | 4.08 → 11.10M (3.08 → 8.37%) | 2.91 → 8.90M | 2.19 → 9.42M |
+
+At 80, 78 PP traces contribute to these losses, 0.78M tokens in the largest. At 96, 92 traces contribute, 2.32M in the largest. One West8 PP decoder used 59,420 of 59,424 pages at 17:49:42 UTC with 403 pages evicted. By 18:38:53 its cumulative eviction count reached 163,739. Per-decoder capacity 15.21M tokens. The 15–25M bin spans a smaller total than two perfectly balanced stores. Actual routing, pinned work and text differences remain unresolved.
+
+**Offline sensitivity only.** Run perreq/leaf_replay.py on f27-pp80-1 and f27-pp96-1 individually with the same inputs as storesize.py. Replay both stores at 59,424 pages and 619 windows. Keep the existing priority on handed-back branches and change only the choice among the remaining evictable leaves. Largest age divided by square root of depth reduces estimated computed tokens 66.385 → 65.964M (−0.63%) at 80 and 70.429 → 69.805M (−0.89%) at 96. It also lowers projected landed pages by 4.36% and 2.96%. The opposite preference for short branches costs +16.67% and +14.73%. These estimates freeze writes and ignore timing feedback. No policy change based on this small signal.
+
+**NAP size24.** The shared cohort re-queued work after the first pair, so the additional identical control was withheld. Retain the single comparison, disclose the missing repeat. No #22 submission alongside them.
+* 19:12:39 UTC s27-copyref-8 231efe73-91c2-409f-b147-225896d532d8
+* 19:12:52 UTC s27-copy24-8 12b5cbdf-fa97-4d7d-a5dd-c2be2f04fe28
+
+**Before stage1.** Draft alisachen-google/sglang-torchtpu#23 bf8d232172. 67 CPU tests passed. At 96 clients on f27-pp96-4, decode logged 3,103.5 MiB per slot pair and 12 GiB per rank, yielding three slots. Keep the piece size at 32 MiB and reduce the decode staging budget from 96 to 64 GiB a host. Check two slots in both engine logs and host recall. The reduction could ease decode interference or delay arrival of new requests. Target ≥2% P90 gain with ≤2% total throughput loss, and inspect TTFT, long steps and arrival volume. Verify output first.
+
+When the shared NAP queue and cohort have at least 24 spare chips and no pending work, use s27-stref-8 (96 GiB) and s27-stage64-8 (64 GiB) on b541bcecd9. Add s27-stcut-8 (96 GiB, only #22 integrated, 3f9da3372d) as an independent treatment against the same reference. Each uses 1P:1D, cap 12, depth five, store 75:12 and 24 × 6 forked 130K real-answer static turns. Verify exact inputs, answer scores and length sensitivity, transfer counts, prefix recalls, ordered execution and absence of faults. Inspect time overlap before making performance claims.

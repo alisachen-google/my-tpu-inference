@@ -10,7 +10,7 @@ import json,sys
 from kvcauses import admissions, export, value, Trace, shared
 
 
-def summarize(run, trace):
+def histories(run, trace):
     requests=[]
     for line in export(run):
         r=json.loads(line)
@@ -34,7 +34,10 @@ def summarize(run, trace):
         r['found']=min(d[1],r['p']) if d else 0
         r['a']=r['s']+max(0,d[0]+.99-day) if d else r['s']
         family[r['tr']].append(r)
-    totals=Counter()
+    return requests, family
+
+
+def old_prefixes(requests, family):
     for r in requests:
         if not r['timed']:continue
         flying=done=0
@@ -51,10 +54,17 @@ def summarize(run, trace):
                 elif n>done-512 and last is not None:last=max(last,q['e'])
         held=max(r['c'],r['found'])
         residual=done-held
-        if residual<=1024 or last is None:continue
+        if done<=1024 or last is None:continue
         lag=r['a']-last
         if lag<120:continue
         key='same' if same>=done-512 else 'other'
+        yield r, key, lag, last, residual, done, same, held
+
+
+def summarize(run, trace):
+    totals=Counter()
+    for r, key, lag, last, residual, done, same, held in old_prefixes(*histories(run, trace)):
+        if residual<=1024:continue
         for cat in ['overall',key,'unique-'+key if r['unique'] else 'uncertain-'+key,
                     'longlag-'+key if lag>=600 else 'recent-'+key]:
             totals[cat,'count']+=1
