@@ -19418,3 +19418,7 @@ Default CDK, 1P:1D, eight effective chips, 4bdc541b18. Every request successful,
 * Perreq/decode_boundaries.py, steady seconds with at least 15 steps. Device 0 empty 191.75 vs 96.33 s. After dflash_L1386, before spec_ops_L267 or an index copy, 148.68 vs 70.33 s combined. This localizes 78.35 s of 95.42 s excess but cannot tell which host work delayed the next launch. Check the previously observed store-offer overlap with #12.
 
 **Before submission.** f27-40-4, default CDK, 3600 s, paired 1P:1D. #11 plus #12 at depth five, c73561cf6d on both arms. Prior recall passed. Compare each dry manifest with its f27-40-2 counterpart. The only env changes are name and PP depth. Expect PP within 4% in total and P90 at 40, time waiting on full pipeline returns below 2% with 12 outstanding, empty queue difference under 0.3 ms per matched step. Check both gaps separately. This test has its own contemporaneous SP+EP. It does not isolate either PR. Keep the combined store test f27-40-3 conditional on real recall.
+
+### 2026-12-27 15:20 UTC · #11 plus #12 at 40 submitted
+
+Confirmed both f27-40-2 points by ID and sheet on d-98daa381-510e-4d1f-8641. Then on default CDK, four additional free hosts used after the old pair was released. f27-spep40-4 j-066a3a92-171c-4d61-a9aa and f27-pp40-4 j-207772f4-bcc2-405a-89f1. #3020 3adf07f62c unchanged. The task and predictions are above.
