@@ -19444,3 +19444,16 @@ Seven free hosts and 16 chips in use before these submissions. s27-rref-8 j-5d1f
 ### 2026-12-27 15:44 UTC · mix1 archived and released
 
 NAP s27-mref-8 4bdc541b18, s27-mring-8 c73561cf6d and s27-mall-8 6d2547def6. [Full results and output length sensitivity](PP8_STATIC_RESULTS.md). All served five successful long reloads each, with no failed pulls or alerts and no stage store evictions. All 8 device tracks, equal lengths and no reversed stage completions. Of 383 cold starts, 373 were above eight in flight in each depth-five arm. Device idle coincident with a full loop fell from 18.827 s to 2.794 / 2.848 cold and 23.526 s to 2.900 / 2.945 on repeats. Cold total +21.63% / +22.59%, P90 −20.18% / −26.38%. Repeats +46.78% / +45.55%, P90 −11.34% / −12.02%, driven in part by a single capped control. Do not clear the depth-five stall hold. Confirmed UID and archive verification, removed only these three launchers and confirmed their JobSets gone. At 15:43 both PP96 stores show all eight ranks ready, 59,424 pages and 619 windows for 92:12 vs 51,200 and 400 for 72:16, memory peaks 862.18 and 849.52 GiB.
+
+### 2026-12-27 15:49 UTC · Locate the decode gap without extra logging
+
+f27-40-2 has offload tracing disabled in both renders, so offer_regress.py has no offer lines to fit. Use perreq/arrival_idle.py on the original logs and client exports. On the first decode core accumulate empty intervals of 2–300 ms in 50 ms bins, within 300–3500 s and in seconds with at least 15 decode steps. Fit the time profile from −0.5 to +1.5 s relative to client starts in three prompt length bands together, with a separate intercept for each 10 s block. The table sums the coefficients at 0–1 s and reports standard errors clustered in 10 s blocks. The simultaneous regressors help separate overlaps. Request timing in a closed loop depends on service, so these associations cannot identify a causal mechanism.
+
+| Matched 40-client run | Decode gap s | <100K, ms/request | 100–200K | ≥200K | ≥200K peak lag |
+|---|---:|---:|---:|---:|---:|
+| f27-pp40-2 | 161.25 | 9.23 ±0.74 | 21.97 ±1.03 | 44.14 ±0.97 | 300 ms |
+| f27-spep40-2 | 78.40 | 8.26 ±0.76 | 11.37 ±0.78 | 22.03 ±0.77 | 350 ms |
+| f27-pp40-1, PP tracing enabled | 195.40 | 12.33 ±0.87 | 28.87 ±1.19 | 54.07 ±1.28 | 300 ms |
+| f27-spep40-1 | 78.08 | 5.91 ±0.80 | 12.77 ±0.85 | 15.45 ±0.71 | 600 ms |
+
+Compare within each pair. In the second pair, looking only in the first 200 ms missed the longest prompts' peak. The stable excess grows from roughly 1 to 11 to 22 ms per request by length band. Multiplying by the PP counts of 1,980, 1,299 and 1,560 gives 50.2 s compared to the observed excess 82.85 s. The earlier list conversion and full-page lookup are candidates. With transfer limit zero, the transfer classifier's prefix chain is skipped. Check if the long-prompt association shrinks below 10 ms with #12 on f27-40-4 if the run completes. Keep separate the residual while no prompt is arriving.
