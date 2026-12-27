@@ -341,3 +341,7 @@ The [one-hour dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) no
 ### 15:19 UTC · Matched 40-client rerun
 
 f27-pp40-2 trails f27-spep40-2 by 6.32% total, 3.45% output and 4.03% P90. At 40 clients the hit rates are within 0.01 percentage point. Matching running load, client streaming prompt length and transfer bands leaves a 0.601 ms step gap, including 0.384 ms of empty time before operations other than the two main forward programs. See [the log](MAIN_PORT.md) for the planned #11 and #12 comparison.
+
+### 15:33 UTC · Deeper loop blocked under pressure
+
+The West8 f27-pp80-3 attempt stalled before profiling. With a matching receive required for progress, the eight-stage CPU test reproduced a circular wait at depth 5. [Draft #18](https://github.com/alisachen-google/sglang-torchtpu/pull/18) passes this test and awaits real-acceptance TPU validation. Existing short-run speedups do not establish safe progress for an AgentX hour. See [the log](MAIN_PORT.md).
