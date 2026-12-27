@@ -17961,3 +17961,35 @@ KV cache or the transfer, so it needs no recall check. #3104 is junyanxu's.
 Run `p27-pp80` repeats the PP8 recipe at `ded96a5168` on TPU7x with the compile archive from `c-cov4`. All 14,619 tracked files matched that run's staged source. Both renders matched every recorded field in [recipe/pp.json](recipe/pp.json). The PP kernel matches the prefill paths of #3020 at `3adf07f62c`. This baseline excludes the take-back fix, queue bypass and separate #3010 update. It uses 1P:2D, 80 lanes, decode cap 16, 900 s timed, buffered hand-off, decode-DRAM offload and the shipped bf16 draft. It occupies 16 chips and counts 12.
 
 Prediction from earlier PP runs (estimate) is 2.7 to 3.1 requests/s, 25K to 30K tok/s/chip and p90 interactivity of 180 to 215 tok/s. A completed run outside a range refutes that prediction. Report mean and p90 TTFT, verify both decode engines and active KV offload, and check for failed requests and engine tracebacks. This single run tests reproducibility. A gain over SP+EP requires matched pairs.
+
+### 2026-12-27 01:36 UTC: scheduling moved to the owner's other agent; ten runs of the old VM stay open; how long the first PP stage holds KV
+
+**Scheduling.** The owner asked the agent on the old VM to stop scheduling and moved it to another agent. The old VM submits nothing from now on, also no retries. It
+did not cancel its open runs; it collects them and logs the results here. Do not launch them again:
+
+| Runs | Where | Tree | Question |
+|---|---|---|---|
+| `b-ctl1..4`, `b-byp1..4` | nap, 16 chips each, 128 of the queue's 256 | `muse-main-pd-pp-bypass` `4d8575af88` | queue bypass off and on (prediction: entry 01:20) |
+| `h-kvn` `j-0c5f523b-8a88-443d-9bfa`, `h-kvnr` `j-5732c487-153d-4c7b-ab30` | default cluster, 8 chips each | `muse-main-pd-pp-next` `7f1c394795` | recall check of early close and bypass (prediction: entry 01:15) |
+
+nap ends a run after 120 minutes, so its eight are gone by about 03:20 UTC. What follows from the results is in section 10 of the
+[handoff](../../handoff/muse-pp-prefill-2026-12-25.md), which is up to date again.
+
+**Both branches are now on the fork.** Until now they were only on the old VM.
+
+**Setup fix.** `handoff/setup_new_vm.sh` did not create the pinned tree, and the pinned branch on the fork is one commit ahead (`78a004e306`, recipe files only), so
+`matched.sh` would have refused to launch on a new VM. The script now creates it at `ded96a5168`. A tree that already exists is not touched: `git -C wt-pd-pprtcov checkout -q ded96a5168`.
+Tested on a small repository, not on a new VM. The new scripts moved to `repro/pp-handoff/`, from where the setup script installs them.
+
+**How long the first PP stage holds a request's KV** (measured, `perreq/rowhold.py`, saved logs, early close off):
+
+| Run | Requests | Launch to result: mean, p90 s | Result to release: mean, p90 s | Hold: mean, p90 s | Requests held at a time |
+|---|---|---|---|---|---|
+| `g-pp1` | 2,630 | 2.14, 3.19 | 2.02, 3.21 | 4.16, 6.18 | 11.8 |
+| `g-pp2` | 2,733 | 2.07, 3.17 | 1.87, 2.96 | 3.94, 5.85 | 11.6 |
+| `z-ct1` | 2,702 | 2.04, 3.16 | 1.84, 2.99 | 3.88, 5.91 | 11.2 |
+| `z-ct2` | 2,384 | 2.07, 3.12 | 1.86, 3.03 | 3.93, 5.91 | 11.5 |
+
+- The hold is about 16 pipeline steps of 256 ms: 8 to the first stage's result, about 8 more until the last stage has voted. It agrees with the estimate of entry 01:15.
+- **Consequence, from reading the code, not tested:** a stage votes for the release only after its own result point, so early close would move the transfer forward but
+  not the release. Voting as soon as the early transfer has ended is the next idea (section 10, step 3 of the handoff).

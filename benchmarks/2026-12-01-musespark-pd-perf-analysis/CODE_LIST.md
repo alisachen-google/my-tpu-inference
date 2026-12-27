@@ -141,6 +141,8 @@ They need the PP8 prefill stack, or are diagnostics.
 | Branch | What |
 |---|---|
 | `muse-main-pd-pp-rt-cov-takeback` | #3170 + a fix for a push race (a branch taken back during its push was counted as held). Unit tests pass; no recall check or AgentX run yet |
+| `muse-main-pd-pp-next` | The pinned tree `ded96a5168` + early close with a decode prefix (junyanxu's #3112, that part) + our draft-write fence `e77de8beb8` + the queue bypass (junyanxu's #3104) + the push-race fix. 555 unit tests pass in the files it touches; recall check running on 2026-12-27 |
+| `muse-main-pd-pp-bypass` | The pinned tree + the queue bypass only; the tree of the nap runs `b-ctl1..4` and `b-byp1..4` |
 | `muse-main-pd-draft-q8` | Fused draft kernels at 8-token verify, up to 5 running requests; the tree of one 1P:3D cap-1 run |
 | `muse-main-pd-pp-load-ahead`, `muse-main-pd-pp-cand` | Load-ahead on the PP prefill; recall check passes without exercising it, no AgentX run |
 | `muse-main-pd-pp-kernel-1224` | Newer commits of #3010 on the tree; recall check passes, no speed change on 8K steps, no AgentX result logged |

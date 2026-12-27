@@ -2479,3 +2479,13 @@ risk is known from `ndf56`: a decode that keeps nothing takes the whole prompt f
 4. **Credentials expire mid-window.** The ADC died at 04:00 UTC, an hour before the end; the live bench log of the last recall
    check was lost. Rule: check the token's age before a booked window and ask for a fresh one if it will not outlast it; make
    recall-check runs upload their bench log to the bucket.
+
+## AE. 2026-12-27: where PP waits, an early hand-over, and a setup script that lagged behind
+
+1. **Split the time to first token by part before choosing a lever.** The two changes adopted on 2026-12-25 cut recomputation and bootstrap (+3.1% and +1.6%). The split over
+   saved logs then showed the largest difference to SP+EP after admission: 4.3 s against 1.6 s, about 16 pipeline steps against one. Rule: for every pair, print
+   bootstrap, queue and after-admission time side by side first (`perreq/waitsplit.py`).
+2. **An early hand-over has to wait for every program that writes the pages, not for the token.** The last stage also ships the draft model's KV, and a program of its own
+   writes that after the first token is sampled. Early close waited for the token only. Rule: list the programs that write into the shipped pages and wait for the last one.
+3. **When the pinned tree changes, the setup script changes in the same commit.** `BEST_TREE` moved twice on 2026-12-25; the tree list of `setup_new_vm.sh` did not, and the
+   launcher would have refused every pinned run on a new VM. Rule: change `BEST_TREE` and `TREES` together, then run the setup script's dry render.

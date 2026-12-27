@@ -3,12 +3,12 @@
 #   DATA_DIR=<dir with 15 GB free> bash setup_new_vm.sh      set up what can be set up, then report what is missing
 #   bash setup_new_vm.sh --check                             only check logins, clusters and a dry render
 # The helper scripts use fixed paths, so this creates /mnt/disks/scratch/alisachen as a link to DATA_DIR (needs sudo once).
-# TREES="<dir>:<branch> ..." limits the code trees. SKIP_VENV=1 skips the unit-test environment.
+# TREES="<dir>:<branch>[@<commit>] ..." limits the code trees; the first one is the pinned tree of BEST_TREE. SKIP_VENV=1 skips the unit-test environment.
 set -uo pipefail
 BASE=/mnt/disks/scratch/alisachen; H=$BASE/ubench-muse; T=$BASE/tmp
 DATA_DIR=${DATA_DIR:-$HOME/muse-data}; NOTES=$HOME/my-tpu-inference; CDKR=${CDK_ROOT_DIR:-$HOME/cloud-devkit}
 R=$NOTES/benchmarks/2026-12-01-musespark-pd-perf-analysis/repro; P=$R/pp-handoff; RCP=recipes/experimental/alisachen/musespark-pd-agentx.jsonnet
-TREES=${TREES:-wt-pd-ppkb:muse-main-pd-pp-keep-buf wt-pd-pprt:muse-main-pd-pp-recall-time wt-pd-ppla:muse-main-pd-pp-load-ahead wt-pd-ppfd:muse-main-pd-pp-formdiag wt-pd-ppcand:muse-main-pd-pp-cand}
+TREES=${TREES:-wt-pd-pprtcov:muse-main-pd-pp-rt-cov@ded96a5168 wt-pd-ppnext:muse-main-pd-pp-next wt-pd-ppla:muse-main-pd-pp-load-ahead wt-pd-ppfd:muse-main-pd-pp-formdiag}
 export PATH="$HOME/bin:$PATH"; miss=0
 ok() { echo "  ok       $*"; }; no() { echo "  MISSING  $*"; miss=$((miss + 1)); }
 
@@ -33,8 +33,8 @@ if [ "${1:-}" != --check ]; then
   $G remote get-url upstream >/dev/null 2>&1 || $G remote add upstream https://github.com/sgl-project/sglang-torchtpu.git
   $G fetch -q origin
   for x in $TREES; do
-    d=$T/${x%%:*}; b=${x#*:}
-    [ -e "$d" ] || $G worktree add -q -b "$b" "$d" "origin/$b" 2>/dev/null || $G worktree add -q "$d" "$b" || { no "tree $d ($b)"; continue; }
+    d=$T/${x%%:*}; b=${x#*:}; c=origin/$b; [[ $b = *@* ]] && { c=${b#*@}; b=${b%@*}; }
+    [ -e "$d" ] || $G worktree add -q -b "$b" "$d" "$c" 2>/dev/null || $G worktree add -q "$d" "$b" || { no "tree $d ($b)"; continue; }
     ok "$d $b @ $(git -C "$d" rev-parse --short=10 HEAD)"
   done
 

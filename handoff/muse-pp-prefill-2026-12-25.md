@@ -1,7 +1,7 @@
 # Handoff: Muse Spark P/D on TPU7x, make the PP prefill beat SP+EP
 
 Written 2026-12-25, 01:40 UTC, for an agent that has never launched a job here and knows neither the codebase nor the
-history. Numbers are measured unless marked *estimate*. If something here disagrees with the latest entry of
+history. Sections 1, 2, 5.1, 6.4, 8 and 10 were brought up to date on 2026-12-27, 01:40 UTC. Numbers are measured unless marked *estimate*. If something here disagrees with the latest entry of
 [`MAIN_PORT.md`](../benchmarks/2026-12-01-musespark-pd-perf-analysis/MAIN_PORT.md) (the running log), the log is newer.
 
 **Contents:** 1 The task · 2 First hour · 3 Access · 4 Words used here · 5 The codebase · 6 Launching a run ·
@@ -23,8 +23,9 @@ others only write answers (decode). The prefill can be programmed in two ways:
 *optimize the things around the kernel* (scheduling, KV cache, hand-over). Somebody else is optimizing the PP kernel itself.
 Standing wishes: keep analysing and benchmarking, use free chips, decide without asking, document what is learnt.
 
-**Where it stands:** PP is 12.6% behind in requests/s at the layout that stresses the prefill most (section 8). One fix works as designed but its throughput
-gain (+1.7%) needs more pairs, a second is written but its safety check has not exercised it yet, one setting was rejected. The biggest open question is why the pipeline stages stand still.
+**Where it stands (2026-12-27):** PP is about 12.5% behind in requests/s at the layout that stresses the prefill most (mean of two same-hour pairs on one tree, -14.8%
+and -10.2%). Two scheduling fixes were adopted on 2026-12-25 (+3.1% and +1.6% requests/s). The largest part of the gap is now the time between a request's admission and
+its first token: 4.3 s on PP, 1.6 s on SP+EP (section 8.2). Early close, the change aimed at it, is in its safety check.
 
 ## 2. First hour
 
@@ -33,17 +34,16 @@ You work on **your own VM**. The previous agent's VM is not needed: code, recipe
 1. Read this file, then the last five entries of `MAIN_PORT.md` (`grep -n "^### " MAIN_PORT.md | tail`).
 2. Set up your VM (section 3.1) until the check prints `READY`.
 3. Read section 11 before touching anything shared.
-4. **Ask the owner to confirm that you are now the only one launching jobs.**
+4. **Who launches:** on 2026-12-27 the owner moved the scheduling from the old VM to another agent. The old VM launches nothing more. If the owner has not told you that
+   you are the one who launches, ask first.
 5. Look at free chips and running jobs: `bash /mnt/disks/scratch/alisachen/ubench-muse/w8free.sh`
-6. Follow section 10. **No runs are open:** the previous agent stopped launching on 2026-12-25 after the runs below.
+6. Follow section 10. **Ten runs of the old VM are still open.** Do not launch them again: its agent collects them and logs the results in `MAIN_PORT.md`. The eight nap
+   runs hold 128 of that queue's 256 chips; the queue's 120-minute limit ends them by about 03:20 UTC on 2026-12-27.
 
-| Name | Job | What it answers | State |
+| Runs | Where | What they answer | How to judge |
 |---|---|---|---|
-| `w-ctl80b` | `j-ccc0e1df-8021-46ca-84ff` | AgentX control, pinned tree, 1P:2D, 80 lanes | done: 2.820 requests/s, 27,038 tok/s per chip |
-| `w-rt80` | `j-ea3e63d6-9a63-4ff8-994d` | same with the recall time estimate | done: 2.869 requests/s (+1.7%), 27,433 tok/s per chip (+1.5%), 265 fewer new tokens per request, p50 interactivity -4.0% |
-| `w-ctl80` | `j-7312c122-48f9-42db-b564` | AgentX control with the diagnostic lines | done: 2.774 requests/s. Its log is the starting point of section 10 step 2 |
-| `w-ca80` | `j-736f50fe-f308-4811-97f4` | copy-ahead window 1,048,576 | done: -4.5% requests/s, rejected |
-| `w-kvctlh` / `w-kvlah` | `j-5a8d937c-027f-4e3c-9266` / `j-a09ded21-4c4e-4cfe-bb55` | harder recall check, pinned / load-ahead | done: 562 / 566 of 720 right, 0 failed, **but load-ahead ran only 3 times: not cleared** |
+| `b-ctl1..4` against `b-byp1..4` | nap, 16 chips each | queue bypass (#3104) off and on, tree `muse-main-pd-pp-bypass` @ `4d8575af88` | predicted +1% to +4% requests/s (*estimate*); wrong if the mean gain is 0 or less |
+| `h-kvn` `j-0c5f523b-8a88-443d-9bfa`, `h-kvnr` `j-5732c487-153d-4c7b-ab30` | default cluster, 8 chips each | recall check of early close and bypass together, tree `muse-main-pd-pp-next` @ `7f1c394795` | pass: 0 failed, 508 to 558 of 720 right, no page mismatch, no traceback |
 
 ## 3. Access and setup
 
@@ -135,17 +135,19 @@ The serving engine is a fork of SGLang for TPU: upstream `sgl-project/sglang-tor
 
 | Directory | Branch @ commit | What it is |
 |---|---|---|
-| `wt-pd-ppkb` | `muse-main-pd-pp-keep-buf` @ `4936a4b42f` | **the pinned best tree**, used for PP and SP+EP |
-| `wt-pd-pprt` | `muse-main-pd-pp-recall-time` @ `1efa73036b` | pinned + recall time estimate |
-| `wt-pd-ppla` | `muse-main-pd-pp-load-ahead` @ `64495494bb` | pinned + load-ahead |
-| `wt-pd-ppfd` | `muse-main-pd-pp-formdiag` @ `bcf7cc9c00` | pinned + diagnostic lines (measurement only) |
-| `wt-pd-ppcand` | `muse-main-pd-pp-cand` @ `83bfa106bf` | all three together |
+| `wt-pd-pprtcov` | `muse-main-pd-pp-rt-cov` @ `ded96a5168` | **the pinned best tree** (`BEST_TREE`), used for PP and SP+EP |
+| `wt-pd-ppnext` | `muse-main-pd-pp-next` @ `7f1c394795` | pinned + early close with a draft-write fence + queue bypass (#3104) + push-race fix. **Not cleared:** its recall check is running |
+| `wt-pd-ppla` | `muse-main-pd-pp-load-ahead` @ `64495494bb` | the pinned tree of 2026-12-24 + load-ahead |
+| `wt-pd-ppfd` | `muse-main-pd-pp-formdiag` @ `bcf7cc9c00` | the pinned tree of 2026-12-24 + diagnostic lines (measurement only) |
+
+On the fork, `muse-main-pd-pp-rt-cov` is one commit ahead of the pinned commit (`78a004e306`, benchmark recipe files only). `matched.sh` refuses the pinned tree at any commit
+but `ded96a5168`; if it does, run `git -C wt-pd-pprtcov checkout -q ded96a5168`. The earlier trees `muse-main-pd-pp-keep-buf`, `-recall-time` and `-cand` are on the fork too.
 
 Make a new change in its own worktree, from the pinned commit:
 
 ```bash
 cd /mnt/disks/scratch/alisachen/tmp
-git -C wt-pd-ppkb worktree add -b muse-main-pd-pp-<change> $PWD/wt-pd-<short> 4936a4b42f
+git -C wt-pd-pprtcov worktree add -b muse-main-pd-pp-<change> $PWD/wt-pd-<short> ded96a5168
 ```
 
 A worktree is about 240 MB. Remove worktrees you created when done.
@@ -181,7 +183,7 @@ cd /mnt/disks/scratch/alisachen
 bash tmp/ut.sh $PWD/tmp/wt-pd-ppla test/registered/unit/hardware_backend/tpu/test_pp_load_ahead.py
 ```
 
-Some files also fail on the unchanged tree, so always compare with `wt-pd-ppkb`. Format with `uvx ruff format <files>`. Useful files in
+Some files also fail on the unchanged tree, so always compare with `wt-pd-pprtcov`. Format with `uvx ruff format <files>`. Useful files in
 `test/registered/unit/hardware_backend/tpu/`: `test_pp_buffered`, `test_pp_load_ahead`, `test_pp_scheduler_mixin`, `test_prefill_early_send`,
 `test_hicache_write_back_copy_ahead`, `test_decode_dram_offload_{stage_prefill,stage_pair,recall,push,recall_time}`.
 
@@ -234,7 +236,9 @@ bash $H/w8watch.sh /tmp/my-test.done <job id> [<job id>...]             # 6. in 
 - An AgentX run takes well over an hour, most of it start-up, compile and warm-up; the timed phase is 15 minutes (`900`).
 - **Never let a timed phase cross 00:00 UTC.** The client's prompts contain the date, so every cached prefix is lost at midnight.
 - Submit both arms of a comparison together, on the same cluster.
-- `w8watch.sh` watches us-west8 only.
+- `w8watch.sh` watches us-west8 only. `anywait.sh "<cdk names>" "<nap names>"` returns when any of the named runs ends, on every cluster.
+- Early close: `export ECLOSE=1`. Queue bypass: `M_PEX=SGLANG_TPU_PREFILL_HOL_BYPASS_MAX_SKIPS=3`. Both need `TREE=$T/wt-pd-ppnext`; `wave1227a.sh` and `wave1227b.sh` are examples
+  (they name the tree `wt-prs`, its folder on the old VM).
 
 ### 6.3 A recall check (KV correctness), needed before AgentX for any KV cache change
 
@@ -248,10 +252,10 @@ names and `CCFROM`. Always run the pinned tree beside it with the same settings.
 
 | Tree | us-west8 or default cluster | nap |
 |---|---|---|
-| pinned, and `wt-pd-ppfd` | `j-62adb991-8b8d-49b2-8fbc`, `j-885b2a5e-d702-45c9-ae44` | `q-kb80m` |
-| recall time | `j-0720a51b-6965-4a82-b9ab` | none |
-| load-ahead | `j-1472d03c-35e3-4e05-816f` | none |
-| combined tree | none: first boot is cold | none |
+| pinned (`ded96a5168`) | `j-f50128b3-ea85-432a-b1d2` | `c-cov4` (`UB_CC_FROM`) |
+| `wt-pd-ppnext` | `j-0c5f523b-8a88-443d-9bfa`, once it has ended well | none |
+| `wt-pd-ppfd` | `j-62adb991-8b8d-49b2-8fbc`, `j-885b2a5e-d702-45c9-ae44` | `q-kb80m` |
+| `wt-pd-ppla` | `j-1472d03c-35e3-4e05-816f` | none |
 
 ### 6.5 When a job does not start
 
@@ -286,6 +290,8 @@ They print the headline (`RESULT ... tok/s/chip rps`), interactivity and TTFT, a
 |---|---|
 | Why did the first PP stage launch nothing? How long is finished memory held? | `python3 perreq/form.py stall/<name>.prefill.gz HH:MM:SS HH:MM:SS` (needs the diagnostic tree) |
 | How much of the scheduler's time goes to cache waits? | `python3 perreq/cwd.py stall/<name>.prefill.gz HH:MM:SS HH:MM:SS PP0` |
+| Where do requests wait before their first token? | `python3 perreq/waitsplit.py <name> [<name>...]` |
+| How long does the first PP stage hold a request's KV? | `python3 perreq/rowhold.py <name> [<name>...]` |
 | How busy are the stages? | `python3 perreq/ppbusy.py stall/<name>.prefill.gz HH:MM:SS HH:MM:SS` |
 | Did the offload work? | `python3 perreq/offaudit.py <name> HH:MM:SS HH:MM:SS` |
 
@@ -309,7 +315,24 @@ Use the timed window the collector prints. The recipe saves only log lines match
 PP's completed requests were smaller (113K against 121K tokens), which explains about 6 of the 18 points in tok/s per chip.
 At 1P:1D with 40 lanes PP reached 95% of SP+EP's requests/s. PP rose from 2.274 to 2.846 requests/s on 2026-12-23 (different waves).
 
+**Newer, 2026-12-25, both prefills on the pinned tree, same hour, default cluster:** PP -14.8% (`g-pp1` against `g-sp1`) and -10.2% (`g-pp2` against `g-sp2`) requests/s.
+
 ### 8.2 Why
+
+**Newest reading, 2026-12-27 (the two pairs above, mean seconds per request).** It replaces the older reading below where they disagree.
+
+| Part of the time to first token | SP+EP (`g-sp1`, `g-sp2`) | PP (`g-pp1`, `g-pp2`) | PP against SP+EP |
+|---|---|---|---|
+| bootstrap | 0.59, 0.56 | 1.51, 1.00 | +0.92, +0.44 |
+| engine queue | 2.84, 3.35 | 5.12, 4.34 | +2.28, +0.99 |
+| after admission | 1.61, 1.54 | 4.41, 4.22 | **+2.80, +2.68** |
+| total | 5.05, 5.45 | 11.03, 9.56 | +5.98, +4.11 |
+
+*Estimate that fits the numbers:* the last stage hands over its KV about 16 pipeline steps of 256 ms after the request's launch; SP+EP needs one step. The first stage
+holds a request's KV for 3.9 to 4.2 s on average (measured on four runs with `perreq/rowhold.py`), the same 16 steps.
+
+**The older reading:**
+
 
 Requests/s = new tokens/s ÷ new tokens per request. PP loses about 3% to 7% on the first and about 10% on the second.
 
@@ -334,18 +357,21 @@ slots (partly while its own device is busy) and only 5.6% with requests queued b
 method: **trust these numbers over it.** A finished request's memory is held 1.9 s, 1.6 s of it waiting for the stage's own result, about one trip
 through the pipeline. So the main loss is the time a batch takes through the eight stages, not memory.
 
-### 8.3 The changes being tested
+### 8.3 The changes: adopted, being tested, rejected
 
-| Change | Expected (*estimate*) | State |
+| Change | Requests/s | State |
 |---|---|---|
-| **Recall time estimate** (`1efa73036b`): fixed plus per-page time over the last 8 pulls | up to +5% requests/s | reviewed; unit tests pass; recall check passed; **first AgentX pair +1.7% requests/s**, refused pages -90%. Needs three more pairs |
-| **Load-ahead** (`64495494bb`): load the prefixes of queued requests while a stage waits for a result | up to about +5% (lowered from +4% to +10% after `w-ctl80`) | reviewed; unit tests pass; two recall checks had 0 failures but used it 3 times each. **Not cleared** |
-| **Copy-ahead 1,048,576** (setting) | +3% to +8% | **rejected**: -4.5% requests/s in one pair; the time moved to host eviction |
-| **Diagnostic lines** (`bcf7cc9c00`) | none | work live |
+| Recall time estimate | +3.1% (four pairs, se 1.1) | adopted 2026-12-25 |
+| Covered-offer drop | +1.6% (15 pairs, se 1.0) | adopted 2026-12-25 |
+| **Early close** (junyanxu's #3112, that part) + our draft-write fence `e77de8beb8` | +4% to +8% (*estimate*); +4.1% on 2026-12-06 on an older tree | unit tests pass; recall check running |
+| **Queue bypass** (junyanxu's #3104) | +1% to +4% (*estimate*) | unit tests pass; four pairs running |
+| Push-race fix `a9818d1af3` | none expected (correct accounting) | unit tests pass; in the same recall check |
+| Load-ahead `64495494bb` | up to about +5% (*estimate*) | **not cleared:** two recall checks had 0 failures but used it 3 times each |
+| Chunk spread 1 | -3.1% | rejected |
+| Copy-ahead 1,048,576 | -4.5% (one pair) | rejected |
 
-Open risks of load-ahead: its unit tests use a fake copy engine; it can wait on running forwards longer than the wait it hides behind
-(watch `sync_wait`); on SP+EP a similar idea gave no gain. It can only act when requests are queued *and* memory is free, so if the
-diagnostics show the queue is mostly blocked by memory, expect little from it.
+Open risks of load-ahead: its unit tests use a fake copy engine; it can wait on running forwards longer than the wait it hides behind (watch `sync_wait`); on SP+EP a
+similar idea gave no gain. It acts only when requests are queued *and* memory is free.
 
 ## 9. What was tried
 
@@ -374,19 +400,18 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
 
 ## 10. What to do next
 
-1. **Repeat the recall-time pair three more times**, control and change submitted together each time. Adopt it into the pinned tree if requests/s holds and
-   interactivity is not lower on average (it was 2% to 4% lower in the first pair).
-2. **Find what each stage waits for between forwards.** This is now the biggest item: a batch needs about 1.8 s through eight stages and the devices
-   have a forward in flight only 58% of the time. Start from the saved logs of `w-ctl80` (no new run needed): input from the previous stage, cache
-   copies, eviction, or host work before launch.
-3. **Give load-ahead a recall check that uses it.** Both checks so far ran it 3 times: with `KVPOOL=2000000` every later round was served from chips, so
-   nothing was loaded from host. It needs a chip pool smaller than one round *and* a queue; try `KVPOOL` between the two values used in
-   `w8wave1225b.sh` and `w8wave1225c.sh` (*untested*). Pass: 20 or more load-aheads on every stage with equal counts, 0 failed, within 50 right
-   answers of a control. Only then an AgentX pair.
-4. If two or more arms gain, run the **combined tree** (`wt-pd-ppcand`): recall check first, then AgentX beside the pinned control.
-   A tree becomes the pinned one (edit `BEST_TREE`, log it) only after unit tests, a recall check and an AgentX gain in the same hour.
-5. **Shorten the hold of finished requests' memory:** low priority now. The hold is one trip through the pipeline and memory stalls are 5.6% of
-   wall time, so step 2 comes first.
+1. **Wait for the open runs of section 2.** They decide step 2. Do not start the same comparison again.
+2. **If both recall checks pass: early close in AgentX.** One tree (`wt-pd-ppnext`), four arms in the same hour: control, `ECLOSE=1`, bypass, both. 1P:2D, 80 lanes, cap 16,
+   900 s, about four runs an arm. Prediction (*estimates*): the time after admission falls from 4.3 s to 2.5 to 3 s and requests/s gain 4% to 8%. Wrong if the mean gain
+   over at least four pairs is below one standard error. If a recall check fails, find the cause first and run no AgentX on that tree.
+3. **Idea from reading the code, not tested: free the KV earlier.** A request's KV is freed once every stage has voted, and a stage votes only after its own result point
+   (`_pp_pd_get_prefill_transferred_ids` in `scheduler_pp_mixin.py`). The hold would then stay near 16 steps even with early close. Letting a stage vote as soon as its early
+   transfer has ended could relieve the KV pool, which is 81% to 85% full. It changes how long KV lives: unit tests and a recall check come first.
+4. **Then the candidate tree against the pinned one** in same-hour pairs. A tree becomes the pinned one only after unit tests, a recall check and an AgentX gain. Change
+   `BEST_TREE` and the first entry of `TREES` in `handoff/setup_new_vm.sh` together, and log it.
+5. **Give load-ahead a recall check that uses it.** Both checks so far ran it 3 times: with `KVPOOL=2000000` every later round was served from chips, so nothing was loaded
+   from host. It needs a chip pool smaller than one round *and* a queue; try `KVPOOL` between the two values used in `w8wave1225b.sh` and `w8wave1225c.sh` (*untested*).
+   Pass: 20 or more load-aheads on every stage with equal counts, 0 failed, within 50 right answers of a control. Only then an AgentX pair.
 6. **Beat noise:** one pair shows a direction, not a size. Run four or more same-hour pairs of the best PP tree against SP+EP at 40 lanes 1P:1D
    and 80 lanes 1P:2D before claiming a percentage.
 7. **Publish** full-length runs (3,600 s) on the per-dollar and frontier dashboard `d-98daa381-510e-4d1f-8641` (http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) under the tag
@@ -394,16 +419,16 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
    `cdkx job tag <job id> <tag>`. Tag after the job is deleted, then check that the tag stuck: tags set just before a delete can be lost.
 8. **Read the new upstream PRs that overlap with this work before building anything more.** junyanxu opened #3098 to #3113 on 2026-12-24. By title
    (*not reviewed or measured by us*): #3110 lookahead load-back (compare load-ahead), #3107 load-back ordering and the KV fence, #3102 a per-stage
-   reserve for the buffered hand-off, #3109 chunking, #3105 offload walk, #3112 transfer scheduling, #3113 a PP8 AgentX recipe. They may
+   reserve for the buffered hand-off, #3109 chunking, #3105 offload walk, #3112 transfer scheduling, #3113 a PP8 AgentX recipe. Taken so far: #3104 and the early-close part of #3112, both in `wt-pd-ppnext`. The others may
    replace or conflict with our changes.
 9. **Before each PP wave** check for a newer PP kernel and say in the report which one was used. Last check 2026-12-25: PR #3020 head
    `3adf07f62c`, identical to ours.
    ```bash
-   cd /mnt/disks/scratch/alisachen/tmp/wt-pd-ppkb && git fetch -q upstream pull/3020/head && git diff --stat HEAD FETCH_HEAD -- \
+   cd /mnt/disks/scratch/alisachen/tmp/wt-pd-pprtcov && git fetch -q upstream pull/3020/head && git diff --stat HEAD FETCH_HEAD -- \
      sglang_tpu/megakernels/muse_megakernel/prefill/pp sglang_tpu/attention/pallas/batched_rpa sglang_tpu/moe/pallas
    ```
 
-*Estimate:* recall time and load-ahead together may not close the 12.6% gap; step 2 is probably needed to get level.
+*Estimate:* to be level PP needs about +14% requests/s (1 ÷ 0.875). Early close and the bypass at their predicted sizes do not reach that alone; step 3 is the next candidate.
 
 ## 11. Rules
 
