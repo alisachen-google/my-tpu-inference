@@ -18772,7 +18772,7 @@ So on AgentX at 80 lanes with the large pool expect under 1% requests/s from #8 
 | `v-mv27`, pool + early close and vote | +3.9 to +9.2% | +13.0% (far above) |
 | `v-mvc27`, all | +3.5 to +16.1% | +11.6% (inside) |
 
-The model undervalued releasing the KV sooner. Still open: +11 to +24% for 96 lanes against 80, on the large pool.
+The model undervalued releasing the KV sooner. Still open: +11 to +24% for 96 lanes against 80, on the large pool. (Corrected at 12:20: that range counts from the old 80-lane control. Against `v-mv27` it is -2% to +10%.)
 
 ### 2026-12-27 11:40 UTC · Static reruns, first observed #4 takebacks under a controlled delay, and the 96-lane pipeline
 
@@ -18849,3 +18849,27 @@ Each draft has its measured timings, generated lengths, matched answer counts an
 West8 ring1 IDs for the three checks submitted 11:50:49–11:51:05 UTC, 24 chips. s27-rbase-5 j-35091b97-641f-423b-96bb, s27-rdeep-5 j-c8ab23b5-64a2-4b75-b7e7, s27-rfive-5 j-e8c6cfdd-a288-4039-a264. The two depth-5 jobs differ only by the #11 patch. The depth-1 reference uses the unpatched relay tree.
 
 For #8 and #9, prefer the first CDK site with six ready unallocated 4-chip hosts and enough capacity under 64 including terminating pods. Validated the three dry renders on both sites. Keep the test, gates and predictions recorded above for fork turns, including low effort and 32768 generated tokens. Use exactly one cluster, all three jobs there.
+
+### 2026-12-27 12:20 UTC · The PP arms carry a trace that the SP+EP arms do not, and why the decodes behind PP sit idle more
+
+**For the runs in flight and the 12:30 pairs: change nothing, but note this beside the results.** Every PP arm so far runs with `SGLANG_PD_OFFLOAD_TRACE=1` and no SP+EP arm does (read from the job recipes of `e-sp27`, `e-ec27`, `v-mv27` and the six `f27-*` jobs; `matched.sh` sets `OTR=1` for PP only). The trace makes a PP decode hash every arriving prompt once more: 7.2 ms at 114K tokens, about 1% of the decode's time and 1% to 2% of its P90 (*estimate*), against PP. The setting is part of the compile key, so a run without it starts cold.
+
+**Cause of the extra idle time (open since 08:51).** Behind PP the decode offers what its store holds of each arriving prompt, in its main loop. The hook made a Python list of the prompt, and the store packed and hashed that list for the match and again for the trace. No step is launched meanwhile. AgentX, 1P:2D, 80 lanes, 900 s, both decodes:
+
+| Run | Chips with nothing to run | Idle time in gaps of 2 to 300 ms | of it with an offer inside (at shifted times) | Idle time an arrival |
+|---|---|---|---|---|
+| `e-sp27`, SP+EP | 5.1%, 4.5% | 20.5 s, 20.7 s | no offers | |
+| `e-ec27`, PP | 8.1%, 8.3% | 37.5 s, 42.3 s | 25.4 s, 31.4 s (3.8 s, 4.7 s) | 19.1 ms, 20.1 ms (se 1.0) |
+| `v-mv27`, PP | 7.7%, 7.2% | 43.6 s, 35.3 s | 33.5 s, 25.7 s (5.3 s, 3.3 s) | 21.4 ms, 16.5 ms (se 0.9) |
+
+Of the idle time in gaps of 10 to 50 ms, 91% to 94% has an offer inside, 9% at shifted times.
+
+**Fix: fork draft [#12](https://github.com/alisachen-google/sglang-torchtpu/pull/12)**, `muse-main-pd-pp-offer-hash` @ `e8e5baca74`, one commit on `4bdc541b18`. The prompt stays the packed array it is and is hashed once. CPU time of an offer at 114K tokens, real code: 17.5 → 3.0 ms with the trace on, 10.3 → 2.7 ms with it off. The digests, and what is matched and offered, are the same. 579 offload tests pass. **With #11 and the early vote: `muse-main-pd-pp-early-vote-ring-hash` @ `c73561cf6d`** (also 612 pipeline tests passed, the base's 6 failures and 2 errors). Take that one for the first AgentX run of #11: it compiles cold anyway, and the trace can stay on.
+
+Expected (*estimates*): decodes idle 2 to 3 points less, P90 +2% to +5%, at most +1% requests/s at 80 lanes. That would be about half of PP's P90 gap in the cap-12 pair of 12:09 (-5.45%). It fails if idle time in gaps of 10 to 50 ms does not fall by at least half. Check with `decode_idle.py` and `offer_gaps.py` (new in `perreq/`; also `offer_regress.py` and `offer_cost.py`).
+
+**#11, the replay again, on the published branch** (460 measured batches, real loop, launches a second against depth 1): depth 3 +12.8%, depth 5 +22.9%. With `POST=1` a send ends only once the next stage has posted its receive: depth 5 +22.0%, depth 8 +30.5%. So the buffered hand-off needs no larger buffers for twelve batches.
+
+**Closed: the decode computes short uncached tails itself.** 27%, 51% and 78% of the requests of `v-mv27` have at most 1,024, 2,048 and 4,096 uncached tokens. A closed-loop model at 80 lanes gives first token 4.9, 4.3 and 3.6 s instead of 5.4 s, but P90 -6%, -15% and -25% and no more requests/s: each such pass stalls 8 to 10 decoding requests. The same with twelve batches in the pipeline.
+
+Corrected in the report: 96 lanes against 80 is -2% to +10% on top of the larger pool, early close and early vote, not +11% to +24%.

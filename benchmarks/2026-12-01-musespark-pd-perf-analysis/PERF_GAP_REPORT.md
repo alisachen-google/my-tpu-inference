@@ -17,7 +17,9 @@ conversations running at once. *p90 interactivity*: the tokens/s that 90% of req
 - **The PP prefill has made up most of its gap to SP+EP:** +13% requests/s and +14.5% tok/s per chip at 80 lanes from three changes (larger KV pool, early close,
   early vote; one same-hour pair). Before them it was 10% to 15% behind in requests/s. The matched one-hour comparison with SP+EP at 40, 80 and 96 lanes is running.
 - **Its next limit is the number of batches in the pipeline:** eight, and the stages compute only 70% of the time while requests queue. The setting that should allow more
-  did not work; the fix is in code (draft #11) and gives +24% launches a second in a replay, about +3% to +8% requests/s at 80 lanes and +6% to +12% at 96 (*estimates*).
+  did not work; the fix is in code (draft #11) and gives +22% launches a second in a replay, about +3% to +8% requests/s at 80 lanes and +6% to +12% at 96 (*estimates*).
+- **Behind PP the decodes are idle 7% to 8% of the time, behind SP+EP 5%.** Found today: they hash every arriving prompt twice in their main loop. Fixed in code (draft #12), worth
+  +2% to +5% P90 (*estimate*).
 - **Nothing we know today closes the VR200 gap.** With that fix PP at 96 lanes would come to 0.29 to 0.34 requests per chip-second on paper; VR200's level there is 0.343 to 0.355.
 
 ## 2. Where we stand
@@ -93,7 +95,7 @@ computes 64% to 73% of the time. The first stage idles 74 to 84 ms a launch, 48 
 
 - `--pp-async-batch-depth 3` should allow ten. It did not, because the last stage held each result back by just as many launches. So the runs of 2026-12-23 that rejected the setting
   had tested almost nothing: nine other batches in the pipeline at 2% of the launches.
-- With the fix (draft #11), launches a second against today in a replay of measured batches through the real scheduler loop: +13.7% with ten, **+23.6% with twelve**, +32.8% with
+- With the fix (draft #11), launches a second against today in a replay of measured batches through the real scheduler loop: +12.8% with ten, **+22% with twelve**, +30% to +33% with
   fifteen.
 - At 80 lanes three or more requests queue only a third of the time with the larger pool. So the gain shows at 96 lanes and more.
 
@@ -133,15 +135,16 @@ get there. PP has shown 30.5K with a filled queue and an unlocked pool (table ab
 | 5 | Early vote: every stage reports its transfer as soon as it ended, so the KV is freed 1.4 s sooner | **1 + 2 + 5: +13.0% measured**, one pair | recall check passed; the candidate for the one-hour runs, `4bdc541b18` |
 | 3, 4 | Results passed on at once; a chunk is cut only for requests that memory admits | **+5.1% measured** on the small pool, -1.3% on top of 1 + 2 + 5 (one pair each) | recall check passed; worth another 7% launches a second under step 6 (replay) |
 | 6 | **Twelve batches in the pipeline instead of eight** (new) | +3% to +8%; at 96 lanes +6% to +12% (*estimates*) | coded, unit-tested, draft #11; static test on TPU planned, then AgentX |
-| 7 | 96 lanes instead of 80 | +11% to +24% with steps 1 to 5 (*estimate*) | one-hour runs in progress |
-| 8 | Queue bypass for SP+EP too | 0% to +3% (it gave PP +2.0%, measured) | a setting, not run |
-| 9 | Fuller decodes at caps 2 to 6 (p90 250 to 450), through a faster first token | up to +11% to +18% (*estimate*) | follows if PP is used there |
-| 10 | Shorter decode step at 1 to 4 requests (p90 over 530) | +37% to +42% needed | kernel work |
+| 7 | 96 lanes instead of 80 | -2% to +10% on top of steps 1, 2 and 5 (*estimate*; the +11% to +24% written here before counted from the old 80-lane control) | one-hour runs in progress |
+| 8 | **The decode hashes an arriving prompt once, not twice** (new) | up to +1%, and **+2% to +5% P90** (*estimates*) | coded, unit-tested, draft #12 |
+| 9 | Queue bypass for SP+EP too | 0% to +3% (it gave PP +2.0%, measured) | a setting, not run |
+| 10 | Fuller decodes at caps 2 to 6 (p90 250 to 450), through a faster first token | up to +11% to +18% (*estimate*) | follows if PP is used there |
+| 11 | Shorter decode step at 1 to 4 requests (p90 over 530) | +37% to +42% needed | kernel work |
 | | Small ones: a resume window per 32,768 tokens (draft #8), 32 pushes in flight (draft #9) | at most +0.8% and +2.4% of the computed tokens saved | coded, unit-tested, share one cold compile |
 
 More lanes help only as far as the cache hit rate holds (section 6). The gains of step 6 come from two closed-loop models that leave out slower decodes and a lower hit rate.
 
-**What does not help:** a third decode (model: 23% to 25% fewer requests per chip than two at the same 96 or 112 lanes), a larger pool for SP+EP (its pool is not locked), and a packed 4.5-bit KV cache (it changes the model's numbers; withdrawn on 2026-12-19).
+**What does not help:** a third decode (model: 23% to 25% fewer requests per chip than two at the same 96 or 112 lanes), a larger pool for SP+EP (its pool is not locked), a packed 4.5-bit KV cache (it changes the model's numbers; withdrawn on 2026-12-19), and letting the decode compute short new parts of a prompt itself (model: first token 0.5 to 1.8 s sooner, but P90 -6% to -25% and no more requests/s, because every such pass stalls the 8 to 10 requests that are decoding).
 
 **Decisions.** Step 6 falls if launches a second while three or more requests queue rise by less than 10%, or if the recall check at the new depth fails. The older statement that a tenth place in the
 pipeline is worth +1 point came from a model in which the KV pool was the limit. With the larger pool it no longer is.
@@ -161,7 +164,9 @@ pipeline is worth +1 point came from a model in which the KV pool was the limit.
 
   It undervalues freeing the pool. Use it to rank steps, not to promise sizes.
 - A pool of 4.13M was neutral on 2026-12-22, with the old lockstep hand-off at 1P:1D.
-- Step 6 has run on CPU only. Its recall check at the new depth comes before any AgentX run.
+- Step 6 has run on CPU only. Its recall check at the new depth comes before any AgentX run. Step 8 has not run on TPU either.
+- **PP and SP+EP differed in one more setting than the prefill kernel:** the PP runs had an event trace on that costs their decodes about 1% of their time, the SP+EP runs did not. It counts
+  against PP in every comparison so far.
 - **More lanes need more cache.** At 96 lanes an older PP tree found 93.6% of its prompt tokens in the cache (`nh2d96`), at 80 lanes today's finds 95.0%. That is 28% more new tokens per
   request. The ranges for 96 lanes assume 0% to 28% more, those for 112 lanes 0% to 50%.
 - **The first 300 s of every run are light load:** about half of the conversations start only then, when the client's cap on idle gaps ends (measured). Compare prefill changes over 300 to 900 s too.
