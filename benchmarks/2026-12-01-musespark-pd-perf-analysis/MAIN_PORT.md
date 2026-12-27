@@ -17911,3 +17911,47 @@ Prediction (*estimate*): PP 12% to 16% behind on requests/s. Two pairs give a st
 
 **Correction to the slot result of 2026-12-19 as quoted since:** the +5.3% (eight pairs) was measured with 12 short slots, 3 long slots and a split at 7,168 tokens. The current
 runs set only the 12; long slots are then 12 and the split 16,384. That default was not measured against one count. (Long limit 3 at cap 32 was tested on 2026-12-22: two pairs, opposite signs.)
+
+### 2026-12-27 01:15 UTC: where PP loses to SP+EP: after admission, not in the queue; early close is the lever; prediction before the runs
+
+Measured from the saved logs of the two PP / SP+EP pairs of 2026-12-25 (`waitsplit.py`, `turnsplit.py`; mean seconds a request):
+
+| Run | Job | Requests/s | Waiting for a first token | Bootstrap | Engine queue | After admission | TTFT |
+|---|---|---|---|---|---|---|---|
+| `g-sp1` (SP+EP) | `j-3cf21570-349f-4a78-acde` | 3.33 | 16.8 | 0.59 | 2.84 | 1.61 | 5.05 |
+| `g-pp1` (PP) | `j-18b39931-9cd0-4fbc-91b3` | 2.83 | 31.3 | 1.51 | 5.12 | **4.41** | 11.03 |
+| `g-sp2` (SP+EP) | `j-0cab5250-e9ab-42d0-9dd8` | 3.28 | 17.9 | 0.56 | 3.35 | 1.54 | 5.45 |
+| `g-pp2` (PP) | `j-9d55e3a9-7a2f-497f-a11f` | 2.95 | 28.2 | 1.00 | 4.34 | **4.22** | 9.56 |
+
+- PP's extra time to first token: +2.7 to +2.8 s after admission, +1.0 to +2.3 s in the queue, +0.4 to +0.9 s in bootstrap. Decode time is lower on PP. KV pages
+  stay locked during the time after admission, which also explains part of the full KV pool (81% to 85%).
+- **Why 4.3 s (estimate, fits the numbers):** a step of the busy pipeline takes about 256 ms (3.9 steps/s, measured 2026-12-22). The first stage sees the result 8 steps
+  after the launch (about 2.05 s; measured 2.0 s). Each stage hands its KV to the decode only when it processes that result, and the last stage does so 8 steps after
+  its own forward: 16 steps, 4.1 s. SP+EP needs one step.
+- **Early close** (`SGLANG_RAIDEN_PIPELINE_EARLY_CLOSE=1`): stages 0 to 6 hand over at launch, the last one as soon as the first token is copied, so the transfer starts
+  after about 9 steps instead of 16. It gained +4.1% (mean over 48 lanes, 1P:1D) on 2026-12-06. Since 2026-12-22 it was off: a guard refused it when the decode
+  keeps served prompts. #3112 (junyanxu) lifts that guard; its early-close part is now on a branch.
+- **A race found while porting it, fixed on our branch, not in #3112:** the last stage also ships the draft model's KV, which a program of its own writes after the one
+  that samples the first token. Early close waited for the token only, so the decode could read draft pages not yet written (lower draft acceptance, wrong stored
+  draft KV; output tokens are not affected). The last stage now waits for an output of that write.
+
+**Tree under test:** `muse-main-pd-pp-next` `7f1c394795` (local) = pinned `ded96a5168` + early close with a decode prefix (#3112, part) + the draft-write fence +
+the queue bypass (#3104, junyanxu, off by default) + the push-race fix `a9818d1af3`. Unit tests: 555 passed in the files it touches; over all pipeline, transfer
+and offload files the same failures as the pinned tree (no network in the test container, one import-order test, one missing package).
+
+**Recall checks first** (`wave1227a.sh`, default cluster, 1P:1D, 24 growing 130K prompts, 8 at a time, 6 rounds, early close and bypass on): `h-kvn` with 12 GB of host
+cache a rank (reads the decode's DRAM back), `h-kvnr` with 24 GB (offers). Prediction: 0 failed, 508 to 558 of 720 right (the bar of 2026-12-25), no page mismatch at
+the result point. Falsifier: a failed prompt, under 493 right, a mismatch line or a traceback.
+
+**Then AgentX**, 1P:2D, 80 lanes, cap 16, 900 s. Prediction (*estimates*): early close cuts the time after admission from 4.3 s to about 2.5 to 3 s and gains +4% to +8%
+requests/s; the bypass up to +2% to +5%. Falsifier for early close: a mean gain below one standard error over at least 4 pairs.
+
+### 2026-12-27 01:20 UTC: the queue bypass alone, four pairs on nap; prediction before the runs
+
+`b-ctl1..4` against `b-byp1..4` (`wave1227b.sh`): one tree (`muse-main-pd-pp-bypass` `4d8575af88` = pinned tree + #3104), the only difference is
+`SGLANG_TPU_PREFILL_HOL_BYPASS_MAX_SKIPS=3` on the prefill. nap, 1P:2D, 80 lanes, cap 16, 900 s, both arms compile cold. It changes the admission order, not the
+KV cache or the transfer, so it needs no recall check. #3104 is junyanxu's.
+
+- Why: in `w-ctl80` the head of the queue did not fit while others waited for 47.4 s of the phase (5.4%), 62% of that with a head of 500K tokens or more.
+- Prediction (*estimate*): +1% to +4% requests/s, shorter mean TTFT, a longer TTFT for the largest prompts. Four pairs give a standard error of about 2%, so only the
+  upper half of that range would show. Falsifier: a mean gain at or below 0.
