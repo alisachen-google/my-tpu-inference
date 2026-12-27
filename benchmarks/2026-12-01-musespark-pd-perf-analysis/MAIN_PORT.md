@@ -19943,3 +19943,28 @@ Perreq/core_spread.py takes a running cap followed by SP and PP names. It reuses
 At z27 cap 10, match each spread event to the median duration of at least ten low-spread steps in the same decoder-second. 863 of 867 PP events have a reference and contribute 7,995 ms above that median, around 0.14 ms per retained step. SP+EP contributes 565 ms over 44 events, 0.013 ms per retained step. This is descriptive, with a different selection than the 0.468 ms matched service gap. Removing all such delays alone may be insufficient. The dflash2 boundaries are synchronized by construction and the completion timestamps include callback latency. A PP transfer cause remains unproven. Updated #21 and #23 with baseline exposure.
 
 Built and locally checked two four-way 80-client manifests for #23 and #24, both at cap 12. For #23 vary only the decode host staging budget, 96 vs 64 GiB, with the current 32 MiB copy limit. For #24 use the same 9b0ea9ae69 on both sides, comparing the default to a 2M input budget with a ten-stream floor. Each has both prefill implementations. Both are local plans only, pending static verification, online validation, prediction, source check and spare capacity.
+
+### 20:47 UTC · Full decode service and the long output tail
+
+All timings below come from archived logs for the same-site concurrent pairs. Perreq/core_phases.py takes the cap and SP, PP names. Use the same alignment as core_spread, retain both decodes at the running limit for the entire TP0 sample set in each second, require ≥15 qualifying steps per decoder and client stream exposure within two of the running sum. Match seconds in bins of 0.5M streaming input tokens and 12 pending transfers, minimum three seconds on either side. Use the smaller count as weight. Adjacent median timestamps across cores locate the target and draft intervals. Quiet means ≤4 ms spread at all three of target, stride and draft completion. The quiet filter removes delayed observations by design.
+
+| 96 clients, SP+EP → PP8 | Eligible s | Weighted s | Mean step ms | Quiet step ms | Quiet target ms | Quiet stride to draft ms |
+|---|---:|---:|---:|---:|---:|---:|
+| z27 cap 10 | 230 → 430 | 192 | 14.813 → 15.022 | 14.796 → 14.869 | 12.970 → 13.044 | 1.318 → 1.351 |
+| z27 cap 12 | 116 → 345 | 66 | 16.260 → 16.383 | 16.157 → 16.257 | 14.050 → 14.188 | 1.398 → 1.433 |
+| f27-96-4 cap 12 | 234 → 1115 | 161 | 15.639 → 16.065 | 15.606 → 15.931 | 13.694 → 13.881 | 1.411 → 1.478 |
+
+For the **z27 cap-10** pair, using 0.25M input bins gives 184 weighted seconds, 14.834 → 15.046 ms all and 14.818 → 14.891 ms quiet. The mean of quiet within-second medians is 14.575 → 14.616 ms. This leaves roughly 0.5% in the quiet mean and much more in client P90. Full occupancy alone has limited explanatory power. In stream_exposure.py --pilot, reweighting by length buckets, streams and active input the second before first token leaves 1,224 effective turns with P90 196.54 → 185.51. Separate through-stream reweighting by stream count, context and lengths via stream_load.py gives 1,199 effective pairs at 198.30 → 188.71. Both proxies lack decoder identity.
+
+Take streaming intervals wholly inside the shared steady clock with ≥1,024 output tokens, ≥2 s generation, and ≥15 dflash2 steps per second on both decodes. In turn_steps.py, each arm separately has 511 of 574 vs 616 of 616 eligible intervals. In their slowest tenth, the mean time beyond 20 ms per step sums to 16.78–30.58 vs 62.03–107.08 ms per second, using the lower and higher values per turn from the two decoders. Client timing, acceptance variation and differences in sample inclusion can affect these results.
+
+Perreq/slow_parts.py further restricts to equal output length and common turn IDs. Take the union of each arm's response windows and count each fully covered step once, including both decoders. The first unquant completion interval approximates the target and the second the draft. Measure idle time from empty-to-nonempty transitions separately. The cohorts below match requests and leave server occupancy unconstrained.
+
+| SP+EP → PP8 | Common long turns | ms over 20 per decoder-second | ms/step | First unquant ms | Second unquant ms | Other dispatch gaps ms |
+|---|---:|---:|---:|---:|---:|---:|
+| y27 cap 10 at actual 80 | 495 | 15.25 → 28.50 | 12.286 → 13.043 | 10.304 → 10.727 | 1.300 → 1.478 | 0.334 → 0.430 |
+| z27 cap 10 at 96 | 488 | 17.45 → 35.04 | 12.959 → 14.360 | 10.822 → 11.738 | 1.295 → 1.555 | 0.414 → 0.572 |
+| z27 cap 12 at 96 | 467 | 23.80 → 35.05 | 13.991 → 15.207 | 11.591 → 12.495 | 1.362 → 1.545 | 0.559 → 0.648 |
+| f27-96-4 cap 12 at 96 | 1799 | 24.38 → 37.36 | 13.735 → 15.314 | 11.116 → 12.330 | 1.391 → 1.538 | 0.708 → 0.854 |
+
+On z27 cap 10, 2,083/97,184 SP+EP steps vs 5,805/95,671 PP steps exceeded 20 ms. Mean time from queue admission or previous completion to second unquant completion for the >40 ms steps was 2.91 vs 10.73 ms. Steps in that bucket also contained >20 ms of other dispatch gaps on average in both modes. In the 48 turns selected by the PP tail, the covered excess was 8.671/330.97 vs 20.991/327.54 seconds. Selecting by the SP tail instead gives 11.512/536.59 vs 25.380/571.50. These are overlaps with decode work, not proof of which request, copy, or worker caused a delay. The largest difference on the unrestricted sample lies in target time with a changing occupancy distribution. Preserve the context-budget and reduced-batch experiments alongside the transfer tests.

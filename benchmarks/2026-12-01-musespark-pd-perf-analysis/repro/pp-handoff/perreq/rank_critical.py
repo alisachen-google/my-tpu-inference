@@ -23,7 +23,7 @@ CHRONO = (b'unquant_', b'spec_ops_L839', b'dflash_L1386', b'spec_ops_L267',
 LABELS = ('target', 'reorg', 'spec', 'index', 'stride', 'draft', 'next')
 
 
-def read_cores(args):
+def read_cores(args, transfers=None):
     name, role, cap, a, b = args
     prev, ends = {}, {}
     ops, steps = defaultdict(list), defaultdict(list)
@@ -34,6 +34,8 @@ def read_cores(args):
             if b'Decode batch' in line and b' TP0 ' in line[:55] and line.startswith(b'[20'):
                 if m := BATCH.search(line):
                     batches[sec(line[12:20])].append(int(m[1]))
+                    if transfers is not None:
+                        transfers[sec(line[12:20])].append(int(m[2]))
                 continue
             if b')Executables' not in line or not (m := ALL.match(line)):
                 continue

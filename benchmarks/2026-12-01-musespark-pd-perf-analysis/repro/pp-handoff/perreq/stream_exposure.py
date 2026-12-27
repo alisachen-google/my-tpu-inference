@@ -4,7 +4,7 @@ Integrate active streams before each first token using all profiled requests.
 Count the streams and sum of input lengths in the prior 1 s, *excluding*
 the focal request, without looking at how long it went on to run. This
 proxy for decode load omits requests in transfer, padding and KV reuse.
-Use only same-site, concurrent 3600 s controls. Counts are descriptive:
+Use only same-site, concurrent 3600 s controls or pairs of 900 s pilots. Counts are descriptive:
 the request mix and arrival process depend on the serving policy.
 """
 from bisect import bisect_right
@@ -55,12 +55,13 @@ def quantiles_at_weight(data):
         if acc>=threshold:return rate
 
 
-def analyze(names):
+def analyze(names, *, pilot=False):
     rows=list(map(load,names))
     begin=[min(r[0] for r in v) for v in rows]
     assert max(begin)-min(begin)<1800
-    low=max(begin)+300
-    high=min(begin)+3500
+    low=max(begin)+(180 if pilot else 300)
+    high=min(begin)+(900 if pilot else 3500)
+    assert low < high
     print('common seconds',round(high-low))
     arms=[list(exposures(v,low,high)) for v in rows]
     for n,arm in zip(names,arms):
@@ -86,5 +87,7 @@ def analyze(names):
 
 
 if __name__=='__main__':
-    assert len(sys.argv)==3
-    analyze(sys.argv[1:])
+    pilot = sys.argv[1:2] == ['--pilot']
+    names = sys.argv[2:] if pilot else sys.argv[1:]
+    assert len(names) == 2
+    analyze(names, pilot=pilot)

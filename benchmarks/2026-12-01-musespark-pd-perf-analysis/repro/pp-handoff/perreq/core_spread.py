@@ -16,9 +16,10 @@ import sys
 from rank_critical import CHRONO, read_cores, sec
 
 
-def one(args):
+def one(args, *, phases=False):
     name, role, cap, a, b = args
-    steps, batches, raw = read_cores(args)
+    traffic = defaultdict(list) if phases else None
+    steps, batches, raw = read_cores(args, traffic)
     cores = sorted(steps)
     times = {d: [v[0] for v in steps[d]] for d in cores}
 
@@ -31,9 +32,10 @@ def one(args):
             if batches[s] and min(batches[s]) == max(batches[s]) == cap
             and all(raw[d, s] >= 15 for d in cores)}
     if not full:
-        return []
+        return ({}, {}) if phases else []
     modes = {d: Counter(r[2] for r in steps[d] if int(r[0]) in full).most_common(1)[0][0]
              for d in cores}
+    parts = defaultdict(list)
     rows = []
     anchor = cores[0]
     base = defaultdict(list)
@@ -57,6 +59,17 @@ def one(args):
             continue
         duration = median([(r[0] - r[1]) * 1000 for r in row])
         ops = [r[3] for r in row]
+        if phases:
+            start = median(r[1] for r in row)
+            end = median(r[0] for r in row)
+            issue = max(start, median(o[0][1] for o in ops))
+            target, stride, draft = (median(o[k][2] for o in ops) for k in (0, 4, 5))
+            edges = (start, issue, target, stride, draft, end)
+            if all(x <= y for x, y in zip(edges, edges[1:])):
+                skew = max(spread([o[k][2] for o in ops]) for k in (0, 4, 5))
+                parts[s].append((skew, (end-start)*1000,
+                                 *[(y-x)*1000 for x, y in zip(edges, edges[1:])]))
+            continue
         issues = [o[4][1] for o in ops]
         ends = [o[4][2] for o in ops]
         drafts = [o[5][2] for o in ops]
@@ -69,6 +82,8 @@ def one(args):
             base[s].append(duration)
         rows.append((s, slow, duration, spread(issues), spread(target), spread(ends),
                      spread(drafts), int(together), int(spread(target) > 4)))
+    if phases:
+        return dict(parts), {s: mean(v) for s, v in traffic.items() if s in parts}
     med = {s: median(v) for s, v in base.items() if len(v) >= 10}
     out = []
     for slow in (False, True):
