@@ -18041,3 +18041,13 @@ run each:
 - Both runs took 37 minutes, not the 95 expected. Their compile archives are complete (prefill 10.8 GB, decode 11.3 GB): `CCFROM=j-0c5f523b-8a88-443d-9bfa`.
 
 **Next, for whoever schedules:** section 10, step 2 of the [handoff](../../handoff/muse-pp-prefill-2026-12-25.md).
+
+### 2026-12-27 02:34 UTC · Why a queued batch waits for a result at stage 0
+
+Reanalysis of the PPFORM control `w-ctl80`, `j-7312c122-48f9-42db-b564`, `bcf7cc9c00`. The client profiling window including drain was 01:34:33 to 01:49:56 UTC on 12-25. No new benchmark.
+
+- The PP8 scheduler at async depth 1 rotates **nine positions**. When forming I it can have eight earlier batches A through H with unprocessed results. This is `infl=9` including I. Before launching I, the loop calls the output exchange for the next position, still holding A. It processes the received result after launching I. A gap can open if stage 0 finishes H before stage 7 returns A. The result path and the votes that free KV are separate.
+- At 01:39:47.919 stage 0 completed H. Stage 7 completed A at 01:39:48.347. Stage 0 launched I at 01:39:48.356. The stage-0 forward gap was 436.5 ms, with 19 requests queued and no memory refusal. The host logged 546 ms in the slot segment during the 603 ms interval, partly overlapping H.
+- [slot_returns.py](repro/pp-handoff/perreq/slot_returns.py) matched host and device launch intervals to 0.047 ms median absolute difference. Take adjacent launches with at least five queued at both, eight earlier batches still in the ring and no missed formation pass. Of 1,631 such launches, none preceded A's last-stage completion. In 550 cases A finished after H's first stage, with a mean gap of 224.5 ms versus 41.3 ms in the other 1,081. The stage-0 gaps summed to 168.15 s. Of these, 93.89 s overlapped A still running on the pipeline. Other dependencies can overlap the same gap.
+- In 251 of those samples, A's first-stage service time was at least 1.5 times the mean of B through H. These accounted for 59.46 of the 93.89 s. This is a descriptive threshold. Test whether smoothing step times at fixed depth reduces this overlap without reducing throughput.
+- In contrast, at 01:40:02 the head needed 663,808 host tokens with 552,960 free or evictable. A formation pass failed. In all intervals with at least five queued at both ends, the 35 with a memory refusal averaged 1,431 ms without a stage-0 forward, the other 1,829 averaged 98 ms. Context mix and slot waits vary alongside the refusal.
