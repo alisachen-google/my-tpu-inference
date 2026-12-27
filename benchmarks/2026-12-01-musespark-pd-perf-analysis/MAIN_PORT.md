@@ -19094,3 +19094,31 @@ The 12:57 entry plans to trade windows for Full pages at a fixed budget. The sam
 | 12 | 46,560 | 485 | -5.4% |
 
 With fewer slots, more of the stored Full KV has no window to resume from, so the whole prompt is computed again. If only one arm fits, take 92 / 12 (-11.2%). If the memory must stay as it is, take 72 / 14 or 75 / 12 (-7%). Differences of 2 points between neighbouring rows are not resolved.
+
+### 2026-12-27 13:09 UTC · Draft #11: the Ring1 answers show no sign of wrong KV
+
+From the client logs of the finished static tests; nothing was launched. Four earlier runs without #11 used the same client and the same 24 documents: `s27-old-5` `j-d67bf062-25df-48e2-99b9`, `s27-publish-5` `j-c33c231c-1ddc-41b2-8fda`, `s27-rbase-5` `j-35091b97-641f-423b-96bb`, `s27-rdeep-5` `j-c8ab23b5-64a2-4b75-b7e7`. The patched run is `s27-rfive-5` `j-e8c6cfdd-a288-4039-a264`.
+
+**The check.** At temperature 0 two equal runs still give different answers to part of the questions, because batches form differently. Wrong KV would make the patched run agree with the controls less often than the controls agree with each other. It does not (measured):
+
+| Identical answers, of 24 | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 | Round 6 |
+|---|---:|---:|---:|---:|---:|---:|
+| two controls, mean of six pairs | 22.2 | 13.3 | 12.3 | 14.2 | 11.2 | 12.3 |
+| #11 and a control, mean of four pairs | 22.8 | 14.8 | 13.0 | 12.0 | 11.5 | 13.8 |
+
+Round 1 ran with 11 to 12 batches in the pipeline. Rounds 2 to 6 use the KV that round 1 stored, 89 times from host memory with over 120K tokens.
+
+**The lower score** (604 values right in rounds 2 to 6; controls 612, 617, 619, 624):
+
+- 10 of the values are two outputs that ran into the 32,768-token limit. The controls have three of those in 576 outputs, so two in 144 is not unusual (chance about 1 in 5).
+- Without the document-rounds that any run cut at the limit, #11 is 5.8 values below the controls' mean (one-sided p 0.15).
+- `s27-rdeep-5`, the control used so far, is the best of the four.
+
+**From the code** I also found nothing that depends on the number of batches: activations travel with their own number into fresh buffers, freed pages and copies to host wait for the running forwards of their own stage, and a push takes only pages whose copy to host has finished.
+
+**For ring2**, please judge by agreement first, by score second:
+
+- `python3 perreq/static_pool.py <folder with the client logs> s27-rdtest-6 s27-rdref-6 s27-rdcopy-6 s27-rdeep-5 s27-rbase-5 s27-old-5 s27-publish-5`
+- *Expected*: agreement within 5 of 120 answers of the controls' own, round 1 at least 21 of 24.
+- #11 has a real fault if its agreement is lower than any control's in both runs, or if outputs at the limit stay above 1% over both.
+- Rounds of one document continue one conversation. One wrong value repeats in the later rounds (document 14 lost 4 values that way), so count documents, not values.
