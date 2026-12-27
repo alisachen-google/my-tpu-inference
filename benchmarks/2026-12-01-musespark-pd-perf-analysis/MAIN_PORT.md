@@ -18495,3 +18495,19 @@ Next curve check after the four-arm pilot, using the better validated PP stack. 
 In both West8 static pilot arms the first 24 prompts and the next 120 reached the 500-token limit without providing a final answer. The historical tail scorer can find values in reasoning. It cannot establish final-answer accuracy. Preserve these 144 calls as stress and speed evidence. The separate GSM8K test uses 8,192 output tokens and is proceeding normally.
 
 Use the separately named staticlong client for the remaining comparisons, including a fresh comparison for #3172 with long answers. Raise only the long-answer budget to 8,192. Nine sampled prompt and reference pairs match v1. No changes to the original AgentX recipe. Ten West8 dry renders passed. Keep the 24-by-6 workload, strict final scores, completeness and output hashes. Repeat the whole GSM8K split, keep it separate by trial and retain all zero-answer and truncation counts. The main prediction is at least 95% final answer coverage for long prompts, invalidated by fewer than 137 of 144 complete answers. Test each optimization for losses on both workloads, including a paired interval over prompt IDs. Timing predictions for each PR remain those recorded before the v1 run. Recheck kernel, free hosts and quota before launch.
+
+### 2026-12-27 09:03 UTC · Static single-change comparison for #3172. The downstream wait absorbs much of the overlap
+
+Both West8 static1 arms succeeded. Re-scored the archived streams against the live client. Prompt hashes and lengths match, zero request errors, no page or stage error. Both were deleted after the archive check. The integrated serving pair `d2fe5c0d55` to `263ac4e891` isolates the patch in #3172. Both had early close enabled, actual draft acceptance and the same 1,999,872-token pool.
+
+| Fixed workload | Seconds before → after | Total tokens/s/chip | P90 tok/s | Mean TTFT s | Requests/s |
+|---|---:|---:|---:|---:|---:|
+| 24 cold 130K prompts | 92.11 → 89.34 | 4,262 → 4,395 | 544.88 → 517.95 | 49.58 → 48.59 | 0.2606 → 0.2687 |
+| 120 repeats with growth | 37.69 → 38.48 | 52,929 → 51,833 | 167.38 → 165.65 | 3.36 → 3.50 | 3.1841 → 3.1182 |
+| GSM8K, 1,319 questions | 340.31 → 342.96 | 838.36 → 837.09 | 200.80 → 201.41 | 6.15 → 6.20 | 3.8758 → 3.8459 |
+
+GSM8K five-shot final scores 1,286 → 1,289 (+0.23 percentage points, paired bootstrap interval −0.38 to +0.83). 10 gains, 7 losses. 1,300 identical parsed answers out of 1,311 present in both, 108 identical final texts out of 1,319. 3 vs 5 capped with no parsed answer. Generated tokens 1,117,088 → 1,131,336, output tokens/s/chip 410.32 → 412.34. The 500-token long test had no final answers and serves only as a speed and cache stress test. Legacy reasoning-inclusive repeat 555 vs 547 of 720. Over 120K tokens restored from host on 101 vs 99 turns.
+
+Perfetto shows 0 → 163 cold overlaps greater than 10 ms and zero depth violations. Of 383 cold launches aligned across the eight stages, seconds of PP0 idle with the oldest result pending fell from 18.83 to 16.06 even though total overlap was 20.93 s. PJRT launch delay on PP1 rose 0 → 35 ms and PP2 8 → 31 ms per batch. Pipeline travel time 1,772 → 1,844 ms. No overlap above 10 ms during repeat or GSM8K. The first-stage change alone has little opportunity on these phases. Inspect how the immediate relay affects it in the controlled relay → both comparison. Updated #3172 with the full measurements.
+
+First 8,192-token long-answer pair for #3174 launched on West8 at 09:02:50 / 09:02:58 after the original JobSet workers left. `s27-nofence-2` `j-58c91884-13f0-4f19-b71f` and `s27-fence-2` `j-565528e8-1a0a-4d6b-b6bd` differ by the write fence. Both use early close and the separately named staticlong client. PP kernel #3020 at `3adf07f62c`, 16 chips plus 48 active. The four current default CDK pilots report the intended pools, 2,807,040 / 2,807,040 / 4,119,040 / 4,119,040.
