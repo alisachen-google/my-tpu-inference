@@ -6,7 +6,8 @@ and split well between pages and windows?
 2. Replays every push and offer of the run, in log order, through the tree's real StageLayoutStore (the pages of each prompt
    come from the public traces) and compares the answers with the log.
 3. The same replay with other sizes: SIZES="GB:ratio,..." (SGLANG_PD_OFFLOAD_STAGE_STORE_GB and
-   SGLANG_PD_OFFLOAD_STAGE_PAGES_PER_WINDOW_PAGE). First order only: the pushes stay those of the run.
+   SGLANG_PD_OFFLOAD_STAGE_PAGES_PER_WINDOW_PAGE); "72:12h" sizes by the host's budget, as fork draft #15 does, instead of by
+   the largest rank. First order only: the pushes stay those of the run.
 
 Needs SGLANG_PD_OFFLOAD_TRACE=1 on both engines. Reads $BASE/perreq/<run>.jsonl (client export), $BASE/stall/<run>.prefill.gz,
 .decode.gz, .decode2.gz ..., $TRACES (kvcauses.py --traces) and the store of $TREE.
@@ -149,8 +150,9 @@ if __name__ == "__main__":
     live = sum(q["p"] - q["admit"][1] for q in R.rooms.values() if "admit" in q and 0 <= q["admit"][0] - t0 < seconds)
     print(f"\ncomputed in the log: {live/1e6:.1f}M\n| store GB a rank | pages a window page | pages | windows | GiB a decode, all ranks | computed | against the first |\n|---:|---:|---:|---:|---:|---:|---:|"); first = None
     for x in os.environ.get("SIZES", "72:16,72:12,75:12,92:16,92:12,92:10").split(","):
-        gb, ratio = float(x.split(":")[0]), int(x.split(":")[1]); w = int(os.environ.get("WINDOW_MIB", 7))
-        pages, windows = mod.size_store(budget_bytes=int(gb * 2**30), page_bytes=2**20, window_page_bytes=w * 2**20, window_pages=WIN, pages_per_window_page=ratio)
+        gb, ratio = float(x.split(":")[0]), int(x.split(":")[1].rstrip("h")); w = int(os.environ.get("WINDOW_MIB", 7))
+        n, page, window = (8, 8, 7 * 3 + w) if x.endswith("h") else (1, 1, w)
+        pages, windows = mod.size_store(budget_bytes=int(n * gb * 2**30), page_bytes=page * 2**20, window_page_bytes=window * 2**20, window_pages=WIN, pages_per_window_page=ratio)
         offers, check = {}, collections.Counter()
         for calls in R.calls:
             st, out = R.replay(mod, calls, pages, windows); offers.update(out)
