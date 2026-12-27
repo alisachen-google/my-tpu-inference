@@ -1,6 +1,6 @@
 # Muse Spark P/D with a pipeline-parallel (PP8) prefill: what was improved, where it stands, what is left
 
-State of 2026-12-24 01:30 UTC. Day-by-day detail, predictions and falsifiers: [MAIN_PORT.md](MAIN_PORT.md).
+Historical baseline as of 2026-12-24 01:30 UTC. See the December 27 pilot below. Day-by-day detail, predictions and falsifiers: [MAIN_PORT.md](MAIN_PORT.md).
 Kernel comparison with GLM: [GLM_PD_COMPARISON.md](GLM_PD_COMPARISON.md) section 8.
 
 Every number is **measured** (run name or job id given, one run unless a pair is named) or marked **estimate**.
@@ -10,7 +10,11 @@ Setup of every comparison: TPU7x, AgentX replay, decode cap 16, bf16 draft as sh
 SP+EP differing only in the prefill kernel (plus the PP changes listed, which are what this document is about).
 1P:1D = 8 chips, 1P:2D = 12 chips.
 
-## 1. Short answer
+## 2026-12-27 · Default CDK pilot, 80 lanes
+
+One aligned 1P:2D wave with queue bypass 3. Early close raised PP throughput from 28,187 to 28,924 total tok/s per serving chip (+2.6%) and P90 interactivity from 190.30 to 217.65 (+14.4%). Against the simultaneous SP+EP point (32,874 and 184.35), that is −12.0% and +18.1%. Early close improved mean time from request start to completion on matched turns. More short outputs arrived in bursts, so the client rate gain overstates any change in decode speed. See [the run log](MAIN_PORT.md) for the streaming audit and run IDs. Replication and larger-pool tests are pending.
+
+## 1. Short answer (December 24 baseline)
 
 - **The PP8 stage kernel is cheaper than the SP+EP prefill kernel**: 28.5 µs per new token and stage against 45.6 µs per
   new token (measured in the same hour, `q-kb80` and `q-s80`), about 1.6x the token capacity at equal utilisation
