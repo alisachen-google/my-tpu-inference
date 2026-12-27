@@ -31,6 +31,8 @@ Read across a row only. Clusters, times, concurrency and parents differ. The ear
 | [#17, control B](https://github.com/alisachen-google/sglang-torchtpu/pull/17) | −1.35% | 12,054.40 → 12,316.74 | +2.18% | 224.66 → 235.06 | 17.77 → 17.39 | 748 → 749 | +0.12 [−1.62, +1.97] | 0 → 0 | — |
 | [#18](https://github.com/alisachen-google/sglang-torchtpu/pull/18) | +0.80% | 14,087.94 → 8,456.10 | −39.98% | 189.86 → 193.01 | 15.23 → 15.19 | 733 → 729 | −0.46 [−3.70, +2.20] | 0 → 2 | — |
 | [#18 with #15](https://github.com/alisachen-google/sglang-torchtpu/pull/18) | +0.81% | 14,087.94 → 10,461.97 | −25.74% | 189.86 → 185.13 | 15.23 → 15.55 | 733 → 733 | 0.00 [−1.85, +1.74] | 0 → 1 | — |
+| [#19](https://github.com/alisachen-google/sglang-torchtpu/pull/19) | −1.20% | 12,029.89 → 12,238.31 | +1.73% | 217.27 → 270.48 | 17.79 → 17.71 | 738 → 755 | +1.97 [+0.46, +3.47] | 0 → 0 | — |
+| [#19 vs repeat](https://github.com/alisachen-google/sglang-torchtpu/pull/19) | −0.90% | 11,911.12 → 12,238.31 | +2.75% | 182.79 → 270.48 | 17.50 → 17.71 | 743 → 755 | +1.39 [0.00, +2.89] | 0 → 0 | — |
 
 ## Interpretation
 
@@ -160,3 +162,9 @@ Score changes vs parent were −0.46 pp (paired 95% interval −3.70 to +2.20) a
 ## Shared scan (#13) on the depth-five build
 
 Two candidate responses reached the 32,768-token cap in rounds five and six. Among 118 repeat pairs below the cap on both builds, total throughput still fell 1.87% after recomputing each round's span. Output throughput rose from 27.11 to 27.47 and P90 from 205.93 to 209.45. The omitted requests were still running during the experiment. Across all 142 uncapped pairs the score was 740 → 736 of 852 (−0.47 pp, paired interval −2.21 to +1.31). No demonstrated gain or accuracy equivalence. Hold.
+
+## Receiver polling (#19)
+
+Shared NAP, depth one, cap 16 and 72:16. Both table rows use the same 6874303732 patch run. The two 4bdc541b18 controls ran at 19:12:10–19:16:28 and 19:15:23–19:19:43 UTC. The candidate ran at 19:21:58–19:26:14. No overlap with its controls. Repeat total throughput was higher against both, output throughput +1.24% and −1.57%. The observed P90 differences +24.49% and +47.97% exceed the throughput changes. Two copies of the parent differed by 34.48 tok/s on P90. No causal speedup estimate.
+
+Controls agreed on 85/144 parsed answers. The patch agreed with A on 77, B on 87. The patch reversed eight values the controls both got right and gained thirteen both missed. Relative to the mean control score it gained 1.68 pp (paired document bootstrap +0.46 to +2.95 pp). No caps or omissions, no failed pulls or ordering violations. These results do not establish answer equivalence.
