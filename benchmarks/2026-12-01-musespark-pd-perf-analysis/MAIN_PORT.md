@@ -19666,3 +19666,7 @@ Perreq/pilot_service.py compares two clients on the same site at the exported co
 | SP+EP 2 → PP 2 | 524 | 6,433 | 23.01 → 23.06 | 18.59 → 18.44 | 3.72 → 3.71 | 0.418 → 0.667 | 15.634 → 16.121 |
 
 Read within a row only. No measurable PP step acceleration from extra metadata. Improved admission is a more plausible explanation for the modest throughput result. The small high-load intersections between kernels still show a gap before ancillary operations.
+
+### 2026-12-27 18:16 UTC · A repeated configuration at 80 clients
+
+Before any x27 or y27 scores, all seven NAP client logs show concurrency 80. Compared both original manifests for x27-pp80-5 against y27-pp96-1, and x27-spep80-1 against y27-spep96-1. Each pair has identical source b541bcecd9 and manifests after replacing the job name, removing only the peer startup gate and normalizing the unused concurrency variable. Each bench command has the same literal sweep and no reference to the variable. Treat these as repeatability checks at measured 80 if the exports agree. The PP profiles start 18:02:07 and 18:09:00, SP+EP 18:05:25 and 18:13:54. Their overlap is short and ramp timing differs. Also check the first 900 s of each job and the common requests. Report both controls even if the sign changes.
