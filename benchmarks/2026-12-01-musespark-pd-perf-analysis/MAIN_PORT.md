@@ -19623,3 +19623,12 @@ At 96 the faster first token offsets slower streaming on mean end-to-end latency
 * At 148,681 matched decode steps, ~8.5 running, 1.71M tokens, step times 13.984 / 13.621 / 13.335 ms. The gaps before ancillary programs were 0.775 / 0.444 / 0.366 ms. The major reduction was before spec_ops_L267 at 0.500 / 0.234 / 0.241 ms. Perfetto PP0 full-at-eight idle 129.438 → 136.771 s, launch to result 1.04 → 1.09 s, result to release 0.41 → 0.42 s. The benefit here is on the decode path.
 
 **Next if four West8 hosts are available.** scan1, s27-sbase-8 on b541bcecd9 vs s27-sscan-8 on 05431aad1e, the exact patch from [#13](https://github.com/alisachen-google/sglang-torchtpu/pull/13) applied to the tested #18 + #15 stack. 8 chips each, PP depth five, 75:12. Dry renders match and #3020 is 3adf07f62c. Require targeted CPU suites before launch, 24 documents, 130K tokens, six turns each, 32,768 maximum, real decoding. Verify shared scans on both ranks and long reloads, score, paired answer agreement, caps, release tails and transfer failures. Predict at least 2% faster repeat P90 with multiple rooms and no increase in TTFT over 5%. An isolated capped reply can dominate the throughput comparison. Keep full results and compare uncapped matching subsets. Only consider AgentX after checking accuracy and progress. Prefer the predeclared f27-80-5 when eight hosts are available before this check.
+
+### 2026-12-27 18:01 UTC · Shared receiver scan check submitted
+
+16 targeted suites passed 746 tests, six skips on 05431aad1e. #3020 still 3adf07f62c. West8 had five available hosts and our eight occupied hosts at launch, enough for four more. The pair uses the same manifests apart from job name and source. Both have pods allocated.
+
+* s27-sbase-8 j-aa60448c-8489-4bf1-9a43 b541bcecd9
+* s27-sscan-8 j-edffa27a-5067-4173-a04e 05431aad1e
+
+For m27, use perreq/pilot_pressure.py 12 on each kernel's two jobs. Measure the first 900 seconds of each profile, then their common wall interval, excluding drain. Above 24 and exactly 24 are separate counts. Row saturation and Full KV pressure can overlap. These decoder-seconds only include seconds where the TP0 batch logger reported activity.
