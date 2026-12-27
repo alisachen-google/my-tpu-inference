@@ -1,5 +1,5 @@
-"""afteradmit.py <name> [...]: per request on a PP prefill, the time from its admission on the first stage to the first token at the client,
-from the trace events (ev=bootstrap / ev=admit, one-second stamps) matched to the client's records by prompt length and time. Run from ubench-muse."""
+"""afteradmit.py <name> [...]: per request on a PP prefill, the time from its first checkpoint on the first stage to the first token at the client,
+from the trace events (ev=bootstrap / ev=admit, one-second stamps) matched to the client's records by prompt length and time. The legacy queue field can include execution. Run from ubench-muse."""
 import re,sys,gzip,json,collections,statistics as st
 def sec(s): return int(s[:2])*3600+int(s[3:5])*60+float(s[6:])
 rx=re.compile(r'^\[\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d) PP0 .*ev=(bootstrap|admit) room=(\d+) sid=(\w+) prompt=(\d+) device=(\d+) host=(\d+)(?: recalled=(\d+))?')
@@ -25,10 +25,10 @@ def rows(n):
     return out,miss,len(C)
 if __name__=='__main__':
     for n in sys.argv[1:]:
-        R,miss,tot=rows(n); m=lambda k,S=R:st.mean(r[k] for r in S); print(f'{n}: matched {len(R)} of {tot}; mean seconds: start to leaving bootstrap {m("boot"):.2f}, engine queue {m("queue"):.2f}, admission to first token {m("after"):.2f}, sum {m("boot")+m("queue")+m("after"):.2f}')
-        q=sorted(r['after'] for r in R); print('  after admission p10/p50/p90/p99: '+' / '.join(f'{q[int(len(q)*p)]:.1f}' for p in(.1,.5,.9,.99)))
+        R,miss,tot=rows(n); m=lambda k,S=R:st.mean(r[k] for r in S); print(f'{n}: matched {len(R)} of {tot}; mean seconds: start to leaving bootstrap {m("boot"):.2f}, bootstrap to first checkpoint {m("queue"):.2f}, first checkpoint to first token {m("after"):.2f}, sum {m("boot")+m("queue")+m("after"):.2f}')
+        q=sorted(r['after'] for r in R); print('  after first checkpoint p10/p50/p90/p99: '+' / '.join(f'{q[int(len(q)*p)]:.1f}' for p in(.1,.5,.9,.99)))
         for k,cuts in (('new',(0,1024,4096,8192,16384,65536,1e9)),('host',(-1,0,32768,65536,131072,262144,1e9)),('isl',(0,32768,65536,131072,262144,1e9))):
-            print(f'  | {k} tokens | requests | mean {k} | after admission, s | share of all after-admission time |')
+            print(f'  | {k} tokens | requests | mean {k} | after first checkpoint, s | share of all post-checkpoint time |')
             T=sum(r['after'] for r in R)
             for lo,hi in zip(cuts,cuts[1:]):
                 S=[r for r in R if lo<r[k]<=hi] if k!='new' else [r for r in R if lo<=r[k]<hi]
