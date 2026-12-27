@@ -19243,3 +19243,7 @@ By quarter hour, PP against SP+EP:
 - **What to expect at 80 lanes with the larger store, one hour (*estimate*):** computed tokens a request 5.3K to 5.5K, mean TTFT 6.5 to 8 s, requests/s 3.32 to 3.50, that is −1% to +4% against SP+EP's 3.367. It fails if requests/s in the last quarter stays under 2.55 (now 2.33, SP+EP 2.80).
 - **So the 80-lane pair is the better test of the store** than 96 lanes, where both prefills are past saturation and queueing hides the difference.
 - Correction to 13:24: with `M_DHC=1` the pod would stand at about 870 GiB, not 860.
+
+#### 13:35 UTC · West8 host1 identifiers
+
+187 tests and 12 subtests passed in the five local store, lifecycle and channel suites on 4565f59939. Checked the PP kernel paths against 3adf07f62c and identical rendered settings except the two tested store parameters. 16 ready hosts, 32 chips owned before these 24. West8 s27-href-7 j-9ae105a1-4d61-47b8-86ab at 13:34:57, s27-hauto-7 j-7805a816-9bc8-4fe2-8fe2 at 13:35:05 and s27-hwide-7 j-a368c995-956d-41eb-86e9 at 13:35:13.
