@@ -19203,3 +19203,43 @@ West8 combo1 on fixed long inputs. All 3 × 144 requests passed transport and in
 At depth 5 vs base, cold +21.06% throughput and −11.72% P90. Repeat +3.40% throughput and +2.17% P90. Document-paired correctness change +0.58 pp [−0.46, +1.62]. Mean stage 0 device service hardly changed (175.7, 176.0 and 176.2 ms), but service fraction climbed 72.5% → 79.3% → 87.6%. Perfetto idle with oldest result outstanding 18.840 → 10.838 → 2.879 seconds. Of 383 launches at depth 5, 279 had 11–12 in flight. Keep depth 5 for the next candidate pending the independent ring2 comparison.
 
 Next, static only on West8 while the other site warms up. The shared NAP queue had no free nominal quota. After local unit checks compare s27-href-7 (4bdc541b18 72:16) with s27-hauto-7 (4565f59939 72:12 host) and s27-hwide-7 (4565f59939 75:12 host), same inputs as size1. Check 51200/400, 57024/594, 59424/619 at startup, respectively. Neither new setting exceeds the 600 GiB pool projection. Same-prompt check for #15, predict less than 5% change in cold throughput and repeat P90 in absence of caps. Reject any failed registration, bad recall, wrong pool size, alert, or material unexplained answer loss. No #15 serving arm before separate verification.
+
+### 2026-12-27 13:34 UTC · `f27-pp80-1`: at 80 lanes too, PP is level with SP+EP until its decode stores are full
+
+One hour each, default cluster, 1P:2D, cap 16, 80 lanes. PP `j-79bc982e-b9fe-4386-9fa0` (second attempt, client `n7mvt`, timed 12:20:09 to 13:20:09, 0 errors in 11,409 requests), SP+EP `j-c08c6724-3f0d-414a-8719`. **One pair, and 75 minutes apart, so read the sizes with 3% to 4% of noise.**
+
+| | PP | SP+EP | PP against SP+EP |
+|---|---:|---:|---:|
+| Total tok/s per chip (official) | 35,169 | 38,757 | −9.3% |
+| P90 interactivity (official) | 166.4 | 176.3 | −5.6% |
+| Requests/s, ended within the hour | 3.158 | 3.367 | −6.2% |
+| Mean TTFT, s | 9.41 | 7.37 | +28% |
+| Computed tokens a request | 6,046 | 4,907 | +23% |
+| P90 of TTFT, s | 18.0 | 25.8 | **−30%** |
+
+By quarter hour, PP against SP+EP:
+
+| Minutes | Requests/s | Computed tokens a request, PP / SP+EP | PP: computed though the asked decode held them without a window |
+|---|---:|---:|---:|
+| 0 to 15 | **−0.8%** | 5,007 / 5,157 | 1.3% |
+| 15 to 30 | −4.5% | 6,194 / 5,157 | 11.1% |
+| 30 to 45 | −4.9% | 6,048 / 4,443 | 10.1% |
+| 45 to 60 | **−16.7%** | 7,316 / 4,919 | 24.4% |
+
+- **Same cause as at 96 lanes, seen in a second run.** Evicted earlier and computed again: PP 22.5% of its 69.3M computed tokens, SP+EP 4.8% of 59.5M (`kvcauses.py`). New to the run: 47.4M and 49.1M, so the workload is the same.
+- **The store replay gives the same answer on this run** (base 75.0M against 70.4M in the log; stored pages within one in 93% of 12,215 offers, resumable in 85%):
+
+| Store | 96 lanes | 80 lanes |
+|---|---:|---:|
+| 72:20, fewer windows | +14.0% | +13.8% |
+| 72:14 | −7.2% | −6.2% |
+| 72:12 | −5.4% | −6.5% |
+| **92:12, or #15 at 75 GB** | **−11.2%** | **−11.5%** |
+| #15 at 72 GB | −10.2% | −11.1% |
+| #15 at 80 GB, matched to SP+EP | −11.7% | −12.6% |
+| #15 at 84 GB | −12.9% | −12.4% |
+
+  80 to 84 GB buys nothing that the replay can resolve. **75 to 80 GB is enough.**
+- **What to expect at 80 lanes with the larger store, one hour (*estimate*):** computed tokens a request 5.3K to 5.5K, mean TTFT 6.5 to 8 s, requests/s 3.32 to 3.50, that is −1% to +4% against SP+EP's 3.367. It fails if requests/s in the last quarter stays under 2.55 (now 2.33, SP+EP 2.80).
+- **So the 80-lane pair is the better test of the store** than 96 lanes, where both prefills are past saturation and queueing hides the difference.
+- Correction to 13:24: with `M_DHC=1` the pod would stand at about 870 GiB, not 860.
