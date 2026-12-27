@@ -69,22 +69,26 @@ def show(name,iv,trip,late,slot,lagv): print(f"{name:34s} interval {iv:4.0f} ms 
 mt=lambda x:sum(x)/len(x)
 print(f'{N} batches with {QMIN}+ queued')
 show('measured',mt([r['dt_ms'] for r in R]),mt([1000*(r['C'][7]-r['L'][0]) for r in R]),[mt([r['late'][s] for r in R]) for s in range(1,8)],mt([r['slot'] for r in R]),mt(lag))
-def sim(eager=False,parity=True,commit=True,first=False,slots=9,hostx=1.0,d2h=4.0,hop=1.0,xfer=1.0,depth=2,nofence=False,digest=False,lastcommit=True):
+def sim(eager=False,parity=True,commit=True,first=False,slots=9,hostx=1.0,d2h=4.0,hop=1.0,xfer=1.0,depth=2,nofence=False,digest=False,lastcommit=True,first0=False):
     """eager: a stage passes a result on when it has it, not in its next step. parity: even stages send first, odd ones receive
     first. commit: a stage waits until the next one has taken its previous result
-    (lastcommit: the same for the last stage and stage 0). first: stages 1-7 launch before the exchange."""
-    K=8; ahead=slots-1; FW=[0.0]*8; X={}; RC={}; LN={}; CD={}; SE={}
+    (lastcommit: the same for the last stage and stage 0). first: stages 1-7 launch before the exchange.
+    first0: stage 0 launches before it receives the oldest result, if the hand-off has a free place; else the old order."""
+    K=8; ahead=slots-1; FW=[0.0]*8; EA=[0]; X={}; RC={}; LN={}; CD={}; SE={}
     T0=0.0
     def c(k,n):
         if n<0 or k<0: return T0
         v=CD.get((k,n))
         if v is None: v=max(ln(k,n),c(k,n-1),(c(k-1,n)+xfer) if k else T0)+R[n]['svc'][k]; CD[k,n]=v
         return v
+    def early(k,n):       # does stage k launch batch n before it receives the result of batch n-ahead?
+        if k: return first
+        return first0 and (n<depth or c(0,n-depth)<=x(0,n))
     def se(k,n):          # the host of stage k ends step n and starts step n+1
         if n<0: return T0
         v=SE.get((k,n))
         if v is None:
-            v=ln(k,n) if not (first and k) else max(ln(k,n),rc(k,n))
+            v=ln(k,n) if not early(k,n) else max(ln(k,n),rc(k,n))
             if k<K-1 and n-depth>=0: v=max(v,c(k,n-depth))        # room in the hand-off's queue
             if k==K-1 and n>=1: v=max(v,c(k,n-1)+d2h)             # sends the previous result after this launch
             SE[k,n]=v
@@ -114,7 +118,7 @@ def sim(eager=False,parity=True,commit=True,first=False,slots=9,hostx=1.0,d2h=4.
         v=RC.get((k,n))
         if v is None:
             g=n-ahead
-            t=(ln(k,n) if first and k else x(k,n))
+            t=(ln(k,n) if early(k,n) else x(k,n))
             if g>=0:
                 if k==0: t=max(t,max(ln(7,g+1),c(7,g))+d2h) if g+1<N else t
                 else: t=max(t,out(k-1,n))
@@ -123,14 +127,14 @@ def sim(eager=False,parity=True,commit=True,first=False,slots=9,hostx=1.0,d2h=4.
     def ln(k,n):
         if n<0: return T0
         v=LN.get((k,n))
-        if v is None: v=(x(k,n) if first and k else rc(k,n))+LA[n]; LN[k,n]=v
+        if v is None: v=(x(k,n) if early(k,n) else rc(k,n))+LA[n]; LN[k,n]=v; EA[0]+=k==0 and early(k,n)
         return v
     for n in range(N): ln(0,n)
     M=range(20,N-20)
     iv=(ln(0,N-20)-ln(0,20))/(N-40); trip=mt([c(7,n)-ln(0,n) for n in M]); slot=mt([rc(0,n)-x(0,n) for n in M])
     late=[mt([max(0,ln(k,n)-max(c(k,n-1),c(k-1,n))) for n in M]) for k in range(1,8)]
     lg=mt([rc(0,n)-c(7,n-ahead) for n in M if rc(0,n)-x(0,n)>5] or [0])
-    global FWM; FWM=[w/N for w in FW]
+    global FWM,EARLY; FWM=[w/N for w in FW]; EARLY=EA[0]/N
     return iv,trip,late,slot,lg
 base=sim(); show('model, relay as it is (now)',*base)
 print(' '*34,'wait for the device while forming, mean a step: measured on stage 0 %.0f ms; model, stages 0-7: '%mt([r['fence'] for r in R])+' '.join('%.0f'%w for w in FWM)+f'; steps with one {sum(FE)/N:.0%}')
@@ -148,3 +152,7 @@ row('at once, 10 slots',eager=True,commit=False,lastcommit=False,slots=10)
 row('now, 10 slots',slots=10)
 row('now, no fence waits',nofence=True)
 row('at once, no fence waits',eager=True,commit=False,lastcommit=False,nofence=True)
+row('stage 0 launches first, relay as it is',first0=True); print(' '*34,f'launches of stage 0 that took the new order: {EARLY:.0%}')
+row('stage 0 first, passed on at once',first0=True,eager=True,commit=False,lastcommit=False); print(' '*34,f'launches of stage 0 that took the new order: {EARLY:.0%}')
+row('every stage first, relay as it is',first0=True,first=True)
+row('every stage first, passed on at once',first0=True,first=True,eager=True,commit=False,lastcommit=False); print(' '*34,f'launches of stage 0 that took the new order: {EARLY:.0%}')

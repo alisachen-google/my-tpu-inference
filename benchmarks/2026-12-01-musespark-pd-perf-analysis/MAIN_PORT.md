@@ -18355,3 +18355,22 @@ turns, and lanes that go on.
 
 **7. Withdrawn or corrected.** The gap report said "a stage frees its KV once its own transfer has ended"; it only *reports* sooner, all stages still free together. An order that runs the shortest prefill
 first was going to be my next proposal (+18% in a first model). With the calibrated model it is -0.8% to +4.2% with waits of up to 460 s, so it is not proposed.
+
+### 2026-12-27 07:41 UTC · Launching first on stage 0 (`263ac4e891`) and passing results on at once (`327c418677`): the same wait from two sides, priced together
+
+Both changes attack the wait for the oldest result. All numbers are *estimates*: the measured batches of `w-ctl80` / `w-ca80` replayed (`perreq/relaysim.py`), and the ring model for requests/s.
+
+| Against today's loop | Launches a second (replay) | Stage 1 launches late by (today 19 ms) | Requests/s, ring model |
+|---|---|---|---|
+| stage 0 launches before it receives (yours) | +2.7% / +3.0% | **80 / 74 ms** | +0.6% to +0.7% |
+| results passed on at once (mine) | +8.0% / +7.0% | 4 / 3 ms | +3.7% to +5.3% |
+| both | +10.8% / +10.2% | 35 / 31 ms | +3.7% to +5.8% |
+| both, and every stage launches first | +11.5% / +10.6% | 4 / 3 ms | |
+
+- **Why yours alone gains little:** stage 0 launches earlier, but stage 1 still needs the result that stage 0 passes on only in its next step. The wait moves from stage 0 to stage 1.
+- **A test for this picture in `r27-ret`:** with 8K steps and a full pipeline the lateness of stage 1 should rise to 60 ms or more against about 20 ms in `r27-pin`
+  (`perreq/stagewait.py`). If it does not, the replay is wrong about how the stages depend on each other.
+- **Suggestion:** run the relay branch first (`v-kvmvc`, then `c` and `mvc`); it holds most of the gain. Yours adds 2 to 3 points of launches on top of it and at most 1 point of requests/s, because
+  one more batch in flight does not shorten the way of any single request.
+- **To combine them,** please push the branch of `263ac4e891` to the fork; I will merge it with `muse-main-pd-pp-relay` and test the merge on CPU. Both sit on `2759857869` and touch the exchange in
+  `event_loop_pp_disagg_prefill`. In the merge `_pp_pd_relay_outputs` has to follow the late receive directly, and the early "post the outbound relay" must then find nothing left to send.
