@@ -25,7 +25,8 @@ Standing wishes: keep analysing and benchmarking, use free chips, decide without
 
 **Where it stands (2026-12-27):** PP is about 12.5% behind in requests/s at the layout that stresses the prefill most (mean of two same-hour pairs on one tree, -14.8%
 and -10.2%). Two scheduling fixes were adopted on 2026-12-25 (+3.1% and +1.6% requests/s). The largest part of the gap is now the time between a request's admission and
-its first token: 4.3 s on PP, 1.6 s on SP+EP (section 8.2). Early close, the change aimed at it, is in its safety check.
+its first token: 4.3 s on PP, 1.6 s on SP+EP (section 8.2). Early close, the change aimed at it, passed its safety check on 2026-12-27 and is
+ready for AgentX (section 10, step 2).
 
 ## 2. First hour
 
@@ -37,13 +38,13 @@ You work on **your own VM**. The previous agent's VM is not needed: code, recipe
 4. **Who launches:** on 2026-12-27 the owner moved the scheduling from the old VM to another agent. The old VM launches nothing more. If the owner has not told you that
    you are the one who launches, ask first.
 5. Look at free chips and running jobs: `bash /mnt/disks/scratch/alisachen/ubench-muse/w8free.sh`
-6. Follow section 10. **Ten runs of the old VM are still open.** Do not launch them again: its agent collects them and logs the results in `MAIN_PORT.md`. The eight nap
-   runs hold 128 of that queue's 256 chips; the queue's 120-minute limit ends them by about 03:20 UTC on 2026-12-27.
+6. Follow section 10. **Eight runs of the old VM are still open** (nap). Do not launch them again: its agent collects them and logs the results in `MAIN_PORT.md`. They
+   hold 128 of that queue's 256 chips; the queue's 120-minute limit ends them by about 03:20 UTC on 2026-12-27.
 
 | Runs | Where | What they answer | How to judge |
 |---|---|---|---|
 | `b-ctl1..4` against `b-byp1..4` | nap, 16 chips each | queue bypass (#3104) off and on, tree `muse-main-pd-pp-bypass` @ `4d8575af88` | predicted +1% to +4% requests/s (*estimate*); wrong if the mean gain is 0 or less |
-| `h-kvn` `j-0c5f523b-8a88-443d-9bfa`, `h-kvnr` `j-5732c487-153d-4c7b-ab30` | default cluster, 8 chips each | recall check of early close and bypass together, tree `muse-main-pd-pp-next` @ `7f1c394795` | pass: 0 failed, 508 to 558 of 720 right, no page mismatch, no traceback |
+| `h-kvn` `j-0c5f523b-8a88-443d-9bfa`, `h-kvnr` `j-5732c487-153d-4c7b-ab30` | default cluster, 8 chips each | recall check of early close and bypass together, tree `muse-main-pd-pp-next` @ `7f1c394795` | **done, both pass:** 0 failed, 562 and 524 of 720 right, no page mismatch, no traceback |
 
 ## 3. Access and setup
 
@@ -136,7 +137,7 @@ The serving engine is a fork of SGLang for TPU: upstream `sgl-project/sglang-tor
 | Directory | Branch @ commit | What it is |
 |---|---|---|
 | `wt-pd-pprtcov` | `muse-main-pd-pp-rt-cov` @ `ded96a5168` | **the pinned best tree** (`BEST_TREE`), used for PP and SP+EP |
-| `wt-pd-ppnext` | `muse-main-pd-pp-next` @ `7f1c394795` | pinned + early close with a draft-write fence + queue bypass (#3104) + push-race fix. **Not cleared:** its recall check is running |
+| `wt-pd-ppnext` | `muse-main-pd-pp-next` @ `7f1c394795` | pinned + early close with a draft-write fence + queue bypass (#3104) + push-race fix. Passed the recall check on 2026-12-27; no AgentX run yet |
 | `wt-pd-ppla` | `muse-main-pd-pp-load-ahead` @ `64495494bb` | the pinned tree of 2026-12-24 + load-ahead |
 | `wt-pd-ppfd` | `muse-main-pd-pp-formdiag` @ `bcf7cc9c00` | the pinned tree of 2026-12-24 + diagnostic lines (measurement only) |
 
@@ -253,7 +254,7 @@ names and `CCFROM`. Always run the pinned tree beside it with the same settings.
 | Tree | us-west8 or default cluster | nap |
 |---|---|---|
 | pinned (`ded96a5168`) | `j-f50128b3-ea85-432a-b1d2` | `c-cov4` (`UB_CC_FROM`) |
-| `wt-pd-ppnext` | `j-0c5f523b-8a88-443d-9bfa`, once it has ended well | none |
+| `wt-pd-ppnext` | `j-0c5f523b-8a88-443d-9bfa` | none |
 | `wt-pd-ppfd` | `j-62adb991-8b8d-49b2-8fbc`, `j-885b2a5e-d702-45c9-ae44` | `q-kb80m` |
 | `wt-pd-ppla` | `j-1472d03c-35e3-4e05-816f` | none |
 
@@ -363,9 +364,9 @@ through the pipeline. So the main loss is the time a batch takes through the eig
 |---|---|---|
 | Recall time estimate | +3.1% (four pairs, se 1.1) | adopted 2026-12-25 |
 | Covered-offer drop | +1.6% (15 pairs, se 1.0) | adopted 2026-12-25 |
-| **Early close** (junyanxu's #3112, that part) + our draft-write fence `e77de8beb8` | +4% to +8% (*estimate*); +4.1% on 2026-12-06 on an older tree | unit tests pass; recall check running |
+| **Early close** (junyanxu's #3112, that part) + our draft-write fence `e77de8beb8` | +4% to +8% (*estimate*); +4.1% on 2026-12-06 on an older tree | unit tests and recall check pass; **AgentX is next** |
 | **Queue bypass** (junyanxu's #3104) | +1% to +4% (*estimate*) | unit tests pass; four pairs running |
-| Push-race fix `a9818d1af3` | none expected (correct accounting) | unit tests pass; in the same recall check |
+| Push-race fix `a9818d1af3` | none expected (correct accounting) | unit tests and recall check pass |
 | Load-ahead `64495494bb` | up to about +5% (*estimate*) | **not cleared:** two recall checks had 0 failures but used it 3 times each |
 | Chunk spread 1 | -3.1% | rejected |
 | Copy-ahead 1,048,576 | -4.5% (one pair) | rejected |
@@ -400,10 +401,11 @@ Longer lists: `LESSONS.md` (what each day taught) and section "tried, not adopte
 
 ## 10. What to do next
 
-1. **Wait for the open runs of section 2.** They decide step 2. Do not start the same comparison again.
-2. **If both recall checks pass: early close in AgentX.** One tree (`wt-pd-ppnext`), four arms in the same hour: control, `ECLOSE=1`, bypass, both. 1P:2D, 80 lanes, cap 16,
+1. **Do not repeat the open nap runs of section 2** (queue bypass alone). Their result decides whether the bypass arms of step 2 are worth their chips.
+2. **Now: early close in AgentX.** Both recall checks passed on 2026-12-27. One tree (`wt-pd-ppnext`), four arms in the same hour: control, `ECLOSE=1`, bypass, both. 1P:2D, 80 lanes, cap 16,
    900 s, about four runs an arm. Prediction (*estimates*): the time after admission falls from 4.3 s to 2.5 to 3 s and requests/s gain 4% to 8%. Wrong if the mean gain
-   over at least four pairs is below one standard error. If a recall check fails, find the cause first and run no AgentX on that tree.
+   over at least four pairs is below one standard error. Compare the draft's acceptance length between the arms as well. On cdk clusters start from
+   `CCFROM=j-0c5f523b-8a88-443d-9bfa`.
 3. **Idea from reading the code, not tested: free the KV earlier.** A request's KV is freed once every stage has voted, and a stage votes only after its own result point
    (`_pp_pd_get_prefill_transferred_ids` in `scheduler_pp_mixin.py`). The hold would then stay near 16 steps even with early close. Letting a stage vote as soon as its early
    transfer has ended could relieve the KV pool, which is 81% to 85% full. It changes how long KV lives: unit tests and a recall check come first.

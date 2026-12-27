@@ -18011,3 +18011,33 @@ Re-analysis of the 12-25 default-cluster overlapping runs on `ded96a5168`, 1P:2D
 The PP batch shrinks from 6,341 to 5,029 new tokens across these bins. The launch rate falls from 3.32 to 3.07/s. Context mix varies. These are associations. The decode transfer limit is 0 on PP and 12 on SP+EP in the archived recipes. The clients averaged 10.96 and 14.65 requests generating concurrently across the two decodes. At 16 to 20 overlapping requests, p90 interactivity was 183.9 and 187.1 tok/s respectively. Measure both throughput and p90 when feeding the decodes faster.
 
 Reproduce with [perfetto_queue.py](repro/pp-handoff/perreq/perfetto_queue.py) and `ijson`. For each job use `debugging/perfetto/trace.json.gz`, the prefill diagnostic and the client export. For the early-close experiment, measure the time to first token and result-to-release separately. In `bcf7cc9c00` the PPFORM field `res_own_ms` means result to **own vote**, including the poll interval. It is contained in `res_all_ms`. Neither field isolates network transfer.
+
+### 2026-12-27 02:04 UTC: early close with the draft-write fence passes both recall checks; AgentX is the next step
+
+Tree `muse-main-pd-pp-next` `7f1c394795`, early close on, bypass on (at most 3 skips), 1P:1D, 24 growing 130K prompts, 8 at a time, 6 rounds, default cluster. Measured, one
+run each:
+
+| Run | Job | Host cache a rank | Failed | Right in cached rounds (bar 508 to 558) | Values copied from the document: stated, right | Pulls from the decode's DRAM | Page mismatches, tracebacks (full logs) |
+|---|---|---|---|---|---|---|---|
+| `h-kvn` | `j-0c5f523b-8a88-443d-9bfa` | 12 GB | 0 | 562 of 720 (78.1%) | 4,524, 86.5% | 84, all found at admission | 0, 0 |
+| `h-kvnr` | `j-5732c487-153d-4c7b-ab30` | 24 GB | 0 | 524 of 720 (72.8%) | 4,550, 86.7% | 0; 108 offers already covered were dropped | 0, 0 |
+
+**Prediction met** (0 failed, no mismatch; 562 is just above the predicted range, 524 inside it). Early close, the fence and the push-race fix are cleared for AgentX.
+
+- **A low round, looked at and explained.** The last round of `h-kvnr` scored 87 of 144, the lowest cached round of the nine checks on record here (before: 96). Seven of its answers list the document in
+  order and stop at the 500-token limit before they reach the asked items. The values they do state are as right as ever: 86.5% of 867 in that round, 85.9% to 88.8% over
+  whole runs in the seven earlier checks. So the answers were cut, the KV was not damaged. New script `perreq/kvcopied.py` counts every stated value; use it beside the
+  six-value score.
+- **Draft acceptance**, which would fall first if the draft's KV were handed over too early: 2.934 and 2.931 accepted tokens a step (weighted by running requests). 34 earlier
+  checks without early close: 2.915 to 2.964. No sign of damage. The seven checks of 2026-12-25 alone (2.951 to 2.964, other cluster) would have suggested a loss of 0.8%, so
+  compare acceptance between the arms of the AgentX runs too.
+- **Did the changed code run?** Early close: yes. The switch is in the engine's environment, and the code has no silent way out: every final chunk is closed
+  early or the engine refuses to start. The timing is only weak support: the first stage released short turns 0.13 s after their result (median) in `h-kvn` against 0.23 s in
+  `c-kvcov` (same settings, other cluster), but 0.24 s in `h-kvnr`. How much time it saves is for AgentX to show.
+  **The bypass: no evidence.** It writes a counter line when the queue's head is blocked for memory 60 s or more after the first time it was blocked, and neither log has one. These checks do not test it.
+  It changes the admission order only, not KV or transfers.
+- **Recipe change:** the saved engine log dropped that counter line (`prefill_hol_bypass:`). The filter in `musespark-pd-agentx.jsonnet` now keeps it (rendered and checked). For the
+  open nap runs `b-byp1..4` the lines are being read from the live logs.
+- Both runs took 37 minutes, not the 95 expected. Their compile archives are complete (prefill 10.8 GB, decode 11.3 GB): `CCFROM=j-0c5f523b-8a88-443d-9bfa`.
+
+**Next, for whoever schedules:** section 10, step 2 of the [handoff](../../handoff/muse-pp-prefill-2026-12-25.md).
