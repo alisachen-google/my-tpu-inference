@@ -20083,3 +20083,13 @@ Following the handoff midnight rule, withdrew four still InQueue jobs at 22:09 U
 * kernel28 s28-pkern-1 j-1fa6aed8-00ee-4a6d-8dd7 w8 4d8cf0128f
 * qeight28 s28-qebase-1 j-72a8a175-54b0-4a45-a357 dc 4d8cf0128f
 * qeight28 s28-qenew-1 j-8f336411-1dd8-4b89-bbcb dc 8a90b3e413
+* vmem28 s28-pbef-1 j-2476eb27-7fa0-4928-95c7 w8 HEAD cfe19efec0
+* vmem28 s28-paft-1 j-00308958-4d1c-47bc-8afd w8 HEAD 4d8cf0128f
+
+### 2026-12-28 22:42 UTC · Lossless storage and a faster single-host reference
+
+The latest successful peer point I could verify, j-f3678411-667c-4393-a297, used 47f8f89f53 on four serving chips at 48 clients. It reported 51,970.24 total and 319.33 output tok/s/chip at P90 156.09, 4,556 completions and one dropped request. Input averaged 163,848 tokens, output 1,013, mean TTFT 16.81 s. Its server configuration includes FP8 draft, lossless HiCache with a 0.845 slot ratio and lookahead load-back. Treat this as a target. Different input mixes, topology, concurrent sessions, draft precision and time preclude attributing gains to any individual change. Keep the shipped bf16 draft for the curve.
+
+Native host reads in the PP path depend on registered block IDs. The generic compressed transfer explicitly refuses decode DRAM offload. [Draft #26](https://github.com/alisachen-google/sglang-torchtpu/pull/26) leaves that guard in place. It uses the same codec on settled, full-attention stage pages, restores only the requested range and remaps physical IDs only for that pool. It saves no network bytes. Validation at 8699f78d59 covered 249 CPU tests. The local integration f2a7924111 on 8a90b3e413 preserves host-wide sizing and passed 255 CPU tests. In a synthetic native-codec check both 200 MiB cases were byte-exact. The FP8-like case took 87.67% of raw payload bytes, random data took 100.0001%. Neither estimates model compression.
+
+**Before submission**. zip28 on the default site, two eight-chip PP8 1P:1D static arms at cap six, verify four, real acceptance. Both use f2a7924111 and page-byte verification, PP global BKV default 1024. Checked #3020 at 105addf06d. Both dry renders use the exact same 24-document client and profiles. Raw vs 0.90 logical full-page ratio with 4,096 registered pages per stage, 75 GiB/rank average store budget for each arm. Check verified recalls, activation on every stage, resident ratio, fallback, push/recall failures, accuracy with truncation counts, TTFT and throughput. No extrapolation if the pages are never restored, if the budget fills, or if timing is mismatched. No AgentX before this check. Hashing is diagnostic overhead on both arms.
