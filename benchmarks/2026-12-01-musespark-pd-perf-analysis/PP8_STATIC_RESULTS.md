@@ -195,3 +195,17 @@ The device pool reported 6,614,784 tokens in every decode. In A / 36 / B order t
 NAP 1P:1D, b541bcecd9, cap 12, 24 documents. The 32 MiB control measured 20:15:40–20:20:09 UTC and 24 MiB measured 20:16:44–20:20:22. The largest landing changed from 32 to 24 pages. Both showed 86.45% repeat hits. The same 5,892-page interval required 208 vs 266 transfers. The reconstructed traces show 1,026 / 1,019 ordered pairs, zero ordering errors, 7 / 3 host recalls and zero failed pulls.
 
 Two capped control answers explain much of the apparent +35.43% total and −52.42% output change. Restricting both to the same four complete uncapped repeat rounds gives −0.39% total, +7.13% output, +3.76% P90 and +0.55% TTFT. 78/144 parsed answers agreed. Excluding just the two capped request IDs from both arms yields 734 vs 727 correct of 852, −0.82 pp [−3.03, +1.18]. Accuracy equivalence is unresolved. Test the mechanism under simulated acceptance before drawing conclusions on speed.
+
+## Archived NAP tests for #22, #23 and #24
+
+On December 27 each arm ran 24 documents, 144 generated answers, 864 values, 130K context, real acceptance, temperature zero, five repeat rounds and a 32,768-token output cap. Source and archived request coverage checked on December 28 after the JobSets expired. Terminal cluster status is unavailable. Compare only within each row. Bootstrap intervals resample the 24 documents.
+
+| Draft | Cold total change | Repeat total tok/s/chip | Repeat output tok/s/chip | Repeat P90 tok/s | Repeat TTFT s | Correct /864 | Change in pp [95% CI] | Capped /144 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| [#22](https://github.com/alisachen-google/sglang-torchtpu/pull/22) | +1.30% | 10,639.73 → 13,835.23 | 41.28 → 29.21 | 206.59 → 204.77 | 15.30 → 15.31 | 734 → 737 | +0.35 [−1.74, +2.66] | 1 → 0 |
+| [#23](https://github.com/alisachen-google/sglang-torchtpu/pull/23) | +0.94% | 10,639.73 → 10,359.31 | 41.28 → 65.48 | 206.59 → 211.32 | 15.30 → 15.27 | 734 → 736 | +0.23 [−3.13, +3.59] | 1 → 2 |
+| [#24](https://github.com/alisachen-google/sglang-torchtpu/pull/24) | −1.02% | 13,054.85 → 9,986.38 | 31.23 → 38.85 | 210.42 → 229.80 | 15.31 → 15.48 | 735 → 737 | +0.23 [−1.85, +2.32] | 0 → 1 |
+
+s27-stref-8 b541bcecd9 controls s27-stcut-8 3f9da3372d and s27-stage64-8 b541bcecd9. The latter changed the decode staging allocation from 96 to 64 GiB and reduced staging slots from three to two. s27-jbase-8 b541bcecd9 controls s27-jlim-8 9b0ea9ae69. The 1.36M token budget with floor ten reduced peak requests from 12 to 10. Four samples at ten had ready backlog.
+
+The main results keep every request. Removing a repeat round from both arms whenever either hit the cap is a sensitivity check. Total throughput and P90 changed by −2.74% and −12.36% on four rounds for #22, −1.45% and +7.22% on three for #23, +4.97% and +7.34% on four for #24. The #24 subset lost 11.59% output throughput. Parsed answers agreed on only 81, 84 and 69 turns out of 144 respectively. No sample establishes equivalence. The point estimates are vulnerable to response-length variation.

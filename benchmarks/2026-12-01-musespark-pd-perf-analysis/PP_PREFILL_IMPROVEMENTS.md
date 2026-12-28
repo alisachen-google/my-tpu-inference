@@ -403,3 +403,9 @@ The integrated b541bcecd9 pair at 40 and cap 10 on the default site lost 4.98% t
 ### 20:32 UTC · 96 clients, NAP pilot, simultaneous four-way test
 
 At cap 12 PP8 achieved 33,228.71 total tokens/s/chip and P90 180.40 tokens/s vs SP+EP 33,358.84 and 192.22. At cap 10 PP8 achieved 31,989.19 and 189.39 vs SP+EP 33,032.61 and 198.19. PP8 output throughput was 8.64% and 3.83% higher respectively. Total throughput depends on which interval is counted. The P90 gap persisted with matched requests. A preallocation backlog often coincided with the nominal request row limit. High KV traffic coincided with more tail stalls. The next comparisons isolate these effects. See MAIN_PORT.md for within-run evidence, client alignment and CDK IDs.
+
+### 2026-12-28 · Cap-ten hour pairs and right-side tests
+
+[Full details and job IDs](MAIN_PORT.md) and [fixed-answer diagnostics](PP8_STATIC_RESULTS.md). At 80 clients on West8, PP vs SP+EP changed total throughput −0.29%, output +2.15%, P90 −7.33%. At 96 on default, +3.03%, +7.98%, −8.40%. Both used integrated b541bcecd9, 1P:2D, 12 active chips. At 80 clients the average decode service gap remains 0.651 ms at matched load. At 96 the prefill recompute attribution assigns 22.0% of computed tokens to evictions on PP vs 10.2% on SP+EP. No joint win. Check the fused bf16 path, including the low-cap regime, and validate whether a larger compiled prefill bucket is actually faster given the same prefix work.
+
+[Original full dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) and [Dec 19 VR200 overlay](http://go/cdk-portal/dash/d-f6d68140-0323-4133-aca9). Both track the PP8 and SP+EP frontier sheets. The new single-host series are separate experimental points with one dropped record apiece.

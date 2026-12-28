@@ -19974,3 +19974,43 @@ On z27 cap 10, 2,083/97,184 SP+EP steps vs 5,805/95,671 PP steps exceeded 20 ms.
 On d92e37b865 and 9b0ea9ae69 the additional CPU sweep passed all 1,200 cases on each revision. Each case runs the real admission function twice with different outstanding generated lengths, comparing to the longest feasible ready prefix and exact restore call order. Seed 502013, 240 draws each for 2M/floor 10, 1.36M/10, 800K/6, disabled, and a floor of 10 with eight rows. 187 cases bound the prefix. Both rank simulations chose the same 3,546 positions including 1,779 restore handoffs. No deferred user initialized. This exercises queue semantics with mocked dependencies. Real generation still needs collection.
 
 Reproduction: save the positive input lengths in original order from column index 3 of perreq/steady_window.samples for z27-pp96-1 to a local joinbudget-lengths.json array. 3,201 entries, range 411 to 744,344. Place perreq/join_budget_replay.py next to this file in an isolated test directory. From each engine tree run pytest -s on that explicit Python file with the engine test environment. Do not upload the length file or raw logs.
+
+### 2026-12-28 20:20 UTC · Hour pairs recovered and next curve tests
+
+All recovered AgentX observations here use b541bcecd9, 1P:2D, 12 effective chips, cap 10, verify 4, shipped draft with fused execution disabled. Dec 27 runs, simultaneous profile overlap required for paired comparisons. Published after terminal status, refreshed logs, zero output errors and role coverage, then verified deletion and dashboard membership.
+
+| Cluster / clients | Mode | Job | Successful | Total tok/s/chip | Output tok/s/chip | P90 tok/s | TTFT s | Hit % |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| West8 80 | PP | j-08026116-7cdd-4a8d-a92b | 11558 | 36158.76 | 280.80 | 185.39 | 10.81 | 95.95 |
+| West8 80 | SP+EP | j-8fb26f5f-688e-4b45-a39d | 11319 | 36263.22 | 274.90 | 200.06 | 11.69 | 96.47 |
+| Default 96 | PP | j-8988df70-2db8-4f46-9230 | 11455 | 34550.87 | 272.10 | 180.33 | 19.01 | 95.28 |
+| Default 96 | SP+EP | j-ecb2d338-5c95-4202-bed1 | 10383 | 33535.01 | 252.00 | 196.87 | 26.01 | 96.21 |
+| Default 80 | SP+EP alone | j-89c5109c-46a7-45fe-abaf | 11242 | 36217.92 | 272.30 | 200.34 | 12.22 | 96.44 |
+
+Default 80 PP j-fe140f28-ad06-4f97-af2f failed without serving logs on the active hosts. Archived the available artifacts, released it and excluded it. Never pair its sibling with West8.
+
+At 80, 10,504 rate-valid equal-length turns give SP+EP 200.05 vs PP 184.97, change −7.54%, trace interval [−8.82, −6.31]%. In 308,803 reweighted steps per arm, mean decode time is 13.764 vs 14.415 ms, including 12.780 vs 13.088 ms unquant, 0.588 vs 0.769 ms empty and 0.068 vs 0.132 ms other dispatch. The two PP decodes average 13.514 and 15.224 ms. Recomputed input attributed to eviction takes 4.3% vs 12.8% of computed tokens at 80 and 10.2% vs 22.0% at 96. At 96 the PP bootstrap and queue together save 11.0 s, but the interval from admission to first token grows from 3.60 to 7.58 s. These are distinct costs. Extra prompt work and asymmetric decode service warrant separate tests.
+
+The current [per-dollar dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) retains the Dec 8 VR series. [Dec 19 comparison](http://go/cdk-portal/dash/d-f6d68140-0323-4133-aca9) uses the same P/D sheets and separate experimental single-host sheets. Each of the two new single-host runs has one dropped record. Compare only with full accounting caveats.
+
+**Before submission.** Check #3020 head 105addf06d against the serving stack. The new kernels touch twelve files in the checked paths. Pin the previously recall-tested b541bcecd9 (3adf07f62c kernels) so the decode recipe test excludes unverified kernel changes. Use the existing fused bf16 execution path on both arms, default dtype override FP8_DRAFT=0, verify 4, simulated 3.06, prefill 16, depth five, 75:12, LPF, bypass three. Local dry-run manifests and the embedded client sweep passed. For each pair use the default CDK queue, two 16-chip allocations, 12 effective per job. Use 3,600 s, one attempt per name. Require same-site same-time measurements for comparisons and keep any unpaired data separate.
+
+* f28-80-1 West8, 80 clients and decode cap 14. Look for ≥38k total with P90 ≥175 and compare directly to the concurrent SP+EP. Test whether occupancy gains outweigh the extra padded work at 13–14. Inspect shared clock, evictions, decoder load and step tails.
+* f28-68-1 default, 68 clients and decode cap 6. Target P90 250. At exactly 250 the Dec 19 linear interpolation requires about 41,136 per chip at 1.03/3.61. Evaluate at observed P90 and also report the nearest measured GPU point. Reject a win if either accounting or model settings are invalid.
+
+First-hour job IDs for f28-80-1 (West8) are PP j-89b83116-a44b-480e-b89b and SP+EP j-5924958c-e822-4922-84ae. f28-68-1 (default) uses PP j-e1a71f28-1ecc-49d7-b9dc and SP+EP j-b7cae878-b798-48b2-ae5c. Both submitted on the regular shared queue. No spare NAP quota.
+
+### 2026-12-28 20:23 UTC · Right side of the curve
+
+**Before submission.** Same b541bcecd9, checked #3020 105addf06d again, serving kernel set 3adf07f62c. Paired 1P:3D with 16 active chips per job, both arms use all four hosts, no idle rank. This brings the maximum requested per CDK cluster to 64 chips. Each job uses 3,600 s. Dry renders verified NUM_DECODE, chip count, embedded sweep, no FP8 draft weights, exact engine settings vs reference and same client settings. No capacity claim until placed.
+
+* f28-56-1 West8, 56 lanes, cap two, verify four (3.06), default fused kernels. Target 380–420 P90. Compare throughput with VR at actual P90. Check for transfer and decode imbalance across all three decoders.
+* f28-36-1 default, 36 lanes, cap one, verify eight (4.05). Force the existing three fused kernels on all three decoders of each arm, keeping shipped bf16 draft weights. The 8-token setting passed historical ndbf8 and reached 579.3 on d1f8. The current recipe only enables fusion by default at width four. Treat this width-eight PP deployment as experimental until a separate fixed-answer check. Target 570–630. If constrained, use observed sustained step time, launch gaps, accepted tokens per step and the no-copy ceiling to distinguish service from frontend waits. No extrapolated wins.
+
+f28-56-1, West8 at 56 lanes, PP j-c3f05618-31d4-4d5b-a63c and SP+EP j-fda379d4-810e-4835-809b. f28-36-1, default at 36 lanes, PP j-4d79aee9-65a6-4ce1-b3c2 and SP+EP j-dd513bae-82cd-4cf7-93fb. All submissions verified by ID. No points inferred from queue state.
+
+### 2026-12-28 · Archived real-answer runs
+
+The original static JobSets had expired. For stage1 and join1 we independently checked the submitted source against the exact revision and the archived outputs and diagnostic exports against the expected requests. The terminal cluster state is unavailable. See [the fixed-input report](PP8_STATIC_RESULTS.md) and drafts #22, #23 and #24 for measured results. Draft #18 now includes both new cap-ten comparisons.
+
+In the 80-client run PP0 spent 63.5% of the profile in service. Waiting on the oldest return at full depth accounts for roughly 101 of 1,250 s of gaps in the matched sample. At 96 clients it accounts for 108 of 1,011 s. At 80 clients 1,121 s of the gaps are in the queue-below-five group. Adding more slots alone has a low ceiling here. Test the apparent non-monotone PP bucket times against comparable attention work before changing padding. Dec 27 at 80 clients, stage 0 split 6, 7, 8 and 9 mean service was 257, 259, 252, 185 ms. For 96 clients the same groups were 258, 266, 254, 186 ms. The distribution of prompt lengths can cause this inversion.
