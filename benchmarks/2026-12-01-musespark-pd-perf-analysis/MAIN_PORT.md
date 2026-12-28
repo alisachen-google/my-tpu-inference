@@ -20065,3 +20065,21 @@ Host validation on the integrated tree included 444 planner tests (317 subtests)
 Default j-e1a71f28-1ecc-49d7-b9dc lost a node during warmup. CDK automatically requeued the same job. No manual resubmission. Ignore the first attempt and check the final logs cover the measured window. The West8 56-lane PP job j-c3f05618-31d4-4d5b-a63c entered profiling at 21:26:51. The 80-lane jobs are warming up. Still no finished point.
 
 The fused draft profile shows one dflash_draft_worker, one unquant and one block_spec_worker per step in the steady device stream. Counting dflash2 completions as in the old unfused profiles counts compilation or no steps. Use perreq/decoder_balance.py --fused --replicas 3 --min-tokens 100000 2 f28-pp56-1 for the small-batch check. Keep the 500000 cutoff as well. Never sum pairwise opportunity counts over three replicas. The two Dec 27 unfused cap-ten PP replays at 80 and 96 lanes still reproduce 3177 and 3040 shared seconds, 3.62% and 5.16% spare rows, 1.771 and 1.253 ms median differences. The live three-role smoke check produced busy samples on all replicas. Wait for archived, role-checked logs to draw conclusions.
+
+### 2026-12-28 22:10 UTC · Rerun the unmeasured points in a single UTC day
+
+The first 68-client PP attempt j-e1a71f28-1ecc-49d7-b9dc made it through all 751 warmup records. The partial export has 68 profile records, three successful and 65 dropped for transport errors. CDK reported three unhealthy-node evictions and the JobSet eventually hit its restart limit. The actual decoder log confirms max_running_requests=6 despite the inherited run16 name tag. 31 diagnostic, trace and client files archived. No performance point. Verified this job Failed before releasing it.
+
+Following the handoff midnight rule, withdrew four still InQueue jobs at 22:09 UTC. The date in the prompt could change during an hour run starting after the measured load, compile and warmup times. Checked each individual ID, site, status and owner tags, archived any available logs and verified all five Deleted. No active timing window stopped.
+
+* j-b7cae878-b798-48b2-ae5c (SP+EP 68), j-4d79aee9-65a6-4ce1-b3c2 (PP 36), j-dd513bae-82cd-4cf7-93fb (SP+EP 36), j-fda379d4-810e-4835-809b (SP+EP 56).
+* West8 j-c3f05618-31d4-4d5b-a63c remains a standalone 56-lane PP point if it completes. No SP+EP comparison against another hour. West8 j-89b83116-a44b-480e-b89b and j-5924958c-e822-4922-84ae both started their timed phases about two minutes apart.
+* After midnight, rerender fresh names and verify the PP kernel head before submission. An additional 1P:3D pair with cap six, 72 clients, verify four on West8 would put 18 rather than 12 decode slots behind P. Test whether the extra slots increase useful chip throughput around 250. A more saturated P and lower cache hit rate could negate this. Use 16 effective chips, both arms same time, no causal comparison to 1P:2D on the default site.
+
+**Fixed-answer checks submitted**. Each pair follows the pre-registered design above. Real answers are independent of the AgentX clock. No simulated acceptance.
+* wide28 s28-wideoff-1 j-4e98231e-9f52-4869-8360 dc b541bcecd9
+* wide28 s28-wideon-1 j-f103b371-1cfc-446e-a9df dc b541bcecd9
+* kernel28 s28-classic-1 j-9e47f70f-14c8-4ba3-bd4d w8 b541bcecd9
+* kernel28 s28-pkern-1 j-1fa6aed8-00ee-4a6d-8dd7 w8 4d8cf0128f
+* qeight28 s28-qebase-1 j-72a8a175-54b0-4a45-a357 dc 4d8cf0128f
+* qeight28 s28-qenew-1 j-8f336411-1dd8-4b89-bbcb dc 8a90b3e413
