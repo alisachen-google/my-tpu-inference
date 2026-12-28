@@ -409,3 +409,9 @@ At cap 12 PP8 achieved 33,228.71 total tokens/s/chip and P90 180.40 tokens/s vs 
 [Full details and job IDs](MAIN_PORT.md) and [fixed-answer diagnostics](PP8_STATIC_RESULTS.md). At 80 clients on West8, PP vs SP+EP changed total throughput −0.29%, output +2.15%, P90 −7.33%. At 96 on default, +3.03%, +7.98%, −8.40%. Both used integrated b541bcecd9, 1P:2D, 12 active chips. At 80 clients the average decode service gap remains 0.651 ms at matched load. At 96 the prefill recompute attribution assigns 22.0% of computed tokens to evictions on PP vs 10.2% on SP+EP. No joint win. Check the fused bf16 path, including the low-cap regime, and validate whether a larger compiled prefill bucket is actually faster given the same prefix work.
 
 [Original full dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) and [Dec 19 VR200 overlay](http://go/cdk-portal/dash/d-f6d68140-0323-4133-aca9). Both track the PP8 and SP+EP frontier sheets. The new single-host series are separate experimental points with one dropped record apiece.
+
+### 2026-12-28 · Integrated PP8 at 80 and 56 clients
+
+[Measurements, IDs and reproduction](MAIN_PORT.md). The West8 cap-14, 1P:2D hour reached **38,747.35 tok/s/chip at P90 181.12**. Against concurrent SP+EP the direction was +3.53% total, +8.47% output, −12.37% P90. One SP+EP DNS failure limits the comparison. Only PP was added to the chart. Matching by decode load and active prompt length narrowed the step-time gap from 1.263 to 0.229 ms. Verify scheduling and KV load balance next.
+
+At 56 clients and two decode rows per replica, 1P:3D reached **20,967.57 tok/s/chip at P90 397.00**. The PP arm had no concurrent reference. The PP points remain below the cost-adjusted VR200 line. [Stage compression #26](https://github.com/alisachen-google/sglang-torchtpu/pull/26) and [bounded PP load-ahead #27](https://github.com/alisachen-google/sglang-torchtpu/pull/27) are in fixed-input testing. Neither is enabled in these results.
