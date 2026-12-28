@@ -20140,3 +20140,24 @@ There were 11,490 common successful turns by conversation ID, turn index, source
 * In 294 vs 56 sampled seconds both replicas were capped. On 217 PP seconds when they differed by at least 500K resident tokens the fuller one was slower by a median 1.39 ms, in both directions. A matched routing check should compare request-count and resident-KV balancing with identical cooldown and affinity.
 * PP0 spent 68.3% in forward. All 18,056 launch pairs were ordered. Oldest returns at depth 12 cost 108.7 idle seconds. Mean bootstrap / queue / admitted time was 1.11 / 1.62 / 3.68 s vs 0.43 / 7.76 / 1.88 s. The PP0 load_back path took 7.1% of wall time in 6,971 calls. kvcauses attributes 14.6% of 68.76M computed PP tokens vs 6.2% of 56.67M SP+EP tokens to reuse after 120 s without the earlier cached prefix. This proxy cannot identify what remains recoverable in remote memory.
 * The separate peer profile j-b2de89f9-1503-44e2-88e9 had 4,532 successful requests. Between 05:44:41 and 06:45:05 UTC, 952 logged rank samples per pool gave median stored/raw ratios of 0.8422 full and 0.8446 SWA. Peak spill was 548/795 MiB. TP0 starts went from 54 to 178 between 05:45:06 and 06:44:43, defer-tick starts from 41 to 89. This documents real activation. Treat as a different run from j-f3678411-667c-4393-a297, without any isolated causal claim.
+
+### 2026-12-28 23:14 UTC. What lossless stage storage can buy
+
+Static checks for compression, early load and decode-only FP8 draft are still in queue. The first four PP kernel controls are compiling. No GPU comparison or new frontier points.
+
+**[Draft #28](https://github.com/alisachen-google/sglang-torchtpu/pull/28), [impact](https://github.com/alisachen-google/sglang-torchtpu/pull/28#issuecomment-8167370217)**. f312a6c482 on #26 and cbe05588e8 on f2a7924111. CPU tests passed 252 and 258 respectively. Native restore of 160 synthetic FP8-like pages (200 MiB) per call, one warmup and medians of nine shuffled repetitions, took 182.94 / 91.36 / 46.61 ms at one / two / four CPU workers per direction per stage. Encode 143.22 / 76.87 / 72.86 ms. All round trips were byte-exact after clearing staging memory and reversing page order. These local measurements exclude transport and model execution. The default remains one per direction.
+
+**Before zmt28**. Two default-site 1P:1D static renders, mtone and mtfour with cbe05588e8 at 75:12 and 0.90 full-page ratio, 4096 staging pages each stage. Checked #3020 105addf06d and the 1edb88c592 workspace limit. Same page validation as zip28. Require a verified real recall on #26 before submission. Test whether faster restore at four workers reduces blocking with healthy answer scores. Extra CPU load might lower P90. Examine failures, amount of work restored, dropped offers, TTFT and throughput.
+
+**Estimate on saved data**. Use the storesize.py setup with TREE=cbe05588e8. Run perreq/project_stage.py and perreq/stage_slots.py from the benchmark working directory with f27-pp96-1 11:06:35. Prior one-hour trace j-e968f84c-b023-4d54-b5a6, 2,500 recorded pushes, 11,945 paired offers, mapped to the source traces. The 72:16 prior baseline gave 79.27M computed tokens vs 76.82M logged (+3.19%). Stored and resumable lengths were within one page in 10,985 and 10,336 of 11,945 offers. For the following alternatives fix 600 GiB per eight-rank host, 8 MiB full pages, 28 MiB SWA pages including sidecars, eight pages per window. Subtract registered working pages at full cost. No compression of SWA or draft, no CPU cost or staging shortage modeled.
+
+| Full pages per window page | Target fraction | Raw staging per stage | Logical pages | Windows | Computed M |
+|---:|---:|---:|---:|---:|---:|
+| 12 | 1 | 0 | 59,424 | 619 | 70.429 |
+| 12 | .90 | 4096 | 60,960 | 635 | 69.956 |
+| 12 | .90 | 2048 | 62,688 | 653 | 69.888 |
+| 12 | .85 | 4096 | 63,648 | 663 | 69.824 |
+| 10 | 1 | 0 | 56,880 | 711 | 71.626 |
+| 10 | .90 | 4096 | 58,160 | 727 | 71.508 |
+
+The 0.90 and 4096 combination increases capacity by 2.58% and reduces modeled recomputation by 0.67%. The replay error exceeds that difference. Shrinking the workspace is risky. Among 650 pulls, single requests reached 3,043 pages and 32 exceeded 2,048. Nine pulls overlapped enough other recalls on the same decode to put more than 4,096 pages in flight, counting the interval from decision to landing or completion. These intervals include scheduling, so they cannot establish physical slot failures. The two decoders recorded 2,283 usable new-page counts (five more missing counts). Max 3,713 pages, 25 over 2,048. Prioritize recall speed and workload balance over reducing staging.

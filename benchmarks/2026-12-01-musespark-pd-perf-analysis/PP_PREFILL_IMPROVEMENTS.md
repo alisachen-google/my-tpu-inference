@@ -415,3 +415,7 @@ At cap 12 PP8 achieved 33,228.71 total tokens/s/chip and P90 180.40 tokens/s vs 
 [Measurements, IDs and reproduction](MAIN_PORT.md). The West8 cap-14, 1P:2D hour reached **38,747.35 tok/s/chip at P90 181.12**. Against concurrent SP+EP the direction was +3.53% total, +8.47% output, −12.37% P90. One SP+EP DNS failure limits the comparison. Only PP was added to the chart. Matching by decode load and active prompt length narrowed the step-time gap from 1.263 to 0.229 ms. Verify scheduling and KV load balance next.
 
 At 56 clients and two decode rows per replica, 1P:3D reached **20,967.57 tok/s/chip at P90 397.00**. The PP arm had no concurrent reference. The PP points remain below the cost-adjusted VR200 line. [Stage compression #26](https://github.com/alisachen-google/sglang-torchtpu/pull/26) and [bounded PP load-ahead #27](https://github.com/alisachen-google/sglang-torchtpu/pull/27) are in fixed-input testing. Neither is enabled in these results.
+
+### December 28, 23:14 UTC. Lossless decode storage
+
+[Draft #28](https://github.com/alisachen-google/sglang-torchtpu/pull/28#issuecomment-8167370217) on #26 reduced 200 MiB CPU restore from 182.94 to 46.61 ms with four workers. The 96-client trace replay estimates 0.67% fewer computed tokens at the proposed stage size. This is within the replay error. No measured TPU gain yet. [Method and limitations](MAIN_PORT.md).
