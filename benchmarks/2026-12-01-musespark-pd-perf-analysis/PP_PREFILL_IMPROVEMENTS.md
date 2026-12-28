@@ -419,3 +419,5 @@ At 56 clients and two decode rows per replica, 1P:3D reached **20,967.57 tok/s/c
 ### December 28, 23:14 UTC. Lossless decode storage
 
 [Draft #28](https://github.com/alisachen-google/sglang-torchtpu/pull/28#issuecomment-8167370217) on #26 reduced 200 MiB CPU restore from 182.94 to 46.61 ms with four workers. The 96-client trace replay estimates 0.67% fewer computed tokens at the proposed stage size. This is within the replay error. No measured TPU gain yet. [Method and limitations](MAIN_PORT.md).
+
+**[Default PP kernel integration](PP8_STATIC_RESULTS.md)**. On the fixed reuse workload, PP0 service fell from 24.90 to 22.67 µs per new token. Total throughput rose 9.0% but output throughput fell 13.8% and P90 fell 14.9%. No production gain established. Keep the earlier kernels as the reference for routing tests.

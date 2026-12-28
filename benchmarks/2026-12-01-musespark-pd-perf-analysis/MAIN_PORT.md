@@ -20161,3 +20161,9 @@ Static checks for compression, early load and decode-only FP8 draft are still in
 | 10 | .90 | 4096 | 58,160 | 727 | 71.508 |
 
 The 0.90 and 4096 combination increases capacity by 2.58% and reduces modeled recomputation by 0.67%. The replay error exceeds that difference. Shrinking the workspace is risky. Among 650 pulls, single requests reached 3,043 pages and 32 exceeded 2,048. Nine pulls overlapped enough other recalls on the same decode to put more than 4,096 pages in flight, counting the interval from decision to landing or completion. These intervals include scheduling, so they cannot establish physical slot failures. The two decoders recorded 2,283 usable new-page counts (five more missing counts). Max 3,713 pages, 25 over 2,048. Prioritize recall speed and workload balance over reducing staging.
+
+### 2026-12-28 23:44 UTC. Integrated PP and routing
+
+[Kernel28 measurements and IDs](PP8_STATIC_RESULTS.md). Both West8 arms archived and released. Default BKV 1024 integrated PP at 4d8cf0128f: 9.0% higher total throughput and 14.9% lower P90 on the five static reuse rounds. Faster PP0 service on split9, unchanged KV hit rate. Identical aggregate score on uncapped pairs, changed answers. Wait for the direct BKV 4096 test on draft #25. No static data on the production charts.
+
+Updated the two 900 s West8 MiniLB dry manifests to poll every 0.5 seconds. Keep both at 60 seconds rehome cooldown. A separate 1P:2D exos pilot j-0e141cea-49b0-4515-bcae used the resident metric, one million token spill threshold, half-second poll and compression. It ran 1,220.7 seconds with one dropped record on another cluster. The referenced v3 MiniLB already defaults to the same threshold for resident KV. No cross-site comparison.

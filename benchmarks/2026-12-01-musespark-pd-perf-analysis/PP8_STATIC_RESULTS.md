@@ -209,3 +209,20 @@ On December 27 each arm ran 24 documents, 144 generated answers, 864 values, 130
 s27-stref-8 b541bcecd9 controls s27-stcut-8 3f9da3372d and s27-stage64-8 b541bcecd9. The latter changed the decode staging allocation from 96 to 64 GiB and reduced staging slots from three to two. s27-jbase-8 b541bcecd9 controls s27-jlim-8 9b0ea9ae69. The 1.36M token budget with floor ten reduced peak requests from 12 to 10. Four samples at ten had ready backlog.
 
 The main results keep every request. Removing a repeat round from both arms whenever either hit the cap is a sensitivity check. Total throughput and P90 changed by −2.74% and −12.36% on four rounds for #22, −1.45% and +7.22% on three for #23, +4.97% and +7.34% on four for #24. The #24 subset lost 11.59% output throughput. Parsed answers agreed on only 81, 84 and 69 turns out of 144 respectively. No sample establishes equivalence. The point estimates are vulnerable to response-length variation.
+
+## 2026-12-28 23:43 UTC. PP kernel integration, default global block
+
+West8 kernel28. 1P:1D, eight active chips, cap 14, verify four, real bf16 draft acceptance. Static long-context fork workload with 24 documents and six rounds, same client hashes. Started at 23:16:55 and 23:36:42 UTC. All 144 long requests completed per arm. Captured and checked both trace and engine archives before release. Branch b541bcecd9 vs integrated 4d8cf0128f, which brings #3020 at 105addf06d and the PP workspace bound 1edb88c592. At BKV 1024 this bound does not change the tile. Do not attribute this to #25.
+
+| Run | Phase | Seconds | Total per chip | Output per chip | P90 | Mean TTFT | Correct | Capped |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| s28-classic-1 j-9e47f70f-14c8-4ba3-bd4d | cold | 76.70 | 5,161.98 | 62.58 | 627.60 | 41.57 | 123/144 | 1 |
+| s28-pkern-1 j-1fa6aed8-00ee-4a6d-8dd7 | cold | 70.90 | 5,530.32 | 14.05 | 637.49 | 39.33 | 126/144 | 0 |
+| s28-classic-1 | reuse | 139.38 | 14,289.96 | 32.92 | 272.73 | 15.28 | 607/720 | 0 |
+| s28-pkern-1 | reuse | 127.83 | 15,574.67 | 28.38 | 232.14 | 14.16 | 610/720 | 0 |
+
+Reuse hit 86.451% on each arm. Real recalls used 5/5 vs 4/4. Throughput +8.99% total, −13.79% output. P90 −14.88% with mean TTFT down 7.35%. Generated 36,711 vs 29,026 tokens. On 70 paired responses differing by less than 20% of the larger output length, mean lengths 222.41 vs 220.79, P90 275.21 vs 253.10. On the three growth rounds P90 253.39 vs 227.34, on the two forks 706.74 vs 733.26. Treat these as client timing diagnostics. Short responses can finish in a few streaming chunks.
+
+All long requests scored 730 vs 736 of 864. Paired document bootstrap 95% interval for the change +0.694 pp is [−2.083,+3.588] pp. On 143 mutually uncapped requests 730 vs 730 of 858, 44 right-to-wrong and 44 wrong-to-right transitions. Extracted answers identical on 44/144, including 32/120 on reuse. The test does not establish accuracy non-inferiority.
+
+Perfetto reuse. PP0 83.3% vs 82.2% service, 24.90 vs 22.67 µs per new token. Mean split9 service over 565 vs 568 batches fell from 200 to 182 ms on PP0 and 202 to 184 ms on PP6. Average pipeline time 2,001 vs 1,837 ms, of which 1,455 vs 1,323 ms service. Eligible pending-return idle 2.21 vs 2.16 s. Decode sampled running requests 1.81 vs 1.94 and acceptance 3.261 vs 3.154. The prefill service change warrants testing at fixed acceptance. It cannot establish a better AgentX curve.
