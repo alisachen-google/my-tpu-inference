@@ -20030,3 +20030,22 @@ Checked PP batch records against forward sizes on all eight tracks, then joined 
 * vmem28, West8. s28-pbef-1 cfe19efec0 vs s28-paft-1 4d8cf0128f, BKV 4096 to exercise #25, otherwise the same as kernel28. The smaller workspace can cost extra matmuls. Compare service time and real answers without assuming a positive performance change.
 
 CDK Dec 19 GPU sheets were checked against all six [InferenceX rows](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open). At the requested P90s of 250, 400 and 600 the interpolated chip throughput thresholds are 41135.34, 31528.02 and 18317.48 at the dashboard price ratio. The next actual VR200 samples on the right are at 271.003, 467.290 and 714.286.
+
+### 2026-12-28 20:44 UTC · Which decode host is slower?
+
+Use perreq/decoder_balance.py from the working directory with the cap followed by run names. Each sample is a synchronized second after 300 s, ending before 3500 s. Both TP0 logs must report a decode batch and at least 15 step completions over ≥0.8 s. On seconds with both replicas at the cap in all snapshots and ≥500K tokens difference in the full-pool counter, take the median of step ms on the fuller replica minus the other. Signs and medians are computed per job. The spare row estimate counts waiting requests at one replica against unused request slots on the other, summed across these sampled seconds before requiring full occupancy, divided by running row seconds. It ignores the cost of moving a request and cannot recover an already running stream.
+
+| Run | Seconds | Spare rows % | Both capped s | ≥500K s | Median Δ ms | When first is fuller | When second is fuller |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| f27-pp80-9 | 3177 | 3.62 | 1502 | 1255 | 1.771 | −0.336 | 1.833 |
+| f27-spep80-9 | 3116 | 4.53 | 1012 | 686 | 0.862 | 1.260 | 0.538 |
+| f27-pp96-5 | 3040 | 5.16 | 1594 | 1243 | 1.253 | 1.298 | 0.972 |
+| f27-spep96-5 | 2870 | 6.63 | 745 | 524 | 1.064 | 1.046 | 1.083 |
+| f27-pp80-4 | 3160 | 2.86 | 882 | 653 | 1.351 | 1.658 | 1.173 |
+| f27-spep80-4 | 3167 | 4.10 | 305 | 212 | 0.588 | 1.316 | 0.345 |
+| f27-pp96-4 | 3120 | 4.78 | 1363 | 1076 | 1.457 | 1.648 | 0.417 |
+| f27-spep96-4 | 2955 | 3.59 | 372 | 265 | 0.970 | 0.779 | 1.190 |
+
+Pool usage includes preallocated inbound transfer tokens. Subtracting an estimate from reported pre-allocated usage leaves 1.12 ms on f27-pp96-5 (1.283, 0.533 by fuller side). A single slower host can explain part of the 80-lane cap-ten signal. Treat this as routing evidence to test, not recoverable time.
+
+Local routing candidate 4c7315b526 on b541bcecd9 uses the existing v3 MiniLB and corresponding launcher changes. With a local container hostname and httpx, all 54 affinity, 25 load-aware and 14 launcher tests passed. Two 900 s PP dry manifests match after masking names and the decode load metric, request count vs resident KV. Both enable session affinity and 60 s rehome cooldown. A future test should compare imbalance, session moves, downstream KV writes, TTFT, P90 and useful throughput. A debug router test stays separate from the current gateway hour pairs.
