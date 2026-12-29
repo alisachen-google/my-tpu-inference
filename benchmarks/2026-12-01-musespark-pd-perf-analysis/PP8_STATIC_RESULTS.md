@@ -639,3 +639,22 @@ West8 s28-hsth-1 j-dbf4c4f9-f5cc-4628-9032 vs s28-hstw-1 j-a02d3d86-25f0-4dcb-b3
 | 0.22 | 127/144 | 610/720 | 4182.28 | 7.83 | 44.86 | 422.66 | 10,377 | 2 |
 
 Neither client had errors, missing answers or capped generations. The two repeated scores differed on 52 subanswers with 19 corrections and 33 regressions. The change across all six passes was −1.85 percentage points with a paired resampling interval of −3.47 to −0.12. No KV digest mismatches were reported. Stage zero verified 10,843 and 11,587 pages. Only 16 repeat pairs measured at least 100 ms of generation in each arm. Their P90 was 332.90 vs 316.27. Keep 0.30. This comparison does not establish deterministic drift from the setting.
+
+### Dec 29 22:15 UTC • Four recovered real-generation comparisons
+
+All jobs here used 24 documents, six rounds, real BF16 draft acceptance and temperature zero. Scores are correct fields out of 144 cold and 720 repeat. Rates count serving chips. Raw static P90 includes many short responses and depends on output length. The conversation links give paired sensitivity and limitations.
+
+| Draft and integration | Build | CDK job | Cold / repeat correct | Repeat total / output tok/s/chip | P90 | Mean TTFT s |
+|---|---|---|---:|---:|---:|---:|
+| Raw stage storage | f2a7924111 | j-c31e029e-3eab-4c89-9c57 | 125 / 619 | 7,815.25 / 14.85 | 322.22 | 27.76 |
+| [#26 compressed](https://github.com/alisachen-google/sglang-torchtpu/pull/26#issuecomment-8201622671) | f2a7924111 | j-9eee5731-44b7-42bc-bfac | 123 / 620 | 7,922.42 / 16.24 | 297.53 | 27.52 |
+| West8 control | 476759ddb2 | j-d452d5a1-9eaa-4567-9855 | 130 / 605 | 4,581.09 / 9.11 | 560.41 | 40.48 |
+| [#48 refresh offers over 511 pages](https://github.com/alisachen-google/sglang-torchtpu/pull/48#issuecomment-8201622670) | 865e509040 | j-a5328ffd-4750-4afe-8537 | 130 / 614 | 4,452.45 / 8.70 | 421.26 | 41.75 |
+| Exos stressed router | 476759ddb2 | j-2f2acfdc-6fda-41d1-8eef | 131 / 613 | 5,256.59 / 9.25 | 471.65 | 27.11 |
+| [#45 cold credit](https://github.com/alisachen-google/sglang-torchtpu/pull/45#issuecomment-8201622557) | 682b0784e7 | j-40d8bf01-2178-41b6-a139 | 130 / 609 | 4,661.46 / 18.37 | 516.63 | 28.05 |
+| [#45 and #47](https://github.com/alisachen-google/sglang-torchtpu/pull/47#issuecomment-8201622726) | 8affcbb67c | j-de4b68f1-3c17-437a-afa2 | 129 / 612 | 5,229.27 / 9.54 | 523.08 | 28.11 |
+
+* The DC #26 1P1D windows were in different hours. One remote restore on every compressed rank, all 277 pages verified, late. Payload size reached 83.575–84.366% of raw at the 8,192-page checkpoint. Total cold plus repeat throughput differed by 0.02%. The paired 95% interval for repeat accuracy change was −2.36 to +2.78 points. Fifty identical answer sets out of 120 repeats.
+* The West8 #48 1P1D windows did not overlap. Decode rank zero reached 23 refreshed offers. Repeat pulls changed from 23 to 21 with 3,048,704 vs 2,765,056 tokens used and two late per arm. The repeat accuracy interval is −0.42 to +3.19 points with 59 identical extracted answer sets. Check displaced branches before any new change.
+* The three Exos 1P2D repeat windows overlapped by about three minutes. Same cap six, P18, D6+60, 100 s half-life, 200,000 minimum load, 1.005 multiplier and 8,192 delta. Observed 14, 10 and 22 overload decisions. The router trace cannot prove which specific choices were reversed by either credit. A single capped response in #45 shifts both throughput metrics substantially. Excluding the entire affected round on both sides leaves −0.04% total for #45 vs the parent and −0.25% for #47 on top of #45. All-repeat accuracy intervals are −2.64 to +1.39 and −1.53 to +2.64 percentage points respectively. Only #45 exercised remote recall in this triple. All stages verified 277 pages.
+* Evidence remains insufficient for an accuracy equivalence claim. Hold all four changes out of the production curve pending stronger results.
