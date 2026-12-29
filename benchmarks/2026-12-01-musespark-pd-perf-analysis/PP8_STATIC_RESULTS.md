@@ -409,3 +409,24 @@ The simultaneous deployments used the same 8a0d16c399 code. The second additiona
 One capped response inflated the output rate in the limited arm. Removing round five on both sides gives 96 reuse requests per arm. Total throughput fell 3.96% (8,777.79 to 8,430.20), output fell 2.80% (15.72 to 15.28) and P90 rose 3.85% (316.08 to 328.25). Overall paired field accuracy changed −0.35 pp with a 95% interval of −2.32 to +1.39. Extracted answers agreed on 80/144 requests. Equivalence is unresolved.
 
 Stage-zero forwards occupied 46.4% vs 42.9% of the reuse interval. All eight stages aligned on 637 vs 642 batches. Only 7/1,029 vs 0/1,033 captured prefill batches exceeded the limit. The older page checker verified 277 pages and lacked 8–16 reference digests per stage on both sides, with zero reported mismatches. Subsequent pool tests will include the interior-window checker from #29. Leave this host-hit cap out of the next serving trial.
+
+### Dec 29 06:26 UTC — decode pool ratio, draft #35
+
+[Report and measurements](https://github.com/alisachen-google/sglang-torchtpu/pull/35#issuecomment-8176673862). The only difference across the two simultaneous Exos 1P:1D arms was the existing decode ratio. Both used cf80076d55 at cap 14 with real BF16 draft on eight chips and P18 D6+60. The prefill kernel matched 3adf07f62c. The jobs were ex29-mem16-1 `j-f74ca2a2-e79d-400c-b59e` and ex29-mem32-1 `j-879f0056-e981-40d2-b2e9`. Archived native logs, client rows, coverage, counters and Perfetto for both before release.
+
+| Metric | Default 1/16 | Candidate 1/32 |
+| --- | ---: | ---: |
+| Full capacity | 6,614,784 | 7,267,072 |
+| Window capacity | 411,648 | 225,280 |
+| Full high water | 48.62% | 44.26% |
+| Window high water | 13.56% | 24.66% |
+| Cold total tokens/s/chip | 4,303.54 | 4,404.30 |
+| Repeat total tokens/s/chip | 6,974.95 | 7,233.60 |
+| Repeat output tokens/s/chip | 27.09 | 13.27 |
+| Repeat P90 tokens/s | 326.70 | 345.69 |
+| Repeat TTFT in seconds | 28.37 | 29.23 |
+| Repeat hit rate | 86.451% | 86.451% |
+| Correct fields / 864 | 730 | 738 |
+| Answer caps / 144 | 1 | 0 |
+
+The apparent 3.71% repeat throughput gain reversed when excluding both fifth rounds to check sensitivity to the one baseline answer at the 32,768-token cap. On the other four repeat rounds, 96 turns, total throughput fell 5.87%, output fell 8.27% and P90 grew 4.79%. Mean TTFT grew 4.85%. All-stage alignment 640/640 vs 636/636 batches. Stage-zero forward occupancy was 40.6% and 42.2%. Two vs one recall on every stage with no failed calls. The paired field difference of +0.93 pp had a 95% bootstrap interval of [−0.69, +2.55]. Exactly 80 answers matched. Retain the default in the frontier. Revisit on a workload that actually approaches capacity.
