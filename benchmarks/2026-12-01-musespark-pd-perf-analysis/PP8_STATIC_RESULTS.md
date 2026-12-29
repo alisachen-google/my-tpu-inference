@@ -490,3 +490,15 @@ One PP8 host and one D host in West8, 24 documents with six passes, one million 
 
 * No treatment exposure. Page verification limited writes to one, with four and two over-budget read evaluations against a busy writer. The old condition required four. PP0 completed 25 vs 23 pulls. No byte mismatches or native transfer failures. Cold score 127 vs 124 of 144.
 * The candidate hit the response cap once in pass two. Excluding that pass gave 3,869.41 vs 4,572.85 total and 6.87 vs 8.48 output per chip. Only 21 repeat requests showed at least 100 ms of client streaming on both sides. Their paired P90 was 325.50 vs 361.75. No evidence for speedup or answer equivalence.
+
+### Dec 29, serialized writes with the corrected limit
+
+The real-generation check for [#39 at ec8cb44f2f](https://github.com/alisachen-google/sglang-torchtpu/pull/39#issuecomment-8180644661) includes four actual waits on each stage. Same fixed inputs and verification mode as the previous table. Full run counters show 31 vs 24 recalls and 1 vs 3 late. The control had one recall without landing memory and the candidate had zero. No page mismatches on 13,568–13,816 vs 12,922–13,138 verified pages per stage.
+
+| Five repeated passes | Total / chip | Output / chip | P90 | Mean TTFT | Right of 720 |
+|---|---:|---:|---:|---:|---:|
+| Control | 4,050.12 | 6.92 | 478.75 | 47.42 | 605 |
+| Candidate | 4,485.47 | 7.81 | 353.77 | 41.71 | 615 |
+
+* First pass 127 vs 128 of 144. No client errors or truncated answers. Fifty-three of 120 repeated answer sets identical. Paired bootstrap interval for the repeated field score change −0.14 to +3.06 points. This leaves accuracy equivalence unproven.
+* Stage-zero service fraction 38.62% vs 39.08%. Pass four accounted for almost 30 of the 48 seconds saved. Just 20 repeated requests had at least 100 ms of observed streaming on both arms, with P90 314.68 vs 302.84. Keep the change out of AgentX until the late reads and ordinary four-write case are understood.

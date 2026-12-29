@@ -123,3 +123,14 @@ Use [paired_cycles.py](repro/pp-handoff/perreq/paired_cycles.py) to allow mid-se
 At six rows only 0.83% of eligible unified cycles contained a prefill program. This can raise the mean substantially. Relaxing the load-sample minimum to one gives 56 seconds of weight, continuous 10.99 vs 10.72 ms and all 10.99 vs 13.93. Restricting to whole seconds free of unified prefill leaves inadequate six-row support. For the high-throughput run the earlier whole-second method with the updated reference gives 29 seconds of weight at 7.41 rows. The target gap is 1.488 ms, draft 0.246 ms and cycle 1.961 ms. Multiple program and serving differences remain. A D-only target swap with unchanged BF16 draft tests one contributor.
 
 Use window 1798531032.1240659 to 1798534658.0114777 for PP76 and 1798530680.5754166 to 1798534302.6919272 for the updated unified reference. For the Exos unified worker, strip the log transport prefix before the bracketed UTC timestamp. Use the archived sglang-server.log.gz in place of the truncated service export. Pass alternating first-track and one-second files for unified, decode, decode2. Use default six rows, then --high 10 with the earlier PP80 input.
+
+### Same-cluster check of the main program
+
+Both short PP8 windows below fall inside the updated unified profile on Exos. Keep only seconds with a full second inside the corresponding PP client window on the unified side. Use the same matching procedure and continuous cycles above, 6–10 rows, two observations, 262,144-token buckets. Each comparison has 12 seconds of weight, and the two windows share much of the unified reference. These are sensitivity checks with small samples and different concurrency settings.
+
+| PP8 window UTC and identity | Rows | Active M, PP vs unified | Main ms, PP vs unified | Draft ms, PP vs unified | Cycle ms, PP vs unified |
+|---|---:|---:|---:|---:|---:|
+| 08:24:40–08:39:49 j-cb2d5f5d-94a7-4863-ae7c | 7.75 | 1.47 vs 1.58 | 11.632 vs 10.089 | 0.954 vs 0.648 | 12.862 vs 10.959 |
+| 08:23:40–08:38:48 j-cf82b502-ba0a-4038-910c | 7.92 | 1.59 vs 1.65 | 11.659 vs 10.229 | 0.864 vs 0.642 | 12.882 vs 11.094 |
+
+Reducing the D copy cap from 32 to 24 MiB left a main-model gap of 1.43 ms. The same trend appears in the earlier West8 profiles. These program times include synchronization. Both P/D settings still use the old TP8 target implementation.
