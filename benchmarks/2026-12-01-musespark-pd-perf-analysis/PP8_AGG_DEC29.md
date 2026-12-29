@@ -227,3 +227,39 @@ Exos, 1P2D, 12 chips, CC52, b9836dfa27, eight verification positions and simulat
 | SP+EP | j-e05d03f3-9218-4bfc-8059 | 09:52:02–10:07:19 | 1,488 / 0 | 18,609.14 | 124.29 | 450.43 | 10.26 | 2.82 |
 
 PP totals were 3.81% lower despite a 2.08% higher headline P90. On 1,288 common measured turns P90 was 458.37 vs 453.05. There were 100 vs 42 multi-token responses with no positive span. Assigning extreme rates to those responses gives ranges of 426.84–462.20 vs 434.80–451.43. The ordering is uncertain. PP computed 210,052 fewer new tokens on 1,414 common timed turns. The normalized VR200 reference at 459.80 is about 28,000 tokens/s/chip. Compare a width-four control before attributing an advantage to the wider verification program.
+
+### Where the PP decoder actually stores KV
+
+On the current PP8 stack, the 6 GiB per rank local decode pool is allocated. In dram_offload_hooks.py, _stage_decode_extension clears the write-back window and _evict_device_leaf drops the served device leaf. The 75 GiB per rank stage store on West8 is independent. It offers pages back to P in the PP layout. A returning request on D can use a surviving device prefix, but the stage store alone cannot supply the D radix match.
+
+| CC76, both D workers combined except occupancy | PP8 | SP+EP |
+|---|---:|---:|
+| Seconds covered per worker | 3,545 | 3,605 |
+| Streaming completions | 10,099 | 10,099 |
+| Evicted tokens | 258,814,208 | 121,783,296 |
+| Mean local host tokens occupied per worker | 0 | 16,578,142 |
+| Full KV restores | 0 landing calls | 128,635,392 tokens |
+
+The SP+EP cache also receives prefill backups. Its restore volume is evidence of a path that can save a second remote transfer. It cannot be treated as the exact avoidable PP traffic. See [draft #43](https://github.com/alisachen-google/sglang-torchtpu/pull/43#issuecomment-8182816072) for the proposed separate write-back path.
+
+[local_reuse29.py](repro/pp-handoff/perreq/local_reuse29.py) uses the AgentX profile, MiniLB router log and annotated offload events from turn_eviction.py, and the trusted public trace index from kvcauses.py. Each routed request touches the pages of the prompt on its assigned D. Use the most recently touched prefix pages, retain common ancestors before the ends of paths, enforce an eight-page tail and start with the measured 6,614,784 device tokens. In this model a 1,465,088-token private pool with 262,144 overlapping tokens gives another 1,202,944 unique tokens. All four inputs are **pre-change** Exos pilots.
+
+| Client and policy | Landed pages per room | LRU model, no local host | Estimated remote pages avoided | Model evictions per avoided page |
+|---|---:|---:|---:|---:|
+| 80 reference | 110.35 | 96.3 | 13.09% | 7.48 |
+| 80 copy 24 MiB | 98.74 | 91.0 | 12.38% | 7.90 |
+| 80 join budget | 106.24 | 91.9 | 10.03% | 9.76 |
+| 52 cap two | 74.69 | 55.9 | 34.87% | 2.61 |
+
+The baseline model understates remote pages. The actual counters are sampled by minute. Trace order, exact tokens, joint prompt and generation allocation, locks and queue depth are approximate or absent. Ordering by offer time or client completion and reducing available device memory to 5.77M or 4.72M gives 10.0–18.2% fewer modeled pages at 80 and 19.6–34.9% at 52. The traffic ratio favors testing the cap-two setting if real page verification succeeds. Extra writes and critical-path waits could outweigh savings.
+
+### Updated seven-row PP diagnostic
+
+The same author's new 1P2D pilot j-a669a499-d713-4967-bee4 ran 10:02:48–10:23:17 UTC on Exos. The last attempt's configurations match the preceding j-f9d7e527-1b27-4235-932b on the examined serving settings, except for max running requests per D (six to seven) and the matching compile shapes. They are 96-client PP diagnostics. Both use a different recipe from the production BF16 comparisons. One incomplete record each.
+
+| Maximum rows | Completed | Total/chip | Output/chip | P90 | Active streams on 3,306 common rated turns |
+|---|---:|---:|---:|---:|---:|
+| Six | 3,349 | 29,085.76 | 240.69 | 256.17 | 10.36 |
+| Seven | 3,570 | 30,528.37 | 252.56 | 241.88 | 11.59 |
+
+There is no clock overlap. In the 3,313 shared timed turns seven rows computed 1,607,119 more tokens, of which 932,924 were on 224 long returns. This motivates testing a higher admission cap and keeping the cache analysis separate from row occupancy.

@@ -537,3 +537,19 @@ West8 j-1863c872-1477-451d-9e8a and j-0d540885-7552-4ef0-95ea on cf80076d55 and 
 All 144 answers on each side completed without truncation or page verification errors. 47 of 120 repeated answer sets were identical. The repeat field difference of +0.56 percentage points had a paired interval of −2.50 to +3.75. Including the first pass yields 731 vs 738 of 864. Accuracy equivalence remains open.
 
 Only 21 repeats had at least 100 ms of observed streaming on both sides. Their P90 was 363.24 vs 385.84. Over half of each arm's repeat spans were below 10 ms, so the headline P90 is unreliable. First-track target programs ran predominantly one row (7,838 of 8,998 vs 7,859 of 8,832), with median 4.274 vs 3.907 ms. Seven-row support on the reference was just 84 programs. The sparse static recipe cannot resolve the multi-row question. Total throughput fell 2.01%. Keep v3 experimental and require a loaded comparison.
+
+### Dec 29 approved victims under host pressure
+
+[Draft #40](https://github.com/alisachen-google/sglang-torchtpu/pull/40#issuecomment-8182533860). West8 1P1D, 8 serving chips, 24 documents times six passes. Control j-9dd71912-23f2-4cd5-a8cc at cf80076d55 and candidate j-cce5cf02-1cd5-4f40-8d44 at 58e7e31088. Real BF16 draft with verification. The time windows are separated.
+
+| Five repeat passes | Control | Candidate |
+|---|---:|---:|
+| Total tokens/s/chip | 3,786.48 | 4,511.74 |
+| Output tokens/s/chip | 14.44 | 9.13 |
+| P90 interactivity | 611.67 | 393.11 |
+| Mean TTFT, s | 49.21 | 41.70 |
+| Correct fields of 720 | 603 | 613 |
+| Capped outputs | 1 | 0 |
+| Pulls / late on all stages | 28 / 1 | 29 / 2 |
+
+The control produced 37,902 tokens in pass three vs 5,751. With that entire pass omitted on both sides the rows give 4,285.06 vs 5,182.41 total and 7.70 vs 10.75 output per chip. With all passes retained, 57 of 120 repeated answer sets matched exactly and the paired score interval was −1.81 to +4.72 percentage points. Only 20 pairs had at least 100 ms of streaming in both runs. No failed page verification. Control recorded a stale push. The candidate recorded zero landing guards. Do not attribute the apparent improvement to this patch. A useful follow-up must demonstrate simultaneous landing shortage and a decoder-backed alternative to the approved victim.
