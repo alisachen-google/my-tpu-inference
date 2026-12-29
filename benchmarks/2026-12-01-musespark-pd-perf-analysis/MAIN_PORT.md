@@ -20431,3 +20431,9 @@ Exos cf80076d55, 04:51 UTC, 48 live + 16 new serving chips. Both jobs pending af
 | SP+EP80 | j-5924958c-e822-4922-84ae | 12,8,80 | 12.92 | 5 / 13 / 21 | 17.94 | 22.70% |
 
 The last two columns hold the observed rate per active stream and tokens per completion fixed within each row. Only PP80/SP+EP80 form a contemporary pair. Exceeding the required count for an instant does not imply a throughput win. For the older cap-12 PP96 run even the derived mean of 24.61 exceeds the two decoders' combined admission cap. To improve the total we need to change the mix, service speed or number of useful streams. More clients at that cap alone have limited scope.
+
+### Dec 29 04:59 UTC — aligned compilation for next AgentX pilots
+
+The two Exos host-hit cap retries are archived and released. See [the static table](PP8_STATIC_RESULTS.md) for the accuracy and length sensitivity. Keep the cap off pending a higher-exposure recall test.
+
+A dry render of the next 80-lane copy and kernel pilots originally reused both control cache keys from the affinity wave, while the changed decoder or kernel used fresh keys. Rerendered all four with a new common compile-cache salt suffix `-paired1` and verified all eight role keys differ from the previous wave. The two arms differing only in D copy size share P key `a7c03b2c0`. This avoids an asymmetric cache head start. Check actual phase overlap before interpreting any differences.

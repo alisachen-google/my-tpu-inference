@@ -385,3 +385,27 @@ West8 s28-gold-1 j-f40e02bc-90e7-4163-83e1 b541bcecd9, 04:07:41–04:13:50 UTC. 
 Both arms hit the generation limit in round five. Removing that entire round on both sides leaves 96 reuse requests per arm. Total throughput rises by 2.17% (7,951.12 to 8,123.63), output throughput rises from 15.29 to 17.47 and P90 falls by 9.39% (337.27 to 305.61). The change in output length makes the output-rate result hard to interpret. The full paired accuracy difference was +0.23 pp with a 95% interval of −1.51 to +2.08. Extracted fields agreed on 81 of 143 mutually answered requests, with one additional shared missing response. Equivalence is unresolved.
 
 All eight prefill stages aligned on 642 vs 640 reuse forwards. Stage-zero device time occupied 41.84% of both intervals. Each control stage recorded two pulls and 554 verified pages, along with 16–32 pages without a reference digest and no mismatches. The treatment held three offers and recorded no completed pulls. This test cannot validate the candidate's recall path. Measure it under sustained cache pressure before promotion.
+
+## Dec 29, Exos host-hit cap retry, #31
+
+`ex29-hfree-2` (`j-109f2d53-3369-40a6-9740`, 04:21:12–04:26:53 UTC) and `ex29-hbound-2` (`j-07068051-ae92-4b55-b6e2`, 04:20:24–04:26:25 UTC) used `8a0d16c399` on both sides. The host-hit cap differs. Both archives passed verification and the jobs were released. [Draft discussion](https://github.com/alisachen-google/sglang-torchtpu/pull/31#issuecomment-8174795569).
+
+### IPv6 follow-up on one decoder
+
+Two 1P1D deployments with the IPv6 fix and 60 GiB per-rank stage storage completed all 144 scored requests each, including a real 70,912-token restore per stage and no registration failures. Both earlier attempts at 75 GiB stopped in warmup. The smaller budget and the retry both changed, so this does not isolate the cause of that failure. There is no pre-fix performance comparison on this cluster.
+
+The simultaneous deployments used the same 8a0d16c399 code. The second additionally capped cumulative host-hit tokens per prefill batch at 262,144. The following table measures that scheduling experiment only. Both used real generation and eight serving chips.
+
+| Metric | No limit | 262,144 limit |
+|---|---:|---:|
+| Cold total tokens/s/chip | 4,383.88 | 4,414.43 |
+| Reuse total tokens/s/chip | 7,945.53 | 7,347.62 |
+| Reuse output tokens/s/chip | 15.15 | 28.26 |
+| Reuse P90 | 322.85 | 339.20 |
+| Reuse mean TTFT in seconds | 27.96 | 27.91 |
+| Correct fields / 864 | 737 | 734 |
+| Length-capped responses | 0 | 1 |
+
+One capped response inflated the output rate in the limited arm. Removing round five on both sides gives 96 reuse requests per arm. Total throughput fell 3.96% (8,777.79 to 8,430.20), output fell 2.80% (15.72 to 15.28) and P90 rose 3.85% (316.08 to 328.25). Overall paired field accuracy changed −0.35 pp with a 95% interval of −2.32 to +1.39. Extracted answers agreed on 80/144 requests. Equivalence is unresolved.
+
+Stage-zero forwards occupied 46.4% vs 42.9% of the reuse interval. All eight stages aligned on 637 vs 642 batches. Only 7/1,029 vs 0/1,033 captured prefill batches exceeded the limit. The older page checker verified 277 pages and lacked 8–16 reference digests per stage on both sides, with zero reported mismatches. Subsequent pool tests will include the interior-window checker from #29. Leave this host-hit cap out of the next serving trial.
