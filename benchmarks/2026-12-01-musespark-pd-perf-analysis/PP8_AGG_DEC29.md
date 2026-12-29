@@ -768,3 +768,83 @@ cd strict-rank
 python3 "$PERREQ/miss_ledger29.py" ex29-ppf80-1 --reference peer-long48ex --reference ex29-spepf80-1
 python3 "$PERREQ/link_release29.py" ex29-ppf80-1 --reference peer-long48ex --reference ex29-spepf80-1 --refresh 47520 495 512
 ```
+
+## Dec 29 • Decode timing across eight ranks and queued transfers
+
+The three diagnostic comparisons below answer different questions. The old PP builds overlap the traced single host in time. The v3 PP profile does not. The simultaneous SP+EP profile has seven error responses and stays out of the frontier.
+
+### What happens after the last rank arrives
+
+Use the maximum timestamp over the eight TPU tracks at each of five boundaries, in order. Take target start, target end, next draft start, next draft end and next target start. Adjacent differences telescope to the full cycle. A phase can include synchronization and host callbacks. The rank supplying a maximum can change. Treat the measurements as phase durations. The trace does not isolate kernel execution. Combine both transitions since speculative bookkeeping can occur on different sides of draft.
+
+We kept successive target launches of the same program on the first trace rank, with a single draft in between and no interleaved prefill. The first complete cycle **after** a unified prefill is eligible. Each second has at least 30 target launches of one split, 25 usable cycles and two matching TP0 reports with the same running count. Weight cells by the smaller number of worker-seconds in each row count and 262,144-token active KV bin. Active KV is estimated from occupancy counters. All four P/D workers aligned without an ordinal shift. All times in ms.
+
+| Profile | Weight in worker-seconds | Active rows | Main | Draft | Transitions | Cycle |
+|---|---:|---:|---:|---:|---:|---:|
+| AGG CC48 | 60 | 7.45 | 9.883 | 0.585 | 0.280 | 10.748 |
+| PP8 CC80 v3 | 60 | 7.45 | 9.836 | 0.929 | 0.487 | 11.251 |
+| AGG CC48, light D load | 22 | 1.45 | 4.122 | 0.491 | 0.872 | 5.485 |
+| PP8 CC80 v3, light D load | 22 | 1.45 | 4.585 | 1.056 | 2.725 | 8.366 |
+
+* The first pair covers 6–10 rows. PP has 1.538M vs 1.547M estimated active tokens. Of the 0.503 ms cycle difference, draft accounts for +0.344, transitions +0.207 and main −0.048. On TC0, draft is 1.019 vs 0.655 ms. The portion of that rank's draft before all ranks start is 0.216 vs 0.165 ms, capped at its duration. The remainder is 0.804 vs 0.490 ms. Start skew alone cannot explain the draft difference. At one observation per second, the last-rank cycle difference is +0.564 and +0.540 ms with 131,072 and 524,288-token bins.
+* At 1–3 rows the 2.881 ms gap is larger. Transitions account for 1.853 ms. These are load-matched profiles from different hours, revisions, draft precision settings and client loads. This decomposition cannot attribute the end-to-end throughput gap to any single stage.
+* For reference, the TC0 cycle calculation reproduces 10.748 and 11.246 ms in the first pair. Requiring the **previous** draft to be uninterrupted too would omit complete cycles immediately after AGG prefill and reduce the AGG result to 10.694 ms. That extra restriction is unnecessary.
+
+**Same-clock sensitivity.** On the earlier PP8 implementation, use the full seconds inside the first 900 s of each client and the same 6–10 row filter. The two later windows overlap heavily. They are not independent repeats. Each has only 11 worker-seconds of weight. These comparisons involve the older D target and cannot establish the effect size of the v3 backport.
+
+| Exos PP8 job | UTC seconds of day [start, stop) | AGG / PP main ms | AGG / PP draft ms | AGG / PP cycle ms |
+|---|---:|---:|---:|---:|
+| j-d04e400d-8d3a-433a-bf23 | 29200–30099 | 10.104 / 11.781 | 0.588 / 0.814 | 11.009 / 12.942 |
+| j-cf82b502-ba0a-4038-910c | 30221–31120 | 10.231 / 11.850 | 0.621 / 0.764 | 11.160 / 13.071 |
+| j-cb2d5f5d-94a7-4863-ae7c | 30281–31180 | 10.061 / 11.884 | 0.632 / 0.825 | 10.976 / 12.993 |
+
+### Why a busy transfer queue can coexist with few running requests
+
+Compare j-baf83b2d-2e00-472c-a611 (PP) with j-7f726fcb-df16-492d-93a0 (SP+EP) in seconds [49103, 52322) UTC. At 1–3 rows split the gap after the main target further. Wait here is the interval from the last recorded end of block speculation until the last start of the next draft. Positive values can include unclassified device work or host scheduling.
+
+| Match, each step adds a condition | Worker-seconds | Average pending transfers SP / PP | Cycle ms SP / PP | Wait ms SP / PP | Fraction of cycles waiting over 4 ms SP / PP |
+|---|---:|---:|---:|---:|---:|
+| Rows and KV | 281 | 16.98 / 21.39 | 7.485 / 8.894 | 1.436 / 2.613 | 3.66% / 25.56% |
+| Also rounded transfer count | 146 | 22.54 / 22.54 | 8.081 / 9.156 | 2.150 / 3.077 | 5.57% / 31.88% |
+| Also rounded preallocation queue count | 102 | 20.19 / 20.20 | 7.707 / 8.561 | 1.921 / 2.623 | 4.92% / 21.28% |
+| Also preallocated occupancy in 5 pp bins | 17 | 20.00 / 20.02 | 7.977 / 8.349 | 2.123 / 2.495 | 6.97% / 26.78% |
+
+The 102-second filter still has unequal preallocated fractions, 40.4% vs 54.3%. The tighter filter changes the population substantially. There was no comparable idle-transfer subset. This evidence points to the interval to optimize. It cannot identify a CPU routine as the entire cause.
+
+Use just PP, with the same clock and logging checks but before weighting to SP. Of 2,380 unique first-admission matches with decoder known on PP0, 1,049 span at least one whole second between leaving bootstrap and first scheduling. Use only the interior of both timestamp estimates. The recompute diagnostic needs 4,096 fresh tokens, so many short requests have no such record. Group by the D that logged the offer. These requests already have an assigned destination and are still waiting to launch on P. Their logged presence estimates how much of the transfer queue may have no data ready. The per-room Python execution path is unobserved.
+
+| Running rows | PP worker-seconds | Mean transfers | Waiting for PP0 | Of those, ≥64K fresh | Waiting / transfers | Mean wait ms after speculation |
+|---|---:|---:|---:|---:|---:|---:|
+| 1–3 | 291 | 21.20 | 12.78 | 2.44 | 60.3% | 2.570 |
+| 6–10 | 94 | 13.09 | 5.41 | 0.98 | 41.4% | 0.319 |
+| 1–12 | 511 | 18.44 | 10.26 | 1.95 | 55.6% | 1.608 |
+
+**Direct KV transfers and draft outliers.** Among 655,843 PP8 draft steps 18,754 (2.86%) took over 4 ms on TC0. The corresponding SP+EP counts were 3,804 of 721,503 (0.527%). Times on slow steps summed to 154.03 and 36.96 s across workers. Of these, 31.05 and 1.29 s overlap a prior target running on at least one rank. In 118 complete PP worker minutes the direct P→D counters show 1,229,040 pages, 45,267 calls, 11,190 rooms and zero local restores. The lower and upper halves by pages averaged 6,670 vs 14,161 pages and 91 vs 98 rooms per minute. Draft outliers rose from 1.97% to 3.85%. The page count and transfer call count correlate at 0.989. Neither that association nor a slow draft proves which copy, synchronization or kernel caused the delay. These counters are separate from writing victim prefixes to decoder DRAM.
+
+### Reproduction
+
+Use [rank_landing.py](repro/pp-handoff/perreq/rank_landing.py) with `--seconds 3600 --save DIR` on the two CC80 clients, or 900 for a short PP run. Use the original AGG JSON with [unified_ranks29.py](repro/pp-handoff/perreq/unified_ranks29.py) and save as `peer.unified.rank29.npy`. Use the first_track.py event arrays and load_programs.py one-second tables described above. For a worker name W the three inputs in DIR are W.rank29.npy, cmp-W.events.gz and cmp-W.avg29. Run from DIR with the paths below. Use a fresh cache directory whenever inputs change.
+
+```sh
+p=ex29-ppf80-1
+s=ex29-spepf80-1
+python "$PERREQ/rank_cycle29.py" peer.unified "$p.decode,$p.decode2"
+python "$PERREQ/rank_cycle29.py" "$s.decode,$s.decode2" "$p.decode,$p.decode2" --window 49103 52322
+python "$PERREQ/rank_queue29.py" "$s.decode" "$S0" "$s.decode2" "$S1" "$p.decode" "$P0" "$p.decode2" "$P1" --window 49103 52322
+python "$PERREQ/prelaunch_queue29.py" "$p" "$STRICT" "$P0" "$P1" --window 49103 52322
+```
+
+Set PERREQ to the directory containing [rank_cycle29.py](repro/pp-handoff/perreq/rank_cycle29.py), [rank_queue29.py](repro/pp-handoff/perreq/rank_queue29.py) and [prelaunch_queue29.py](repro/pp-handoff/perreq/prelaunch_queue29.py). S0, S1, P0, P1 are gzip worker logs with TP0 decode records. STRICT holds the complete rank-zero event records and recomputation joins from the preceding section. The four filtered logs used here agree with the full-log observation counts for all 14,028 worker-seconds in the one-second tables.
+
+### How much must change to reach the single-host rates?
+
+Use [forward_budget29.py](repro/pp-handoff/perreq/forward_budget29.py) with the PP80 step prefix, PP client export, 12, 3627.21, unified client export, 4 and 3622.11651. The **fixed-work calculation** asks how quickly PP would have to complete those exact 11,344 turns to reach each external rate. It assumes unchanged input and output volumes, 12 effective chips, and one PP0. It does not model how concurrency, client think time, acceptance or cache hit rates react to a change.
+
+| Target tok/s/chip | PP time budget | Required reduction | PP0 service cut if gaps fixed | Service cut if gaps with work disappear | Service cut if all gaps and boundary time disappear |
+|---|---:|---:|---:|---:|---:|
+| 313.125 output | 3,173.48 s | 453.73 s | 16.06% | 0.06% | 0% |
+| 50,933.76 total | 2,488.47 s | 1,138.74 s | 40.30% | 24.30% | 11.93% |
+
+The PP0 interval covers 2,825.675 s in forward programs plus 800.902 s between them, with 0.633 s outside the consecutive-step accounting. Of the gaps, 452.099 s have queued or pending work at a boundary. Such work can be blocked. The last two columns deliberately give perfect scheduling more credit than it could realistically achieve. A total-throughput win at this request mix therefore needs fewer or faster PP0 forwards as well as better scheduling.
+
+PP0 processed 82.810M scheduled tokens over those 16,349 steps. The 4,590 steps with at most 2,048 tokens accounted for 6.308M scheduled tokens and 443.62 s. The 3,017 full 8,192-token steps accounted for 24.715M and 526.34 s. Time per scheduled token was 70.33 vs 21.30 µs. Prefix length, per-step fixed costs, input padding and host traffic differ. The service numbers include repeated work and boundaries and therefore differ from the client count of fresh input. Replacing every small step with a full one is not a valid projection.

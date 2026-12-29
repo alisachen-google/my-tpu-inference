@@ -13,7 +13,6 @@ from pathlib import Path
 from statistics import mean, median
 
 from target_mix import extract
-
 from turn_eviction import events, routes
 from vacancy29 import ledger, recover
 
@@ -23,7 +22,7 @@ def admissions(path):
     seen = set()
     with path.open() as lines:
         for line in lines:
-            pos, time, stage, _, rid, prompt, prefix, left, wait, loaded = line.split()
+            pos, time, stage, _, rid, prompt, _prefix, left, wait, loaded = line.split()
             if stage != "0" or rid in seen:
                 continue
             seen.add(rid)
@@ -33,7 +32,7 @@ def admissions(path):
     return table
 
 
-def report(name, root):
+def join_diagnostics(name, root):
     path = root / (name + ".r28")
     folder = root / "ex29-final-events" / name
     turns, _ = extract(path)
@@ -53,7 +52,7 @@ def report(name, root):
         boot = r["bootstrap"]["time"] % 86400
         cut = r["admit"]["time"] % 86400
         for record in first[q.prompt, q.new]:
-            pos, t, w, loaded = record
+            pos, t, w, _loaded = record
             if not q.start % 86400 - 1 <= t <= (q.start + q.ttft) % 86400:
                 continue
             if not boot <= t <= cut:
@@ -62,6 +61,11 @@ def report(name, root):
                 continue
             join[k].append(record)
             degrees[pos] += 1
+    return turns, table, join, degrees
+
+
+def report(name, root):
+    turns, table, join, degrees = join_diagnostics(name, root)
     groups = defaultdict(list)
     for k, q in turns.items():
         if q.new < 4096:
@@ -71,7 +75,7 @@ def report(name, root):
             groups["miss-" + group].append((q.new, q.ttft))
             continue
         _, room = table[q.start]
-        pos, t, w, loaded = join[k][0]
+        _pos, _t, w, loaded = join[k][0]
         boot = min(q.start + q.ttft, max(q.start, room["bootstrap"]["time"] + 0.5))
         before = boot - q.start
         # Clipping isn't applied to the remainder. Subsecond rounding can

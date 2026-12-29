@@ -2,7 +2,7 @@
 
 The table links to the measured impact or validation status in each managed draft. The PR body includes the test setup and caveats. A comment can describe an early gate such as CPU behavior, an inactive treatment or an inconclusive pilot. See [static results](PP8_STATIC_RESULTS.md) and [end-to-end diagnostic comparisons](PP8_AGG_DEC29.md) for interpretation.
 
-Checked the head revision, draft state, ownership and comment links on Dec 29 at 15:35 UTC through #48, then #49 at 16:33 UTC. The first three drafts are upstream. The remaining drafts are on the fork.
+Checked the head revision, draft state, ownership and comment links on Dec 29 at 15:35 UTC through #48, then #48–51 at 17:34 UTC. The first three drafts are upstream. The remaining drafts are on the fork.
 
 | PR | Change | Conversation |
 |---|---|---|
@@ -48,5 +48,7 @@ Checked the head revision, draft state, ownership and comment links on Dec 29 at
 | [#45](https://github.com/alisachen-google/sglang-torchtpu/pull/45) | MiniLB — account for cold prefix cost before moving a decode session | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/45#issuecomment-8185347600) · [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/45#issuecomment-8186047581) · [Report 3](https://github.com/alisachen-google/sglang-torchtpu/pull/45#issuecomment-8189099232) |
 | [#46](https://github.com/alisachen-google/sglang-torchtpu/pull/46) | Account for write-back pages when admitting concurrent PP recalls | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/46#issuecomment-8186933140) · [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/46#issuecomment-8190146062) |
 | [#47](https://github.com/alisachen-google/sglang-torchtpu/pull/47) | Account for prefix transfers when moving a recent decode session | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/47#issuecomment-8189582865) |
-| [#48](https://github.com/alisachen-google/sglang-torchtpu/pull/48) | Optionally refresh long resumable offers in the decode stage cache | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/48#issuecomment-8190654804) |
+| [#48](https://github.com/alisachen-google/sglang-torchtpu/pull/48) | Optionally refresh long resumable offers in the decode stage cache | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/48#issuecomment-8190654804), [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/48#issuecomment-8193483827) |
 | [#49](https://github.com/alisachen-google/sglang-torchtpu/pull/49) | Transfer FP8 DFlash KV from a pipeline producer to one head per decoder rank | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/49#issuecomment-8192385209) |
+| [#50](https://github.com/alisachen-google/sglang-torchtpu/pull/50) | Vote on a host-resident victim alongside a PP push release | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/50#issuecomment-8193378837) |
+| [#51](https://github.com/alisachen-google/sglang-torchtpu/pull/51) | Skip idle PP receive work while polling every native update | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/51#issuecomment-8194076075) |

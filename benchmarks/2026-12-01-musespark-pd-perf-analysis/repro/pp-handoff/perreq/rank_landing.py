@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import orjson
+
 from landing_tail import COUNTERS
 
 
@@ -214,7 +215,7 @@ def summarize(label, stats, windows):
     n, k, total, early, previous, shared, tail = np.sum(stats, axis=0)
     print(
         label,
-        "steps slow % seconds before_last_start prev_count prev_target_overlap excess_over_4ms",
+        "steps slow % seconds capped_start_spread prev_count prev_target_overlap excess_over_4ms",
         n,
         k,
         round(k * 100 / n, 3),
@@ -252,11 +253,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("names", nargs="+")
     parser.add_argument("--seconds", type=int, required=True)
+    parser.add_argument(
+        "--save", type=Path, help="Existing directory for per-worker rank intervals"
+    )
     args = parser.parse_args()
     for name in args.names:
         stats = []
         windows = []
         for role, a, b, cube, valid in extract(name, args.seconds):
+            if args.save:
+                with (args.save / f"{name}.{role}.rank29.npy").open("xb") as out:
+                    np.save(out, cube)
             counts, rows = lane_stats(name, role, a, b, cube, valid)
             summarize(name + " " + role, [counts], rows)
             stats.append(counts)
