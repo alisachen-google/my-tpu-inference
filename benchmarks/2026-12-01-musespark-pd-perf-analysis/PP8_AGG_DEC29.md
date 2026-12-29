@@ -311,3 +311,24 @@ The 824 local forwards in the timed window match the TP0 prefill count on each D
 | One or more local calls, all row counts | 817 | 206.03 | 182.43 | 185.38 |
 
 As an independent reference, the earlier pure P/D j-f9d7e527-1b27-4235-932b measured 29,085.76 total and 240.69 output tokens/s/chip and P90 256.17. There is no clock overlap. It also differs in preallocation timing, source and compilation. On the 3,215 common rated turns mean concurrent streams over each turn averaged 10.42 and 10.98 respectively for pure and hybrid, with P90 256.09 and 225.21. On clean six-row cycles with at least two six-row samples in the second, weighting by smaller count in each 262,144-token full-context band gives 114,811 effective cycles. Average main intervals were 9.577 and 9.614 ms, draft 0.606 and 0.620 ms and total 10.656 and 10.818 ms. Avoid inferring a hybrid treatment effect. The observed interruption cost favors limiting local execution to idle workers, or using a separate path that can run without blocking current streams.
+
+### Waits inside the PP handoff trace
+
+In the 76-client hour, the P side of Perfetto has 3,114.37 aggregate device seconds attributed to tt_jit_mul. The _to_wire and _from_wire methods in pp_buffered.py materialize a reshaped tensor by multiplying by one, ensuring safe ownership and layout. This interval can include time waiting on the tensor.
+
+[wire_intervals29.py](repro/pp-handoff/perreq/wire_intervals29.py) checks for two outgoing operations after a forward and two incoming operations before the next one, with only the relevant pair at either end of the pipeline. All timed intervals had the expected counts. The sum over stages for the West8 76-client trace splits into 67.58 seconds outbound and 3,047.16 inbound. The PJRT begin estimate uses the later of enqueue and preceding completion. Upstream forward completion is an observable dependency boundary. These durations overlap across stages and the measures can include dependency and communication time.
+
+| Profile | Receive interval, s | Before upstream completion, s | Fraction |
+|---|---:|---:|---:|
+| West8 CC76 | 3,047.16 | 2,794.35 | 91.7% |
+| West8 CC80 | 2,450.71 | 2,184.18 | 89.1% |
+| Exos CC80 | 731.35 | 659.95 | 90.2% |
+| Exos CC52 | 921.72 | 869.99 | 94.4% |
+
+On PP7 in the first row 709.49 of 745.72 seconds coincide with unfinished upstream work. Looking only after the previous local forward and the preceding stage both completed leaves 171.06 seconds before the current forward starts. The current forward was enqueued after both completions in intervals accounting for 103.24 of those seconds. The smaller residual also contains queueing and handoff. Removing the multiplication could not recover the entire bar.
+
+### Verification widths at 52 clients
+
+The Exos width-four pilot j-23072f99-7bfc-44fd-a831 finished 1,354/1,354 timed requests in 923.72 seconds with 16,785.20 total and 110.76 output tokens/s/chip, mean TTFT 13.36 s and P90 374.84. Compare independently with the earlier width-eight run j-ab6e133b-0b6a-4267-8d05 above, which had 17,900.95 total and P90 459.80. There was no shared timed window. The simulated accepted lengths were 3.06 and 4.05 respectively. Each uses its BF16 draft, 1P2D on 12 chips, and two rows per decoder.
+
+[paired_streams.py](repro/pp-handoff/perreq/paired_streams.py) finds 1,230 shared turns with positive spans. Their P90 was 375.56 at four and 459.49 at eight. Of these, 1,066 had similar stream counts. For these P90 was 374.23 and 459.07. Width eight had 100 one-read completions vs 29 for four. [paired_recency.py](repro/pp-handoff/perreq/paired_recency.py) matches 1,338 turns including short answers and finds 5,486 vs 5,445 mean fresh tokens, 14 long misses on either side and 13.39 vs 10.89 s mean TTFT. This supports a wider verification pilot with a larger cap for the high-interactivity region. Both profiles remain untagged.

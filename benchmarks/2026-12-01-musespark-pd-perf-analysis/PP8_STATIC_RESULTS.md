@@ -569,3 +569,7 @@ The control produced 37,902 tokens in pass three vs 5,751. With that entire pass
 | Spans below 10 ms / 120 | 69 | 75 |
 
 The three caps produced a large difference in generated tokens (124,539 vs 28,097). The repeat score difference was +1.11 percentage points, paired bootstrap interval [−1.67, +4.17]. Both scored 129/144 cold with zero request errors. Excluding repeat phases with caps in either arm left two phases with 4,182.13 vs 4,083.84 total tokens/s/chip, 246 vs 241 correct of 288. No optimization effect can be inferred. [Fix and regression checks](https://github.com/alisachen-google/sglang-torchtpu/pull/42#issuecomment-8183536453) reproduce four failures before the fix and eight passing order tests and seven passing subtests after the fix.
+
+### Dec 29 second lossless stage compression test
+
+[Draft #26](https://github.com/alisachen-google/sglang-torchtpu/pull/26#issuecomment-8183757490). Default-site compressed treatment only. All eight ranks recorded 277 pages in the first restore. At the 8,192-page checkpoint, the encoded size was 83.575–84.366% of logical bytes. Each rank reported 15 raw pages. PP0 counted one late recall of 70,912 tokens with 614 ms landing time and 28 filtered offers. Cold 4,480.59 total tokens/s/chip and 123/144. Repeats 7,922.42 total, 16.24 generated, P90 297.53, TTFT 27.52 s and 620/720, zero truncations and zero errors. The raw control has not completed. No throughput or quality gain inferred.
