@@ -463,3 +463,18 @@ Paired PP8 prefill and TP8 decode, eight effective chips per arm, 24 long docume
 Total throughput rose 13.88% in the five repeat rounds while output throughput fell 28.51% and P90 fell 5.65%. Long capped generations landed in different rounds. Excluding any round with a cap on either side left 48 paired turns. On those, total throughput changed from 5,317.68 to 5,253.86 (−1.20%), output from 9.69 to 9.07 (−6.40%) and P90 from 315.96 to 286.50 (−9.32%). This sensitivity check covers a smaller workload mix.
 
 Perfetto recorded eight tracks on each worker. PP stage zero spent 36.0% vs 40.9% of repeat time in forward execution. Only the treatment consumed a remote recall, with 277 pages verified at each stage. Across all rounds, 73/144 answers and 31/144 exact outputs matched. The paired document bootstrap 95% interval for the +1.97 percentage point field difference was [0.00, +4.05]. Exact equivalence remains unproven. Keep this option for measuring stream arrival consistently. This pair gives no robust evidence for a speed gain.
+
+### Dec 29 07:49 UTC. Port allocation and early cold recalls
+
+West8. 1P1D PP8 against TP8. Same baseline cf80076d55 for each pair, 8 chips per run. 24 documents for six rounds with 196,608 context, 1M device capacity and 12 GiB host per prefill rank. Decode 6+75 GiB per rank. Cap six, shipped BF16 real draft. Each run completed all 144 client requests with no request errors. The following rows are within-pair aggregates over the five reuse rounds.
+
+| Setting | Total / chip | Output / chip | Client P90 | Mean TTFT s | Fields / 720 | First-to-last output under 10ms / 120 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Port control | 5,504.30 | 12.31 | 645.03 | 34.45 | 610 | 80 |
+| [#37](https://github.com/alisachen-google/sglang-torchtpu/pull/37#issuecomment-8178554743) 6b94b95ba7 | 5,249.04 | 9.57 | 345.32 | 35.20 | 610 | 67 |
+| Cold control | 5,216.46 | 20.06 | 414.35 | 35.53 | 617 | 74 |
+| [#38](https://github.com/alisachen-google/sglang-torchtpu/pull/38#issuecomment-8178554899) 9ba6daf623 | 4,960.80 | 8.80 | 572.43 | 37.89 | 612 | 71 |
+
+* #37. 17 distinct P and 25 distinct D control ports. No transfer deadline on either side. 10 completed reads each, stage-zero native landing mean 863 vs 625 ms and late recalls two vs zero. Decision to admission rose from 19.3 to 31.8 s. PP0 repeat forward share 40.79% vs 42.46%. Verified 5,087–5,183 and 4,274–4,354 pages on eight stages. Field totals 738 vs 737/864, paired 95% document bootstrap interval −2.66 to +2.08 points. 82/144 matching answers, 28/144 exact outputs. No evidence of faster service. The reliability effect needs the original fault.
+* #38. Four early pulls per stage. 9 vs 10 total successful reads (3,752–3,824 vs 4,517–4,597 verified pages), 729,344 vs 1,064,960 tokens consumed at admission. Mean PP0 evaluation to decision 3.33 vs 0.70 s, decision to completion 4.33 vs 6.30 s and decision to admission 26.89 vs 29.20 s. Whole-second timing across different requests. PP0 repeat forward share 41.05% vs 41.64%. A baseline reply hit the cap in round three. Removing that round leaves 96 repeat turns each with total −14.63%, output −16.20%, TTFT +10.60% and client P90 +33.71%. For 15 uncapped pairs with both output spans at least 100 ms, P90 326 vs 416. At 250 ms only eight pairs remain and P90 changes direction, 312 vs 292. All-round field totals 746 vs 740/864, interval −2.55 to +1.39 points. 84/144 matching answers, 30/144 exact outputs. Keep the standard start.
+* Both tests had no page mismatches. The verification does not imply answer equivalence. Delivery buffering makes the static client rate especially sensitive to the output distribution.
