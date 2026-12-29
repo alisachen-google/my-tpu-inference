@@ -20241,3 +20241,12 @@ Matched the twelve PP96 losses to the first PP0 recompute diagnostic per unique 
 **Before e29-68-1**. Both existing Exos arms advanced through weight loading into compilation. Add 40 chips to the 24 requested. b541bcecd9, PP 3adf07f62c checked against #3020 105addf06d. Compare PP and SP+EP at cap six and 68 clients with 1P:2D. An additional PP 1P:3D tests whether the third decoder buys P90 near 250 without diluting output per chip more than 10%. Compare within Exos, verify transfer and decode metrics and time alignment. Short 600 s screens with one warmup per client. Exclude errors, missing KV evidence or malformed profiles. No production tags.
 
 **Before booked NAP checks**. Two accepted 64-chip windows. First check access on each booked namespace because the previous book could not read the model. If confirmed, run one PP and SP+EP pair at each of 80 and 96, both with decoder cap 14, same b541bcecd9 and resolved P and D profiles as f28-80-1. 900 s screening, 1P:2D, four 16-chip allocations, twelve serving chips each. Reject the high-concurrency hypothesis if large prefix losses do not recur and completion rates improve without P90 loss. Assess tails on common turns. No granted permissions, production tags or use of rejected bookings.
+
+At 01:27 UTC the three Exos jobs passed render and ownership checks. In total 64 chips requested on this site including the earlier pair. West8 also admitted the queued submission attempt for the previously planned single static screen. Its CDK queue time is separate from its measurement.
+
+* e29-pp68-2 j-63f8497a-18ae-421b-b916 (12)
+* e29-spep68-2 j-f77e1fdb-f106-4a57-8314 (12)
+* e29-pp68-3 j-9403d19b-8bd3-4949-9780 (16)
+* s28-tile-2 j-19c4a51c-f2a9-444e-8254 (West8, 8)
+
+Verified archive and release of s28-pbef-2 j-b046be87-a413-4fdc-919a. Wait for the paired test. Both NAP bookings have their job sets rendered and checked against f28 on both roles. At opening time, wait for an active unused queue, run one zero-TPU access probe on the normal default workload identity, check both config files and access to a new log folder. Fail closed if missing. Only after a verified success submit the corresponding four jobs. No access change.
