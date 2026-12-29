@@ -105,6 +105,9 @@ for i in range(ND):
     if not mine: continue
     newp = sum(I(sp[s][1], 'new_pages') for s in mine); reu = sum(I(sp[s][1], 'reused_pages') for s in mine)
     cap = max(I(sp[s][1], 'capacity_pages') for s in mine); used = [I(sp[s][1], 'used_pages') for s in mine]
+    if cap <= 0:
+        print(f'  decode {i+1} reported no positive stage capacity, so turnover is unavailable')
+        continue
     print('  decode %d: store capacity %d pages = %.2fM tokens; used p50 %d max %d (over capacity: %d)' % (i + 1, cap, cap * PG / 1e6, sorted(used)[len(used) // 2], max(used), sum(1 for u in used if u > cap)))
     print('  decode %d: pages written new %d (%.1fM tokens), already there %d (%.1fM): the store turns over %.1f times in the phase, once every %.0f s' % (i + 1, newp, newp * PG / 1e6, reu, reu * PG / 1e6, newp / cap, (B - A) * cap / max(1, newp)))
 # ---------- 2. store life of an entry: pushed (new pages) -> evicted

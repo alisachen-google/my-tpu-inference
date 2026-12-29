@@ -39,7 +39,7 @@ def report(names):
     config = set()
     arms = {}
     for name in names:
-        match = re.fullmatch(r'f27-(?:pp|spep)(40|80|96)-[0-9]+', name)
+        match = re.fullmatch(r'(?:f27|f28|f29)-(?:pp|spep)(36|40|56|64|68|72|76|80|96)-[0-9]+', name)
         if not match:
             raise ValueError(name)
         row, = [r for r in ledger if r[0] == name]
@@ -54,7 +54,18 @@ def report(names):
     if len(config) != 1:
         raise ValueError('different clusters, serving revisions or lane counts')
     cluster, revision, lanes = config.pop()
-    chips = 8 if lanes == '40' else 12
+    # Use the serving chip count recorded for each full run.
+    chip_counts = set()
+    for name in names:
+        path = Path('stall', name + '.digest.json')
+        digest = json.loads(path.read_text())
+        summary = json.loads(Path('stall', name + '.summary.json').read_text())
+        rate = summary['request_metrics']['throughput']['total']['tokens_per_second']
+        count = rate / digest['tpc']
+        if abs(round(count) - count) > 0.001 or round(count) not in (8, 12, 16):
+            raise ValueError(f'Check serving denominator for {name}')
+        chip_counts.add(round(count))
+    chips, = chip_counts
     starts = [min(r[0] for r in rows) for rows in arms.values()]
     start, end = max(starts), min(starts) + 3600 * 10**9
     if end <= start:
