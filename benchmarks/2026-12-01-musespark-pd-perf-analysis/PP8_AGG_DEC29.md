@@ -475,3 +475,28 @@ Apply the same paired_cycles.py analysis to each PP arm and j-65c7a86f-a81f-4654
 | Exos pilot PP80 v3 | 10 | 8.50 | 1.679 / 1.728 | 10.431 / 10.730 | 0.915 / 0.708 | 11.671 / 11.681 |
 
 For PP88 the 1.980 ms excess decomposes into main 1.592, draft 0.258, spec 0.091, other −0.077 and gaps 0.116 ms. Keeping prefill interruptions raises the unified average from 10.994 to 12.054 ms. For the v3 pilot, the continuous cycle difference is −0.010 ms. Varying the token bin width to 131,072 and 524,288 changes this to −0.087 and +0.088 ms. The BF16 draft on PP is approximately 0.21 ms slower in all three. A [common comparison across all four arms](repro/pp-handoff/perreq/matched_target29.py) retains just three seconds of weight at the default bin width and five with a minimum of one load sample. The initial evidence supports collecting longer v3 traces. It is inadequate to claim kernel parity or infer a throughput effect from the small residual gap.
+
+### Is there still value in reserving space for outgoing KV?
+
+[PP0 trace screen](repro/pp-handoff/perreq/pin_replay29.py), including warmup. At each pull, replay only its immediate eligibility. Count tracked tokens discarded beyond the stored prefix in a contiguous group of eviction events within two seconds of the pull's timestamp rounded down to seconds. A trigger identifies an opportunity to defer that pull. It does not establish causation, reuse or the outcome after reordering. Stop before the first inconsistency in writer sequence, count or pinned length. This stops the O control at 08:36:16 and H at 06:33:28 UTC.
+
+| Trigger | A/B/I/O identical CC80 controls, pulls | Adjacent tokens | C/D/H/J/K/R/V other pilots, pulls | Adjacent tokens |
+|---|---:|---:|---:|---:|
+| All admissions | 542 | 4,941,568 | 930 | 3,963,136 |
+| Concurrent reads over one context | 70 | 3,627,776 | 92 | 3,286,784 |
+| Same, four pending writes (#41) | 5 | 1,824,768 | 22 | 2,221,824 |
+| Concurrent reads plus pending writes over one context, at least one writer (#46) | 36 | 3,720,704 | 74 | 3,545,856 |
+
+[Trace back from each large reuse difference](repro/pp-handoff/perreq/push_reuse29.py) in the four controls. On timed turns with the same predecessor, same output length and prompt length within 256 tokens, take the best cached length in another control as an optimistic reference. Exactly 53 observations differ by at least 65,536 tokens in that direction. The controls process 69,874,774 fresh tokens. Among the 53, 16 changed decoder. For 31 on the same D, the aligned branch from the previous prompt was observed being evicted once in the interval, with incomplete stored coverage. Seventeen of these had all four writes occupied, 1,968,384 extra fresh tokens and 34.17 s mean TTFT. All 17 evictions occurred before the first timed request.
+
+In this request-based check, use writer and pinned counts on the eviction itself. Seventeen of the 31 events immediately follow a pull. Seven fall under #41 with 589,568 extra fresh tokens. Seven additional observations fall under #46 with 1,361,664 extra fresh tokens (1.95% of all fresh input), six before the timed phase and one in it. Three follow a first pull or have no writer. Fourteen have no unambiguous adjacent pull. The best-of-three reference is optimistic and different ordering affects what can be reused. No speedup estimate follows.
+
+[CPU replay](repro/pp-handoff/perreq/replay_pins29.py) checks the second cost. With 2,352 pages reserved for four writes, read lengths 604/2,694/2,621/1,735, lag eight, and a synthetic 12-slot service time, reporting write completion at slot 24 reduces peak concurrent reads while writing from 3,298 to 604 pages. Both variants finish by slot 53. At slot 65 the peaks are 3,298 vs 2,694 and completion shifts from 77 to 94. In both cases the first reader keeps its original host allowance. The synthetic times have no direct conversion into TPU milliseconds.
+
+### Later CC96 and CC144 P/D diagnostics
+
+Junyan's j-2dd789ac-3b50-4451-ad39 at CC96 has 29,625.60 total, 246.50 output per chip, P90 251.19 and TTFT 13.64 s. Relative to j-12e7bf43-5d2f-4b6e-a043, it increased the sequence threshold to 2M, reduced the row cap to six and changed D host settings from 106/0.40 to 125/0.44. The runs have 3,266 shared turns of equal output length. The newer one used about 1.01M fewer fresh tokens on those turns.
+
+At CC144 j-b6ab41e1-1fe9-4678-98d8 uses 1P3D, cap six, local prefill guarded at four rows, P host settings 80/0.21 and D 106/0.40. It has 27,833.72 total, 256.83 output per chip, P90 263.91 and TTFT 20.61 s. On 3,670 turns with matching output length, it computed 7,400,239 fewer fresh input tokens than j-ab037b8a-0926-4503-9671. Among 3,658 turns rated in both, mean concurrent generation rose from 11.09 to 14.65 streams while P90 fell from 290.70 to 265.12. In 437 local prefill forwards, logs showed zero through three active streams and never four. The 427 interrupted target cycles averaged 434.45 ms including 240.68 ms local program time and 185.65 ms with an empty device queue. The latter can include idle time without a ready request. With six active rows and no local execution, balancing on 256K context bins gives 10.076 vs 9.861 ms per cycle over 50,922 weighted cycles. Draft was 0.608 ms in both. Increased row occupancy and less fresh work are the useful leads. Compare with a pure P/D arm at fixed P and D settings before attributing the gain to local prefill.
+
+All four observations above were short Exos diagnostics at different times with one incomplete record each. None qualifies for a dashboard promotion.

@@ -1,6 +1,6 @@
 """Measure local prefill interruptions in peer BF16/FP8 Muse traces.
 
-First TC0 only. Pass a name, UTC bounds in NAME.collect.txt and two
+First TC0 only. Pass a name, UTC bounds in NAME.collect.txt and two or three
 D logs. For speed cache each log from gzip -dc | LC_ALL=C grep -aF
 -e '0x0x0_TC0)Executables' -e ' TP0 ' to NAME.decode[2].tc in the
 --tracks directory. Match whole seconds of batch samples. Build-specific
@@ -102,7 +102,7 @@ def run(name, tracks, root):
     rows = []
     bins = defaultdict(list)
     files = sorted(tracks.glob(name + ".decode*.tc"))
-    assert len(files) == 2
+    assert len(files) in (2, 3)
     for file in files:
         parts, clean = read(name, file, lo, hi)
         rows.extend(parts)
