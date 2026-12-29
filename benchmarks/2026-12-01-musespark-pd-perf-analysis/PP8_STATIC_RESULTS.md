@@ -309,3 +309,20 @@ Cached input was 86.451% for every five-round run. Paired document bootstrap int
 **Page verification.** [Draft #29 validation](https://github.com/alisachen-google/sglang-torchtpu/pull/29#issuecomment-8172864106). Control verified 554 pages per stage, and 16–32 were unknown. Candidate verified 285–293 per stage and zero unknown. Zero reported mismatches. The candidate reported a late offer. A completed timely interior recall is still required.
 
 **Receipts.** v3 j-ed6dd81f-80b0-49bb-8f7b vs j-3bc4c516-5437-4c8e-a87b, 4d8cf0128f vs 8a90b3e413. Smaller tile on the second tree j-19c4a51c-f2a9-444e-8254 with SGLANG_TPU_MUSE_MK_DEV_BASE_STEP_MAX_ROWS=16. Fused draft j-4e98231e-9f52-4869-8360 vs j-f103b371-1cfc-446e-a9df on b541bcecd9. Interior check j-15d8ea6c-2157-4e5d-aeac vs j-7b2da53b-d567-4acc-8175, cbe05588e8 vs cc5a956412.
+
+### Verify eight at cap one with the v3 TP8 decode change
+
+Default cluster on December 29. s28-qebase-1 j-72a8a175-54b0-4a45-a357 (4d8cf0128f, 03:36:20–03:40:12 UTC) and s28-qenew-1 j-8f336411-1dd8-4b89-bbcb (8a90b3e413, 03:37:44–03:41:40 UTC). PP remains fixed. Both sides use the three fused paths and real acceptance with the shipped draft. The two measured reuse windows overlap for 77 seconds. No response hit the length cap. Each side answered all 864 fields.
+
+| Metric | Before | v3 decode |
+|---|---:|---:|
+| Cold total tokens/s/chip | 5,539.73 | 5,527.88 |
+| Cold P90 | 999.78 | 916.75 |
+| Reuse total tokens/s/chip | 12,461.12 | 12,172.63 |
+| Reuse output tokens/s/chip | 22.07 | 22.80 |
+| Reuse P90 | 603.82 | 636.79 |
+| Reuse mean TTFT in seconds | 17.69 | 18.06 |
+| Reuse cached input | 86.451% | 86.451% |
+| All correct fields | 742 | 732 |
+
+Reuse P90 improved 5.46% and output 3.31%, with total throughput down 2.32%. All-round paired accuracy difference −1.16 points, 95% interval −3.82 to +1.51, 61 of 144 matching extracted responses. Do not promote this result as a joint win or evidence of identical answers. Reuse PP0 first-device forwards took 155.8 → 152.9 ms each across 690 → 699 steps. Both sides recorded four pulls during reuse. Among single-row, no-copy decode steps with no separately marked extras and under 30 ms, 6,062 → 6,632 steps, target 5.128 → 4.876 ms, draft 1.201 → 1.203 ms, mean step 7.175 → 6.970 ms.
