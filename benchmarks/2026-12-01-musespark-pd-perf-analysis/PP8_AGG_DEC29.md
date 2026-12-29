@@ -419,3 +419,30 @@ The first Perfetto forward track per D was active for 86.87% and 91.41% on the c
 These additional Exos pilots are disaggregated and each has a missing response. No contemporaneous controls were available. At CC96, j-a669a499-d713-4967-bee4 vs j-12e7bf43-5d2f-4b6e-a043, reducing the decode aggregate sequence threshold from 2M to 1.15M at cap seven was accompanied by a drop from 30,528 to 27,964 total per chip, a P90 change from 241.88 to 249.41 and a TTFT increase from 12.43 to 14.48 s.
 
 At CC144 on 1P3D, j-ab037b8a-0926-4503-9671 vs j-cf3ce6ca-887f-40d0-a9d1, the P host allocation changed from 82 to 86 and SWA fraction from 0.33 to 0.22. FULL capacity went from 13.41M to 16.38M tokens and SWA from 2.20M to 1.54M. Total per chip went from 20,662 to 23,521, P90 from 290.66 to 273.06 and TTFT from 33.29 to 27.67 s. Fresh tokens per request fell from 8,431 to 7,287 while fresh tokens per second were 25,367 and 24,934. The newer run saved 3,057,532 fresh tokens across 3,462 shared turns. It saved 4,126,017 on 2,490 recent turns while spending an extra 1,156,793 on 267 older turns. Test the fraction alone at fixed bytes before changing the default.
+
+### West8 PP88 and the single-host target
+
+j-7f678a9c-8a87-4c28-8426 ran on b9836dfa27 at cap 12. It used the older D target, BF16 draft, simulated 3.06, 1P2D with 12 serving and 16 allocated chips. Timed 11:32:41–12:33:11 UTC including drain. All 12,579 timed requests completed. There were 11,808 rated client speeds, 769 single reads, 765 of which produced more than one token. Putting those 765 at either extreme gives 186.89 to 195.94 for interactivity. The SP+EP partner started too late for a same-time comparison. The single-host reference j-f3678411-667c-4393-a297 is also from another cluster and hour.
+
+| AgentX rates | Total / chip | Generated / chip | P90 | Requests/s/chip | Generating streams / chip | Output / stream s |
+|---|---:|---:|---:|---:|---:|---:|
+| PP88 | 38,153.59 | 305.81 | 195.27 | 0.2888 | 1.3277 | 230.33 |
+| Single host | 51,970.24 | 319.33 | 156.09 | 0.3152 | 1.7874 | 178.66 |
+
+Using single-host lengths for the rate term, 4,362 of the 13,817 gap comes from request rate. Another 3,676 comes from first-turn share, 263 from first-turn length and 5,516 from later-turn length. These terms depend on the order of substitution. Holding stream speed fixed, 16.64 concurrent streams on 12 chips would match generated throughput, up from 15.93 observed. More rows can slow down the same streams. Mean TTFT was 10.82 s and its P90 23.38 s. On 1,938 matched turns from 141 conversations with client rates, fresh tokens averaged 5,543 vs 3,974, TTFT 7.27 vs 14.44 s and P90 interactivity 198.76 vs 154.75. Prompt and generated lengths on those turns agreed to within one token on average.
+
+For 7,123 sampled D seconds, the mean was 8.614 active rows. In 814.3 s a row was available with a preallocation backlog and zero ready requests. In 710.8 of those seconds, 24 or more transfers were registered and fewer than 36 rows occupied. This includes requests waiting for P to finish. The 17,040 matched PP steps averaged 1,904 ms from entry to return, including 1,235 ms of service, 85 ms of initial wait, 470 ms while preceding work was busy, 92 ms to launch and 21 ms of other wait. These are elapsed times of pipelined work and overlap across batches.
+
+### Decode risk near 250 tokens per second
+
+[The screening script](repro/pp-handoff/perreq/row_risk29.py) reads observed decoder-seconds from the short Exos target swap above. At simulated 3.06, a mean cycle of 12.24 ms gives 250 tokens/s before client-side effects. This threshold is a diagnostic. It cannot predict a client percentile on its own. Use the second half of observed seconds by time.
+
+| Active rows about | Target | Worker s | Mean context M | Mean step ms | P90 step ms | Above 12.24 ms |
+|---|---|---:|---:|---:|---:|---:|
+| 8 | Old | 75 | 1.319 | 12.922 | 14.088 | 76.0% |
+| 8 | v3 | 69 | 1.210 | 10.958 | 12.107 | 8.7% |
+| 9 | v3 | 87 | 1.439 | 11.785 | 12.887 | 29.9% |
+| 10 | Old | 78 | 1.586 | 14.029 | 15.007 | 98.7% |
+| 10 | v3 | 57 | 1.589 | 12.421 | 13.671 | 56.1% |
+
+The sample sizes, launch times and context distributions differ. The sharp increase near nine streams motivates testing cap eight on v3. With the short v3 data, classifying slow seconds by row count gives an AUC of 0.910, active tokens 0.871 and active tokens plus 262,144 per active row 0.933. Treat this as exploratory. Test admission limits on live traffic and compare stalls and the full profile before drawing conclusions.
