@@ -2,7 +2,7 @@
 
 The table links to the measured impact or validation status in each managed draft. The PR body includes the test setup and caveats. A comment can describe an early gate such as CPU behavior, an inactive treatment or an inconclusive pilot. See [static results](PP8_STATIC_RESULTS.md) and [end-to-end diagnostic comparisons](PP8_AGG_DEC29.md) for interpretation.
 
-Checked the head revision, draft state, ownership and comment links on Dec 29 at 15:04 UTC. The first three drafts are upstream. The remaining drafts are on the fork.
+Checked the head revision, draft state, ownership and comment links on Dec 29 at 15:35 UTC. The first three drafts are upstream. The remaining drafts are on the fork.
 
 | PR | Change | Conversation |
 |---|---|---|
@@ -46,5 +46,6 @@ Checked the head revision, draft state, ownership and comment links on Dec 29 at
 | [#43](https://github.com/alisachen-google/sglang-torchtpu/pull/43) | Let PP decoders reuse evicted prefixes from a private HiCache window | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/43#issuecomment-8182718764) · [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/43#issuecomment-8182816072) · [Report 3](https://github.com/alisachen-google/sglang-torchtpu/pull/43#issuecomment-8185474905) |
 | [#44](https://github.com/alisachen-google/sglang-torchtpu/pull/44) | Account for per-stream work in disaggregated decode admission | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/44#issuecomment-8184434408) · [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/44#issuecomment-8188456848) |
 | [#45](https://github.com/alisachen-google/sglang-torchtpu/pull/45) | MiniLB — account for cold prefix cost before moving a decode session | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/45#issuecomment-8185347600) · [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/45#issuecomment-8186047581) · [Report 3](https://github.com/alisachen-google/sglang-torchtpu/pull/45#issuecomment-8189099232) |
-| [#46](https://github.com/alisachen-google/sglang-torchtpu/pull/46) | Account for write-back pages when admitting concurrent PP recalls | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/46#issuecomment-8186933140) |
+| [#46](https://github.com/alisachen-google/sglang-torchtpu/pull/46) | Account for write-back pages when admitting concurrent PP recalls | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/46#issuecomment-8186933140) · [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/46#issuecomment-8190146062) |
 | [#47](https://github.com/alisachen-google/sglang-torchtpu/pull/47) | Account for prefix transfers when moving a recent decode session | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/47#issuecomment-8189582865) |
+| [#48](https://github.com/alisachen-google/sglang-torchtpu/pull/48) | Optionally refresh long resumable offers in the decode stage cache | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/48#issuecomment-8190654804) |
