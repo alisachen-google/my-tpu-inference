@@ -200,3 +200,30 @@ In the CC76 runs, [decode_fences29.py](repro/pp-handoff/perreq/decode_fences29.p
 [Draft #42](https://github.com/alisachen-google/sglang-torchtpu/pull/42) tests hiding host admission work with the ongoing D step. It first registers the new forward with the KV fence and leaves transfer completion and polling cadence alone. Measure preallocation delay, late launches, P90, throughput and TTFT. Other causes of late forwards include loop processing, transfer arrivals and result retirement.
 
 I also compared the TP8 kernel in both peer jobs' archived sources against 476759ddb2. All eight Python files under decode/tp match the single-host 48-client job and later PP8 96-client job. Of 21 common modules, 20 match exactly. The backport retains one extra helper in packing.py. The prefill implementations still differ. This establishes source coverage for a D-only test, not equivalent schedules or device performance.
+
+### Six-row decode during transfers
+
+[step_parts29.py](repro/pp-handoff/perreq/step_parts29.py) takes the four triplets of the West8 CC76 comparison. Both arms use the same target and BF16 draft. Require at least 28 adjacent same-split cycles in each second. Within each subset match the context bucket and rounded mean number of requests on the transfer queue. Values are PP8 followed by SP+EP. Columns show means of worker seconds, weighted as in the CC76 comparison.
+
+| Mean transfers queued | Matched weight, s | Target ms | Draft ms | Full cycle ms | Cycles ≥12 ms |
+|---|---:|---:|---:|---:|---:|
+| Zero | 149 | 10.042 / 10.110 | 0.798 / 0.765 | 10.982 / 11.097 | 8.19% / 10.90% |
+| Positive | 814 | 10.003 / 9.909 | 0.913 / 0.788 | 11.132 / 10.969 | 10.61% / 6.76% |
+| At least four | 292 | 9.966 / 9.822 | 0.954 / 0.793 | 11.158 / 10.871 | 11.90% / 5.84% |
+
+A small positive queue can round to zero, so matching before splitting can change the total weight. Pending work can include requests waiting for P. Context estimates, admission timing and the current mix of requests can affect the relationship.
+
+[rank_landing.py](repro/pp-handoff/perreq/rank_landing.py) with --seconds 3600 examines all ranks of both D workers. Among 662,435 aligned PP8 draft steps, 8,517 (1.286%) took over 4 ms on the first trace rank. For SP+EP, 1,439 out of 681,722 (0.211%). The sum of the start spreads capped at each slow step duration was 27.65 vs 5.34 s across both D workers. Some ranks were still running the prior target. The overlap measure was 15.35 vs 0.58 s. These durations can overlap each other.
+
+For PP8 the landing counters in 118 complete worker minutes recorded 998,383 pages, 37,443 calls, 10,169 rooms and zero local restores. Splitting by pages into two equal groups, slow draft share rose from 0.843% to 1.762%, with average pages 5,512 vs 11,410. Page counts correlated with mean start skew (0.901) much more than room counts did (0.034). SP+EP lacks the same landing counters. This supports testing rank interference during large transfers. It does not measure the benefit of removing transfers or the fraction of the unified score gap that can be recovered.
+
+### High interactivity with two rows per D
+
+Exos, 1P2D, 12 chips, CC52, b9836dfa27, eight verification positions and simulated 4.05 acceptance. These short pilots have no dashboard tags.
+
+| Arm | Job | Timed UTC | Success / errors | Total per chip | Output per chip | P90 | TTFT s | Active streams |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| PP8 | j-ab6e133b-0b6a-4267-8d05 | 09:53:12–10:08:34 | 1,474 / 0 | 17,900.95 | 122.48 | 459.80 | 11.08 | 2.77 |
+| SP+EP | j-e05d03f3-9218-4bfc-8059 | 09:52:02–10:07:19 | 1,488 / 0 | 18,609.14 | 124.29 | 450.43 | 10.26 | 2.82 |
+
+PP totals were 3.81% lower despite a 2.08% higher headline P90. On 1,288 common measured turns P90 was 458.37 vs 453.05. There were 100 vs 42 multi-token responses with no positive span. Assigning extreme rates to those responses gives ranges of 426.84–462.20 vs 434.80–451.43. The ordering is uncertain. PP computed 210,052 fewer new tokens on 1,414 common timed turns. The normalized VR200 reference at 459.80 is about 28,000 tokens/s/chip. Compare a width-four control before attributing an advantage to the wider verification program.

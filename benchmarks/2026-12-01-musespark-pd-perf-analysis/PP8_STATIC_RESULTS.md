@@ -518,3 +518,22 @@ The real-generation check for [#39 at ec8cb44f2f](https://github.com/alisachen-g
 | Recalls / pages on all eight stages | 33 / 16,477 | 32 / 15,019 |
 
 No pressure wait recorded. Two candidate landings with four writers in the reconstructed event order. Excluding the two passes affected by output caps gives 374 vs 371 correct fields of 432, throughput −6.44%. All repeats give −13.92% total throughput and field difference −2.36 percentage points with paired interval −5.14 to +0.14. Only 57 of 120 repeat answers matched exactly. The candidate generated 40,403 vs 6,006 output tokens on the first repeat. For 71 common repeat requests with both read spans over 100 ms, P90 was 433.00 vs 476.47. No accuracy or performance promotion.
+
+### Dec 29 decoder-only TP8 v3 backport
+
+West8 j-1863c872-1477-451d-9e8a and j-0d540885-7552-4ef0-95ea on cf80076d55 and fa661c8afe. Same PP8, BF16 real acceptance, cap 14 and page verification. The backport follows the existing v3 work on the decode target. The draft is unchanged.
+
+| Five repeat passes | Reference | v3 target |
+|---|---:|---:|
+| Total per chip | 4,319.71 | 4,233.07 |
+| Output per chip | 8.23 | 7.88 |
+| P90 interactivity | 603.92 | 430.85 |
+| Mean TTFT s | 43.539 | 44.845 |
+| Correct fields of 720 | 604 | 608 |
+| Generated tokens | 30,346 | 29,652 |
+| Recall pulls / late | 27 / 4 | 23 / 2 |
+| Verified pages across ranks, range | 12,769–13,001 | 11,587–11,779 |
+
+All 144 answers on each side completed without truncation or page verification errors. 47 of 120 repeated answer sets were identical. The repeat field difference of +0.56 percentage points had a paired interval of −2.50 to +3.75. Including the first pass yields 731 vs 738 of 864. Accuracy equivalence remains open.
+
+Only 21 repeats had at least 100 ms of observed streaming on both sides. Their P90 was 363.24 vs 385.84. Over half of each arm's repeat spans were below 10 ms, so the headline P90 is unreliable. First-track target programs ran predominantly one row (7,838 of 8,998 vs 7,859 of 8,832), with median 4.274 vs 3.907 ms. Seven-row support on the reference was just 84 programs. The sparse static recipe cannot resolve the multi-row question. Total throughput fell 2.01%. Keep v3 experimental and require a loaded comparison.
