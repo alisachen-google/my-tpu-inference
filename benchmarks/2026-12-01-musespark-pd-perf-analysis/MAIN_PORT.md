@@ -20483,3 +20483,16 @@ NAP reservation r-cb3ad went active at 05:00. The CPU-only probe rcb3ad-io-d575 
 * Before West8 zstress29. In the prior P18 static gather control, most offers were filtered or held. A test of compressed page reads needs actual admitted recalls. The default site still has the P18 compression pair queued. This separate stress pair uses P12, 196,608 context for both roles, one million chip tokens on P, D6+75, 1P:1D with cap six and a fixed 24-document test in six rounds. Tree 5fc5091a5a adds interior checkpoint verification from #29 and the test-only fix above to f2a7924111. Its PP kernels match 1edb88c592. Rechecked #3020 at 105addf06d.
 * Compare s28-zbase-1 raw with s28-zfull-1 ratio 0.90 and 4,096 staging pages. Same real-acceptance BF16 draft and page verification on both. Verify compressed pages restored and consumed, byte mismatches, per-stage consistency, failures, pressure, correct fields, answer caps, throughput, P90 and TTFT. No multi-threaded codec or AgentX until real readback passes. Both dry renders verified.
 * Full 1P:1D high-throughput candidate f29-64-1 is conditional on the t29-64-1 pilot. The two 3,600 s dry manifests match the short controls except duration and identity. Test whether a single decoder with 14 slots can push output toward 319 tokens/s/chip with 64 clients. No claims from pilot points. If the decoder cannot fill or its P90 already falls below 156, first check that the workload mix and client coverage are comparable.
+
+### Dec 29 06:04 UTC — workload composition at the AGG target
+
+[Per-source decomposition](repro/pp-handoff/perreq/source_mix.py) takes two CHIPS,SECONDS,PROFILE arguments. Use 4,3613.16 for `j-f3678411-667c-4393-a297`, 12,3629.14 for `j-89b83116-a44b-480e-b89b`. Retain all successful turns, including missing speed readings. No identifiers are emitted.
+
+| Timed subset | AGG turns | PP turns | AGG tokens/turn | PP tokens/turn | AGG new/turn | PP new/turn |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| All | 4,556 | 12,569 | 164,861 | 134,254 | 4,570 | 5,486 |
+| 84 sources reached by both | 4,313 | 6,179 | 167,972 | 166,255 | 4,438 | 4,388 |
+| Sources only on one side | 243 | 6,390 | 109,653 | 103,309 | 6,914 | 6,548 |
+| Same turn and output length | 2,381 | 2,381 | 206,484 | 206,484 | 4,287 | 4,330 |
+
+The engines completed 0.3152 and 0.2886 requests per chip-second respectively. The new input rates were 1,440.74 and 1,583.34 and generated rates were 319.33 and 305.84. A shared source with many short child turns contributed 8 turns on AGG versus 1,176 on PP. This was also the most frequent source on contemporaneous SP+EP `j-5924958c-e822-4922-84ae`, with 1,177 turns. PP and SP+EP had 11,490 matched turns with equal output length, mean input plus output of 136,933 and 136,934, and 5,277 and 4,888 new tokens per turn. A common source does not ensure a common set of completed turns. No source reweighting enters any dashboard.
