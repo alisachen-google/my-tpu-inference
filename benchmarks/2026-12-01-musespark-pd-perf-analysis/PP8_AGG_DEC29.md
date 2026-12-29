@@ -930,3 +930,74 @@ python3 "$PERREQ/floor_replay29.py" ex29-ppf80-1 47520 495 --detail
 python3 "$PERREQ/floor_replay29.py" f27-pp80-1 51200 400
 python3 "$PERREQ/floor_replay29.py" f27-pp96-1 51200 400
 ```
+
+## Dec 29 • Where PP0 spends time on long contexts
+
+In the PP80 hour (j-baf83b2d-2e00-472c-a611) the slowest 2,048-token launches usually read very long prefixes. Their durations closely follow the attention work in the scheduler's startup calibration. This explains why the queue can remain long even while each step processes a small number of new tokens. The write and routing analysis below asks how often we could avoid that work in the first place.
+
+### Hold new work and row count fixed
+
+Use a single row and exactly 2,048 fresh tokens. The queue and pending counters are snapshots and can lag the actual request order. Use 524,288 prefix tokens as the deep-context cutoff.
+
+| Queue snapshot | Steps | Median prefix | Measured median, ms | Predicted median, ms | Median absolute error, ms | Deep steps | Deep / total program s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Queue positive, pending ≥65,536 | 870 | 583,808 | 231.80 | 231.81 | 0.71 | 724 | 174.26 / 195.38 |
+| Pending <65,536 | 403 | 53,504 | 58.85 | 55.98 | 1.97 | 14 | 3.52 / 28.90 |
+| Queue empty, pending ≥65,536 | 156 | 103,808 | 75.35 | 72.66 | 2.61 | 10 | 2.45 / 13.90 |
+
+The production calibration uses a fixed cost per bucket (37.9 ms here) plus a length-dependent term of 1.619e-7 ms times the sum of **n × (prefix + n/2)** over rows, where n is the current chunk. It was recorded before the benchmark. Across 16,225 steps with invariant attention work, measured PP0 service was 2,803.43 s and the model predicted 2,682.17 s, including 1,606.91 s in the length-dependent term. Correlation was 0.9933 across all these steps and 0.9983 for identifiable single rows. The slope describes work sensitive to prefix length. Direct kernel timing would require device profiles.
+
+The first filter transfers to three short pilots. Each comparison uses that pilot's calibration.
+
+| Pilot | Deep / eligible | Measured median, ms | Predicted median, ms |
+|---|---:|---:|---:|
+| ex29-ppa80-1 | 143 / 172 | 227.73 | 228.86 |
+| ex29-ppg80-1 | 107 / 139 | 223.14 | 225.32 |
+| ex29-ppmv96-1 | 123 / 150 | 228.24 | 229.79 |
+
+### How much of the difference to Junyan comes from a few visits?
+
+Match by trace turn and output length across the 80-client PP run and Junyan's 48-client single-host hour (j-65c7a86f-a81f-4654-99d2). Include turns without a generation-rate observation. The 2,495 common turns used 16,491,500 and 12,056,991 fresh tokens respectively. For the same PP slope on both sides, summing n × (prompt − n/2) with n equal to the fresh input per turn gives **451.88 vs 256.29 PP-equivalent attention seconds**. This comparison holds the attention cost function fixed. It does not measure the AGG kernel.
+
+Four visits account for **2,404,613 / 4,434,509 additional tokens (54.2%)** and **146.95 / 195.59 net additional modeled seconds (75.1%)**. Their 532 exclusive launches processed 1,652,500 tokens in 133.38 measured PP0 seconds. A further 83.54 seconds in mixed launches also served other requests.
+
+| Prompt | Fresh PP / AGG | PP / AGG TTFT, s | Extra modeled attention, s | Measured exclusive PP0, s |
+|---:|---:|---:|---:|---:|
+| 773,663 | 773,663 / 1,308 | 83.93 / 4.49 | 48.29 | 51.04 |
+| 736,877 | 736,877 / 620 | 72.88 / 5.52 | 43.88 | 40.89 |
+| 686,364 | 686,364 / 40,987 | 68.59 / 259.08 | 33.72 | 29.46 |
+| 644,372 | 250,644 / 20 | 48.92 / 7.78 | 21.06 | 12.00 |
+
+In particular, the third visit had lower PP TTFT despite much more recomputation. These profiles differ in concurrency, order, hour, failures and chip count. The small overlap also prevents extrapolating those percentages to all requests. PP0 service, end-to-end throughput and P90 interactivity require separate measurements.
+
+### When both policies matter
+
+For a 773,663-token return the original decoder stored 765,440 tokens at 14:16:01 UTC. It offered the prefix at 14:16:47 and lost it at 14:17:06. A move to the other D followed at 14:17:25. Effective load was 10,662,463 vs 8,459,326 or 1.2604×. PP lost 772,352 tokens at 14:19:54.786 and the next visit at 14:20:55 recomputed everything.
+
+Using the previous 766,839-token prompt and a 39.1 s interval, [#47](https://github.com/alisachen-google/sglang-torchtpu/pull/47#issuecomment-8195598156) on #45 would keep the original D. The following three samples all permit the same owner. Replaying the four decisions on each store policy gives the following final usable prefix.
+
+| Four placements | Original retention | [#48](https://github.com/alisachen-google/sglang-torchtpu/pull/48#issuecomment-8195598321) at 512 pages |
+|---|---:|---:|
+| Recorded D | 0 | 0 |
+| Prior D | 0 | 765,440 |
+
+With the reassigned queries placed first and last within each second, the only timed coverage change relative to #48 alone is on the last visit. This is a fixed-traffic replay. The other placements, pushes, loads, host hits and visit times stay fixed. A real change can shift all of them. Collect both usable recall and any new imbalance on D before adopting this combination.
+
+We also probed the opposite store on every eligible long return. Require the chosen D replay to match both logged lengths within a page. Require at least 65,536 additional tokens over current coverage at both ends of the observed second and apply the earlier strict return and projected loss checks. Fourteen visits had 2,678,528 potential additional tokens. All had a matching earlier write with no subsequent eviction attributed to that session on the other D. Branch attribution is imperfect. Eleven had moved on load 184–381 s after the prior dispatch. [#45](https://github.com/alisachen-google/sglang-torchtpu/pull/45#issuecomment-8195712786) would keep eight (1,550,080) and move three (330,496) with observed effective loads and approximate token counts. The remaining three were already sticky (797,952). The migration above is a separate case because the original D had also evicted its backup.
+
+### Reconstructing the rows
+
+[Row reconstruction](repro/pp-handoff/perreq/rowfit29.py) uses no measured execution times. Across 16,350 PP0 launches and 26,169 scheduled rows it anchors 2,452 large initial admissions on the eight-rank diagnostics and fits 8,894 short admissions to their first checkpoint. It requires a single unfinished row at most, continued first on the next pass, no mid-chunk cancellation or retraction, page-aligned cuts, and consistent new-token, prefix and host-hit totals. It starts without a partial and ends with 106,971 tokens remaining. In short pilots, isolated one-token passes with no checkpoint may account for a residual established from token balance.
+
+A dynamic program tracks each feasible combination of pass index, partial, unused short records and remaining isolated passes. The first fit allows a checkpoint from 20 steps before admission through 72 after and caps unfinished work by reported pending tokens. The second permits 24 steps before a stride crossing (131,072 tokens), otherwise one, and 96 steps after with no pending cap. Take the union of per-step placements. For exclusive attribution require an owner in every solution. Of 446 held-out repeated diagnostics, 446 agree with a feasible placement and 441 agree in full with every placement. Of 9,121 single-row launches 9,082 have an invariant prefix and 9,089 an invariant owner.
+
+With these extra assumptions the 61 strict same-D returns above occupy 1,305 exclusive steps, 7,958,123 scheduled tokens and 294.97 s, plus 215.69 s shared. The earlier 222.83 s bound used fewer assumptions. These totals refer to the same cohort and must not be added. Only part of that work could be avoided even with successful recalls.
+
+Use the same private inputs as the eviction and store replays. In the strict-rank directory use TREE at 865e509040, the router at 8affcbb67c and the NumPy analysis environment. The integrated stack at 7510f0bd77 passed 1,092 CPU tests, 359 subtests and 84 affinity tests, with six skips in the CPU suite. These checks do not establish live accuracy or speed.
+
+```sh
+export PYTHONPATH="$PERREQ:$ROUTER/sgl-model-gateway/bindings/python/src"
+python3 "$PERREQ/rowfit29.py" ex29-ppf80-1 "$BASE/stall/ex29-ppf80-1.prefill.gz"
+python3 "$PERREQ/top_cost29.py" ex29-ppf80-1 "$BASE/stall/ex29-ppf80-1.prefill.gz" peer-long48ex.r28 ex29-spepf80-1.r28
+python3 "$PERREQ/rehome_chain29.py"
+```
