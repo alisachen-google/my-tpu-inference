@@ -1170,3 +1170,80 @@ A different number of draft launches queued in AGG can follow directly from its 
 ### Controlled host-side changes
 
 [Draft #54](https://github.com/alisachen-google/sglang-torchtpu/pull/54#issuecomment-8197163606) isolates the three runtime dispatch settings used by the single-host recipe. [Draft #55](https://github.com/alisachen-google/sglang-torchtpu/pull/55#issuecomment-8197201279) adapts the result-copy affinity approach for the asynchronous decoder. The timing study predates both changes. Compare control, dispatch, dispatch with main-thread pinning and the same pinned configuration with a dedicated copy core. Verify actual installs, affinity masks, request outcomes and KV before extrapolating any service impact.
+
+## Dec 29 • An FP8 P/D comparison and the time before dispatch
+
+### Junyan's own fused disaggregated path
+
+Compare one measured hour per BF16 arm and the FP8 single-host hour already described, plus Junyan's 1P3D CC144 cap-six diagnostic j-64d68ea4-292c-4bf0-aaf0. The latter had 5,203 completions and one error, 28,810.81 total and 263.49 output tok/s/chip, P90 272.91. Its three decoder logs each contain eight scheduler pinning lines, eight Dynamo parameter installation messages and records of direct dispatch with the lean wrapper. The P/D profiles do not hold the number of workers, concurrency, host memory or graph scheduling fixed. Different split labels identify the same row counts on different workers. Validate that mapping separately on each worker before matching.
+
+Use the [same cycle boundaries](#what-happens-after-the-last-rank-arrives) on all eight ranks. The four-way match has **39 weighted decoder-seconds**, averaging 3.08 active rows and 0.72–0.74M estimated active tokens. Each column of time is in ms. Only main, draft and transitions add to the cycle. Submit is the host timestamp described above.
+
+| Configuration | Cycle | Main | Draft program | Transitions | Submit |
+|---|---:|---:|---:|---:|---:|
+| AGG FP8, j-65c7a86f-a81f-4654-99d2 | 7.210 | 6.062 | 0.519 | 0.629 | 4.311 |
+| PP8 FP8, j-64d68ea4-292c-4bf0-aaf0 | 7.809 | 6.159 | 0.519 | 1.130 | 5.501 |
+| PP8 BF16, j-baf83b2d-2e00-472c-a611 | 9.328 | 6.548 | 1.007 | 1.774 | 7.395 |
+| SP+EP BF16, j-7f726fcb-df16-492d-93a0 | 8.714 | 6.459 | 0.869 | 1.386 | 6.876 |
+
+The two FP8 draft programs take the same time to three decimal places. **0.501 of the 0.599 ms** extra cycle time lies between the traced programs. Of this, 0.499 ms is between the end of the fused draft and the next main-model launch. The BF16 paths do more waiting before the draft. These programs have different boundaries. In particular the BF16 paths also run separate speculative work.
+
+Adding four more FP8 P/D jobs narrows common support to 32 weighted decoder-seconds at 2.81 rows. AGG has 6.820 ms per cycle and 0.522 ms draft. Across the five FP8 P/D arms the cycle is 7.186–7.697 ms, main 5.682–5.697 ms, draft 0.508–0.518 ms and transitions 0.983–1.502 ms. The other four are j-b6ab41e1-1fe9-4678-98d8, j-2dd789ac-3b50-4451-ad39, j-12e7bf43-5d2f-4b6e-a043 and j-ab037b8a-0926-4503-9671. The first has local prefill interruptions. On TC0 its three workers ran 115, 153 and 169 local forwards within the export bounds. Removing affected cycles matters. All five jobs used the FP8 draft setting and the wrapper, direct call, graph attribute and scheduler pinning settings on D. This cross-hour sample supports isolating dispatch and transfer handling alongside draft cost. It cannot separate their causal effects.
+
+### Three P/D jobs on the same clock
+
+Restrict the first table's three P/D jobs to complete seconds from 13:56:22 through 14:16:49 UTC (seconds of day [50182, 51410)). All three use simulated acceptance 3.06. The clients had different concurrency, and the SP+EP and FP8 clients had errors. These measurements are diagnostic.
+
+| Running rows, weight | FP8 PP / BF16 PP / BF16 SP cycle | Main | Draft | Transitions | Mean transfers pending |
+|---|---:|---:|---:|---:|---:|
+| 1–3, 62 | 6.330 / 8.949 / 7.390 | 4.477 / 4.933 / 4.841 | 0.491 / 1.105 / 0.964 | 1.361 / 2.912 / 1.584 | 9.94 / 21.74 / 16.34 |
+| 4–6, 25 | 9.366 / 9.761 / 9.503 | 8.067 / 8.268 / 8.099 | 0.553 / 0.845 / 0.757 | 0.746 / 0.648 / 0.647 | 8.85 / 15.94 / 13.86 |
+| 1–6, 87 | 7.202 / 9.182 / 7.997 | 5.509 / 5.891 / 5.777 | 0.509 / 1.030 / 0.905 | 1.184 / 2.261 / 1.315 | 9.63 / 20.07 / 15.63 |
+
+Holding transfer depth in bins of four leaves only 12 weighted seconds across all three arms. Their cycle means are 7.940 / 8.430 / 8.362 ms on that different mix of 3.25 active rows. Do not interpret the change in the gap as an effect of adjusting a queue limit.
+
+### Earlier than PJRT scheduling
+
+For each BF16 cycle measure the interval from latest target end to latest start of the following draft. Clip the latest rank's **start scheduling** timestamp to this interval. The first part, in the table below, includes any outstanding commit, host work and dependencies before all ranks have reached submission. For an additional check, record the earliest scheduling timestamp across ranks relative to the current main model start. The spread ends at the last rank's scheduling start. The final column measures latest scheduling finish minus latest scheduling start. That duration can overlap the prior graph. The identity for clipped ranges is checked on each cycle.
+
+The following table goes back to the two BF16 runs at 1–3 rows over [49103, 52322) UTC. Values are SP+EP / PP in ms. Rounded transfer, queue and occupancy filters match the earlier [transfer-queue table](#why-a-busy-transfer-queue-can-coexist-with-few-running-requests).
+
+| Cumulative match | Weight | Cycle | Before all ranks reach draft scheduling | First scheduling | Spread | Scheduling tail |
+|---|---:|---:|---:|---:|---:|---:|
+| Rows and KV | 281 | 7.485 / 8.894 | 1.548 / 2.737 | 5.582 / 7.132 | 0.279 / 0.251 | 0.041 / 0.045 |
+| Add transfers in bins of four | 177 | 7.961 / 9.020 | 2.021 / 2.909 | 6.239 / 7.315 | 0.262 / 0.252 | 0.041 / 0.045 |
+| Replace bins by rounded transfers | 146 | 8.081 / 9.156 | 2.289 / 3.219 | 6.540 / 7.592 | 0.249 / 0.238 | 0.041 / 0.045 |
+| Add rounded preallocation queue | 102 | 7.707 / 8.560 | 2.058 / 2.764 | 6.093 / 6.979 | 0.268 / 0.240 | 0.041 / 0.045 |
+| Add preallocated fraction in five-point bands | 17 | 7.977 / 8.349 | 2.291 / 2.628 | 6.286 / 6.827 | 0.333 / 0.242 | 0.042 / 0.046 |
+
+On the 102-second comparison, the first rank reaches scheduling **0.886 ms later** on PP. Its spread is 0.028 ms shorter. The region to profile is ahead of the first draft submission. There is no evidence here for a dominant slow final rank or for spending the entire difference inside PJRT submission. At 6–10 rows matching just rows and KV the pre-submission portion is 0.393 / 0.350 ms over 53 weighted seconds. The high-load case gives much less opportunity to hide more work this way.
+
+For the [CC96 metadata pair](#dec-29--pp8-metadata-and-queue-measurements-at-96-clients), use [55772, 56658) for the client windows and the previously extracted 900-second rank arrays. At 1–3 rows and 93 weighted seconds, transfers average 11.92 vs 16.54, time before all ranks reach scheduling 2.721 vs 3.281 ms, and cycle 9.330 vs 9.929 ms. With transfer bins of four, only 35 seconds remain. Those times are 2.247 vs 2.250 and 8.614 vs 8.693 ms. The overall throughput gain from more metadata can coexist with slower lightly loaded cycles. A larger pool with fewer queue scans per forward is worth a separate test.
+
+### Reproducing the joins
+
+Use [fused_pd29.py](repro/pp-handoff/perreq/fused_pd29.py) and [host_phases29.py](repro/pp-handoff/perreq/host_phases29.py). In the order above the peer tags are aaf0, 98d8, ad39, hop and high. Place the raw exports as described in the script. Pass `--cache .` when creating the earlier rank_cycle29 and rank_queue29 tables and `--save` to pjrt_submission29.py. Use the AGG stub `real29b.unified` throughout. Then run the following from a new directory one level under its workspace with PERREQ on PYTHONPATH. BASE points to the directory above stall. Use local gzip logs only. No TPU credentials are required for these calculations.
+
+```sh
+python "$PERREQ/fused_pd29.py" --extract
+python - <<'PY'
+from fused_pd29 import show
+show(["sp", "pp"], (1, 3), (49103, 52322), trbin=4,
+     columns=["bs","nt","tr","wall","d_before_scheduling","d_first","d_skew","d_span"])
+show(["sp", "pp"], (6, 10), (49103, 52322),
+     columns=["main", "draft", "wall", "d_before_scheduling"])
+PY
+```
+
+### Decoder polling controls
+
+In the two BF16 hour-long runs the decoder checked for arrivals every iteration. PP uses pipeline transfers and a separate 60 GB stage store. SP+EP uses the non-pipeline Raiden path. Before an end-to-end comparison, measure the Python code in isolation. [raiden_interval29.py](repro/pp-handoff/perreq/raiden_interval29.py) builds a real scheduler polling gate, pipeline manager and receivers on a single CPU thread. Run from the serving repo with the CPU test dependencies and PYTHONPATH=python:. The dummy engine always returns empty completions. There is no host offload channel, real network or collective in this measurement. Polling frequency changes, while the receiver population stays fixed. The test asserts the number of polls and continued room liveness. Each cell is rank 0 / rank 1 in CPU µs per iteration at 22 rooms, half waiting and half accepted, median of nine samples after two warm-ups.
+
+| v3 revision | Every step | Every other step | Every fourth step |
+|---|---:|---:|---:|
+| Control c4a9818068 | 513.63 / 554.90 | 258.89 / 278.87 | 129.89 / 140.17 |
+| [#19](https://github.com/alisachen-google/sglang-torchtpu/pull/19#issuecomment-8198025131) 0f49f784a7 | 345.96 / 409.07 | 177.04 / 205.47 | 88.08 / 102.58 |
+| [#51](https://github.com/alisachen-google/sglang-torchtpu/pull/51#issuecomment-8198025266) 9668ab053b | 358.18 / 394.74 | 180.52 / 199.62 | 91.27 / 101.21 |
+| #51 + #19 bb8994ec82 | 300.86 / 327.50 | 151.89 / 165.65 | 76.39 / 84.00 |
+
+The control is 476759ddb2 plus the [#57](https://github.com/alisachen-google/sglang-torchtpu/pull/57#issuecomment-8197987804) recipe comparison, fixtures and tests. Serving code is identical. On the integration, interval two alone saves 0.255 / 0.276 ms in this probe. Applying both code changes with the original interval saves 0.213 / 0.227 ms. These are overlapping opportunities. The [public review measurement](https://github.com/alisachen-google/sglang-torchtpu/pull/57#issuecomment-8197987804) at cd8c523e37 used the same script on a different revision. The per-iteration reductions cannot be converted to a throughput or delay prediction. A skipped admission pass can leave work waiting, especially if a transfer completes during a long forward.

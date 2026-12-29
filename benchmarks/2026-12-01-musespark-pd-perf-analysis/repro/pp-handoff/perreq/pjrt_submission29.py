@@ -19,9 +19,11 @@ import re
 from array import array
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
 import numpy as np
+
 from rank_cycle29 import groups
 
 EXAMPLE = [
@@ -50,7 +52,7 @@ MARK = re.compile(
 )
 
 
-def parse(stub):
+def parse(stub, *, fused=False, capture_log=False):
     unified = stub.endswith(".unified")
     path = (
         Path("peer-cmp-real-server-raw.log.gz")
@@ -59,15 +61,29 @@ def parse(stub):
     )
     draft, main = (
         (b"ops_L483_split", b"ops_L1933_split")
-        if unified
+        if unified or fused
         else (b"dflash_draft_worker_", b"unquant_")
     )
     tracks = {
         prefix: defaultdict(lambda: [array("q") for _ in range(3)])
         for prefix in ("pjrt29", "tgt29")
     }
-    with gzip.open(path) as f:
+    with ExitStack() as stack, gzip.open(path) as f:
+        log = (
+            stack.enter_context(gzip.open(stub + ".live.gz", "wb", compresslevel=1))
+            if capture_log
+            else None
+        )
         for line in f:
+            if log is not None and (
+                (b"Decode batch," in line and b" TP0 " in line)
+                or b"Scheduler main thread pinned" in line
+                or b"lean wrapper:" in line
+                or b"direct call of a one-partition" in line
+                or b"TPU async result-copy" in line
+                or b"Dynamo installs" in line
+            ):
+                log.write(line)
             if draft not in line and main not in line:
                 continue
             for match in MARK.finditer(line):
@@ -164,14 +180,8 @@ COLS = [
 ]
 
 
-def compare(stub):
-    tr, _, fd, _, _, ft, u, valid = normalized(stub)
-    agg = stub.endswith(".unified")
-    z = tr[:, 0, 2] // 1000000
-    m = valid[:-1] & valid[1:] & (z[1:] == z[:-1]) & (u[1:] == u[:-1])
-    if agg:
-        m &= np.all(tr[1:, :, 5] > 0, axis=1)
-    i = np.flatnonzero(m)
+def timings(tr, fd, ft, i):
+    """Measure phases on a caller-validated set of consecutive targets."""
     j = i + 1
     a = tr[i, :, 2].max(1)
     b = tr[i, :, 3].max(1)
@@ -209,6 +219,18 @@ def compare(stub):
     assert np.min(arv[:, :5]) >= 0
     assert np.allclose(arv[:, 0], arv[:, 1] + arv[:, 2])
     assert np.allclose(arv[:, 2], arv[:, 3] + arv[:, 4])
+    return arv
+
+
+def compare(stub):
+    tr, _, fd, _, _, ft, u, valid = normalized(stub)
+    agg = stub.endswith(".unified")
+    z = tr[:, 0, 2] // 1000000
+    m = valid[:-1] & valid[1:] & (z[1:] == z[:-1]) & (u[1:] == u[:-1])
+    if agg:
+        m &= np.all(tr[1:, :, 5] > 0, axis=1)
+    i = np.flatnonzero(m)
+    arv = timings(tr, fd, ft, i)
     ref = np.load(stub + ".features29.npy")
     rows = []
     for sec, bs, nt, obs, count, *old in ref:
@@ -245,9 +267,17 @@ if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--extract", action="store_true")
+    parser.add_argument(
+        "--save",
+        action="store_true",
+        help="Export matched decoder seconds next to the private inputs",
+    )
     args = parser.parse_args()
     if args.extract:
         with ProcessPoolExecutor(max_workers=5) as pool:
             list(pool.map(parse, EXAMPLE))
     records = [compare(s) for s in EXAMPLE]
+    if args.save:
+        for stub, data in zip(EXAMPLE, records, strict=True):
+            np.save(stub + ".submit29.npy", data)
     show(records[0], np.vstack(records[1:3]), np.vstack(records[3:]))
