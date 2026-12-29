@@ -606,3 +606,11 @@ West8 j-41e5ff78-d7b4-4cb5-b60f vs j-98d6c1ef-5a76-4dd1-a96b, cf80076d55 and 82a
 - Repeat total per chip 4,193.24 vs 4,068.72, output 7.52 vs 7.41, P90 595.71 vs 445.90 and mean TTFT 44.81 vs 46.91 s. Respectively 66 vs 68 of 120 streaming spans were under ten milliseconds. For the 20 pairs with at least 100 ms on both sides P90 was 576.31 vs 291.13.
 - Repeat field scores 615 vs 614 of 720. Lost 29 and gained 28. Paired bootstrap interval for change −2.50 to +2.08 percentage points. Same extracted answer on 55 of 120 repeats, same exact output on 9. Cold score 129 vs 125 of 144 fields. Across the six phases the change was −0.58 pp (−2.78 to +1.51 pp). Output equality unproven.
 - Observed 24 vs 26 completed pulls, 2 vs 4 late and 12,631–12,839 vs 13,484–13,716 page checks per stage, no reported mismatch. Perfetto coverage of forward dispatches on TC0 for P 39.55% vs 37.77%, D 8.27% vs 8.06%. Retain original preallocation. Short streamed responses limit extrapolation of these P90 values.
+
+### Dec 29 row cost in decode admission
+
+[Measured result for draft #44](https://github.com/alisachen-google/sglang-torchtpu/pull/44#issuecomment-8188456848). West8 j-114d8228-b1c3-44e5-8b08 vs j-8df3d865-f707-4c59-b124 at b87320417b vs 36972cf21c. Both use PP8 1P1D, eight chips, cap 14, floor six and a 5.2M prompt budget. Charge zero vs 524,288 tokens per row. Same 24 long documents over six rounds. All client records present without length caps.
+
+- Cold accuracy 128/144 for each arm. Repeats 610/720 vs 614/720. Twenty-five fields gained and 21 lost. Paired bootstrap change +0.56 percentage points with 95% interval [−1.53, +2.78]. Identical extracted answers 57/120, exact outputs 11/120.
+- Repeats total/chip 4,016.94 → 4,157.49, generated 7.05 → 7.24, TTFT 48.80 → 47.64 seconds. P90 397.12 → 527.41 on all repeats. On just 20 matched streams lasting at least 100 ms on both clients, P90 was 397.12 → 319.97. At least six active rows on 6/146 vs 5/152 D samples. No simultaneously queued ready work on those samples. The change needs a busier test.
+- Perfetto first decode track 17,744 vs 18,390 forwards. All eight P stages agree on 26 vs 30 pulls and 2,773,760 vs 3,179,776 tokens used. One no-memory recall in the reference. No evidence of accuracy equivalence or a reliable P90 gain.

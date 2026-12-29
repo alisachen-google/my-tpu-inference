@@ -545,3 +545,21 @@ Both complete logs align on all eight cores, with 7,892 and 9,995 batches per st
 The 35.14 fewer seconds between calls match 35.14 more seconds of execution by construction. On whole calls only, the additional 575,307 tokens at the old service rate cost 18.984 s. The remaining 16.122 s come from lower observed efficiency, including changes in batch and context mix. The shorter target reduced average cold recall time from 5.48 to 3.98 s on 124 and 122 different completed cold pulls of at least 65,536 tokens. The RPC portion averaged 0.443 and 0.392 s. Log timestamps except for measured RPC durations have one-second resolution. Sampled active D rows were 6.14 and 6.10 per worker over the full profiles.
 
 [Link each large miss to its previous decoder and PP eviction](repro/pp-handoff/perreq/turn_eviction.py). Among 2,233 rated matched turns, 10 did at least 65,536 more fresh tokens at 175 ms. Six changed D with the earlier prefix marked fully stored on P's eviction record. They contributed 775,424 excess tokens and 154.84 s excess TTFT in total. This marker does not guarantee continued residence on D. Three returned to the original D after evictions within 20 ms at 13:12:09 UTC during warmup with all four writers busy. They added 316,410 tokens and their TTFT sum fell by 0.31 s. A separate same-D loss added 65,793 tokens and 108.80 s. In the reverse direction two large differences totalled 320,512 tokens. These are selected tails. Dropping all ten from both samples moved P90 from 202.86 vs 199.96 to 202.74 vs 199.82. Preserving their KV may reduce demand on P. These cases cannot explain the client P90 gap by themselves.
+
+### Same-clock diagnostic against Junyan's next P/D run
+
+The newest comparison, j-c6b6b037-cce5-43d9-b25d, uses three D workers and 144 clients. Terminal full-client score 27,579.31 total and 257.83 generated per chip, P90 271.59, 5,086 successful and one dropped error. Its timed window includes the entire 900 s of the Exos v3 cap-eight pilot j-fc41765f-c937-444a-9133. There is no matching single-host rerun in this window. As of this check no native peer Perfetto export was available for b25d. Device observations use the PJRT executable records on all three D workers and PP0.
+
+| 13:49:10.802–14:04:10.802 UTC | PP8 CC80 cap eight, 1P2D | Peer CC144 cap six, 1P3D |
+|---|---:|---:|
+| Serving chips | 12 | 16 |
+| Requests completed inside window | 2,462 | 3,824 |
+| Total tokens/s/chip | 29,032.00 | 28,931.39 |
+| Generated tokens/s/chip | 236.39 | 275.74 |
+| Mean fresh tokens per start | 7,082 | 5,731 |
+| Mean TTFT, s | 8.20 | 24.71 |
+| P90 over rated starts | 275.40 | 269.22 |
+
+The peer enables early stream headers. Over their respective full clients the runs have 255 vs five single reads. [Draft #34](https://github.com/alisachen-google/sglang-torchtpu/pull/34) showed this setting changes speed coverage. The P90 values need a matched setup. Across 1,604 equal-output turns the two-worker run consumed 2,825,082 additional fresh tokens. The 141 with gaps of at least 120 s on both arms explain 2,632,660 of the excess, or 93.2%. Recent turns were close at 2,937 vs 2,952 fresh tokens per request. The peer has P host settings 80/0.21, a 125/0.44 D host configuration, three decoders and a different store implementation. No single one of these is isolated by this comparison.
+
+Compared to j-b6ab41e1-1fe9-4678-98d8, b25d disables decode-local prefill, enables deferred preallocation, and raises the D cache settings from 106/0.40. On 4,924 matched rated requests, P90 rises 264.28 → 271.87 and mean TTFT rises 20.43 → 20.64 s. The first D track per worker showed 437 → zero local prefills and 10.084 → 9.356 ms across all cycles. Among 102,645 matched six-row cycles with no local work and context grouped by 256K, 10.313 → 10.253 ms, target 9.222 → 9.257 ms and draft 0.608 → 0.606 ms. These results are consistent with less interference and different batch composition. They provide little evidence of faster kernels.
