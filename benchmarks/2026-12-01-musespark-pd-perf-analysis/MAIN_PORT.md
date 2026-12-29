@@ -20185,3 +20185,10 @@ West8 b28-80-1 submitted at 00:03 UTC on 4c7315b526 after the new UTC day began.
 **Invalid repeat performance windows**. The static client kept the same long documents but the first append round sent after midnight reported zero hits on all 24 inputs twice. That was long4 of s28-paft-1 and long6 of s28-qsbase-1. Typical hit rates are 99.32% and 99.42%. A day change can affect prompt rendering even with a fixed client. Treat all static intervals crossing UTC midnight as ineligible for comparisons too. The stage traces are still diagnostic. Analyze derived 12-hour-shifted clock copies only where needed by clock-of-day tooling. Keep originals unchanged.
 
 **Before resubmission**. West8 vmemr28 s28-pbef-2 vs s28-paft-2, same builds cfe19efec0 vs 4d8cf0128f as vmem28 and same BKV 4096, cap 14. Follow with qfourr28 s28-qsbase-2 vs s28-qsnew-2, 4d8cf0128f vs 8a90b3e413, same cap six as qfour28. Both verified four with real acceptance. All four new dry runs passed client and parameter checks. Same tests and falsifiers. Only launch if quota allows and the corresponding original comparison has ended. Avoid performance attribution for disjoint runs. Check client prompt hashes and per-round cached fractions against controls.
+
+### 2026-12-29 00:14 UTC. Workspace retest
+
+Prior two contaminated experiments [documented](PP8_STATIC_RESULTS.md). The 4,096-block repeat vmemr28 on West8 was submitted at 00:11 UTC after checking #3020 at 105addf06d. Both eight chips, 64 total requested including queue. Earlier arms archived and released.
+
+* s28-pbef-2 j-b046be87-a413-4fdc-919a cfe19efec0
+* s28-paft-2 j-b59ffe74-640c-46ff-9746 4d8cf0128f
