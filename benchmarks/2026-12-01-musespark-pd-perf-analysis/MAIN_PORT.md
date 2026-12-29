@@ -20807,3 +20807,8 @@ Exos ex29-agq80 ex29-spepa80-1 j-c8a08fdf-6335-4db7-8198 completed on b9836dfa27
 
 - Re-rendered ex29-static-rh and ex29-fm96 with EXOS_COMPILE_CACHE=false on both roles of every job. Keep SGLANG_TPU_RELEASE_COMPILE_ARTIFACTS=0 inside the two role envs. The before and after server arguments, executable scripts, client settings and model settings match. This disables external compile cache loading and saving for these one-off diagnostics. Rechecked 3adf07f62c against #3020 and musespark_submission_v3 105addf06d. The full runs were untouched.
 - A finished CC80 client can wait over 20 min for 33.06 GB P and 43.19 GB D archives of compiled artifacts on Exos. Continue counting whole running jobs including teardown. At 13:52 UTC one of the pair had finished. NAP shared nominal quota 256 but no free ready host of the requested shape, and five pending 2x2x1 pods. No NAP submission.
+
+### 13:56 UTC Dec 29 • D routing static trial
+
+- Both ex29-tg80 clients finished without errors. Both jobs terminal before submitting the next pair. At 13:56 UTC submitted ex29-static-rh with ex29-rhbase-1 j-cb2c9b0d-22e7-4c2f-b526 at 476759ddb2 and ex29-rhcost-1 j-d8e9f8ce-114f-41d2-9a98 at 682b0784e7 for #45. Both are PP8 1P2D with matching stable keys and cold threshold settings. 24 chips, 60 requested on Exos including the two full runs and one short diagnostic.
+- West8 rowcost29 and hsf29 still compiling D and warming the service. No timed result assumed from bootstrap retries.
