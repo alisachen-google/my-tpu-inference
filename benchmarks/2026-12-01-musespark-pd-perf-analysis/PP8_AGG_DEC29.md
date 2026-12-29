@@ -69,3 +69,57 @@ Inputs remain in the original restricted archives. Use [target_mix.py](repro/pp-
 | Unified trace replicate | trace.json.gz | 1798436680.0643466 | 1798440305.9008255 |
 
 For each trace run [first_track.py](repro/pp-handoff/perreq/first_track.py) with trace path, start, end and unused output prefix. Run [load_programs.py](repro/pp-handoff/perreq/load_programs.py) with role, first-track file, worker log and output path. Use unified with server_phase2.log for the replicate, decode and decode2 with their respective compressed server logs for PP8. Run [matched_programs.py](repro/pp-handoff/perreq/matched_programs.py) with unified seconds followed by the two D files. Verify the printed associations whenever the tested build changes.
+
+## Updated single-host reference, 07:51 UTC
+
+The new unified run has a usable TPU trace from the same job as its reported rates. These samples span different clusters and caps. The 54.5 minutes of overlapping wall time help identify mechanisms. Use same-cluster, same-recipe trials to measure a change.
+
+| AgentX client | Identity | Time UTC including drain | Completed / dropped | Total / chip | Output / chip | P90 interactivity | Mean TTFT, s |
+|---|---|---|---:|---:|---:|---:|---:|
+| West8 PP8 1P2D CC76 cap six | j-a16e3e03-d3e2-45db-b4bd | 07:57:12–08:57:38 | 10,315 / 0 | 34,253.77 | 252.20 | 255.50 | 16.13 |
+| Exos unified CC48 | j-65c7a86f-a81f-4654-99d2 | 07:51:20–08:51:43 | 4,493 / 1 | 50,933.76 | 313.125 | 152.58 | 17.76 |
+
+West8 uses 12 serving chips, unified four. Both simulate 3.06 accepted tokens with verify width four. Unified enables FP8 draft, PP keeps BF16. Unified is a diagnostic reference. The earlier high-throughput PP8 run in the first table is from another hour.
+
+| Accounting at the updated reference | PP76 | Earlier PP80 | Unified |
+|---|---:|---:|---:|
+| Requests/s/chip | 0.2371 | 0.2886 | 0.3101 |
+| Active generation streams/chip | 0.8871 | 1.3219 | 1.7824 |
+| Output per stream-second | 284.29 | 231.35 | 175.68 |
+| Total gap from request composition, tokens/s/chip | 4,683 | 8,656 | 0 |
+| Remaining gap from request rate, tokens/s/chip | 11,996 | 3,531 | 0 |
+
+Substitute mean tokens per request first. The resulting rate terms depend on the order. On PP76, 264 multi-token responses had no measured speed. Even assigning those the slowest speeds gives 252.05. On the 2,404 shared turns with measured speed the P90 is 259.54 vs 151.86. Resampling the 188 conversation groups gives a 95% interval of +68.83% to +73.44% for this difference in rates, conditional on the observed runs.
+
+At the PP76 mix and output rate, matching the updated reference on generated tokens needs 13.22 streams for the 12 serving chips. Matching on total tokens needs 15.83. The two decoders together are capped at 12. Mean observed client generation concurrency is 10.65, with time-weighted 10th, 50th and 90th percentiles of 7, 12 and 12. Filling all slots at that rate projects 38,613 total tokens/s/chip. The six VR200 points available on Dec 29 at 09:01 UTC, normalized by 1.03 / 3.61, give a linearly interpolated target of 40,613 at 255.50 and 50,395 at 152.58. This is an interpolation and a cost assumption. Even full occupancy needs about 5.2% more stream speed at unchanged mix for the first target.
+
+### Where the prefix goes
+
+| Rank-zero server measurement | PP76 P | Unified |
+|---|---:|---:|
+| Streaming completions in the server counters | 10,130 | 4,493 |
+| Device / host / fresh share of effective input, % | 22.0 / 74.5 / 3.5 | 60.2 / 37.0 / 2.8 |
+| Full KV backed up per completion, tokens | 114,533 | 5,147 |
+| Full KV loaded per completion, tokens | 107,105 | 55,205 |
+| Queue time per observed admission, s | 0.55 | 16.27 |
+
+These are local HiCache token counts. They cannot be converted directly to network bytes. PP76 has 3,545 s of scrape coverage. The unified full-page compression line at 08:51:26 shows 70.54 GiB logical, 59.40 GiB encoded, 1.188×. Between 07:51:22 and 08:51:32, lookahead logged 110 additional starts covering 24,266,752 tokens. Synchronous admissions increased by 836 with 92.04 s of gate waits. Some counters run concurrently. Fewer repeated backups and higher device reuse are much larger differences in logical traffic than a 1.188× size ratio alone could explain.
+
+On the 2,516 common turns with client timing, PP76 computed 410,192 more tokens. Of these turns 188 had at least 120 s since the preceding turn on both sides. That group alone contributed 995,847 extra tokens, with means of 13,370 vs 8,072. Nine vs four had over 65,536 uncached tokens. On 2,186 recent turns PP76 computed 215,489 fewer. The comparison isolates a useful workload slice for retention tests, without identifying which cache lost the prefix.
+
+### Scheduling and device time
+
+The two PP76 D workers run 5.49 and 5.51 of six rows on average. The queue gauges average 6.71 and 5.46, the preallocation queues 16.64 and 7.51 and transfer queues 4.25 and 4.71. Mean D queue latency is 4.21 s. Unified averages 7.30 running and 20.47 queued. Do not sum queue, allocation and bootstrap waits. The first PP stage spent 54.1% of time in matched service. In 18,250 launches with a usable depth reconstruction, 587 had a positive gap at depth 12. They account for 79.31 s of known wait. Of 1,644.64 s in launch gaps, 1,539.17 s were assigned by launch second to a sampled queue averaging fewer than five. A larger in-flight cap alone would leave the main source of gaps unresolved.
+
+Use [paired_cycles.py](repro/pp-handoff/perreq/paired_cycles.py) to allow mid-second prefill while separating interrupted target cycles. Each adjacent pair must have the same target split, one draft and both starts in the same second. Default to at least two load samples, one split and one observed batch size per second. Balance by row count and estimated active context in 262,144 token bins. The six-row comparison has just 11 seconds of weight on each side and the high-throughput comparison 98. In this table **continuous** removes cycles containing a prefill program. **All** keeps them. All values are ms.
+
+| Load | Worker | Main | Draft | Continuous cycle | Mean prefill per cycle, all | All cycles |
+|---|---|---:|---:|---:|---:|---:|
+| 6 rows, 1.80M tokens | PP76 D | 9.924 | 0.919 | 11.068 | 0 | 11.068 |
+| 6 rows, 1.80M tokens | Unified | 9.842 | 0.664 | 10.679 | 2.816 | 13.746 |
+| 6–10 rows, mean 7.73, about 1.62M tokens | PP80 D | 11.632 | 0.860 | 12.848 | 0 | 12.848 |
+| 6–10 rows, mean 7.73, about 1.62M tokens | Unified | 10.132 | 0.653 | 11.036 | 0.972 | 12.150 |
+
+At six rows only 0.83% of eligible unified cycles contained a prefill program. This can raise the mean substantially. Relaxing the load-sample minimum to one gives 56 seconds of weight, continuous 10.99 vs 10.72 ms and all 10.99 vs 13.93. Restricting to whole seconds free of unified prefill leaves inadequate six-row support. For the high-throughput run the earlier whole-second method with the updated reference gives 29 seconds of weight at 7.41 rows. The target gap is 1.488 ms, draft 0.246 ms and cycle 1.961 ms. Multiple program and serving differences remain. A D-only target swap with unchanged BF16 draft tests one contributor.
+
+Use window 1798531032.1240659 to 1798534658.0114777 for PP76 and 1798530680.5754166 to 1798534302.6919272 for the updated unified reference. For the Exos unified worker, strip the log transport prefix before the bracketed UTC timestamp. Use the archived sglang-server.log.gz in place of the truncated service export. Pass alternating first-track and one-second files for unified, decode, decode2. Use default six rows, then --high 10 with the earlier PP80 input.
