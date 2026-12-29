@@ -13,6 +13,8 @@ for n in sys.argv[1:]:
         if 'Prefill batch' not in l or not (' PP0 ' in l[:32] or ' TP0 EP0 ' in l[:36]): continue
         m=rx.match(l)
         if m and A<=sec(m[1])<=B: X.append((sec(m[1]),int(m[3]),int(m[6]),float(m[7]),int(m[8])))
+    if len(X) < 2 or B <= A:
+        raise ValueError(f'{n} lacks a valid timed window or two matching prefill samples')
     wall=B-A; q=0.; d=collections.defaultdict(lambda:[0.,0])
     for x,y in zip(X,X[1:]):
         dt=min(y[0]-x[0],5.)
@@ -22,6 +24,11 @@ for n in sys.argv[1:]:
         q+=dt
     per[n]=(wall,q,d)
 N=len(per); W=sum(v[0] for v in per.values()); Q=sum(t[0] for t in tot.values()); T=sum(t[1] for t in tot.values())
+if Q < 0 or W <= 0:
+    raise ValueError('Check sample order and timed windows')
+if Q == 0:
+    print(f'{N} runs, {W:.0f} s of timed phase, 0 s with 5 or more queued at log resolution. Mean and bins unavailable.')
+    sys.exit(0)
 print(f'{N} runs, {W:.0f} s of timed phase, {Q:.0f} s ({Q/W:.0%}) with 5 or more queued; mean {T/Q/1e3:.1f}K new tokens/s in them')
 print('| locked share of the pool | share of the queued time | new tokens/s | launches/s | new tokens a launch | loaded from host a second |\n|---|---|---|---|---|---|')
 for i,(lo,hi) in enumerate(bins):
