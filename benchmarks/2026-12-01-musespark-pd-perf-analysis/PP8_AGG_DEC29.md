@@ -134,3 +134,61 @@ Both short PP8 windows below fall inside the updated unified profile on Exos. Ke
 | 08:23:40–08:38:48 j-cf82b502-ba0a-4038-910c | 7.92 | 1.59 vs 1.65 | 11.659 vs 10.229 | 0.864 vs 0.642 | 12.882 vs 11.094 |
 
 Reducing the D copy cap from 32 to 24 MiB left a main-model gap of 1.43 ms. The same trend appears in the earlier West8 profiles. These program times include synchronization. Both P/D settings still use the old TP8 target implementation.
+
+## Diagnostic PP8 changes from the unified stack's author
+
+These two Exos jobs ran at different hours. Both were 1P2D CC96 with 12 chips and six running requests per decoder. Both had one incomplete response. They are separate from the four-chip unified reference. The following are observations of two stacks under different traffic, unsuitable for measuring any one change.
+
+| Client | Earlier | Later |
+|---|---:|---:|
+| Job | j-21f8bd77-0b30-4715-bf26 | j-f9d7e527-1b27-4235-932b |
+| Dec 29 UTC | 01:58:30–02:19:00 | 08:55:42–09:16:12 |
+| Completed | 3,039 | 3,349 |
+| Total per serving chip | 26,222.34 | 29,085.76 |
+| Output per serving chip | 217.63 | 240.69 |
+| P90 interactivity | 251.17 | 256.17 |
+| P host GiB per rank and SWA fraction | 80 and 0.14 | 80 and 0.21 |
+| D host GiB per rank and SWA fraction | 82 and 0.28 | 106 and 0.40 |
+| D full host pool tokens | 14,414,080 | 15,527,424 |
+| SGLANG_TPU_DECODE_DEFER_PREALLOC in D config | Absent | 1 |
+
+The last option appears in the run configuration. Its implementation was absent in the tested PP tree and in 105addf06d. Activation in that job is unverified. PP8 here uses the unified tree's decode HiCache implementation. Our stage store splits a single budget between full pages and checkpoints and has a separate small decode HiCache.
+
+Use [paired_streams.py](repro/pp-handoff/perreq/paired_streams.py) with both client exports. The 2,981 common turns with matching output length and measurable speed had 9.56 vs 10.44 concurrent decode streams on average, 8,324 vs 5,977 newly computed tokens, mean TTFT 17.67 vs 13.98 s and P90 251.16 vs 256.56. The client median speed was 304.23 vs 299.27.
+
+Using [paired_recency.py](repro/pp-handoff/perreq/paired_recency.py), the 2,987 turns with matching length and client timing had a difference of 6,994,154 newly computed tokens. Of these, the 206 with a common predecessor and at least 120 s between turns in both runs contributed 6,312,443 tokens (90.3%). The number of those returns above 65,536 new tokens was 38 vs 12. For a sensitivity check [reuse_pressure29.py](repro/pp-handoff/perreq/reuse_pressure29.py) requires the intervening period to fit inside both profiles. At most 10% difference in elapsed idle and in number of intervening starts leaves 62 turns, mean active history gaps 232.72 and 232.25 s, 58,757 vs 14,609 new tokens. Intervening new-token demand differs, 5.20M vs 3.98M. This leaves considerable potential for workload feedback.
+
+Run [reuse_push29.py](repro/pp-handoff/perreq/reuse_push29.py) on each client profile and its prefill log. From first to last counter sample within the window, recalls increased from 142 per 2,936 completions to 253 per 3,312. Tokens reused from D per completion increased from 8,073 to 12,373. Successful writes were 1,768 per 2,938 vs 2,025 per 3,312. The counter for declined writes due to missing prefix rose by eight on the earlier job and was absent on the later job. The different push and recall sample times explain the slightly different denominators.
+
+### Stage-store pressure under the short PP8 profiles
+
+On j-cb2d5f5d-94a7-4863-ae7c and j-cf82b502-ba0a-4038-910c, each decoder used 47,520 full pages and 495 checkpoints of eight pages. A replay on the first 900 s of both profiles uses [storesize.py](repro/pp-handoff/perreq/storesize.py), the b9836dfa27 stage store, 32,768 stride and WINDOW_MIB=7. Use the PP0 and TP0 event logs, the client export and the AgentX block index. Set SIZES to 60:12h,60:10h,60:8h,60:14h,60:16h,65:12h,70:12h,75:12h,80:12h. Budget per rank, full pages per window page and host-balanced packing are encoded in each entry.
+
+* At baseline, the simulated number of resumable pages matched the observed number within one page for 95% of 2,701 offers and 93% of 2,787. Replay total resumable tokens were 134M vs 132M actual and 155M vs 148M actual. The request history only approximates the retained bytes.
+* Directly in the logs, 0.34M of 18.0M tokens computed in the 32 MiB control and 0.37M of 16.7M in the 24 MiB arm had full pages at the requested D but no usable window. Increasing the window share from 12 to 10 full pages per window page gave 0.0% and +1.3% computed tokens respectively. Increasing stage size from 60 to 70 GiB at ratio 12 gave −1.2% and 0.0%. Small shifts on a limited sample. The replay assumes unchanged events and no scheduling response. Revisit on long runs before changing the default.
+
+### West8 CC76 with matched D load
+
+| Full profiles | PP8 | SP+EP |
+|---|---:|---:|
+| Job | j-a16e3e03-d3e2-45db-b4bd | j-b7d53feb-4667-462e-bf88 |
+| Client UTC | 07:57:12–08:57:38 | 08:45:43–09:46:13 |
+| Successful / dropped | 10,315 / 0 | 10,122 / 0 |
+| Total tokens/s/chip | 34,253.77 | 34,263.85 |
+| Generated tokens/s/chip | 252.20 | 245.87 |
+| P90 interactivity | 255.50 | 265.65 |
+| Mean TTFT, s | 16.13 | 17.51 |
+
+The SP retry used 1,200 s queue timeout to accommodate warmup after the first SP attempt failed. Both ran the b9836dfa27 tree with BF16 draft, cap six, 1P2D and a 12-chip denominator. D-side PP stage store 75 GiB per rank plus 6 GiB local HiCache, SP D HiCache 84 GiB per rank. These are different offload implementations. Only 714 full seconds overlap. Use the full-profile figures as descriptive results. In 9,927 common equal-length turns PP computed 1,603,950 extra tokens. The 566 returns after at least 120 s contributed 1,882,247 extra. On 6,565 shared turns with similar generation occupancy, mean concurrency 11.50 on each side, P90 was 255.68 vs 264.41.
+
+Use [compare_decodes.py](repro/pp-handoff/perreq/compare_decodes.py) with --shared 31544 32258 and the two D event, one-second, server log triplets for PP followed by the two SP triplets. First generate each triplet as in the program analysis above, using epoch window 1798533943.1638107 through 1798537573.010009 for SP. Match six rows, estimated active context in 262,144 token bins and rounded mean transfer queue. Weights are the smaller number of worker seconds per bin.
+
+| Window | Weight | PP / SP target ms | Draft ms | Cycle ms | Cycles ≥12 ms |
+|---|---:|---:|---:|---:|---:|
+| Both profiles | 966 | 10.007 / 9.937 | 0.895 / 0.784 | 11.107 / 10.984 | 10.22% / 7.36% |
+| Shared clock only | 129 | 10.063 / 10.083 | 0.892 / 0.775 | 11.184 / 11.181 | 10.83% / 6.00% |
+| Shared clock, also balance preallocated fraction by tenths | 105 | 10.083 / 10.128 | 0.872 / 0.775 | 11.159 / 11.244 | 8.39% / 6.40% |
+
+The average difference is sensitive to the window and balance criteria. Slower draft and a higher incidence of long cycles persist across these cuts. Decode application code and draft precision are the same. The transfer queue counts outstanding requests and provides no direct measure of concurrent bytes. The first-track cycle breakdown is descriptive and cannot assign a per-request speed to a program.
+
+The complete SP native logs contain 1,968 await_pull deadline messages. Group victim registration keys by base and sequence. All 82 unique sequences have exactly 24 lines, one per rank for each of full, SWA and draft. 81 sequences first logged in the measured interval. The last server snapshot has 2,797 backup starts, 2,715 stored, 82 declined and 82 missing prefixes. In prefill_dram_victim_pusher.py, a decoder may decline a tail whose prefix is gone. The next write sends the full prefix. Already posted registrations drain. These optional backups are separate from completed client responses. The PP logs had no such deadlines.

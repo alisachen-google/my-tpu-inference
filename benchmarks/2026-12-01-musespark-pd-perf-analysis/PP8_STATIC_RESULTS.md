@@ -502,3 +502,19 @@ The real-generation check for [#39 at ec8cb44f2f](https://github.com/alisachen-g
 
 * First pass 127 vs 128 of 144. No client errors or truncated answers. Fifty-three of 120 repeated answer sets identical. Paired bootstrap interval for the repeated field score change −0.14 to +3.06 points. This leaves accuracy equivalence unproven.
 * Stage-zero service fraction 38.62% vs 39.08%. Pass four accounted for almost 30 of the 48 seconds saved. Just 20 repeated requests had at least 100 ms of observed streaming on both arms, with P90 314.68 vs 302.84. Keep the change out of AgentX until the late reads and ordinary four-write case are understood.
+
+### Dec 29 four simultaneous writers with the original pressure vote
+
+[Draft #39 and detailed results](https://github.com/alisachen-google/sglang-torchtpu/pull/39#issuecomment-8181668754). West8 j-664f3cbd-30ad-4074-9c08 and j-32e4383d-2de4-46c6-805a, cf80076d55 vs 674b40f388, PP8 1P1D cap six, real acceptance. Both ran without serial page verification. A preemption separated the timing.
+
+| Five repeat passes | Base | With #39 |
+|---|---:|---:|
+| Total per chip | 9,449.49 | 8,134.27 |
+| Output per chip | 36.48 | 48.43 |
+| P90 interactivity | 499.45 | 501.80 |
+| Mean TTFT, s | 20.223 | 20.190 |
+| Correct fields out of 720 | 621 | 604 |
+| Capped replies | 1 | 2 |
+| Recalls / pages on all eight stages | 33 / 16,477 | 32 / 15,019 |
+
+No pressure wait recorded. Two candidate landings with four writers in the reconstructed event order. Excluding the two passes affected by output caps gives 374 vs 371 correct fields of 432, throughput −6.44%. All repeats give −13.92% total throughput and field difference −2.36 percentage points with paired interval −5.14 to +0.14. Only 57 of 120 repeat answers matched exactly. The candidate generated 40,403 vs 6,006 output tokens on the first repeat. For 71 common repeat requests with both read spans over 100 ms, P90 was 433.00 vs 476.47. No accuracy or performance promotion.
