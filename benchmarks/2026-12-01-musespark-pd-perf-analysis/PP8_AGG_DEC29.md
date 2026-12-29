@@ -1,5 +1,7 @@
 # PP8 P/D against the single-host target on Dec 29
 
+**Start with [the full-hour measurements](#dec-29--full-hour-pp80-against-the-traced-single-host-run) and [where each output token spends chip time](#dec-29--chip-time-per-generated-token).** In the traced Exos comparison PP generates 273.96 vs 313.12 output tok/s/chip. Draft and time outside recorded TPU programs account for 336.49 of the extra 456.61 chip µs per output token. [Equal-work prefill launches](#equal-length-prefill-work-on-the-same-clock) show lower PP device time alongside longer end-to-end batch latency.
+
 ## What we can compare
 
 The observations below identify experiments. They do not estimate causal effects across clusters, hours or concurrency settings. Each throughput uses the serving chips, including the prefill chips. The client reports input including cached input, plus generated tokens. The pipeline and unified server use different queue stages.
@@ -1059,3 +1061,74 @@ done
 ```
 
 The last-query writeback test originally reported an extra SWA write on the updated kernels. [Draft #53](https://github.com/alisachen-google/sglang-torchtpu/pull/53#issuecomment-8196175563) corrects its interpretation of page indices and checks complete suffix coverage. Serving code is unchanged. The #25 + #53 suite passed 1,421 tests and 25 subtests. The integrated stacks on the v3 decode backport (f171fba311 and 7545d49238) each passed 1,280 kernel and scheduler tests with 25 subtests, plus 1,086 wider tests with 356 subtests and six skips. These are CPU tests. Neither integrated build has measured live quality or speed in this comparison.
+
+## Dec 29 • Chip time per generated token
+
+Compare the [full measured windows](#dec-29--full-hour-pp80-against-the-traced-single-host-run) for PP8 j-baf83b2d-2e00-472c-a611 and Junyan's unified j-65c7a86f-a81f-4654-99d2. These two Exos jobs differ in clock hour, topology, client count, cache path and draft precision. The arithmetic explains why the client rates differ. It does not estimate a speedup. Both runs simulate 3.06 and use verify width four. P90 is higher on PP in the observed samples, so the gap here is in throughput.
+
+| Serving chip µs per generated token | AGG CC48 | PP8 CC80 | PP minus AGG |
+|---|---:|---:|---:|
+| Prefill forward | 966.96 | 930.13 | −36.83 |
+| Main model decode | 1,789.06 | 1,858.73 | +69.66 |
+| Draft | 110.19 | 252.95 | +142.76 |
+| Speculation bookkeeping | 8.85 | 29.59 | +20.74 |
+| Other TPU programs | 31.11 | 97.66 | +66.55 |
+| Time outside recorded TPU programs | 287.44 | 481.16 | +193.72 |
+| **All serving chips** | **3,193.61** | **3,650.22** | **+456.61** |
+
+The last row equals one million divided by the output rate of each job. [chip_time29.py](repro/pp-handoff/perreq/chip_time29.py) clips every TPU execution interval to the window from the first timed client start through the last completion. The 8 AGG and 24 PP tracks have no overlapping intervals within a track. Divide their durations by two tensor cores per chip and the job's successful output volume. The profiles contain 4,536,698 and 11,924,352 output tokens. The program classifier is specific to these captured names and shapes. Unified prefill uses splits 23 and 24, target decode uses 1–16. PP workers are separated by role before classification.
+
+**Scope of the residual.** Draft and time outside recorded programs account for 73.7% of the net difference. The residual covers host waits, data dependencies, idle capacity, drain and any unrecorded activity. PP accounts for 192.34 on P and 288.82 on D in this row. A rank can also wait inside a TPU program. On PP, 94.27 of the 97.66 other-program µs run on P. The [wire analysis](repro/pp-handoff/perreq/wire_intervals29.py) locates 1,599 of 1,871 rank-seconds in the PP receive interval before the corresponding upstream stage completes. It uses consecutive-launch boundaries. Those durations overlap the table and must not be added to it.
+
+### How often we pay each cost
+
+There were 201,121 unified and 661,859 P/D worker calls for each of target and draft, counting one eight-rank execution once. Averaged across the full job, one worker call delivered **22.557 vs 18.017** generated tokens over all active sequences. This includes boundary effects and counts client outputs, not the draft acceptance length for an individual sequence.
+
+| Mean per track and call, µs | AGG | PP | Effect of duration, chip µs/output | Effect of calls/output, chip µs/output |
+|---|---:|---:|---:|---:|
+| Main model | 10,089.01 | 8,371.92 | −342.86 | +412.52 |
+| Draft | 621.38 | 1,139.32 | +103.42 | +39.34 |
+
+Use the difference in each factor multiplied by the midpoint of the other. This exactly partitions the change in a product. For each decoder program the product is mean track duration times four chips times worker invocations per output. Load, transfer pressure, shapes, precision and rank skew can all alter the mean duration. The [matched cycle comparison](#what-happens-after-the-last-rank-arrives) finds 9.883 vs 9.836 ms main and 0.585 vs 0.929 ms draft at 7.45 active rows. Improving D supply and reducing draft cost are separate targets.
+
+Apply the same identity to prefill. Mean forward cost per client fresh input token was 211.20 vs 135.70 chip µs. PP saw 6.854 vs 4.578 fresh tokens per output. Lower measured unit cost contributes −431.57 chip µs/output and greater volume contributes +394.74. These factors include the work mix. The [shared-turn KV results](#cache-and-transport) localize unusually expensive misses. Assigning the entire volume term to offloading would overstate its effect.
+
+For total throughput, each generated token counted with 162.663 vs 127.551 total tokens, including reused input. Multiplying by 313.125 vs 273.956 output tok/s/chip reproduces the total rates. Of the 15,990.33 total tok/s/chip difference, 5,683.67 is associated with output rate at the midpoint ratio and 10,306.66 with the differing token ratios at the midpoint rate. This is an alternative accounting to the per-request decomposition above. Never add the two.
+
+### Where draft rank time accumulates
+
+[draft_span29.py](repro/pp-handoff/perreq/draft_span29.py) uses all measured draft calls, including drain. Every rank within each worker has the same count. Pair by ordinal within that worker. Split each rank's interval before the last start, within the intersection of all eight and after the intersection. With no intersection, split at the last start. Each element in the table is chip µs/output.
+
+| Draft component | AGG | PP | Difference |
+|---|---:|---:|---:|
+| Before the last rank starts | 29.33 | 47.14 | +17.81 |
+| Eight-rank overlap | 73.18 | 191.49 | +118.32 |
+| After overlap | 7.68 | 14.32 | +6.64 |
+
+Rank start skew cannot explain the entire difference. The shared interval still includes possible synchronization, input dependencies and transfers. The median of mean rank durations is 608 vs 844 µs. P99 is 1.09 vs 7.67 ms. The 202 vs 36,760 calls whose rank mean exceeds 2 ms account for 3.65 vs 65.18 chip µs/output. That is 43.1% of the draft gap associated with the set of long calls, including normal per-call cost. It is not a projected saving. Identifying the reason requires comparison with the same draft precision and transfer path.
+
+### Two simultaneous slices of the unified hour
+
+Compare the two 900 s PP pilots plus drain against the matching portion of the same unified trace. PP used the earlier decoder revision in both. Within AGG, allocate a request's generated tokens uniformly between its first token and completion, using a point at completion for an empty time interval. Assigning all outputs by request start or end gives a boundary sensitivity check. Figures are PP minus unified chip µs per generated token.
+
+| PP pilot | Prefill | Target | Draft | Speculation | Other | Residual | Total | Unified output rate sensitivity |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| New PP programs j-d04e400d-8d3a-433a-bf23 | −196.70 | +442.73 | +164.59 | +23.97 | +113.30 | +436.68 | +984.56 | 304.94–357.60 |
+| Original PP programs j-cb2d5f5d-94a7-4863-ae7c | −0.35 | +404.66 | +161.69 | +24.63 | +126.12 | +250.94 | +967.69 | 294.59–346.65 |
+
+The intervals overlap AGG at different stages of its replay. No result from these slices is a full-hour point or a causal comparison of PP builds.
+
+### Equal-length prefill work on the same clock
+
+[same_work29.py](repro/pp-handoff/perreq/same_work29.py) matches only complete launches in the inner 899 s of each pilot. For a single row with 8,192 scheduled new tokens, require identical context length, shape and presence of a host hit. Average each engine within each cell and weight by the smaller of the two counts. PP service is the sum of stage forward durations and elapsed time starts at dispatch. AGG elapsed time spans its TPU launch. The two clocks start at different points in the data path. The per-rank program mean on the same four physical chips measures simultaneous device capacity. Several PP microbatches can be in flight together.
+
+| PP program | Cells / weight | Mean prefix | AGG / PP mean rank ms | PP0 ms | Sum of PP stages ms | AGG / PP elapsed ms |
+|---|---:|---:|---:|---:|---:|---:|
+| New | 48 / 51 | 54,352 | 304.22 / 155.80 | 158.25 | 1,246.40 | 306.14 / 1,873.23 |
+| Original | 22 / 22 | 51,025 | 298.27 / 167.52 | 170.87 | 1,340.19 | 299.68 / 2,154.73 |
+
+New PP spends 127.71 ms before the first program, 439.07 ms waiting behind predecessor work on downstream stages, 14.52 ms on late launch and 45.52 ms on other intervals. The 48.79% reduction in mean rank time applies only to this subset. For prefixes below 65,536 the 31 weighted observations take 275.58 vs 119.77 ms. The remaining 20 take 348.60 vs 211.65 ms. A descriptive linear fit on these cells gives 118.92 vs 146.62 ms per billion attention pairs. Contexts span 0–158,208. Do not extrapolate the slopes or interpret the difference between the two PP rows as a build speedup. The [direct PP comparison](#dec-29--faster-pp-programs-can-coexist-with-lower-serving-rates) matches the builds against one another.
+
+With mixed rows, match shape, row count, presence of a host hit, 256-token bands of new work and bands of 2²⁴ attention pairs. Normalize mean rank time by new work. The reductions are 46.43% and 42.65% with weights 221 and 127. Halving both bin widths gives 47.19% and 43.44% with weights 155 and 81.
+
+[unified_rows29.py](repro/pp-handoff/perreq/unified_rows29.py) reconstructs work by conservation from ordered completions, scheduled tokens and prefix counters. Each row contributes n × (prefix + n/2) for n new tokens. At each boundary add the change in work already done on the single possible partial row. Assumptions include continuation first, ordered completions and page-aligned cuts. The nearest first-token timestamps can lead or lag device ends. Within the fixed segments a second search on the counts and completion order found one partition each. The reconstruction uses 3,311 of 3,349 launches and 4,476 successes. It excludes step 1,092 near the failed response and the final 37 launches. Work backwards from closed step 1,768 to recover the open partial at entry to step 1,093. Excluding that reconstructed interval reduces the exact weights to six and 22, with reductions of 45.02% and 43.84%. The mixed weights are then 47 and 127, with reductions of 42.97% and 42.65%. This is a model of the observed row counts. Device times were never used to fit the work.
