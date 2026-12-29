@@ -362,3 +362,21 @@ For PP76 the exposed unused row time amounts to 2.57% of the observed active row
 These boundaries differ from the launch-only estimator above. The last two columns overlap. For PP76 only 4.83% of gap time overlaps the known device-side dependency. Host result processing and KV reclamation may continue after PP7. A zero queue snapshot leaves bootstrap and new arrivals unobserved. Increasing the ring alone has limited evidence here.
 
 Matching the two CC52 pilots by active rows, context and transfers gives 146,127 cycles per side after weighting. Width eight spends 6.674 ms in the main program, 0.833 ms in draft and 8.087 ms per cycle vs 5.240, 1.019 and 7.038 ms at width four. At the two simulated acceptance lengths, 4.05 / 8.087 ms vs 3.06 / 7.038 ms gives +15.2% gross tokens per cycle-second. End-to-end rates are in the preceding section. This comparison does not establish real draft accuracy.
+
+### Fixed work per decode stream
+
+[Draft #44](https://github.com/alisachen-google/sglang-torchtpu/pull/44#issuecomment-8184434408) adds a tunable cost per active or joining user to the soft prompt budget in [#24](https://github.com/alisachen-google/sglang-torchtpu/pull/24#issuecomment-8184601368). It leaves the hard cap and KV accounting untouched. The motivation is that projection and MoE time can grow with row count even for short contexts.
+
+Run [cost_weight29.py](repro/pp-handoff/perreq/cost_weight29.py) in the archive directory with f28-pp80-1, f29-pp76-1, ex29-ppv80-1, ex29-ppo80-1 and ex29-ppj80-1. Use a private TMPDIR for this log revision. Match D workers on whole seconds after 300 s with at least two rows each, 15 fused steps spanning 0.8 s and step mean below 30 ms. Use the difference in step time between workers as outcome. The predictors are the differences in running rows and estimated active tokens, using the FULL gauge less preallocation. Both gauges are rounded. Least squares includes an intercept. The two fits use consecutive halves. For classification, use the second half and give half credit for ties.
+
+| PP8 profile | Paired seconds | ms per row, first / second | ms per million tokens, first / second | Slower D correctly identified from rows / active tokens / active tokens + 524,288 per row |
+|---|---:|---:|---:|---:|
+| West8 CC80 cap 14 | 3,010 | 0.579 / 0.565 | 0.919 / 1.032 | 82.99 / 80.86 / 86.91% |
+| West8 CC76 cap 6 | 3,094 | 0.612 / 0.412 | 0.413 / 0.340 | 62.77 / 63.28 / 63.80% |
+| Exos CC80 cap 7 | 455 | 0.491 / 0.795 | 0.744 / 0.529 | 75.88 / 75.00 / 75.88% |
+| Exos CC80 cap 14 first control | 524 | 0.617 / 0.515 | 0.651 / 0.690 | 82.44 / 69.08 / 82.82% |
+| Exos CC80 cap 14 with 2M budget | 494 | 0.615 / 0.652 | 0.574 / 0.108 | 86.23 / 67.21 / 85.43% |
+
+[row_risk29.py](repro/pp-handoff/perreq/row_risk29.py) uses the same caches but keeps both workers independently. It splits by elapsed time. On the later half of the West8 CC80 profile, 3,038 individual decoder-seconds, the ROC AUC for exceeding 12.24 ms per step was 0.9804 for rows, 0.9385 for active tokens and 0.9889 combining the two. With simulated acceptance 3.06, 12.24 ms corresponds to 250 raw tokens per stream-second. This differs from the client P90 over requests. With the cap already at six, AUC was 0.4973, 0.6222 and 0.6189. A single charge does not predict every configuration equally well.
+
+The first on-device test uses a 5.2M budget, a fixed charge of 524,288 and a floor of six. At seven rows this leaves 1,529,984 tokens for prompts and at eight 1,005,696. The admission decision uses exact input lengths even when the previous output is pending. The retrospective scores use aggregate observations from admitted batches. Estimate end-to-end impact only with a real replay.
