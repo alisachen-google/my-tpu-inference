@@ -525,3 +525,23 @@ Both 900 s pilots used Exos, b9836dfa27, CC80, cap 14, 1P2D with 12 chips, P64 D
 The 878.2 common seconds reverse total throughput to 29,881.79 vs 30,496.17. Common-clock output is 247.72 vs 250.65 and P90 202.45 vs 200.74. There were 299 vs 187 single reads. For 2,233 rated common turns P90 was 202.86 vs 199.96. For 2,610 equal-output turns including those without a rate the shorter target recomputed an extra 817,393 tokens. Of these 727,547 net extra came from 172 turns with gaps of at least 120 s in both arms.
 
 Early device sample from 13:13:39 through 13:25:30 UTC. [Require a unique launch offset on every stage](repro/pp-handoff/perreq/ppalign29.py) before joining rotated logs. The last 11 forwards on each stream had no printed batch yet. Checking common prefixes retained 6,992 and 9,436 complete batches including warmup. In the shared timed slice, 3,509 vs 4,126 steps averaged 3,751 vs 3,384 new tokens. PP0 mean service fell from 126.1 to 116.2 ms and P95 from 284.0 to 201.6 ms. Useful tokens per forward second fell from 29,738 to 29,131. Over 870 common D seconds the active row and context match gave 9.135 vs 9.138 ms on 69,260 matched cycles. Keep 300 ms. The shorter policy spends more time executing and does not produce a stable service gain.
+
+### Where did the shorter PP0 gaps go?
+
+Both complete logs align on all eight cores, with 7,892 and 9,995 batches per stage including warmup and an additional 82 leading forwards. [Partition the common window](repro/pp-handoff/perreq/common_gaps29.py) on PP0 using the earlier 900 s cutoff and later start, trimmed to the common interior of the traces. A snapshot of queue or pending work takes priority over bootstrap. The last three rows partition idle time. The PP7 intersection is a subset of idle time. It is the overlap before the expected return could have finished, assuming no empty slots.
+
+| Same 878.164 s | 300 ms | 175 ms |
+|---|---:|---:|
+| Complete PP0 calls | 4,388 | 5,241 |
+| Fresh tokens in complete calls | 16,717,688 | 17,292,995 |
+| Fresh tokens per PP0 service second | 30,304 | 29,472 |
+| PP0 forward time, s | 551.658 | 586.798 |
+| Between calls, s | 326.506 | 291.366 |
+| Intersection with PP7 return, s | 25.635 | 7.389 |
+| Prior queued or pending, s | 104.066 | 74.741 |
+| Prior bootstrap only, s | 108.420 | 104.340 |
+| None of the three, s | 114.021 | 112.285 |
+
+The 35.14 fewer seconds between calls match 35.14 more seconds of execution by construction. On whole calls only, the additional 575,307 tokens at the old service rate cost 18.984 s. The remaining 16.122 s come from lower observed efficiency, including changes in batch and context mix. The shorter target reduced average cold recall time from 5.48 to 3.98 s on 124 and 122 different completed cold pulls of at least 65,536 tokens. The RPC portion averaged 0.443 and 0.392 s. Log timestamps except for measured RPC durations have one-second resolution. Sampled active D rows were 6.14 and 6.10 per worker over the full profiles.
+
+[Link each large miss to its previous decoder and PP eviction](repro/pp-handoff/perreq/turn_eviction.py). Among 2,233 rated matched turns, 10 did at least 65,536 more fresh tokens at 175 ms. Six changed D with the earlier prefix marked fully stored on P's eviction record. They contributed 775,424 excess tokens and 154.84 s excess TTFT in total. This marker does not guarantee continued residence on D. Three returned to the original D after evictions within 20 ms at 13:12:09 UTC during warmup with all four writers busy. They added 316,410 tokens and their TTFT sum fell by 0.31 s. A separate same-D loss added 65,793 tokens and 108.80 s. In the reverse direction two large differences totalled 320,512 tokens. These are selected tails. Dropping all ten from both samples moved P90 from 202.86 vs 199.96 to 202.74 vs 199.82. Preserving their KV may reduce demand on P. These cases cannot explain the client P90 gap by themselves.

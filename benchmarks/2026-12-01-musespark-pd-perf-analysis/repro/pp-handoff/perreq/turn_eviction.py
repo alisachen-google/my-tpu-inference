@@ -178,6 +178,7 @@ def examine(width, reference, candidate, folder, threshold=65536, page=256):
                 round(p90([group[k] for k in keep]), 3),
             )
     count = Counter()
+    breakdown = {}
     for k in sorted(large, key=delta, reverse=True):
         if k not in rr or k not in rc or rr[k][0] != rc[k][0]:
             count["different or missing predecessor"] += 1
@@ -213,6 +214,15 @@ def examine(width, reference, candidate, folder, threshold=65536, page=256):
         if len(ev) == 1:
             u = ev[0]
             t = float(u["at"])
+            category = (
+                addr == prev[0],
+                int(u["stored_len"]) >= before,
+                int(u["pushes_inflight"]) >= 4,
+            )
+            group = breakdown.setdefault(category, Counter())
+            group["turns"] += 1
+            group["tokens"] += delta(k)
+            group["time"] += now.ttft - ref[k].ttft
             print(
                 "eviction UTC, lead s, retained, stored, pushes, pinned, nearby pull pages (start,inflight)",
                 datetime.fromtimestamp(t, timezone.utc).strftime("%H:%M:%S.%f")[:12],
@@ -226,6 +236,14 @@ def examine(width, reference, candidate, folder, threshold=65536, page=256):
         else:
             print("eviction candidates", len(ev))
     print("prior phase, same decoder, offer status", dict(count))
+    for key, group in sorted(breakdown.items()):
+        print(
+            "same D, prior stored, >=4 writes, requests, extra fresh, extra TTFT s",
+            *map(int, key),
+            group["turns"],
+            group["tokens"],
+            round(group["time"], 3),
+        )
 
 
 if __name__ == "__main__":
