@@ -20812,3 +20812,8 @@ Exos ex29-agq80 ex29-spepa80-1 j-c8a08fdf-6335-4db7-8198 completed on b9836dfa27
 
 - Both ex29-tg80 clients finished without errors. Both jobs terminal before submitting the next pair. At 13:56 UTC submitted ex29-static-rh with ex29-rhbase-1 j-cb2c9b0d-22e7-4c2f-b526 at 476759ddb2 and ex29-rhcost-1 j-d8e9f8ce-114f-41d2-9a98 at 682b0784e7 for #45. Both are PP8 1P2D with matching stable keys and cold threshold settings. 24 chips, 60 requested on Exos including the two full runs and one short diagnostic.
 - West8 rowcost29 and hsf29 still compiling D and warming the service. No timed result assumed from bootstrap retries.
+
+### 13:59 UTC Dec 29 • isolate v3 with a wide verifier
+
+- Both Exos static routing arms are Running. Complete local copies of each earlier CC80 short-target archive now include all 111 objects. No capacity freed by the copies.
+- Before ex29-v352. One 900 s diagnostic on Exos at CC52, width eight BF16 with simulated 4.05, 1P2D, cap two, P64 and D6+60, affinity and 12 chips. ex29-ppv52-1 uses 476759ddb2. Verified both role configs against j-ab6e133b-0b6a-4267-8d05 at b9836dfa27 with only the explicit no-export setting normalized. No external compile archive for this short pilot. PP kernel 3adf07f62c checked against #3020 head 105addf06d. Check for faster target and draft cycles at matched context, a comparable number of active streams, and an improvement in P90 or output/chip without increased errors. Reserve capacity for PP0 timing first. No claim of simultaneous measurement with the older 459.80 P90 point.
