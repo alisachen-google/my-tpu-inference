@@ -1322,3 +1322,44 @@ The middle row's D-local vs other-worker tail rates are 7.12% vs 1.03%. Match by
 Use [draft_export29.py](repro/pp-handoff/perreq/draft_export29.py) from each checkout with the checkout and its python directory on PYTHONPATH. Pass arguments of the form `1,4,bfloat16,1,bfloat16` for request count, width, KV type, expected slice flag and weight type. Sweep widths four and eight, b from one through 64 / width, BF16 and fp8_e4m3 KV, BF16 weights. Save stdout into *.micro files per variant. [check_draft_export29.py](repro/pp-handoff/perreq/check_draft_export29.py) takes the four output directories in order b9bdc5a64d, 879f198f02, 3c50bad795, 19fc888b10. Run [draft_projection29.py](repro/pp-handoff/perreq/draft_projection29.py) from each sliced checkout with the row count and eager or on_wait.
 
 For [burst29.py](repro/pp-handoff/perreq/burst29.py) use the same local rank, event, submit and PJRT arrays as pjrt_submission29. Run once, then with --summarize. The other studies use the five named runs in [aligned29.py](repro/pp-handoff/perreq/aligned29.py). Prepare the *.r28, *.rank29.npy, cmp-*.events.gz and ex29-final-events directories as above, one worker at a time in the same order. For each decoder stub, *.live29.gz contains its TP0 decode and offload lines. For PP, *.suffix29 contains its raw server lines matching `this decode holds|\[raiden-landing\]`. Run [burstrooms29.py](repro/pp-handoff/perreq/burstrooms29.py), [suffixaudit29.py](repro/pp-handoff/perreq/suffixaudit29.py), [aligned29.py](repro/pp-handoff/perreq/aligned29.py) and [bpaired29.py](repro/pp-handoff/perreq/bpaired29.py) in order from the private export directory. No raw request data are checked in.
+
+## Dec 29 • Reusing device memory before touching the transport
+
+[Draft #60](https://github.com/alisachen-google/sglang-torchtpu/pull/60#issuecomment-8199829789) targets a dedicated compiled Muse DFlash decoder. The [check for complete coverage](https://github.com/alisachen-google/sglang-torchtpu/blob/8e0f643c54b62f221dc00aee09ff3305854516c5/sglang_tpu/models/muse_spark.py#L930-L961) compares the padded maximum verify shape, including explicit compile buckets and the scheduling cap, with the row limit. Scheduled decode uses fewer rows. Dedicated decode skips extend warmup. Vision, missing bounds and any oversized bucket keep the native fallback. There is no new switch. The packed megakernel retains its expert references and synchronized copies. This uses the tensor release already present for [EP](https://github.com/sgl-project/sglang-torchtpu/pull/3159).
+
+### How much of the large return traffic moved to a new decoder?
+
+Continue from the same 10,609 turns of [PP80](#most-incoming-pages-follow-a-small-amount-of-new-work). For the 770 long receives with little fresh work, find the preceding completed request with the same correlation ID. 647 returned to the same decoder, 113 changed decoder and ten lack a usable predecessor. Their incoming page estimates are 634,108, 87,434 and 9,360. Thus retaining the *assignment* would leave at least 86.8% of this group's traffic to address. The best common source-block predecessor in the same trace independently puts 647 on the same decoder (633,763 pages). It can be a different turn.
+
+Take all same-D returns with prompt length at least 65,536 and fewer than 8,192 fresh tokens. Measure time from the previous client completion to this request start. A large receive needs at least 256 pages after D's held prefix. A successful recall means P announced a successful recall at bootstrap. The recall column counts pages **requested by D** for those turns, not the number accepted by P. Only the last column is a modeled change.
+
+| Gap, seconds | Eligible | Large receives | Estimated pages on large receives | On recalled turns | Model reduction on large receives |
+|---|---:|---:|---:|---:|---:|
+| [0, 5) | 3,593 | 31 | 25,812 | 0 | 15,168 |
+| [5, 20) | 1,021 | 67 | 100,265 | 0 | 53,981 |
+| [20, 60) | 302 | 87 | 99,770 | 2,519 | 57,277 |
+| [60, 120) | 143 | 112 | 98,912 | 40,152 | 41,166 |
+| At least 120 | 351 | 350 | 309,349 | 305,811 | 1,113 |
+
+The sharp age gradient and the large fraction of same-D returns favor preserving more device KV. For the oldest group, 98.9% of incoming pages follow a successful recall. Extra device capacity alone is unlikely to prevent those long returns. A host backup for P has a different head and layer layout from D's radix cache.
+
+### Size and limitations of the capacity replay
+
+All 62 layers at TP8 have a combined 5,209,325,568 bytes of replaceable native parameters and rotary tables per rank by shape. A FULL token consumes 4,096 bytes on each D rank. The 1/16 window ratio adds (11,776 + 2,560) / 16 bytes per token for target and draft. A page-rounded projection adds 1,043,456 tokens to the 6,614,784-token device pool. This is a logical storage estimate. Confirm the actual pool after allocator rounding and compilation on TPU.
+
+Replay the fixed request stream in offer order, using the middle of the observed offer second bounded by the client start and first token. Pin prompt and observed output space until client completion. Deduplicate whole prefix pages by common source blocks as in local_reuse29. Keep prompt pages in a page-level LRU, releasing trailing pages first. Force the 2,047-token window to arrive fresh. The replay ignores leaf-level eviction, deferred frees and SWA tombstones. At 11 admissions pinned space exceeds the control capacity within timestamp resolution. The model lets those rows overlap and drops all unpinned pages. It does not reschedule clients or simulate kernel time.
+
+| PP run | Client and D page estimate | LRU at 6.615M | LRU at 7.658M | Projected decrease | Decrease / estimate |
+|---|---:|---:|---:|---:|---:|
+| Full hour interior | 1,159,252 | 1,047,021 | 853,800 | 193,221 | 16.7% |
+| Earlier pilot k80 | 259,313 | 238,292 | 221,533 | 16,759 | 6.5% |
+| Earlier pilot o80 | 253,266 | 234,000 | 212,550 | 21,450 | 8.5% |
+| Earlier pilot c80 | 239,824 | 228,670 | 208,424 | 20,246 | 8.4% |
+
+The full-hour model captures 994 of the 1,051 estimated large receives and predicts three others. Correlation with estimated page count per request is 0.941. It undercounts total pages by 9.7%. Taking the smaller of the estimated and predicted page counts on each turn in both arms still gives a reduction of 190,632. Moving the offer within its logged second changes the unclipped reduction to 193,284 or 193,043. Keeping output pages gives 194,081. These numbers cannot establish a throughput or interactivity improvement. The page replay has no deadline or scheduling feedback.
+
+### Verification and reproduction
+
+On [8e0f643c54](https://github.com/alisachen-google/sglang-torchtpu/commit/8e0f643c54b62f221dc00aee09ff3305854516c5) and the identical diff on v3 (6d0f2e4e1d), run [weight_pack29.py](repro/pp-handoff/perreq/weight_pack29.py) and [weight_shape29.py](repro/pp-handoff/perreq/weight_shape29.py) in the CPU environment with the checkout and python directory on PYTHONPATH. The first runs the two-layer CPU packing path with TPU op registration, device synchronization, head policy and distributed state substituted. It compares 17 packed buffers byte for byte (5,177,348 bytes), and every surviving tensor. Both trees pass. The second checks tensor sizes using meta tensors, then uses the published runtime configuration. Run the focused Muse model and megakernel configuration tests. These passed 59 tests on the public branch, 482 on v3. The v3 transfer suite passed 1,086 with six skipped. Wider CPU failures outside this path also occur on the parent, including Q4 defaults and K-major BF16 product equality. The strict registration report matches the parent's 35 issues byte for byte.
+
+Use the source index from kvcauses and the ranked client arrays from burstrooms29. Run [sourcemix29.py](repro/pp-handoff/perreq/sourcemix29.py), then [lrumodel29.py](repro/pp-handoff/perreq/lrumodel29.py) with arguments `0 0.5 0`, varying the first argument to 2, 3, 4 for the pilots, the second to 0 and 1 for offer timing, and the third to 1 for output retention. The combined column in the raw output is a separate sensitivity combining the projected release and the 1/32 ratio. No device validation yet.
