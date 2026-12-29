@@ -444,3 +444,22 @@ Two independent West8 pairs. P12 D6+75, 196,608-token context, cap six and real 
 
 * #36 cf80076d55 vs cd25800c89. Two waits, one late recall with the new budget. Repeat verified pages ranged from 3,467–3,531 to 4,274–4,354 per stage over the test. One treatment answer hit the length cap in round six. Removing it together with the entire corresponding round on both arms, total fell 4.19%, output 12.79% and P90 21.22%. Prefill Perfetto tracks showed 903 vs 865 forwards and 45.22 vs 41.49% activity on the first rank. All six rounds had 82/144 matching answers and 32/144 exact outputs. The paired document bootstrap interval for the field difference was −3.36 to +0.46 points.
 * #26 both 5fc5091a5a, raw vs 0.90 with 4,096 staging pages. Codec activity included real restores. Repeat pulls fell 8 to 4, skipped as too slow rose 1 to 5. All stages verified 3,752–3,824 pages on raw and 2,090–2,122 with compression over the test. One compressed response reached the cold output cap. The repeats had no capped turns or missing fields. Across six rounds, 73/144 answers and 5/144 exact outputs matched. Paired field interval −3.82 to +1.04 points. These modes remain disabled. Byte verification is a separate measurement from answer equivalence.
+
+### Dec 29 07:26 UTC. Exos early streaming headers, draft #34
+
+Paired PP8 prefill and TP8 decode, eight effective chips per arm, 24 long documents over six rounds with the same 19,026,631 input tokens. Real BF16 speculative acceptance at width four and cap six. Both clients finished all 144 turns without a request error.
+
+| Metric | Default | Early HTTP headers |
+| --- | ---: | ---: |
+| Repeat total tokens/s/chip | 6,204.47 | 7,065.45 |
+| Repeat output tokens/s/chip | 37.46 | 26.78 |
+| Repeat P90 tokens/s/user | 296.60 | 279.85 |
+| Repeat mean TTFT, seconds | 26.83 | 27.69 |
+| Repeat cache hit | 86.451% | 86.451% |
+| Repeat fields correct / 720 | 596 | 612 |
+| All fields correct / 864 | 724 | 741 |
+| Capped outputs / 144 | 2 | 1 |
+
+Total throughput rose 13.88% in the five repeat rounds while output throughput fell 28.51% and P90 fell 5.65%. Long capped generations landed in different rounds. Excluding any round with a cap on either side left 48 paired turns. On those, total throughput changed from 5,317.68 to 5,253.86 (−1.20%), output from 9.69 to 9.07 (−6.40%) and P90 from 315.96 to 286.50 (−9.32%). This sensitivity check covers a smaller workload mix.
+
+Perfetto recorded eight tracks on each worker. PP stage zero spent 36.0% vs 40.9% of repeat time in forward execution. Only the treatment consumed a remote recall, with 277 pages verified at each stage. Across all rounds, 73/144 answers and 31/144 exact outputs matched. The paired document bootstrap 95% interval for the +1.97 percentage point field difference was [0.00, +4.05]. Exact equivalence remains unproven. Keep this option for measuring stream arrival consistently. This pair gives no robust evidence for a speed gain.
