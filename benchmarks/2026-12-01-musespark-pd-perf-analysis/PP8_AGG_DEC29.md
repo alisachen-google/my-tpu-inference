@@ -848,3 +848,56 @@ Use [forward_budget29.py](repro/pp-handoff/perreq/forward_budget29.py) with the 
 The PP0 interval covers 2,825.675 s in forward programs plus 800.902 s between them, with 0.633 s outside the consecutive-step accounting. Of the gaps, 452.099 s have queued or pending work at a boundary. Such work can be blocked. The last two columns deliberately give perfect scheduling more credit than it could realistically achieve. A total-throughput win at this request mix therefore needs fewer or faster PP0 forwards as well as better scheduling.
 
 PP0 processed 82.810M scheduled tokens over those 16,349 steps. The 4,590 steps with at most 2,048 tokens accounted for 6.308M scheduled tokens and 443.62 s. The 3,017 full 8,192-token steps accounted for 24.715M and 526.34 s. Time per scheduled token was 70.33 vs 21.30 µs. Prefix length, per-step fixed costs, input padding and host traffic differ. The service numbers include repeated work and boundaries and therefore differ from the client count of fresh input. Replacing every small step with a full one is not a valid projection.
+
+## Dec 29 • PP0 time spent processing long misses
+
+### How much did the four evictions in 95 ms matter?
+
+In the **earlier** PP80 pilot j-d7a045e8-7376-47a0-9491, the four matched host evictions ran from 04:57:09.315 to .410 UTC. The active writes occupied four slots with 849,920 tokens. The pull request volume was 7,424 pages (1,900,544 tokens). These numbers describe concurrent work. They do not measure 95 ms of stalled execution. The four subsequent visits returned to their respective previous decoders with no prefix offer.
+
+Compare the first 180 s with j-6319f3d5-7d68-464d-a826, an earlier single-host reference from another time. Among 216 common turns with equal output lengths and positive generation rates, the four account for 370,939 of 578,858 extra fresh tokens (64.1%). This is a startup comparison. The later hour-long AGG reference used elsewhere in this report has a different job ID.
+
+| Prompt tokens | Extra fresh | AGG TTFT, s | PP TTFT, s | PP queue, s | Single / all associated forwards | Single / all PP0 program time, s |
+|---:|---:|---:|---:|---:|---:|---:|
+| 118,101 | 117,503 | 0.344 | 6.301 | 0.0 | 12 / 15 | 1.934 / 2.602 |
+| 102,821 | 100,863 | 1.345 | 4.825 | 0.0 | 11 / 13 | 1.703 / 1.925 |
+| 82,386 | 76,030 | 1.020 | 4.127 | 0.0 | 8 / 11 | 1.057 / 1.623 |
+| 78,335 | 76,543 | 0.826 | 6.368 | 1.4 | 7 / 10 | 0.940 / 1.527 |
+
+The four had 38 exclusive launches (308,690 tokens) taking **5.634 s**, 6.04% of the first 93.342 PP0 program seconds and 0.95% of all 590.152 s in that pilot. Eleven mixed launches added 2.042 s of shared time. Removing those four visits from the matched client calculation changes P90 interactivity from 299.91 to 300.30. Dropping rows does not simulate serving the same traffic with hits. It shows little direct influence on that sample percentile. Effects on other clients via queueing and batching remain unknown.
+
+### How large is the problem in the full hour?
+
+Use the strict PP80 cohort defined above in j-baf83b2d-2e00-472c-a611. There are 16,350 timed PP0 forwards, **2,825.932 s** including the final launch which has no succeeding gap. Of 230 large client admissions, 218 map uniquely to a diagnostic and a launch. The strict cohort maps in full.
+
+| Group | Admissions | Fresh input | Single PP0 steps | Single PP0 seconds | Mixed PP0 seconds |
+|---|---:|---:|---:|---:|---:|
+| Linked admissions ≥65,536 fresh | 218 | 36,855,733 | 3,239 | 687.080 | 538.410 |
+| Strict same-D returns | 61 | 11,678,065 | 1,029 | **222.834** | 160.913 |
+| Higher D offer in the #48 replay | 19 | 4,808,502 | 409 | 91.986 | 69.705 |
+| Eviction in the #50 release gap | 15 | 3,033,809 | 294 | 67.809 | 47.906 |
+| Both | 3 | 609,552 | 46 | 9.928 | 8.446 |
+| Either, once | 31 | 7,232,759 | 657 | **149.867** | 109.164 |
+
+Strict returns occupied 7.89% of measured PP0 forward service by themselves. The #48 replay projects 4,096,768 more offered tokens at 47,520 pages and 495 windows. Restricting the calculation to whole steps inside the projected additional prefix leaves 331 exclusive forwards, 2,148,352 tokens and **70.854 s** plus 54.990 s of mixed forwards. The #50 column of evidence is weaker. Timing alone cannot show that a branch could be saved while a write finished. Neither count is an estimated speedup. The same return can have other fresh work, mixed batches must still run, and earlier copies or reloads also consume time.
+
+### Counting steps
+
+[continuations29.py](repro/pp-handoff/perreq/continuations29.py) requires all eight stage logs to agree on the following forward ordinal, prompt, prefix and fresh counts. All 2,898 in-window diagnostics in the full hour and 690 in the earlier run agree. A chunked request can be logged again at its final chunk. Keep the largest remaining input once per request.
+
+The scheduler processes its one partial request first and defers the pass if that request cannot proceed. Assume the linked partial request is never cancelled or retracted. Starting at admission, credit even unrelated input tokens toward completion. Until this sum first reaches the required fresh count the request must participate, including that crossing launch. Discard any suffix after this point. Count a single-row batch as exclusive and keep multi-row batches separate. Deduplicate all launch ordinals within a cohort. Among 236 large diagnostic chains in the full hour five launches overlap, all mixed. Wall time, request latency and PP0 program time are different metrics.
+
+Use the same private inputs and working directory as the host eviction analysis. Add the two PP runs' joined steps and raw diagnostics under ewave29, and the original short AGG client profile for [incident29.py](repro/pp-handoff/perreq/incident29.py). Run with the NumPy environment, the same #48 replay tree and the local replay cache.
+
+```sh
+mkdir -p ewave29
+for n in ex29-ppf80-1 ex29-ppa80-1
+do
+  p="ewave29/$n"
+  read a b < <(awk '/^timed window/{print $3,$5;exit}' "$BASE/stall/$n.collect.txt")
+  python3 "$PERREQ/ppstep_parse.py" "$BASE/stall/$n.prefill.gz" "$p"
+  python3 "$PERREQ/ppstep_join.py" "$p" "$a" "$b" "$p.steps"
+done
+python3 "$PERREQ/continuations29.py" ex29-ppf80-1 --detail --refresh 47520 495 512
+python3 "$PERREQ/incident29.py" ex29-ppa80-1 peer-ex48
+```
