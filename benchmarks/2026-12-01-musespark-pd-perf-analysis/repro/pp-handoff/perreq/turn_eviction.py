@@ -1,7 +1,9 @@
 """Link a client's excess uncached tokens to prior PP host evictions.
 
 Pass the desired launch window in seconds, reference profile, candidate
-profile, trace directory. The private directory contains router.log and
+profile, trace directory. Add --include-unrated to keep turns without
+a measurable client rate in KV statistics. Percentiles require rated turns.
+The private directory contains router.log and
 stage-zero / rank-zero *-prefill-*.part and *-decode-N-*.part event logs.
 The client key is the one in target_mix. Join to the router only on
 complete, nonoverlapping correlation streams with equal record counts.
@@ -126,7 +128,16 @@ def prior_rows(profile):
     return out
 
 
-def examine(width, reference, candidate, folder, threshold=65536, page=256):
+def examine(
+    width,
+    reference,
+    candidate,
+    folder,
+    threshold=65536,
+    page=256,
+    *,
+    include_unrated=False,
+):
     ref, rr = history(reference)
     cand, rc = history(candidate)
     mapping = routes(candidate, folder / "router.log")
@@ -147,8 +158,10 @@ def examine(width, reference, candidate, folder, threshold=65536, page=256):
         return cand[k].new - ref[k].new
 
     print("equal output, all excess", len(paired), sum(map(delta, paired)))
-    paired = [k for k in paired if ref[k].rate > 0 and cand[k].rate > 0]
-    print("rated, excess", len(paired), sum(map(delta, paired)))
+    rated = [k for k in paired if ref[k].rate > 0 and cand[k].rate > 0]
+    print("rated, excess", len(rated), sum(map(delta, rated)))
+    if not include_unrated:
+        paired = rated
     large = [k for k in paired if delta(k) >= threshold]
     print("large, excess", len(large), sum(map(delta, large)))
     if not large:
@@ -158,7 +171,7 @@ def examine(width, reference, candidate, folder, threshold=65536, page=256):
         *(round(statistics.fmean(c[k].ttft for k in large), 3) for c in (ref, cand)),
     )
     excluded = set(large)
-    keep = [k for k in paired if k not in excluded]
+    keep = [k for k in rated if k not in excluded]
     for label, group in (("reference", ref), ("candidate", cand)):
         print(
             label,
@@ -174,7 +187,7 @@ def examine(width, reference, candidate, folder, threshold=65536, page=256):
                 "others, TTFT, P90 before / after excluding large",
                 len(keep),
                 round(statistics.fmean(group[k].ttft for k in keep), 4),
-                round(p90([group[k] for k in paired]), 3),
+                round(p90([group[k] for k in rated]), 3),
                 round(p90([group[k] for k in keep]), 3),
             )
     count = Counter()
@@ -247,4 +260,12 @@ def examine(width, reference, candidate, folder, threshold=65536, page=256):
 
 
 if __name__ == "__main__":
-    examine(float(sys.argv[1]), *(Path(x) for x in sys.argv[2:5]))
+    if len(sys.argv) < 5 or sys.argv[5:] not in ([], ["--include-unrated"]):
+        raise SystemExit(
+            "Usage: turn_eviction.py SECONDS REF CANDIDATE EVENTS [--include-unrated]"
+        )
+    examine(
+        float(sys.argv[1]),
+        *(Path(x) for x in sys.argv[2:5]),
+        include_unrated=len(sys.argv) == 6,
+    )
