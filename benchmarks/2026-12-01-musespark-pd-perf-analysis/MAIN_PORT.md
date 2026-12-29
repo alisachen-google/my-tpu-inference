@@ -20437,3 +20437,18 @@ The last two columns hold the observed rate per active stream and tokens per com
 The two Exos host-hit cap retries are archived and released. See [the static table](PP8_STATIC_RESULTS.md) for the accuracy and length sensitivity. Keep the cap off pending a higher-exposure recall test.
 
 A dry render of the next 80-lane copy and kernel pilots originally reused both control cache keys from the affinity wave, while the changed decoder or kernel used fresh keys. Rerendered all four with a new common compile-cache salt suffix `-paired1` and verified all eight role keys differ from the previous wave. The two arms differing only in D copy size share P key `a7c03b2c0`. This avoids an asymmetric cache head start. Check actual phase overlap before interpreting any differences.
+
+### Dec 29 05:08 UTC — supply when decoders have fewer streams
+
+Added `perreq/service_by_load.py` under repro/pp-handoff. For each one-second interval, sum fractional client intervals between first token and completion, then measure prefill execution on the eight Perfetto tracks, including draft forwards. Queue is a mean of P0 formation snapshots per second, zero if no batch that second. Exclude the first 180 seconds, the last 30 seconds and anything after the nominal hour. Each comparison is within one job. The thresholds are 33% and 77% of that job's aggregate decode cap.
+
+| Job | Output streams | s | Waiting for first | Waiting with >65,536 new tokens | P forward % | P queue | New k/s | Host-hit k/s | First tokens/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| f28-pp80-1 | <9.24 | 541 | 26.34 | 1.18 | 75.24 | 12.07 | 15.41 | 233 | 2.11 |
+| f28-pp80-1 | ≥21.56 | 843 | 26.83 | 0.95 | 65.07 | 3.87 | 21.56 | 349 | 4.41 |
+| f27-pp96-4 | <7.92 | 271 | 63.42 | 3.98 | 89.67 | 32.14 | 12.98 | 200 | 1.56 |
+| f27-pp96-4 | ≥18.48 | 2099 | 48.17 | 1.11 | 68.66 | 4.66 | 22.41 | 411 | 3.97 |
+
+Low stream counts can coincide with a busy P and a backlog. Service per forward second and how quickly P finishes requests matter. Cache-hit counts describe token volume, not copy latency. The counts do not establish causality. In the PP80 interior, 1,846 of 16,637 formation snapshots show one uncached row, a positive stable queue and a pending-token fall exactly equal to the current batch size. This is a proxy for solo continuation with waiters. Only about 1.4% of all snapshots meet these conditions and have at most 1,024 new tokens. The launch used a 300 ms step target and granularity 1,024, confirmed from the PP0 profile. The recompute log starts at 4,096 new tokens. It cannot establish which short turns were eligible at decision time.
+
+NAP reservation r-cb3ad went active at 05:00. The CPU-only probe rcb3ad-io-d575 hit a model-bucket list denial at mount time and failed at 05:06:38. No accelerators requested there.
