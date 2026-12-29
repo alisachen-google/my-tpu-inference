@@ -430,3 +430,17 @@ Stage-zero forwards occupied 46.4% vs 42.9% of the reuse interval. All eight sta
 | Answer caps / 144 | 1 | 0 |
 
 The apparent 3.71% repeat throughput gain reversed when excluding both fifth rounds to check sensitivity to the one baseline answer at the 32,768-token cap. On the other four repeat rounds, 96 turns, total throughput fell 5.87%, output fell 8.27% and P90 grew 4.79%. Mean TTFT grew 4.85%. All-stage alignment 640/640 vs 636/636 batches. Stage-zero forward occupancy was 40.6% and 42.2%. Two vs one recall on every stage with no failed calls. The paired field difference of +0.93 pp had a 95% bootstrap interval of [−0.69, +2.55]. Exactly 80 answers matched. Retain the default in the frontier. Revisit on a workload that actually approaches capacity.
+
+### Dec 29 07:08 UTC. Verified recalls at higher host pressure
+
+Two independent West8 pairs. P12 D6+75, 196,608-token context, cap six and real BF16 draft acceptance with four positions, 24 documents and six rounds. Each row below uses all five repeat rounds for throughput in tokens/s/chip, P90 in tokens/s, mean TTFT in seconds and field scores out of 720. Each static case uses 8 chips. Control vs treatment comparisons stay within each pair.
+
+| Treatment | IDs in MAIN_PORT | Total | Output | P90 | TTFT | Fields | Full run fields / 864 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original budget | s28-rbef-1 | 5538.72 | 10.82 | 492.23 | 32.76 | 620 | 749 |
+| [Context budget #36](https://github.com/alisachen-google/sglang-torchtpu/pull/36#issuecomment-8177580716) | s28-raft-1 | 5368.72 | 20.79 | 367.31 | 33.39 | 610 | 737 |
+| Raw | s28-zbase-1 | 5886.58 | 10.25 | 499.07 | 29.78 | 630 | 758 |
+| [Compressed #26](https://github.com/alisachen-google/sglang-torchtpu/pull/26#issuecomment-8177579041) | s28-zfull-1 | 5595.98 | 10.16 | 392.86 | 32.18 | 628 | 747 |
+
+* #36 cf80076d55 vs cd25800c89. Two waits, one late recall with the new budget. Repeat verified pages ranged from 3,467–3,531 to 4,274–4,354 per stage over the test. One treatment answer hit the length cap in round six. Removing it together with the entire corresponding round on both arms, total fell 4.19%, output 12.79% and P90 21.22%. Prefill Perfetto tracks showed 903 vs 865 forwards and 45.22 vs 41.49% activity on the first rank. All six rounds had 82/144 matching answers and 32/144 exact outputs. The paired document bootstrap interval for the field difference was −3.36 to +0.46 points.
+* #26 both 5fc5091a5a, raw vs 0.90 with 4,096 staging pages. Codec activity included real restores. Repeat pulls fell 8 to 4, skipped as too slow rose 1 to 5. All stages verified 3,752–3,824 pages on raw and 2,090–2,122 with compression over the test. One compressed response reached the cold output cap. The repeats had no capped turns or missing fields. Across six rounds, 73/144 answers and 5/144 exact outputs matched. Paired field interval −3.82 to +1.04 points. These modes remain disabled. Byte verification is a separate measurement from answer equivalence.
