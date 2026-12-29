@@ -19,6 +19,7 @@ import statistics
 import sys
 
 from paired_recency import history
+from target_mix import p90
 
 
 def routes(path, log):
@@ -156,6 +157,26 @@ def examine(width, reference, candidate, folder, threshold=65536, page=256):
         "large reference / candidate mean TTFT",
         *(round(statistics.fmean(c[k].ttft for k in large), 3) for c in (ref, cand)),
     )
+    excluded = set(large)
+    keep = [k for k in paired if k not in excluded]
+    for label, group in (("reference", ref), ("candidate", cand)):
+        print(
+            label,
+            "all profile new, matched new, large new, large TTFT sum",
+            sum(v.new for v in group.values()),
+            sum(group[k].new for k in paired),
+            sum(group[k].new for k in large),
+            round(sum(group[k].ttft for k in large), 3),
+        )
+        if len(keep) > 1:
+            print(
+                label,
+                "others, TTFT, P90 before / after excluding large",
+                len(keep),
+                round(statistics.fmean(group[k].ttft for k in keep), 4),
+                round(p90([group[k] for k in paired]), 3),
+                round(p90([group[k] for k in keep]), 3),
+            )
     count = Counter()
     for k in sorted(large, key=delta, reverse=True):
         if k not in rr or k not in rc or rr[k][0] != rc[k][0]:
