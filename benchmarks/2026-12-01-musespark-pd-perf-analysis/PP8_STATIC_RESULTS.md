@@ -326,3 +326,24 @@ Default cluster on December 29. s28-qebase-1 j-72a8a175-54b0-4a45-a357 (4d8cf012
 | All correct fields | 742 | 732 |
 
 Reuse P90 improved 5.46% and output 3.31%, with total throughput down 2.32%. All-round paired accuracy difference −1.16 points, 95% interval −3.82 to +1.51, 61 of 144 matching extracted responses. Do not promote this result as a joint win or evidence of identical answers. Reuse PP0 first-device forwards took 155.8 → 152.9 ms each across 690 → 699 steps. Both sides recorded four pulls during reuse. Among single-row, no-copy decode steps with no separately marked extras and under 30 ms, 6,062 → 6,632 steps, target 5.128 → 4.876 ms, draft 1.201 → 1.203 ms, mean step 7.175 → 6.970 ms.
+
+## Exos IPv6 and router validation on 1P:2D
+
+[Draft #31](https://github.com/alisachen-google/sglang-torchtpu/pull/31#issuecomment-8173434148) and [draft #32](https://github.com/alisachen-google/sglang-torchtpu/pull/32#issuecomment-8173521672) both ran on b9836dfa27 in this study. There were no timed requests on the failed IPv6 baseline. Registration and service worked after the fix. The router never recorded an admission after queueing or a 429 here, so there is no separate queue performance estimate either.
+
+The routing check used 12 active chips, one PP8 prefill and two decoders, real bf16 draft, width four, cap six and a stable identifier per document. P had 18 GiB per rank, D had 6 GiB plus 60 for the PP stage store. Random j-de1e257f-4168-4740-bd42 ran 03:13:07–03:18:59 UTC on December 29. Session affinity j-82ddd90e-8ab7-4783-b96b ran 03:20:40–03:26:26, using resident decode KV with a 60 second cooldown. The second job restarted before measurement. Both attempts were archived. Only the final three pods contribute counters. The measurements were sequential.
+
+| Metric | Random | Affinity |
+|---|---:|---:|
+| Cold total token/s/chip | 2,976.61 | 2,967.72 |
+| Cold P90 | 732.13 | 714.32 |
+| Reuse total token/s/chip | 5,074.11 | 5,132.18 |
+| Reuse output token/s/chip | 19.85 | 9.50 |
+| Reuse P90 | 410.68 | 543.59 |
+| Reuse mean TTFT in seconds | 28.15 | 27.43 |
+| Reuse cached input | 83.539% | 86.451% |
+| Scored HTTP successes | 144 | 144 |
+| Cold correct fields / 144 | 127 | 129 |
+| All correct fields / 864 | 735 | 738 |
+
+One random response hit the cap with six missing values. Across all requests, paired accuracy changed +0.35 pp [−1.39, +2.32] and extracted answers agreed on 76/144 requests. Omitting round five from both arms for a sensitivity analysis gives 96 reuse requests each. Total throughput went from 5,605.49 to 5,566.93, output from 9.94 to 10.45, P90 from 374.80 to 527.26 and cache hit from 85.802% to 88.035%. All eight stages matched 636/636 and 624/624 reuse batches, with 33/33 and 32/32 pushes stored and zero completed reuse pulls. Test with a larger working set before attributing changes to recall.
