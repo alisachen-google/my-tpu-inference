@@ -583,3 +583,43 @@ The compiler assigned different program numbers even to replicas of the same job
 In the first two runs the recorded server settings differed by a PP wave target decay override of zero. Across 136,090 matched six-row cycles mean time was 10.280 vs 10.263 ms and main 9.262 vs 9.228 ms. Among 4,963 matched rated turns fresh tokens averaged 5,860 vs 5,853 and TTFT 20.84 vs 19.84 s. A single staggered run with several uncontrolled conditions provides no isolated effect size for the override.
 
 Compare the third client to the earlier hybrid j-b6ab41e1-1fe9-4678-98d8. The third changed deferred preallocation and D host cache from 106/0.40 to 125/0.44. Across 148,469 matched six-row cycles, 10.344 vs 10.353 ms. For cycles containing local work the elapsed time fell from 434 to 333 ms. The local program itself took 241 vs 239 ms. Observed time between programs fell from 186 to 86 ms. This points to testing idle time around admissions, with cache and preallocation held fixed. All three runs are diagnostics with a dropped record each.
+
+## Dec 29 • Full-hour PP80 against the traced single-host run
+
+| Arm and job | Serving chips | Successful / errors | Total tok/s/chip | Output tok/s/chip | P90 tok/s | Mean TTFT s |
+|---|---:|---:|---:|---:|---:|---:|
+| PP8 1P2D CC80 j-baf83b2d-2e00-472c-a611 | 12 | 11,344 / 0 | 34,943.43 | 273.956 | 216.73 | 10.41 |
+| Traced AGG CC48 j-65c7a86f-a81f-4654-99d2 | 4 | 4,493 / 1 | 50,933.76 | 313.125 | 152.58 | 17.76 |
+| Original AGG CC48 j-f3678411-667c-4393-a297 | 4 | 4,556 / 1 | 51,970.24 | 319.33 | 156.09 | see earlier results |
+| SP+EP 1P2D CC80 j-7f726fcb-df16-492d-93a0, excluded | 12 | 10,738 / 7 | 34,294.38 | 258.96 | 246.35 | 13.44 |
+
+The new PP8 run used 476759ddb2, 3adf07f62c PP kernel, cap 14, 64 GB prefill, 6+60 decode, session affinity and the BF16 draft. Both PP and the traced unified run used simulated 3.06. The traced unified run used FP8 draft, a different hour on Exos, a different concurrency and a shared prefill/decode host. The original CC48 target is included to separate the two reference points. Neither is a randomized comparison. The PP8 result from 13:32:02 to 14:32:30 UTC was archived, verified, released and read back on the [frontier](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) and [per-dollar dashboard](http://go/cdk-portal/dash/d-f6d68140-0323-4133-aca9).
+
+**What the throughput ratio measures.** Relative to the traced target, the new point is −31.4% on total, −12.5% on output and +42.0% on reported P90. Each completed request counts the whole prompt including reused KV. The symmetric decomposition of the 15,990.33 total gap assigns 8,127.83 to completions/s/chip (0.2606 vs 0.3101), 3,277.72 to the first-turn fraction (16.2% vs 7.4%), 191.82 to first-turn lengths and 4,392.96 to later lengths. This accounting depends on the sample and cannot measure a kernel's speedup. The client observed 1,274 single-read PP responses. The 1,270 multi-token ones without measured speed cover 1.16% of output but more than 10% of requests. Arbitrary low speeds for them could erase the raw P90 advantage. On 2,151 shared equal-output turns with speed measurements on both sides, P90 was 229.63 vs 152.52, mean TTFT 8.43 vs 20.38 s, and mean fresh input 7,048 vs 5,000. Equal lengths do not imply equal generated text.
+
+### Cache and transport
+
+Across 2,495 shared turns with equal output length, PP required 16,491,500 fresh tokens vs 12,056,991. 146 turns with at least 120 s between visits on both clients contributed 3,359,248 of the 4,434,509 net excess (75.8%). Fifteen turns with at least 65,536 extra fresh tokens contributed 4,589,309 before offsetting savings on other requests. Fourteen stayed on the same D. On the fifteen, mean TTFT rose from 38.50 to 64.30 s. Removing them from the measured pairs moves PP P90 from 229.633 to 229.626 and AGG from 152.523 to 152.512. Their direct cost concentrates in prefill demand and waiting. Removing samples cannot simulate the queue that would have existed with better cache hits.
+
+PP started 2,333 writes and recorded 2,332 stored, covering 217.8M prefix tokens. The two D stores landed 66.6M and 65.5M tokens and evicted 57.6M and 57.0M. Each held about 12.17M tokens at capacity. Median occupancy was 47,292 and 47,273 of 47,520 pages. There were 745 recall offers, 710 pulls (131.4M tokens) and 125.1M tokens used at admission. The P host evicted 163.7M tokens with a stored copy and 30.5M without one. Branch coverage, physical writes, eviction events and actual misses measure different things. They must not be added. Short session hashes can collide, so proving individual D eviction requires the page lineage or an unambiguous room join.
+
+### Scheduling
+
+Time-weighted active client streams averaged 11.58, with p10/median/p90 of 3/11/21. The 283.85 output tokens per active stream-second compare with 175.68 on AGG. At fixed per-stream speed the output target needs about 13.24 concurrent streams across two decoders. Matching total tokens at today's request mix would require about 16.88. These fixed-speed calculations are targets for experiments. Speed changes with concurrency.
+
+The 16,349 PP0 forward intervals covered 2,825.67 s of service and 800.90 s between forwards. Gaps included 452.10 s with work recorded at a boundary and 348.80 s without. PP7 had not finished the preceding dependency during 120.21 s, overlapping those categories. Summing those 120.21 s again would double count. On D, 618.8 of 7,021 sampled worker-seconds combined pending work and a spare execution row with pressure against the two-times-cap metadata limit. A spare row cannot prove that a request can run. The cap comparison and a host-span probe are separate tests.
+
+### Decode cycles at similar load
+
+Match 6–10 active rows, two observations per cell, 262,144-token context bands, weighted to 60 worker-seconds with 7.45 active rows and 1.54M resident tokens. Use the existing paired_cycles.py event classifier. Units are ms per cycle.
+
+| Continuous decoding | Main | Draft | Speculative operations | Other | Gaps | Total |
+|---|---:|---:|---:|---:|---:|---:|
+| PP8 D | 9.796 | 1.019 | 0.127 | 0.001 | 0.303 | 11.246 |
+| AGG | 9.892 | 0.655 | 0.034 | 0.077 | 0.090 | 10.748 |
+
+The main-model difference favors PP by about 0.10 ms. Draft, speculation and gaps together cost about 0.67 ms more before offsets. Including AGG prefill interruptions, the AGG cycle is 11.934 ms. A 0.498 ms continuous-cycle difference is too small to explain a 31% overall gap by itself. The phase comparison does not isolate FP8 or measure PP prefill kernels against a unified prefill. Production points retain BF16.
+
+### Simultaneous SP+EP comparison is diagnostic only
+
+The two clients overlap for 3,219.96 s. On that clock PP vs SP yielded 36,925 vs 34,153 total and 286.14 vs 255.64 output tokens/s/chip at 215.61 vs 250.56 P90. The shared measured 8,884-turn subset had P90 216.79 vs 245.40. In the 10,569 equal-output turns PP had 15,041,850 more fresh tokens. The 609 long revisits contributed 10,598,814. Mean TTFT for the 95 large excesses was 62.11 vs 28.12 s. Seven consecutive turns of one SP session failed. The receiver's configured 3,072 pages cover only 786,432 tokens of a 1,048,576-token context. Full-context registration is now under test on both engines. A change to staging can affect the number of concurrent transfers and must be evaluated. This SP result is excluded from the frontier and replicated comparisons.
