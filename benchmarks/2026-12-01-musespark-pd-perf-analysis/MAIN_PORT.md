@@ -20887,3 +20887,7 @@ Exos ex29-agq80 ex29-spepa80-1 j-c8a08fdf-6335-4db7-8198 completed on b9836dfa27
 * ex29-static-rt submitted at 15:51. j-2f2acfdc-6fda-41d1-8eef baseline, j-40d8bf01-2178-41b6-a139 #45 and j-de4b68f1-3c17-437a-afa2 #45+#47. Kernel 3adf07f62c and upstream #3020 105addf06d rechecked. All three running by 15:53. Exos requested 28→64.
 * ex29-ppm96-1 was requeued at 15:47 and resumed at 15:48. [Partial host diagnostic](PP8_AGG_DEC29.md#dec-29--what-a-pp0-slot-timer-can-tell-us) isolated to the interrupted attempt. Revalidated 10,000 interval intersections, exact common-head alignment, updated counts and reproducible spans.
 * At 15:56 UTC the user ADC ceased refreshing. Informed owner. No claim of telemetry after that time, no resubmissions and no changes to permissions.
+
+### 16:09 UTC Dec 29 • cross-check prefill rather than extrapolating from D timing
+
+* [Same-clock PP and unified prefill](PP8_AGG_DEC29.md#dec-29--per-token-prefill-work-versus-time-through-eight-stages) across all eight tracks per prefill. The observations favor PP work per fresh token on comparable large batches. The longer eight-stage path and predecessor dependencies increase the time a batch spends in the system. No comparison between non-overlapping PP runs, no claim on smaller steps. No new submissions or dashboard changes.
