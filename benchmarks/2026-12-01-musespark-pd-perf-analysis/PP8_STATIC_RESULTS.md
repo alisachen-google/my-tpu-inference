@@ -628,3 +628,14 @@ The first and third pairs use one decoder and eight serving chips on West8. The 
 * #41 j-bb5eb9df-cf35-45df-8b7a vs j-a99ad6f1-0335-4209-ae49. The aggregate score hid 25 corrections and 25 regressions. Pulls rose from 23 to 28. On 20 repeats with at least 100 ms of measured generation on both clients P90 moved from 302.97 to 324.95, reversing the raw direction. The saturated writer case was absent.
 * #45 j-cb2c9b0d-22e7-4c2f-b526 vs j-d8e9f8ce-114f-41d2-9a98. None of 120 returns per client left the decoder. All load differences were below the threshold. Do not credit this change for the apparent improvement. There were 19 corrections and 22 regressions, six missing answers each. Both arms verified 554 pages per PP stage.
 * #46 j-769502ec-4bc5-4955-b9be vs j-cc837109-d6fa-47cf-837b. PP0 recorded seven vs one write waits and verified 12,964 vs 13,484 pages. The host still evicted 6.3M vs 6.7M tokens with no stored copy. Only 13 comparable repeats had measurable generation for 100 ms on both clients. Total throughput fell 13.88%, and still fell 10.04% after excluding the two passes containing capped generations. Each client had six missing repeat answers. All three pairs had zero request errors and no observed page mismatches. None establishes unchanged output text or a win on serving traffic.
+
+### Dec 29 • Prefill host memory split
+
+West8 s28-hsth-1 j-dbf4c4f9-f5cc-4628-9032 vs s28-hstw-1 j-a02d3d86-25f0-4dcb-b309. Same cf80076d55, eight chips, cap 14, 24 documents with real generation. This changes a recipe parameter, with no source patch. The 0.30 control restarted after preemption. Checked the final successful benchmark and exactly its final two server archives. Both server objects were compared byte-for-byte with the originals. The clients ran at different times, about 62 minutes apart.
+
+| Prefill SWA share | Cold correct | Repeat correct | Total tok/s/chip | Output tok/s/chip | Mean TTFT s | Raw P90 | Pulled pages per stage | Late recalls |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.30 | 129/144 | 624/720 | 4254.50 | 7.81 | 43.25 | 379.07 | 9,619 | 5 |
+| 0.22 | 127/144 | 610/720 | 4182.28 | 7.83 | 44.86 | 422.66 | 10,377 | 2 |
+
+Neither client had errors, missing answers or capped generations. The two repeated scores differed on 52 subanswers with 19 corrections and 33 regressions. The change across all six passes was −1.85 percentage points with a paired resampling interval of −3.47 to −0.12. No KV digest mismatches were reported. Stage zero verified 10,843 and 11,587 pages. Only 16 repeat pairs measured at least 100 ms of generation in each arm. Their P90 was 332.90 vs 316.27. Keep 0.30. This comparison does not establish deterministic drift from the setting.
