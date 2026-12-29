@@ -380,3 +380,40 @@ Run [cost_weight29.py](repro/pp-handoff/perreq/cost_weight29.py) in the archive 
 [row_risk29.py](repro/pp-handoff/perreq/row_risk29.py) uses the same caches but keeps both workers independently. It splits by elapsed time. On the later half of the West8 CC80 profile, 3,038 individual decoder-seconds, the ROC AUC for exceeding 12.24 ms per step was 0.9804 for rows, 0.9385 for active tokens and 0.9889 combining the two. With simulated acceptance 3.06, 12.24 ms corresponds to 250 raw tokens per stream-second. This differs from the client P90 over requests. With the cap already at six, AUC was 0.4973, 0.6222 and 0.6189. A single charge does not predict every configuration equally well.
 
 The first on-device test uses a 5.2M budget, a fixed charge of 524,288 and a floor of six. At seven rows this leaves 1,529,984 tokens for prompts and at eight 1,005,696. The admission decision uses exact input lengths even when the previous output is pending. The retrospective scores use aggregate observations from admitted batches. Estimate end-to-end impact only with a real replay.
+
+### CC80 on Exos with identical replay and router, 15 minute pilots
+
+Both clients used BF16 draft weights, four verify positions, simulated 3.06, session affinity, 12 chips (1P2D), P64 and D66 total host GB per rank, cap 14. Each pair resumed on its own timing. One pilot is insufficient to promote a frontier point. No pilot is tagged for production. The first two completed on resumed attempts. The last two are from the client export pending terminal server validation.
+
+| UTC client start | Client and code | Successful | Total / chip | Output / chip | P90 interactivity | Mean TTFT s |
+|---|---|---:|---:|---:|---:|---:|
+| 11:17:42 | PP8 b9836dfa27 j-223e1380-ebb4-47a9-ad22 | 2,557 | 29,445.96 | 242.33 | 201.10 | 6.877 |
+| 11:19:57 | SP+EP b9836dfa27 j-2989c800-1561-4bb6-83a1 | 2,216 | 27,211.74 | 196.30 | 247.67 | 11.457 |
+| 11:42:28 | PP8 b9836dfa27 j-a311d749-210e-46e0-8789 | 2,529 | 29,028.28 | 240.49 | 208.28 | 7.051 |
+| 11:49:29 | PP8 v3 TP8 target 476759ddb2 j-45552e24-4ba2-4bdb-8878 | 2,677 | 30,869.00 | 250.29 | 251.35 | 6.138 |
+
+The first pair has 764 s in common. Full pilot PP8 gains 8.21% total and 23.45% output per chip but loses 18.81% P90. The SP client reported ten drain cancellations in the sidecar. The final profile and export agree on 2,216 timed successes with zero error drops. The common window measures 30,653 vs 26,008 total and 198.1 vs 260.4 P90. Across 1,782 shared equal-length measurable responses PP sees 13.33 simultaneous streams vs 9.81, with P90 206.83 vs 249.18. Restricting to similar occupancy leaves 330 responses, both at 9.22 streams and P90 251.38 vs 248.88. This subset changes the trace mix and cannot substitute for the complete score. The PP paths use a separate landing store and BF16 draft KV, while SP+EP has one host pool and FP8 draft KV.
+
+[pilot_parts.py](repro/pp-handoff/perreq/pilot_parts.py) finds 50,920 weighted step equivalents on each side of the first pair after matching combined active rows, transfer depth, estimated context and worker imbalance. PP8 and SP+EP took 8.526 and 8.067 ms per step. The largest differences were empty device queue time (0.846 vs 0.635), draft (1.003 vs 0.841) and target (6.547 vs 6.471). The empty-device classification cannot identify an individual blocking function. PP0 ran for 595.1 s in 4,576 matched visits, with 307.13 s between visits. Of these gaps, 21.68 s preceded the corresponding oldest PP7 return with a depth of 12. The no-queued-or-pending snapshot group covered 216.18 s. Across 155 turns for which both previous visits were over two minutes earlier, PP consumed 1,429,023 extra fresh tokens. Running a faster forward cannot recover missing demand or prevent a host cache miss by itself.
+
+### Isolating the v3 decode target
+
+The last two rows only change the 19-file TP8 target backport, also checked on [fixed inputs](PP8_STATIC_RESULTS.md#dec-29-decoder-only-tp8-v3-backport). The prefill, router and draft weights remain fixed. This is the existing target implementation from the upstream stack. The new arm improves total by 6.34%, output by 4.08% and P90 by 20.68%. The 478.97 s common clock covers late traffic on the reference and early traffic on v3. In that interval completion throughput actually reverses (37,949 vs 20,111) and P90 separates further (201.4 vs 317.2). The full pilots and the overlap measure different traffic. Another aligned run is required.
+
+Of 2,529 identical turns, 171 with both prior visits older than 120 s account for 924,410 fewer fresh tokens on v3. The net saving over all identical turns was 747,322. For 2,075 measurable equal-length turns, P90 changed from 207.69 to 249.69. For the 437 with similar occupancy (10.99 vs 10.94) it changed from 223.73 to 251.56. Client measurements include transport effects. Neither the entire TTFT shift nor all the P90 difference can be attributed to device work.
+
+[pilot_age29.py](repro/pp-handoff/perreq/pilot_age29.py) aligns elapsed profile time, removes drain and uses the same strata as [fused_pair_service.py](repro/pp-handoff/perreq/fused_pair_service.py). Early per-device logs contain one unquant target marker per completed draft in both arms. The dispatched label is the same despite the changed target implementation. Reconfirm with the terminal archive. These are elapsed PJRT intervals on one track per decoder including dependencies, with empty queue time separated.
+
+| Sample | Weighted steps per side | Active rows summed | Target ms | Draft ms | Empty ms | Step ms |
+|---|---:|---:|---:|---:|---:|---:|
+| All matched | 59,581 | 7.4 / 7.3 | 6.630 / 6.132 | 0.941 / 0.987 | 1.071 / 1.012 | 8.769 / 8.257 |
+| Rounded mean rows per D at least seven | 4,375 | 17.4 / 17.6 | 11.714 / 9.994 | 0.975 / 1.060 | 0.364 / 0.438 | 13.190 / 11.632 |
+| Omit first 300 s | 12,683 | 10.5 / 10.2 | 8.142 / 7.364 | 1.145 / 1.289 | 1.452 / 1.835 | 10.877 / 10.629 |
+
+The target saving grows at high load. Extra draft time and exposed stalls absorb most of the saving after the first 300 s. Prefer a simultaneous full-length PP and SP+EP check with v3 on both and an independent target-only replication.
+
+### Two recent peer P/D observations
+
+These additional Exos pilots are disaggregated and each has a missing response. No contemporaneous controls were available. At CC96, j-a669a499-d713-4967-bee4 vs j-12e7bf43-5d2f-4b6e-a043, reducing the decode aggregate sequence threshold from 2M to 1.15M at cap seven was accompanied by a drop from 30,528 to 27,964 total per chip, a P90 change from 241.88 to 249.41 and a TTFT increase from 12.43 to 14.48 s.
+
+At CC144 on 1P3D, j-ab037b8a-0926-4503-9671 vs j-cf3ce6ca-887f-40d0-a9d1, the P host allocation changed from 82 to 86 and SWA fraction from 0.33 to 0.22. FULL capacity went from 13.41M to 16.38M tokens and SWA from 2.20M to 1.54M. Total per chip went from 20,662 to 23,521, P90 from 290.66 to 273.06 and TTFT from 33.29 to 27.67 s. Fresh tokens per request fell from 8,431 to 7,287 while fresh tokens per second were 25,367 and 24,934. The newer run saved 3,057,532 fresh tokens across 3,462 shared turns. It saved 4,126,017 on 2,490 recent turns while spending an extra 1,156,793 on 267 older turns. Test the fraction alone at fixed bytes before changing the default.

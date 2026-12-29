@@ -20750,3 +20750,9 @@ Exos ex29-agq80 ex29-spepa80-1 j-c8a08fdf-6335-4db7-8198 completed on b9836dfa27
 ### 12:05 UTC Dec 29 • Exos chunk scheduling
 
 - ex29-tg80 launched at 12:00 UTC. Control ex29-ppg80-1 j-cebc9e69-8814-4d31-8204 and treatment ex29-ppt80-1 j-eba27bd7-264d-43b1-995e. Standard b9836dfa27, PP8 3adf07f62c checked against #3020 105addf06d. Both running, 12 chips per arm, 900 s each. Only the P chunk time target changes from 300 to 175 ms. Require shorter late returns under comparable load and a frontier improvement before adopting it.
+
+### Dec 29 12:11 UTC • Two aligned designs
+
+- Released j-223e1380-ebb4-47a9-ad22 and j-2989c800-1561-4bb6-83a1 after validating the final pods, archives, traces and complete exports. [CC80 results](PP8_AGG_DEC29.md#cc80-on-exos-with-identical-replay-and-router-15-minute-pilots). Draft evidence index rechecked at 12:06 including #44.
+- Before ex29-fv80, 12 chips per side. Exos dry-checked ex29-ppf80-1 and ex29-spepf80-1 at 476759ddb2, PP8 3adf07f62c checked against #3020 at 105addf06d. 3,600 s 1P2D CC80 cap 14 P64 D66 BF16 draft simulated 3.06, same router, matching the two reference renders except the duration and v3 target. Wait for enough space for both. The v3 pilot reduced target intervals most at high occupancy. Test if the speedup keeps PP above SP+EP in throughput and closes the P90 gap. Reject a win if either metric regresses or the profiles fail validation. Repeat across traffic before promoting.
+- Before hsf29, West8 fixed-input 1P1D, eight chips each. Both s28-hsth-1 and s28-hstw-1 cf80076d55, PP checked as above, cap 14, real BF16, P8 D6+75, 24 documents × 6. Matched render except prefill SWA host fraction 0.30 vs 0.22. Test if saving extra FULL pages offsets lost SWA locality under host pressure. Check every rank, any lost digest, recall hit rate, long-turn exact field agreement and throughput. No AgentX treatment without real recall on the new shape.
