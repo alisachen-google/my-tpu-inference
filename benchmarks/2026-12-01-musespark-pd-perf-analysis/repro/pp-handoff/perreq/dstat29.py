@@ -81,14 +81,21 @@ def summary(n, cap):
                 )
 
 
-def pressure(n, cap):
-    """Counterfactual exposure to the unpatched 2x and 3x limits.
+def pressure(n, cap, metadata=None, pool_capacity=None):
+    """Exposure to the specified metadata and request pool limits.
 
     Weight each observed decoder-second equally, averaging repeated
     log records within it. Exclude unobserved seconds. These are samples
     of pressure only. Neither a free row nor a nonempty queue proves that
-    a request can execute. The limit can be overridden by the recipe.
+    a request can execute. Default to 2x and 3x only on the original recipe. Use the actual
+    limits on patched or nondefault builds.
     """
+    if metadata is None:
+        metadata = 2 * cap
+    if pool_capacity is None:
+        pool_capacity = 3 * cap
+    if not (cap > 0 and metadata > 0 and pool_capacity >= cap):
+        raise ValueError("Invalid capacity")
     data = co.defaultdict(list)
     for r in roles(n):
         for x in dlogs(n, r):
@@ -98,8 +105,8 @@ def pressure(n, cap):
         for t, rows, full, win, alloc, pend, xf, ready, live in vals:
             wait = pend > 0
             short = rows < cap and not ready
-            meta = xf >= cap * 2
-            pool = live >= cap * 3
+            meta = xf >= metadata
+            pool = live >= pool_capacity
             for k, x in dict(
                 observed=True,
                 run=rows,
@@ -141,14 +148,16 @@ if __name__ == "__main__":
     import argparse
 
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("profiles", nargs="+", metavar="NAME:ACTIVE_ROWS")
+    p.add_argument("profiles", nargs="+", metavar="NAME:ACTIVE_ROWS[:METADATA:POOL]")
     p.add_argument("--detail", action="store_true")
     a = p.parse_args()
     print(
         "name avg_rows observed backlog pool meta other room opportunity limited only_meta low spare_if"
     )
     for x in a.profiles:
-        n, c = x.rsplit(":", 1)
-        pressure(n, int(c))
+        n, c, *limits = x.split(":")
+        if len(limits) not in (0, 2):
+            p.error("Provide both metadata and pool capacity, or neither")
+        pressure(n, int(c), *map(int, limits))
         if a.detail:
             summary(n, int(c))
