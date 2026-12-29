@@ -253,3 +253,28 @@ The reported prefix hits dropped to zero on 24 of 24 appends immediately after m
 Exclude the entire round with a baseline cap and the untruncated four rounds still lose 2.38% total throughput and 1.74% P90. Output throughput swings from −32.06% to +44.75% with that exclusion. Full six-round score 735 vs 753 of 864. Paired difference +2.08 pp [−0.12,+4.51], only 56 of 144 identical answers. No output equivalence claim.
 
 All eight stages loaded 1,933,056 tokens in 23 attempts each. 14 pins removed at departure and nine expired per stage. PP0 logged nine quota skips and 0.084 s of uncovered copy waits, 554 verified pages and 16 unknown, with zero mismatches. Perfetto PP0 occupancy 39.15% vs 38.54%, mean 165.3 vs 165.6 ms. Stage alignment 642/642 vs 640/640. Pipeline late host launches averaged 1,550 vs 1,525 ms. Return-pending idle time fell from 7.46 to 5.65 s, but the saved time did not improve forward utilization. Hold the original change out of production. Screen the bounded retry only once.
+
+## 2026-12-29 01:38 UTC. Full isolated workspace rerun
+
+West8 vmemr28 single pair. s28-pbef-2 j-b046be87-a413-4fdc-919a cfe19efec0 timed 01:20:39–01:25:25, s28-paft-2 j-b59ffe74-640c-46ff-9746 4d8cf0128f timed 01:29:38–01:34:05. Both archived and released. [Draft #25 results](https://github.com/alisachen-google/sglang-torchtpu/pull/25#issuecomment-8170663718). PP kernel #3020 105addf06d with and without the 1edb88c592 change. This replaces the partial cross-date screen for analysis.
+
+### Complete static rerun with the 4,096-key block
+
+One PP8 prefill and one decode replica on eight TPU7x chips, verification width four, real bf16 draft acceptance, decode cap 14. Same client and prompts, 24 documents and six rounds. The two starts were nine minutes apart on the same cluster. The serving change under test was the PP workspace bound. This rerun completed on a single UTC day.
+
+| Measure | Before | With bound |
+|---|---:|---:|
+| Cold total tok/s per chip | 4,126.18 | 4,147.17 |
+| Cold P90 tok/s | 1,390.44 | 978.92 |
+| Five reuse rounds total tok/s per chip | 10,516.12 | 11,627.08 |
+| Reuse output tok/s per chip | 40.53 | 20.61 |
+| Reuse P90 tok/s | 302.53 | 296.89 |
+| Reuse mean TTFT, seconds | 18.89 | 18.87 |
+| Reuse cache hit | 86.451% | 86.451% |
+| Correct values, all rounds | 734/864 | 742/864 |
+
+**Impact.** The apparent +10.56% in reuse throughput is sensitive to one baseline response hitting the output cap. In that round the baseline generated 37,955 tokens versus 6,074. Excluding that entire round from both arms leaves +1.66% total, −4.38% output and −3.90% P90 over four reuse rounds. Counting all five, P90 changed −1.86%. No demonstrated end-to-end speedup from this pair.
+
+The stage-zero Perfetto device track averaged 218.1 → 214.3 ms per reuse step over 697 → 700 steps. All eight device tracks were present per server. All four baseline and five bounded-build pulls completed and the requested prefix was present at admission. No client errors.
+
+The six-round score difference was +0.93 percentage points with a paired document bootstrap 95% interval from −2.08 to +3.94 points. Only 53 of 144 extracted responses matched exactly. There were six missing values on the control and zero on the treatment. This does not establish output equivalence or rule out a regression. Retain the change for workspace headroom pending more evidence.
