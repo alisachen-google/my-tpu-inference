@@ -1265,3 +1265,60 @@ for width in 4 8; do
   done
 done | xargs -n 8 python "$PERREQ/draft_graph29.py" > "$OUT.jsonl"
 ```
+
+
+## Dec 29 • Repeated projection reads and simultaneous draft tails
+
+### Sliced DFlash projection
+
+The PP and SP CC80 decoder logs all confirm a BF16 copy for the 31 linear layers in the fused draft kernels. The [Torch entry](https://github.com/alisachen-google/sglang-torchtpu/blob/3c50bad795a4ef16135a0f6bbba9d4b34ed1ab22/sglang_tpu/megakernels/dflash_megakernel/torch_ops.py#L108-L134) uses the same full projection at every rank on the parent. [Draft #59](https://github.com/alisachen-google/sglang-torchtpu/pull/59#issuecomment-8199063475) assigns 256 of 2,048 columns to each rank, using the existing collective to gather both sets of convolution deltas. This adds ten all-gathers and brings the following logical reads per rank and draft step. Counts exclude final head, KV and other buffers. The FP8 weight path stays unchanged.
+
+| BF16 draft | Full | Sliced |
+|---|---:|---:|
+| Weight tiles | 285 | 255 |
+| Weight DMA starts | 410 | 350 |
+| Logical projection bytes | 1,405,091,840 | 1,111,490,560 |
+| Maximum VMEM budget | 47.02 MiB | 47.55 MiB |
+
+[Earlier refill](https://github.com/alisachen-google/sglang-torchtpu/pull/58#issuecomment-8199073545) composes with the slices. CPU-hosted JAX export with TPU7x metadata passed all 48 BF16-weight profiles in each of four versions. All outputs have identical shapes and types with distinct tags per variant. The serving closure was captured before TorchTPU registration. This establishes exportability only. It cannot measure final compilation, communication cost or serving performance.
+
+The distributed projection check ran both attention and MLP projections on 8, 16, …, 64 rows with eager and on-wait completion. It uses the nested kernel helper, two projected outputs, rank-specific columns, and paired gather with eight virtual CPU devices. JAX's TPU interpreter cannot apply a reference bitcast when calculating DMA bounds, so the distributed side receives the equivalent prepacked words. The reference uses the unsliced BF16 view. All 18,874,368 expansion input comparisons agreed bit for bit in each of the two schedules. This counts repeated results across ranks and modes. The real token and static KV checks still require TPU runs.
+
+### Decode tails near long transfers
+
+Start with the same 1P2D hour pair, [49103, 52322) UTC, PP **j-baf83b2d-2e00-472c-a611** and SP+EP **j-7f726fcb-df16-492d-93a0**. The SP arm had seven request errors. Across adjacent complete draft and target sequences in the available rank arrays, 11,302/564,653 PP draft calls and 1,741/651,743 SP calls have a mean rank duration above 5 ms. On those calls the median time in common across all eight ranks is 5.558 vs 1.411 ms. Only 12.91% and 12.81% have a TC0 index copy start within 20 ms of the TC0 draft start. An index copy is a generic device program. These counts do not capture independent native KV transfers.
+
+A stronger comparison uses the actual decode selected for a request. Use its store offer, the router room, PP0 bootstrap and admission, plus the client stream timestamps. The **shared interval** begins at the latest of the eight draft starts and ends at the earliest finish, with a floor of zero. It includes dependencies. A tail below refers to an interval longer than 4 ms. Anchor calls by TC0 start in [−1, −0.5) s relative to the client first token, an exploratory window picked from the PP80 profile. Compare the other D over the same wall interval. Count a call only once per D and drop windows exposed on both D workers at once. No log identifies the exact per-room H2D start in this profile.
+
+In the PP hour, 208 requests had at least 65,536 fresh tokens in the interior of this clock interval. D-local versus other-worker tail rates were 6.88% vs 1.25%. The 117 SP requests show 0.08% vs 0.16%. Two earlier PP pilots show 7.66% vs 1.38% and 7.70% vs 1.27% on 50 and 47 requests respectively. A sensitivity check pairs 72 PP and SP turns whose prompt and freshly computed counts each differ by less than 256. Rates are 5.70% vs 0.96% on PP and 0.11% vs 0.11% on SP. This comparison confirms a local association. Timing by first token could select different execution phases between arms.
+
+### Most incoming pages follow a small amount of new work
+
+At positive decoder radix hits Raiden logs the held token count and the number of pages requested. All 8,410 logged hit records matched to PP client turns satisfy held pages plus requested pages equal to the prompt rounded up in 256-token pages. At a missing record we assume the whole prompt was requested. This is a **per-room estimate**. To audit its scale, aggregate the estimates by first token in successive complete landing counter intervals.
+
+| CC80 PP worker | Intervals | Actual / estimated rooms | Actual / estimated FULL pages | Actual / estimated calls | Page correlation |
+|---|---:|---:|---:|---:|---:|
+| D0 | 53 | 5,689 / 5,688 | 545,835 / 545,738 | 20,553 / 20,550 | 0.992 |
+| D1 | 53 | 4,845 / 4,843 | 587,857 / 587,790 | 21,315 / 21,312 | 0.990 |
+
+The totals differ by 164 pages in 1,133,692. Boundary-straddling rooms and missing logs can give offsetting errors. Both landing counters recorded zero local restores. Separately, take all 10,609 paired PP turns with first token in [49106, 52320). The estimate totals 1,159,252 pages here. This sample includes the partial minutes excluded above.
+
+| Client and D condition | Turns | Estimated pages | Share |
+|---|---:|---:|---:|
+| At least 65,536 fresh input tokens | 208 | 145,486 | 12.55% |
+| Fewer than 8,192 fresh, D requests at least 256 pages | 770 | 730,902 | **63.05%** |
+| Remaining | 9,631 | 282,864 | 24.40% |
+
+On the middle row PP0 recorded 179,296,768 host hit tokens, 6,721,792 device hit tokens and 1,538,687 fresh. They reconstruct the prompt exactly on every turn. Only 50 of these requests have any device hit. The portions already resident on P beyond the D prefix cover at most 25,278 of those 730,902 pages. This limits how far an earlier send of P's device hits can go. On 390 of the 770 requests the bootstrap reported a successful recall. These 390 account for 351,393 pages back toward D. A host copy held for P uses stage layout. Its presence does not establish that D can directly use it for local attention.
+
+The middle row's D-local vs other-worker tail rates are 7.12% vs 1.03%. Match by D, draft executable, rounded active rows, active KV in 262,144-token bins and pending transfers in bins of four. Each stratum receives the smaller number of calls as weight. The 7,376 calls of weight average 6.36 active rows on each side, 1.077M vs 1.069M active KV and 15.00 vs 15.03 transfers. Tail rates remain 7.41% vs 1.37%. The cycle increases from 11.121 to 12.711 ms. The prior main-model span on the latest rank grows by 0.577 ms, the latest-start to latest-end draft span by 0.784 ms, and the two transitions by 0.228 ms. This local difference cannot be applied to the entire run. In the [+0.5, +1) s window the raw tail rate is 1.48% vs 1.54%.
+
+### Does a smaller copy fix that cost?
+
+[Draft #21](https://github.com/alisachen-google/sglang-torchtpu/pull/21#issuecomment-8198999753) has the independent simultaneous 32 and 24 MiB pilot comparison. Among the 31 matched large-fresh turns, changing to 24 MiB reduced local tail rate from 5.97% to 2.56%. The cycle below 100 ms moved from 10.431 to 10.516 ms. For each turn, sum the positive part of shared interval duration minus 1.5 ms and subtract the corresponding sum at the other D. The between-job reduction averaged 11.52 ms per turn. A descriptive conversation bootstrap gives [3.52, 21.78] ms. Widening the observation to [−3, 0) s gives [−1.37, 72.85]. Turns can share time windows. These data support reducing the unnecessary pages before another cap change. Retain the current production setting.
+
+### Reproduce the comparisons
+
+Use [draft_export29.py](repro/pp-handoff/perreq/draft_export29.py) from each checkout with the checkout and its python directory on PYTHONPATH. Pass arguments of the form `1,4,bfloat16,1,bfloat16` for request count, width, KV type, expected slice flag and weight type. Sweep widths four and eight, b from one through 64 / width, BF16 and fp8_e4m3 KV, BF16 weights. Save stdout into *.micro files per variant. [check_draft_export29.py](repro/pp-handoff/perreq/check_draft_export29.py) takes the four output directories in order b9bdc5a64d, 879f198f02, 3c50bad795, 19fc888b10. Run [draft_projection29.py](repro/pp-handoff/perreq/draft_projection29.py) from each sliced checkout with the row count and eager or on_wait.
+
+For [burst29.py](repro/pp-handoff/perreq/burst29.py) use the same local rank, event, submit and PJRT arrays as pjrt_submission29. Run once, then with --summarize. The other studies use the five named runs in [aligned29.py](repro/pp-handoff/perreq/aligned29.py). Prepare the *.r28, *.rank29.npy, cmp-*.events.gz and ex29-final-events directories as above, one worker at a time in the same order. For each decoder stub, *.live29.gz contains its TP0 decode and offload lines. For PP, *.suffix29 contains its raw server lines matching `this decode holds|\[raiden-landing\]`. Run [burstrooms29.py](repro/pp-handoff/perreq/burstrooms29.py), [suffixaudit29.py](repro/pp-handoff/perreq/suffixaudit29.py), [aligned29.py](repro/pp-handoff/perreq/aligned29.py) and [bpaired29.py](repro/pp-handoff/perreq/bpaired29.py) in order from the private export directory. No raw request data are checked in.
