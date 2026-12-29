@@ -1247,3 +1247,21 @@ In the two BF16 hour-long runs the decoder checked for arrivals every iteration.
 | #51 + #19 bb8994ec82 | 300.86 / 327.50 | 151.89 / 165.65 | 76.39 / 84.00 |
 
 The control is 476759ddb2 plus the [#57](https://github.com/alisachen-google/sglang-torchtpu/pull/57#issuecomment-8197987804) recipe comparison, fixtures and tests. Serving code is identical. On the integration, interval two alone saves 0.255 / 0.276 ms in this probe. Applying both code changes with the original interval saves 0.213 / 0.227 ms. These are overlapping opportunities. The [public review measurement](https://github.com/alisachen-google/sglang-torchtpu/pull/57#issuecomment-8197987804) at cd8c523e37 used the same script on a different revision. The per-iteration reductions cannot be converted to a throughput or delay prediction. A skipped admission pass can leave work waiting, especially if a transfer completes during a long forward.
+
+### Dec 29 — BF16 draft projection schedule
+
+The mean of the eight per-rank draft durations has a long tail. With four to six active rows in the BF16 runs over [49103, 52322) UTC the PP pair of decoders has 16,119 calls, 744 µs median, 5,309 µs p99 and 939 µs mean. Of those, 3.29% exceed 2 ms and account for 17.45% of this sum of durations. The SP+EP pair has 18,747 calls, 708 µs median, 2,565 µs p99 and 818 µs mean. This cut requires at least two stable readings of batch size per second and all ranks. It does not match KV traffic or estimate how much end-to-end time a projection optimization saves. Run [draft_profile29.py](repro/pp-handoff/perreq/draft_profile29.py) next to the rank and submission arrays to reproduce.
+
+[Draft #58](https://github.com/alisachen-google/sglang-torchtpu/pull/58#issuecomment-8198442197) at 879f198f02 advances the next weight copy to the point immediately after the wait for the current tile. The same number of bytes and ring slots remain. Of 410 BF16 DMA starts per rank, six initialize the stream and 404 moved earlier in product order. FP8 has 285, four and 281 respectively. Primitive counts, dot shapes, weight source order and wait positions matched across 48 complete five-layer Pallas traces before lowering. All 32 CPU interpreter result hashes matched the parent b9bdc5a64d. Hardware timings and token parity are pending.
+
+Set PERREQ to the absolute path of [the diagnostic scripts](repro/pp-handoff/perreq). Run this in each clean worktree with distinct OUT paths, then use [compare_draft_graph29.py](repro/pp-handoff/perreq/compare_draft_graph29.py) with the two JSONL paths and compare both .values files. PYTHONPATH must resolve the current worktree on each run.
+
+```bash
+export PYTHONPATH="$PWD/python:$PWD"
+python "$PERREQ/draft_values29.py" > "$OUT.values"
+for width in 4 8; do
+  for weight in bfloat16 fp8_e4m3; do
+    for ((b=1;b<=64/width;b++)); do echo "$b,$weight,$width"; done
+  done
+done | xargs -n 8 python "$PERREQ/draft_graph29.py" > "$OUT.jsonl"
+```
