@@ -383,7 +383,7 @@ The first on-device test uses a 5.2M budget, a fixed charge of 524,288 and a flo
 
 ### CC80 on Exos with identical replay and router, 15 minute pilots
 
-Both clients used BF16 draft weights, four verify positions, simulated 3.06, session affinity, 12 chips (1P2D), P64 and D66 total host GB per rank, cap 14. Each pair resumed on its own timing. One pilot is insufficient to promote a frontier point. No pilot is tagged for production. The first two completed on resumed attempts. The last two are from the client export pending terminal server validation.
+Both clients used BF16 draft weights, four verify positions, simulated 3.06, session affinity, 12 chips (1P2D), P64 and D66 total host GB per rank, cap 14. Each pair resumed on its own timing. One pilot is insufficient to promote a frontier point. No pilot is tagged for production. The first two completed on resumed attempts. The last two client exports were byte-identical to their final archived versions. All four terminal checks passed.
 
 | UTC client start | Client and code | Successful | Total / chip | Output / chip | P90 interactivity | Mean TTFT s |
 |---|---|---:|---:|---:|---:|---:|
@@ -402,15 +402,17 @@ The last two rows only change the 19-file TP8 target backport, also checked on [
 
 Of 2,529 identical turns, 171 with both prior visits older than 120 s account for 924,410 fewer fresh tokens on v3. The net saving over all identical turns was 747,322. For 2,075 measurable equal-length turns, P90 changed from 207.69 to 249.69. For the 437 with similar occupancy (10.99 vs 10.94) it changed from 223.73 to 251.56. Client measurements include transport effects. Neither the entire TTFT shift nor all the P90 difference can be attributed to device work.
 
-[pilot_age29.py](repro/pp-handoff/perreq/pilot_age29.py) aligns elapsed profile time, removes drain and uses the same strata as [fused_pair_service.py](repro/pp-handoff/perreq/fused_pair_service.py). Early per-device logs contain one unquant target marker per completed draft in both arms. The dispatched label is the same despite the changed target implementation. Reconfirm with the terminal archive. These are elapsed PJRT intervals on one track per decoder including dependencies, with empty queue time separated.
+[pilot_age29.py](repro/pp-handoff/perreq/pilot_age29.py) aligns elapsed profile time, removes drain and uses the same strata as [fused_pair_service.py](repro/pp-handoff/perreq/fused_pair_service.py). The terminal per-device logs contain approximately one unquant target marker per completed draft in both arms. The dispatched label is the same despite the changed target implementation. These are elapsed PJRT intervals on one track per decoder including dependencies, with empty queue time separated.
 
 | Sample | Weighted steps per side | Active rows summed | Target ms | Draft ms | Empty ms | Step ms |
 |---|---:|---:|---:|---:|---:|---:|
-| All matched | 59,581 | 7.4 / 7.3 | 6.630 / 6.132 | 0.941 / 0.987 | 1.071 / 1.012 | 8.769 / 8.257 |
+| All matched | 61,292 | 7.4 / 7.3 | 6.630 / 6.149 | 0.940 / 0.987 | 1.049 / 1.006 | 8.747 / 8.268 |
 | Rounded mean rows per D at least seven | 4,375 | 17.4 / 17.6 | 11.714 / 9.994 | 0.975 / 1.060 | 0.364 / 0.438 | 13.190 / 11.632 |
 | Omit first 300 s | 12,683 | 10.5 / 10.2 | 8.142 / 7.364 | 1.145 / 1.289 | 1.452 / 1.835 | 10.877 / 10.629 |
 
-The target saving grows at high load. Extra draft time and exposed stalls absorb most of the saving after the first 300 s. Prefer a simultaneous full-length PP and SP+EP check with v3 on both and an independent target-only replication.
+The target saving grows at high load. The final archive includes the last 14 s of one decoder omitted from the preliminary extraction, changing the estimate from 0.498 to 0.481 ms saved per step overall. Extra draft time and exposed stalls absorb most of the saving after the first 300 s. Prefer a simultaneous full-length PP and SP+EP check with v3 on both and an independent target-only replication.
+
+The first Perfetto forward track per D was active for 86.87% and 91.41% on the control and 86.63% and 91.58% on v3. PP0 forward coverage was 65.02% vs 62.98% on 4,415 vs 4,600 launches. Mean PP batch size fell from 4,062 to 3,829 tokens. PP0 to PP7 mean elapsed time went from 1,651 to 1,487 ms, including 1,048 and 974 ms of execution. Mean time blocked on a busy downstream stage went from 436 to 352 ms. Since P code did not change, this illustrates the sensitivity to traffic. Eight matched measurable responses with at least 65,536 extra fresh tokens on the control used 819,202 extra and averaged 55.19 s TTFT against 10.72 s on v3. Four in the other direction cost 403,202 extra and averaged 69.79 vs 63.17 s. Queueing overlaps with cache losses.
 
 ### Two recent peer P/D observations
 
