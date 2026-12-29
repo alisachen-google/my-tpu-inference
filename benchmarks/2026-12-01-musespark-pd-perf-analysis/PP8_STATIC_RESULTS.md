@@ -347,3 +347,20 @@ The routing check used 12 active chips, one PP8 prefill and two decoders, real b
 | All correct fields / 864 | 735 | 738 |
 
 One random response hit the cap with six missing values. Across all requests, paired accuracy changed +0.35 pp [−1.39, +2.32] and extracted answers agreed on 76/144 requests. Omitting round five from both arms for a sensitivity analysis gives 96 reuse requests each. Total throughput went from 5,605.49 to 5,566.93, output from 9.94 to 10.45, P90 from 374.80 to 527.26 and cache hit from 85.802% to 88.035%. All eight stages matched 636/636 and 624/624 reuse batches, with 33/33 and 32/32 pushes stored and zero completed reuse pulls. Test with a larger working set before attributing changes to recall.
+
+### December 29. Retry of a skipped prefetch, draft #30
+
+West8, one PP8 prefill and one decoder, 8 effective chips, real generation. Control s28-told-1 j-212b364c-530b-4ecc-8b80 a5785b5fca ran 03:57:29–04:03:36 UTC. Treatment s28-tnew-1 j-fdc28100-05bb-441c-aa88 0761c7ecf9 ran 04:01:48–04:08:31. Only part of the phases overlapped.
+
+| Metric | Control | Retry |
+|---|---:|---:|
+| Cold total tokens/s/chip | 4,551.98 | 4,477.75 |
+| Reuse total tokens/s/chip | 7,122.26 | 6,347.30 |
+| Reuse P90 | 348.19 | 338.98 |
+| Reuse cached input | 86.451% | 86.451% |
+| Correct fields / 864 | 728 | 730 |
+| Length-capped responses | 0 | 2 |
+
+The capped responses left twelve missing values and inflated output throughput from 12.48 to 36.78. Omitting rounds five and six on both sides leaves 72 reuse requests per arm. Total throughput 6,603.78 vs 6,347.10 (−3.89%), output 11.24 vs 10.87, P90 316.90 vs 312.47. Paired field accuracy difference +0.23 pp [−3.82, +3.94], 50/144 extracted answers identical. Equivalence is unresolved.
+
+All eight PP ranks reported three retry recoveries apiece. Total loads 27 vs 26 and tokens 2,464,256 vs 2,391,808. No unknown or mismatched pages among 285–293 verified per stage. Stage-zero exposed copy wait summed to 134 vs 120 ms over 637 aligned reuse forwards. The control already hid almost all copies here. Leave the retry out of the next serving trial. [Review measurements](https://github.com/alisachen-google/sglang-torchtpu/pull/30#issuecomment-8173916068).
