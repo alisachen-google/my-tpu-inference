@@ -1076,6 +1076,8 @@ Compare the [full measured windows](#dec-29--full-hour-pp80-against-the-traced-s
 | Time outside recorded TPU programs | 287.44 | 481.16 | +193.72 |
 | **All serving chips** | **3,193.61** | **3,650.22** | **+456.61** |
 
+The two draft programs cover different work. The fused AGG path combines drafting with verification and KV updates. See [program boundaries and CPU submission times](#the-program-boundaries-differ) for the combined comparison.
+
 The last row equals one million divided by the output rate of each job. [chip_time29.py](repro/pp-handoff/perreq/chip_time29.py) clips every TPU execution interval to the window from the first timed client start through the last completion. The 8 AGG and 24 PP tracks have no overlapping intervals within a track. Divide their durations by two tensor cores per chip and the job's successful output volume. The profiles contain 4,536,698 and 11,924,352 output tokens. The program classifier is specific to these captured names and shapes. Unified prefill uses splits 23 and 24, target decode uses 1–16. PP workers are separated by role before classification.
 
 **Scope of the residual.** Draft and time outside recorded programs account for 73.7% of the net difference. The residual covers host waits, data dependencies, idle capacity, drain and any unrecorded activity. PP accounts for 192.34 on P and 288.82 on D in this row. A rank can also wait inside a TPU program. On PP, 94.27 of the 97.66 other-program µs run on P. The [wire analysis](repro/pp-handoff/perreq/wire_intervals29.py) locates 1,599 of 1,871 rank-seconds in the PP receive interval before the corresponding upstream stage completes. It uses consecutive-launch boundaries. Those durations overlap the table and must not be added to it.
@@ -1132,3 +1134,39 @@ New PP spends 127.71 ms before the first program, 439.07 ms waiting behind prede
 With mixed rows, match shape, row count, presence of a host hit, 256-token bands of new work and bands of 2²⁴ attention pairs. Normalize mean rank time by new work. The reductions are 46.43% and 42.65% with weights 221 and 127. Halving both bin widths gives 47.19% and 43.44% with weights 155 and 81.
 
 [unified_rows29.py](repro/pp-handoff/perreq/unified_rows29.py) reconstructs work by conservation from ordered completions, scheduled tokens and prefix counters. Each row contributes n × (prefix + n/2) for n new tokens. At each boundary add the change in work already done on the single possible partial row. Assumptions include continuation first, ordered completions and page-aligned cuts. The nearest first-token timestamps can lead or lag device ends. Within the fixed segments a second search on the counts and completion order found one partition each. The reconstruction uses 3,311 of 3,349 launches and 4,476 successes. It excludes step 1,092 near the failed response and the final 37 launches. Work backwards from closed step 1,768 to recover the open partial at entry to step 1,093. Excluding that reconstructed interval reduces the exact weights to six and 22, with reductions of 45.02% and 43.84%. The mixed weights are then 47 and 127, with reductions of 42.97% and 42.65%. This is a model of the observed row counts. Device times were never used to fit the work.
+
+## Dec 29 • What the CPU submitted before the decoder ran out of work
+
+### The program boundaries differ
+
+The newer fused AGG branch begins its logical step with the target and calls the fused verification and draft program afterward. See [the step at #3020](https://github.com/sgl-project/sglang-torchtpu/blob/105addf06d441aafed728c09dfafb6343d2d0fcb/sglang_tpu/experimental/speculative/block_spec_worker.py#L252-L314). The PP and SP decoders in this comparison prepare the draft before the target and run a separate commit afterward. For this reason **draft** in the accounting table names the traced program. It does not isolate draft matrix multiplies. The combined draft and speculation categories cost **119.04 vs 282.54 chip µs/output**. The difference of 163.50 includes fusion, precision and synchronization. The best comparable phase is the entire interval between consecutive main-model programs. Some of that work overlaps scheduling.
+
+### Host scheduling on all ranks
+
+[pjrt_submission29.py](repro/pp-handoff/perreq/pjrt_submission29.py) joins five workers' raw PJRT schedule starts, finishes and completions to the rank arrays from [rank_cycle29.py](repro/pp-handoff/perreq/rank_cycle29.py). Run with `--extract` once, then rerun from the same private directory. Match each recorded program end to the corresponding rank's completion log at end + 1 µs and require agreement of the split identifier within that rank. Ranks may number identical programs differently. Check the previous study's exact cycle counts and mean cycle time for every selected second. Both separate and combined extraction reproduced the same table.
+
+We recovered the scheduling records of 201,611 AGG, 656,061 PP and 721,725 SP draft calls on all ranks within the available rank arrays. The latter cover the nominal timed portion, without the full PP and SP drain. Keep stable seconds from the earlier study, with at least two row observations. Interleaved AGG prefills are excluded. Each worker contributes the following four measurements.
+
+* Start and completion are the latest corresponding execution-track boundaries across eight ranks.
+* Submit time is the last rank's **finish scheduling** timestamp for the next main-model program, measured from this main model's start. It includes time when the TPU is busy.
+* Late is the fraction of cycles where that finish timestamp is later than the recorded end of the current main model. Another program can cover some or all of the interval.
+* Between is the elapsed time from this main model's end to the next main model's start. It includes draft, commit, other device work and waits.
+
+| Matched pair | Rows | Weighted worker-seconds | Submit ms | Late | Main ms | Between ms | Cycle ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| AGG | 7.45 | 60 | 4.051 | 2.4% | 9.883 | 0.865 | 10.748 |
+| PP | 7.45 | 60 | 6.542 | 10.5% | 9.835 | 1.416 | 11.251 |
+| AGG | 1.45 | 22 | 4.546 | 69.7% | 4.122 | 1.363 | 5.485 |
+| PP | 1.45 | 22 | 8.003 | 89.5% | 4.585 | 3.781 | 8.366 |
+| SP+EP | 6.79 | 53 | 6.561 | 11.4% | 9.645 | 1.364 | 11.009 |
+| PP | 6.79 | 53 | 6.818 | 13.0% | 9.842 | 1.470 | 11.312 |
+| SP+EP | 1.68 | 281 | 7.074 | 84.7% | 4.835 | 2.651 | 7.485 |
+| PP | 1.68 | 281 | 8.598 | 91.9% | 4.929 | 3.964 | 8.894 |
+
+The two SP comparisons use the same clock and BF16 draft as PP. The SP run is diagnostic due to the previously recorded seven failed responses. On the light SP/PP match, the **next draft** finished scheduling at 5.902 vs 7.428 ms. The gap from that submission to submitting the next target was essentially equal at 1.172 vs 1.170 ms. This locates the delay before draft submission. On the high-load pair, draft submission occurred at 4.932 vs 5.189 ms. A fixed dispatch saving cannot be scaled across loads.
+
+A different number of draft launches queued in AGG can follow directly from its different graph ordering. At 7.45 rows, the next target was already submitted before the earliest start of the current target in 0.0% of cycles in both arms. The data do not justify adding an extra decode step in flight. Every KV lifetime fence still applies.
+
+### Controlled host-side changes
+
+[Draft #54](https://github.com/alisachen-google/sglang-torchtpu/pull/54#issuecomment-8197163606) isolates the three runtime dispatch settings used by the single-host recipe. [Draft #55](https://github.com/alisachen-google/sglang-torchtpu/pull/55#issuecomment-8197201279) adapts the result-copy affinity approach for the asynchronous decoder. The timing study predates both changes. Compare control, dispatch, dispatch with main-thread pinning and the same pinned configuration with a dedicated copy core. Verify actual installs, affinity masks, request outcomes and KV before extrapolating any service impact.
