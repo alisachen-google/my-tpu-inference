@@ -675,7 +675,7 @@ Compare the main prefill forward program, excluding interleaved D programs on th
 
 In the PP80 full hour j-baf83b2d-2e00-472c-a611, only **230 / 11,344 turns** needed at least 65,536 new tokens. They supplied **38,436,034 / 81,732,091 (47.0%)** of the uncached input. The 70 initial turns in this group accounted for 11.67M tokens and the 160 subsequent turns for 26.76M. A subsequent turn can have new material or a divergent prefix. These are work counts, not an estimate of avoidable misses.
 
-[Join client turns and routers](repro/pp-handoff/perreq/vacancy29.py) with a strict sequence match first. Ten session keys had one extra router decision each, invalidating the order join for 341 turns. Recover only unique matches in both directions by key, room, prompt, prefix-offer size and the start-to-first-token interval. This assigned all 11,344 turns. The full set of D-offer, P-bootstrap and P-checkpoint events exists for 11,342. Of these, 55 have a first-checkpoint device+host count differing from the client cache count. We use the client for work and server counters for stage transitions.
+[Join client turns and routers](repro/pp-handoff/perreq/vacancy29.py) with a strict sequence match first. Ten session keys had one extra router decision each, invalidating the order join for 341 turns. Recover only unique matches in both directions by key, room, prompt, prefix-offer size and the start-to-first-token interval. This assigned all 11,344 turns. The first extraction joined all three server events for 11,342. Recovering interleaved records as detailed below brings this to 11,344. Of these, 55 have a first-checkpoint device+host count differing from the client cache count. We use the client for work and server counters for stage transitions.
 
 **Moving pending work between decoders has little immediate headroom.** Count each turn as pending from client start to first token, then as streaming through client completion. On each D locally fill as many vacant stream slots as there are pending turns. In each interval, the potential for redistribution is the smaller of the remaining vacant rows and the unassigned pending turns. These are client-visible slots, not counts of executable device rows. Capacity changes, future cache hits, work outside successful turns, and changes to the arrival process are outside this calculation.
 
@@ -716,4 +716,55 @@ python3 "$PERREQ/pullphases29.py" ex29-ppf80-1 ex29-ppcv96-1 ex29-ppmv96-1 ex29-
 python3 "$PERREQ/admit_wait29.py" ex29-ppf80-1 ex29-ppcv96-1 ex29-ppmv96-1 ex29-ppv52-1
 python3 "$PERREQ/phase_pair29.py" ex29-ppf80-1
 python3 "$PERREQ/phase_pair29.py" ex29-ppcv96-1 ex29-ppmv96-1
+```
+
+### Dec 29 • Host eviction, decoder retention and time to refill a write slot
+
+PP80 j-baf83b2d-2e00-472c-a611. The original line filter skipped three PP0 records appended to other log lines. [Extract again](repro/pp-handoff/perreq/rank_log29.py) from the server archives by timestamp, process header and event marker. This recovers one bootstrap, one admission and the start of push 903. All 11,344 client turns now have a unique room, offer, bootstrap and admission. The 55 device+host discrepancies, 710 timely pulls, 218 matched queue waits and 0.368 mean immediately movable rows hold up. This also reconciles every observed PP0 in-flight count through the end of the client measurement.
+
+#### What recurrent work is associated with a host eviction?
+
+[Join each client to the previous completed turn](repro/pp-handoff/perreq/miss_ledger29.py) under the same correlation key, allowing warmup only in history. Project the number of common 64-token blocks in the source trace into replay tokens. Of 230 turns needing at least 65,536 new tokens, 115 have at least that much estimated overlap above the measured hit. All 115 still qualify if the smaller of the old and new replay scales is used. Of these, 100 stayed with the previous decoder and 15 changed. The projection describes likely reuse. The replayed text can differ from the source.
+
+For 112 of 115, one PP0 host eviction matched the preceding page-aligned prompt end, the 1,024-token prefix identifier on both visits and the time between the earlier admission and the current offer. At 88 such evictions the historical maximum stored length for that identifier was shorter than the old end. All 88 returned to the same D. We observed no exact-length write in the D trace before those offers. A shorter prefix may have been present.
+
+For a stricter subset require one observed client key per identifier, the same source trace, arrival after eviction, at least a full second between admission and eviction, both scaled overlaps above the threshold, agreeing prompt and prefix fields on both visits, and both first-checkpoint hit counts consistent with the clients. This leaves 61 of 88. Prefix identifiers and lengths do not prove page identity. A matching eviction is an association.
+
+| PP80 at the later visit | Turns | Actually computed input | PP0 full at eviction | PP0 no writes at eviction |
+|---|---:|---:|---:|---:|
+| Same decoder and short historical coverage | 88 | 16,555,970 | 15 | 18 |
+| Strict subset | 61 | 11,678,065 | 11 | 13 |
+| Strict and D reports no stored prefix | 54 | 10,319,201 | 9 | 12 |
+
+The remaining seven strict visits received four partial offers and three missing-window indications. For 38 of 61 there was an open write slot and no observed exact-length nomination between prior admission and eviction. A branch may be incomplete on host, share a path, lack a sliding window or be in use. The trace only emits a nomination on a change. The counts do not establish that an eligible leaf was skipped.
+
+**Historical D writes need careful timing.** Of the 54 with no stored prefix, 39 had an earlier write for this identifier on the destination. All 39 had a subsequent attributed D eviction before the current offer. In 38 the D had offered a nonempty prefix after the write and before that eviction. The median interval from the last such offer to the first attributed D eviction was 20 s. In 27 of the 38 that D eviction already preceded the *previous* visit. In 37 of the 38 it preceded the matched P eviction. This weakens the hypothesis that simply extending the very last D offer is sufficient. The D trace attributes pages on a leaf-first eviction to the most recently seen branch end and some pages are unknown.
+
+#### What does this explain against AGG and SP+EP?
+
+Match on client key and output length. Each short-coverage subset below also has the same preceding client key in the other replay. The counts are nested. Report PP minus reference uncached input from the two clients, independent of the source-block projection used for selection.
+
+| Reference | All shared turns | Net extra | Same D with short coverage | Net extra | Strict | Net extra |
+|---|---:|---:|---:|---:|---:|---:|
+| Unified CC48 j-65c7a86f-a81f-4654-99d2 | 2,495 | 4,434,509 | 11 | 3,632,128 | 7 | 2,181,379 |
+| SP+EP CC80 j-7f726fcb-df16-492d-93a0 | 10,569 | 15,041,850 | 74 | 12,538,097 | 51 | 8,877,047 |
+
+For the 7 and 51 strict turns the sums of absolute prompt-length differences were 17 and 71 tokens respectively. Requiring **exact** input as well as output length retains 508 AGG pairs but none of the seven, and 1,381 SP+EP pairs with 11 strict turns contributing 1,403,648 of 1,737,216 extra tokens. The AGG run has different concurrency and timing. The simultaneous SP+EP run had seven errors and is excluded from publication. These comparisons localize measured work. They cannot measure the benefit of a cache policy.
+
+#### Two separate experiments
+
+* [#48](https://github.com/alisachen-google/sglang-torchtpu/pull/48) refreshes long, resumable whole-branch matches in the D store. With fixed arrivals and pushes and reconstructed paths, the baseline reproduced 53 of the 54 empty offers within one page. At the 512-page threshold, 19 of those 53 are predicted to gain at least 2,048 usable tokens, totaling 4,096,768 more offered above the existing hit. This subset was selected for misses and excludes harm elsewhere. The [full replay](repro/pp-handoff/perreq/refresh_replay29.py) also had eight regressions on the 9,681 agreeing calls. This is an offer calculation, before queueing, rejection and recall.
+* [#50](https://github.com/alisachen-google/sglang-torchtpu/pull/50#issuecomment-8193378837) nominates a whole, host-resident branch in the completion vote, leaving the four-write and pin limits intact. [In log order](repro/pp-handoff/perreq/release_gap29.py) there were 427 transitions out of four active writes with a next start before the client window ended. The median gap was two seconds, and 334 gaps spanned at least two logged seconds. For 408 the matching next branch was proposed in the release second or the following one, including 383 with a later start second. This gives no knowledge of eligibility before release. For 15 of the 61 strict returns the P eviction fell inside such a gap. They computed 3,033,809 tokens. In both PP96 diagnostic arms the median delay was also two seconds but there were no corresponding uncovered tracked evictions during these gaps.
+* [Joint check](repro/pp-handoff/perreq/link_release29.py) finds only three of those 15 among the 19 potential #48 increases. Two AGG-matched strict misses gain an estimated 618,752 offer tokens under #48. One other strict eviction between release and next start coincides with 772,355 extra tokens against AGG. These counts must not be converted into a combined throughput prediction.
+
+To reproduce, use the original run folders as above, a trusted local source-block index built by kvcauses.py and the integrated #48 tree at 865e509040. The extraction writes a separate directory. Supply absolute paths for BASE, PERREQ, TRACES and TREE. Keep all source records private.
+
+```sh
+export BASE TRACES TREE
+export PYTHONPATH="$PERREQ"
+python3 "$PERREQ/rank_log29.py" "$BASE" strict-rank ex29-ppf80-1
+ln -s "$PWD/peer-long48ex.r28" "$PWD/ex29-spepf80-1.r28" strict-rank/
+cd strict-rank
+python3 "$PERREQ/miss_ledger29.py" ex29-ppf80-1 --reference peer-long48ex --reference ex29-spepf80-1
+python3 "$PERREQ/link_release29.py" ex29-ppf80-1 --reference peer-long48ex --reference ex29-spepf80-1 --refresh 47520 495 512
 ```
