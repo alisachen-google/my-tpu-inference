@@ -670,3 +670,50 @@ Compare the main prefill forward program, excluding interleaved D programs on th
 * The one-hour PP point from a different time has 16,350 measured steps, 82.82M fresh tokens, 95.97% bucket fill and 33.49 µs/device per fresh token averaged over its own distribution. Unified has 3,349 steps, 20.89M fresh tokens, 86.53% fill and 52.50 µs/device on its distribution. These distributions differ. Token counters on the client count full prompts, including cache hits. Neither device-work ratio predicts the end-to-end win.
 * Source jobs j-d04e400d-8d3a-433a-bf23 (ex29-ppk80-1) and j-cb2d5f5d-94a7-4863-ae7c (ex29-ppo80-1). Use [unified_prefill29.py](repro/pp-handoff/perreq/unified_prefill29.py) with original trace, normalized unified events from first_track, TP0 metrics logs and an output path. Split 23 and 24 map to the 4,096 and 8,192 buckets on this build. The full bucket sequence aligned uniquely across the log and all tracks, with 3,349 pairs and no missing steps. Starts across TP ranks can skew by 295 ms. All corresponding programs overlap rank zero, all ends are within 11.2 ms of its end, and each end is nearest its paired rank-zero end. Timed input was 20,890,594, exactly the scheduler count plus the last 8,011-token batch. This difference is 0.04%.
 * Use [pptracework29.py](repro/pp-handoff/perreq/pptracework29.py) in the step directory with normalized Exos Perfetto files under H/stall. On 4,696, 4,574 and 16,350 steps, every step's program labels and all eight track durations independently agreed with the log reconstruction to 1 µs. [prefill_work29.py](repro/pp-handoff/perreq/prefill_work29.py) takes the unified output and the PP .steps files where the corresponding .runs.tsv is present. The elapsed measurement excludes PP0 queue time before stage execution. The reported statistics use the multi-request rows with both host and padding controls enabled.
+
+### Dec 29 • Which waits leave the decoders short of work?
+
+In the PP80 full hour j-baf83b2d-2e00-472c-a611, only **230 / 11,344 turns** needed at least 65,536 new tokens. They supplied **38,436,034 / 81,732,091 (47.0%)** of the uncached input. The 70 initial turns in this group accounted for 11.67M tokens and the 160 subsequent turns for 26.76M. A subsequent turn can have new material or a divergent prefix. These are work counts, not an estimate of avoidable misses.
+
+[Join client turns and routers](repro/pp-handoff/perreq/vacancy29.py) with a strict sequence match first. Ten session keys had one extra router decision each, invalidating the order join for 341 turns. Recover only unique matches in both directions by key, room, prompt, prefix-offer size and the start-to-first-token interval. This assigned all 11,344 turns. The full set of D-offer, P-bootstrap and P-checkpoint events exists for 11,342. Of these, 55 have a first-checkpoint device+host count differing from the client cache count. We use the client for work and server counters for stage transitions.
+
+**Moving pending work between decoders has little immediate headroom.** Count each turn as pending from client start to first token, then as streaming through client completion. On each D locally fill as many vacant stream slots as there are pending turns. In each interval, the potential for redistribution is the smaller of the remaining vacant rows and the unassigned pending turns. These are client-visible slots, not counts of executable device rows. Capacity changes, future cache hits, work outside successful turns, and changes to the arrival process are outside this calculation.
+
+| Run | Cap per D | Mean active streams | Vacant | Vacant with local pending | Movable after filling local demand | Between P bootstrap and first checkpoint |
+|---|---:|---:|---:|---:|---:|---:|
+| PP80 | 14 | 11.582 | 16.418 | 13.924 | 0.368 | 10.69–12.88 |
+| PP96 control j-d27a63d0-e8b0-4f53-84c6 | 8 | 9.449 | 6.551 | 5.596 | 0.128 | 3.93–5.00 |
+| PP96 #17 j-f9344cc7-b612-4132-b336 | 8 | 9.954 | 6.046 | 4.944 | 0.102 | 3.30–4.42 |
+| PP52 j-9cdf51a4-a454-4f11-99bb | 2 | 2.762 | 1.238 | 0.812 | 0.163 | 0.30–0.65 |
+
+The last column fills later phases first, using the earliest and latest possible timestamps within logged seconds. It overlaps the local-pending column. For PP80, treating all 341 initially unmapped turns as potential extra overflow without charging them any receiving capacity still gives an upper bound of 0.463 rows. The output target from j-65c7a86f-a81f-4654-99d2 would require another 1.66 active streams at PP80's current per-stream rate. The target has different load. It is a sizing calculation only. The two PP96 rows are the only simultaneous A/B here.
+
+**Where the long requests spend time.** [Join the PP0 admission diagnostics](repro/pp-handoff/perreq/admit_wait29.py) by exact prompt and uncached length, client window, bootstrap and checkpoint seconds, and agreement with the engine's elapsed queue counter to 1.051 s. Keep unique pairs only. PP0 emits these records starting at 4,096 uncached tokens. All times below are per-call averages in seconds. Admission wait includes scheduling, resource pressure and any other work while waiting for the first admission. The residual can include chunked processing and transfer.
+
+| PP80 group | Matched | Mean TTFT | Until bootstrap | Measured P queue | Residual | Median queue |
+|---|---:|---:|---:|---:|---:|---:|
+| 4,096–65,535 new | 2,161 | 22.34 | 1.83 | 16.99 | 3.52 | 0.6 |
+| At least 65,536 new | 218 of 230 | 52.21 | 1.88 | 38.38 | 11.95 | 24.5 |
+| Of those, subsequent turns | 153 of 160 | 54.15 | 2.07 | 40.18 | 11.91 | 29.0 |
+
+There were only two decreases in recorded device+host coverage between bootstrap and the first checkpoint, totaling 24,064 tokens. There were 875 increases totaling 64,146,944. No large call lost 65,536 tokens between these markers. This evidence directs the prefix investigation earlier in the lifecycle. Two counts cannot exclude intervening evictions and refills.
+
+**The time around a recall is much larger than the PP0 transfer timer.** [For 710 on-time pulls](repro/pp-handoff/perreq/pullphases29.py) out of 714 landed, mean TTFT was 18.79 s. D metadata to P bootstrap took 8.85 s. The PP0 ask-to-landing timer in the stage recall worker averaged 0.456 s. It includes local host-side detection. It does not time all eight stages. The chronological mean intervals below use integer-second event logs.
+
+| D offer to P receipt | To evaluation | To decision | To PP0 landing | To agreement | To P bootstrap |
+|---:|---:|---:|---:|---:|---:|
+| 0.23 s | 1.77 s | 2.22 s | 0.45 s | 2.03 s | 2.15 s |
+
+The timer overlaps the fourth interval. The last two intervals include later stages and waiting for scheduling. They are not isolated network costs. At ≤131,072 tokens pulled, 362 calls took 8.76 s from offer to bootstrap, versus 9.19 s for 157 above 262,144 tokens. [#38](PP8_STATIC_RESULTS.md#dec-29-0749-utc-port-allocation-and-early-cold-recalls) previously shortened one wait while lengthening the next. An earlier decision must reduce end-to-end waiting to be useful.
+
+**Controlled metadata result.** [Compare 2,448 paired turns](repro/pp-handoff/perreq/phase_pair29.py) with equal output length and server events from both PP96 jobs. Mean request start to D metadata fell 5.579 → 3.988 s, with a conversation bootstrap interval of −2.132 to −1.075 s. The first checkpoint to client token grew by 0.197 s. Mean paired TTFT fell by 1.463 s. The pre-offer change remains negative even assigning opposite timestamp extremes. The interval on the fresh-token change includes zero. See [the measurements on #17](https://github.com/alisachen-google/sglang-torchtpu/pull/17#issuecomment-8192739609). The 15-minute A/B supports earlier admission. The mechanism differs from accelerating decode kernels and does not establish a cache hit improvement.
+
+For reproduction, place the profiles as RUN.r28, the per-stage events and router log in ex29-final-events/RUN and the ppstep_parse.py output in ewave29/RUN.recomp.tsv. Use the files in repro/pp-handoff/perreq.
+
+```sh
+python3 "$PERREQ/vacancy29.py" ex29-ppf80-1.r28 ex29-final-events/ex29-ppf80-1 14 --duration 3627.21
+python3 "$PERREQ/pullphases29.py" ex29-ppf80-1 ex29-ppcv96-1 ex29-ppmv96-1 ex29-ppv52-1
+python3 "$PERREQ/admit_wait29.py" ex29-ppf80-1 ex29-ppcv96-1 ex29-ppmv96-1 ex29-ppv52-1
+python3 "$PERREQ/phase_pair29.py" ex29-ppf80-1
+python3 "$PERREQ/phase_pair29.py" ex29-ppcv96-1 ex29-ppmv96-1
+```
