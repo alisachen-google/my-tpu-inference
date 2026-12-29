@@ -294,3 +294,20 @@ The two full hours are j-a16e3e03-d3e2-45db-b4bd and j-89b83116-a44b-480e-b89b. 
 For CC52, 0.817 rows coincided with a D offer and 0.779 were past bootstrap. Just 0.230 were past the first P checkpoint. The difference of 0.549 ranged from 0.433 to 0.549 under three timestamp positions in the logged second. This window can include queueing, load-back and compute. The checkpoint follows scheduling. West8 has router decisions only.
 
 For West8 CC76 the [local cache replay](repro/pp-handoff/perreq/local_reuse29.py) at 6,614,784 device tokens estimates 936,253 remote pages by client start order. Of those 187,482 (20.0%) fit an extra 1,202,944-token LRU. The completion-order estimate is 19.3%. This idealized replay has no copy costs or bandwidth contention and gives no throughput prediction.
+
+### Which requests can safely share D with prefill?
+
+Junyan's Exos 1P2D CC96 pilot j-ba509eb9-4e06-470c-9f34 had a six-row cap. From 10:23:12 to 10:43:38 UTC it measured 29,146.60 total and 240.92 output tokens/s/chip, P90 224.51, 3,362 complete and one incomplete. Its hybrid router reported 3,566 requests including work outside the timed export. It sent 2,427 straight to P, completed 827 warm extensions on D and fell back on 312 D attempts. The router alone declined 711 attempts under its busy rule.
+
+The 824 local forwards in the timed window match the TP0 prefill count on each D. In 609 of them the D log already showed five running requests. All 609 had at most 1,024 new tokens. Only nine of the 824 had zero running requests. A small token threshold leaves most of these interruptions in place.
+
+[hybrid_timing29.py](repro/pp-handoff/perreq/hybrid_timing29.py) measures gaps between consecutive target completions on TC0. The two local program IDs matched the per-worker log counts for 1,024 and 2,048 token buckets. Six intervals contained multiple local calls. This is a device interval analysis. Calls can have other host and device dependencies, and service time cannot be summed across workers as wall time saved.
+
+| Timed interval in this job | Count | Mean gap ms | Median ms | Mean local program interval ms |
+|---|---:|---:|---:|---:|
+| No local call, six rows at both ends | 155,080 | 10.97 | 9.87 | 0 |
+| Exactly one 1,024 bucket | 745 | 191.98 | 179.69 | 172.89 |
+| Exactly one 2,048 bucket | 66 | 336.75 | 309.65 | 309.46 |
+| One or more local calls, all row counts | 817 | 206.03 | 182.43 | 185.38 |
+
+As an independent reference, the earlier pure P/D j-f9d7e527-1b27-4235-932b measured 29,085.76 total and 240.69 output tokens/s/chip and P90 256.17. There is no clock overlap. It also differs in preallocation timing, source and compilation. On the 3,215 common rated turns mean concurrent streams over each turn averaged 10.42 and 10.98 respectively for pure and hybrid, with P90 256.09 and 225.21. On clean six-row cycles with at least two six-row samples in the second, weighting by smaller count in each 262,144-token full-context band gives 114,811 effective cycles. Average main intervals were 9.577 and 9.614 ms, draft 0.606 and 0.620 ms and total 10.656 and 10.818 ms. Avoid inferring a hybrid treatment effect. The observed interruption cost favors limiting local execution to idle workers, or using a separate path that can run without blocking current streams.

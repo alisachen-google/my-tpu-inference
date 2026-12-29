@@ -20714,3 +20714,7 @@ Exos ex29-agq80 ex29-spepa80-1 j-c8a08fdf-6335-4db7-8198 completed on b9836dfa27
 
 * [Within-trace matched PP trips and client vacancy](PP8_AGG_DEC29.md#time-lost-behind-larger-pp-steps). Strict common bands show 457 ms longer PP trips in the 76-client hour. Compare each arm within its own trace.
 * Before Exos tg80. Dry checked ex29-ppg80-1 vs ex29-ppt80-1. Both b9836dfa27, PP8 3adf07f62c checked against upstream #3020 105addf06d, CC80 1P2D cap 14 P64 D6+60, BF16 draft, four verification positions, 3.06, 900 seconds. The P step target alone changes 300 to 175 ms with the corresponding P compile key. Compare small step trips, fresh tokens per launch, D active streams, per-chip rates and P90. Reject if the target does not act, extra steps undo the pipeline saving, errors occur or either frontier axis regresses without a compensating improvement. No dashboard tags. Launch when 24 Exos chips are free.
+
+### Dec 29 11:05 UTC. Local execution on busy decoders
+
+* [Independent reference job j-ba509eb9-4e06-470c-9f34](PP8_AGG_DEC29.md#which-requests-can-safely-share-d-with-prefill). D ran 824 timed P forwards. 609 occurred with five other requests, each below or at the 1,024 bucket. Local decisions should account for existing streams and the fixed cost of a P program. Private peer artifacts remain local. No changes to peer jobs or tags.
