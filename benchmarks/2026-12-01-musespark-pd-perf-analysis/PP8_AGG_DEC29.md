@@ -500,3 +500,28 @@ Junyan's j-2dd789ac-3b50-4451-ad39 at CC96 has 29,625.60 total, 246.50 output pe
 At CC144 j-b6ab41e1-1fe9-4678-98d8 uses 1P3D, cap six, local prefill guarded at four rows, P host settings 80/0.21 and D 106/0.40. It has 27,833.72 total, 256.83 output per chip, P90 263.91 and TTFT 20.61 s. On 3,670 turns with matching output length, it computed 7,400,239 fewer fresh input tokens than j-ab037b8a-0926-4503-9671. Among 3,658 turns rated in both, mean concurrent generation rose from 11.09 to 14.65 streams while P90 fell from 290.70 to 265.12. In 437 local prefill forwards, logs showed zero through three active streams and never four. The 427 interrupted target cycles averaged 434.45 ms including 240.68 ms local program time and 185.65 ms with an empty device queue. The latter can include idle time without a ready request. With six active rows and no local execution, balancing on 256K context bins gives 10.076 vs 9.861 ms per cycle over 50,922 weighted cycles. Draft was 0.608 ms in both. Increased row occupancy and less fresh work are the useful leads. Compare with a pure P/D arm at fixed P and D settings before attributing the gain to local prefill.
 
 All four observations above were short Exos diagnostics at different times with one incomplete record each. None qualifies for a dashboard promotion.
+
+### When PP0 has no forward running
+
+[Classify gaps](repro/pp-handoff/perreq/gapqueue29.py) after a launch by the prior PP0 batch counters. Split on client start, first token, last token and UTC seconds. For periods with samples on both D workers, use the average of all observations at each worker in that second and sum the two workers. D observations and queue snapshots need not reflect readiness. A client can wait for its first token while downstream stages run. The PP7 intersection is the part of a gap before the oldest possible return at the 12-slot limit, bounded by the next PP0 forward start. Earlier host scheduling may also overlap it.
+
+| Window | PP0 service s | PP0 gaps s | Last queue and pending both zero s | Of those, at most 3 waiting for TTFT s | Remaining gaps with a queue or pending s | Of those, PP7 still active s |
+|---|---:|---:|---:|---:|---:|---:|
+| West8 PP88 | 2,687.84 | 924.19 | 376.34 | 72.98 | 547.85 | 108.87 |
+| Exos CC80 target 300 ms | 442.60 | 268.10 | 192.77 | 113.50 | 75.33 | 17.29 |
+| Exos CC80 target 175 ms | 479.15 | 231.66 | 184.38 | 112.27 | 47.27 | 3.78 |
+
+West8 PP88 had a queue or pending tokens during 547.85 s of gaps with an average 37.62 clients awaiting their first token. For 541.79 s with both D logs, samples averaged 18.34 running rows, 6.03 waiting for preallocation, 23.64 in transfer and 5.45 in the ready queue. The 438.98 s outside the visible return dependency cannot be assigned to the host, KV or any single cause from these samples.
+
+### Reducing the PP step target at CC80
+
+Both 900 s pilots used Exos, b9836dfa27, CC80, cap 14, 1P2D with 12 chips, P64 D6+60 and the same router. Only the target and generated compile key differ. Both returned every timed request. The reported P90 excludes calls with no rate.
+
+| Target and ID | Completed | Total / chip | Output / chip | P90 | TTFT s |
+|---|---:|---:|---:|---:|---:|
+| 300 ms j-cebc9e69-8814-4d31-8204 | 2,644 | 30,180.47 | 249.05 | 202.39 | 5.87 |
+| 175 ms j-eba27bd7-264d-43b1-995e | 2,632 | 29,715.44 | 244.10 | 200.93 | 6.15 |
+
+The 878.2 common seconds reverse total throughput to 29,881.79 vs 30,496.17. Common-clock output is 247.72 vs 250.65 and P90 202.45 vs 200.74. There were 299 vs 187 single reads. For 2,233 rated common turns P90 was 202.86 vs 199.96. For 2,610 equal-output turns including those without a rate the shorter target recomputed an extra 817,393 tokens. Of these 727,547 net extra came from 172 turns with gaps of at least 120 s in both arms.
+
+Early device sample from 13:13:39 through 13:25:30 UTC. [Require a unique launch offset on every stage](repro/pp-handoff/perreq/ppalign29.py) before joining rotated logs. The last 11 forwards on each stream had no printed batch yet. Checking common prefixes retained 6,992 and 9,436 complete batches including warmup. In the shared timed slice, 3,509 vs 4,126 steps averaged 3,751 vs 3,384 new tokens. PP0 mean service fell from 126.1 to 116.2 ms and P95 from 284.0 to 201.6 ms. Useful tokens per forward second fell from 29,738 to 29,131. Over 870 common D seconds the active row and context match gave 9.135 vs 9.138 ms on 69,260 matched cycles. Keep 300 ms. The shorter policy spends more time executing and does not produce a stable service gain.
