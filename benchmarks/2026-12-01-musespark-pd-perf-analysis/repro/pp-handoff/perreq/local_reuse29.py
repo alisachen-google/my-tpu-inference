@@ -19,7 +19,7 @@ from turn_eviction import routes, events, checked, prior_rows
 PAGE = 256
 
 
-def ordered(profile, folder, page):
+def ordered(profile, folder, page, routes_only=False):
     mapping = routes(profile, folder / "router.log")
     rooms, _, _ = events(folder)
     reqs = prior_rows(profile)
@@ -35,7 +35,11 @@ def ordered(profile, folder, page):
             continue
         ids[m["request_start_ns"] / 1e9] = (m["source_trace_id"], t)
     for q in sorted(reqs.values(), key=lambda x: x.start):
-        d = checked(mapping, rooms, q, page)
+        d = (
+            ((mapping[q.start]["decision"], None) if mapping.get(q.start) else None)
+            if routes_only
+            else checked(mapping, rooms, q, page)
+        )
         if d is None or q.start not in ids:
             continue
         worker, room = d
@@ -54,7 +58,14 @@ def ordered(profile, folder, page):
         pages = tuple(branch[:shared]) + tuple(range(fresh, fresh + n - shared))
         family[key].append((e["h"], pages))
         fresh += n - shared
-        items.append((worker, q, room["store_offer"]["time"], pages))
+        items.append(
+            (
+                worker,
+                q,
+                (q.start if routes_only else room["store_offer"]["time"]),
+                pages,
+            )
+        )
     print(
         "routed", len(items), "of", len(reqs), "decoders", len(set(i[0] for i in items))
     )
@@ -103,11 +114,16 @@ def main():
         "--extra", type=int, nargs="+", default=[0, 602368, 1202944, 1465088, 2930176]
     )
     p.add_argument("--window", type=int, default=8)
+    p.add_argument(
+        "--routes-only",
+        action="store_true",
+        help="When server events are disabled, order the matched routes by client start instead of offer.",
+    )
     a = p.parse_args()
     assert a.extra[0] == 0 and min(a.device) > 0 and min(a.extra) >= 0 and a.window >= 0
-    items = ordered(a.profile, a.dir, PAGE)
+    items = ordered(a.profile, a.dir, PAGE, a.routes_only)
     for kind, order in (
-        ("offer", lambda row: (row[2], row[1].start)),
+        ("start" if a.routes_only else "offer", lambda row: (row[2], row[1].start)),
         ("completion", lambda row: row[1].end),
     ):
         ordered_items = sorted(items, key=order)

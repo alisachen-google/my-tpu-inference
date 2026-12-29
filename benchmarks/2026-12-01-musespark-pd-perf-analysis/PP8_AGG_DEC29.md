@@ -263,3 +263,34 @@ The same author's new 1P2D pilot j-a669a499-d713-4967-bee4 ran 10:02:48–10:23:
 | Seven | 3,570 | 30,528.37 | 252.56 | 241.88 | 11.59 |
 
 There is no clock overlap. In the 3,313 shared timed turns seven rows computed 1,607,119 more tokens, of which 932,924 were on 224 long returns. This motivates testing a higher admission cap and keeping the cache analysis separate from row occupancy.
+
+### Time lost behind larger PP steps
+
+[trip29.py](repro/pp-handoff/perreq/trip29.py) aligns all eight forwards using suffix order, bucket, recorded duration and ordered ends. The timer starts at PP0 program enqueue and ends at PP7 completion. Program starts are the PJRT FIFO lower bounds. For each next stage, "busy" is the time until the previous forward there finishes, if it finishes later than the current upstream result. "Late" is the additional time until enqueue when both results are already available. Intervening device programs, handoff and other work can contribute. These intervals overlap across steps. They cannot be summed as request latency or saved wall time.
+
+The 18,353 steps in the West8 76-client hour all aligned. Mean trip 1,323.8 ms included 821.0 ms in the eight forward programs, 73.6 ms before PP0 start, 327.7 ms busy, 85.3 ms late and 16.3 ms other device waits. The ratio depends heavily on neighboring step sizes.
+
+[matched_trip29.py](repro/pp-handoff/perreq/matched_trip29.py) compares single-sequence 1,024-bucket steps preceded by seven 1,024-bucket steps (left) versus at least one bucket of 4,096 or more in those seven (right). Match first hit or inferred continuation, 128-token bands of new work and 8,192-token bands of cached context. Weight each common bin by the smaller count. The strict sensitivity check adds queue nonempty, host load nonzero and 50 ms bands of summed forward service, which may itself depend on prior work.
+
+| Within-run comparison | Weight | Trip ms | Service ms | Busy ms | Late ms |
+|---|---:|---:|---:|---:|---:|
+| West8 CC76, basic | 405 | 580 → 1,142 | 390 → 392 | 86 → 430 | 68 → 280 |
+| West8 CC76, strict | 286 | 562 → 1,019 | 372 → 373 | 85 → 364 | 73 → 248 |
+| West8 CC80, strict | 145 | 495 → 995 | 348 → 350 | 60 → 380 | 56 → 234 |
+| Exos CC80 j-cb2d5f5d, strict | 26 | 443 → 971 | 359 → 367 | 39 → 324 | 16 → 248 |
+
+The two full hours are j-a16e3e03-d3e2-45db-b4bd and j-89b83116-a44b-480e-b89b. On the first hour, strict matching gives 877 versus 874 fresh tokens and 122,157 versus 121,828 prefix tokens. The extra half second is a repeatable association with neighboring work. Reducing large steps can also increase launch count and repeated KV reads. A paired end-to-end test is needed.
+
+### Which vacant slots can rerouting fill?
+
+[client_idle29.py](repro/pp-handoff/perreq/client_idle29.py) integrates client intervals from the first token through completion. It calls requests pending from client start until the first token and assigns them to their eventual D. Active streams differ from device residency. The movable column assumes pending requests can instantly move to spare slots after all local pending work has first claim, irrespective of actual availability or cache affinity. It bounds immediate improvements in this accounting at fixed arrivals.
+
+| Run | Routed | Max rows | Active | Vacant | Vacant with local outstanding | Movable |
+|---|---:|---:|---:|---:|---:|---:|
+| West8 CC76 | 10,315/10,315 | 12 | 10.645 | 1.355 | 0.996 | 0.044 |
+| Exos CC52 cap two | 1,473/1,474 | 4 | 2.768 | 1.232 | 0.857 | 0.085 |
+| Exos CC48 cap one | 1,311/1,311 | 3 | 1.881 | 1.119 | 0.753 | 0.251 |
+
+For CC52, 0.817 rows coincided with a D offer and 0.779 were past bootstrap. Just 0.230 were past the first P checkpoint. The difference of 0.549 ranged from 0.433 to 0.549 under three timestamp positions in the logged second. This window can include queueing, load-back and compute. The checkpoint follows scheduling. West8 has router decisions only.
+
+For West8 CC76 the [local cache replay](repro/pp-handoff/perreq/local_reuse29.py) at 6,614,784 device tokens estimates 936,253 remote pages by client start order. Of those 187,482 (20.0%) fit an extra 1,202,944-token LRU. The completion-order estimate is 19.3%. This idealized replay has no copy costs or bandwidth contention and gives no throughput prediction.
