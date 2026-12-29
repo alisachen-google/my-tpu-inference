@@ -901,3 +901,32 @@ done
 python3 "$PERREQ/continuations29.py" ex29-ppf80-1 --detail --refresh 47520 495 512
 python3 "$PERREQ/incident29.py" ex29-ppa80-1 peer-ex48
 ```
+
+## Dec 29 • How much write capacity goes to short paths?
+
+In j-baf83b2d-2e00-472c-a611 the store accepted all 765 PP8 writes shorter than 4,096 tokens. [Counting PP0 trace events](repro/pp-handoff/perreq/short_slots29.py) across the recording including warmup, these writes used **1,981.90 of 6,041.53 summed slot-seconds** (32.8%) for 2,026,240 of 227,972,864 submitted tokens (0.89%). They carried 783 of 5,812 windows. Across both decoders only three of 3,037 nonempty offers were that short. The smallest of 715 successful recalls was 5,376 tokens. A short path can help a later long hit, and a slot-second can overlap three other writes and computation.
+
+In the cohort of 38 strict returns with a free write slot at the matched eviction and no proposal at the lost length, 28 had a short nomination in the preceding five logged seconds. This measures competition in time. The rank-zero trace omits repeated nominations and does not tell us if the long path was eligible yet.
+
+### Fixed-traffic store replay
+
+[Replay code](repro/pp-handoff/perreq/floor_replay29.py) uses each run's own measured FULL page and SWA window capacity. The store sees the same client requests, lineage reconstructed from trace blocks, all the same long writes, local hit counts and decoder choices. Apply a minimum PP write length of 4,096 tokens ([#52](https://github.com/alisachen-google/sglang-torchtpu/pull/52#issuecomment-8194871130)) and a refresh threshold of 512 pages ([#48](https://github.com/alisachen-google/sglang-torchtpu/pull/48#issuecomment-8194977562)) separately and together. All four arms score estimated fresh input tokens over the same timed admissions in each run. Each row is an independent sensitivity check.
+
+| Run | Writes suppressed | Reference | #52 | #48 | Both | Extra reduction from #52 on #48 |
+|---|---:|---:|---:|---:|---:|---:|
+| ex29-ppf80-1 | 765 | 84,010,944 | 82,991,552 | 76,099,264 | 75,381,952 | 717,312 |
+| f27-pp80-1 | 826 | 75,554,229 | 68,486,837 | 67,695,797 | 64,879,285 | 2,816,512 |
+| f27-pp96-1 | 845 | 80,419,575 | 73,576,439 | 68,865,015 | 67,029,239 | 1,835,776 |
+
+The first control estimates 84.011M against the client measurement of 81.732M. For a sensitivity check retain only admissions for which the unmodified replay reproduces both logged stored and resumable lengths within one page. This keeps 9,681 / 11,330, 9,275 / 11,382 and 9,019 / 10,924. Against #48 alone, adding #52 increased usable offers on 3, 23 and 25 visits for 308,736, 998,400 and 990,208 additional tokens without a lower usable offer on those subsets. Against the original policy the combination still has 7, 6 and 7 worse offers.
+
+**Why could suppressing short writes cost a large hit?** In the first profile a 700,016-token prompt had a measured hit of 694,016 tokens. The reference and floor-only replays both stored 2,711 pages at stream position 5,199. The floor changed which leaves remained. A later 392-page write at position 5,897 selected this handed-back branch for eviction in the floor-only arm, removing all 2,711 pages. With refresh it survived. Changes in eviction order can outweigh the number of pages omitted.
+
+These simulations never reschedule a freed slot. Actual PP paths, recall traffic, decoder memory pressure and latency will change. Use the private directories from the earlier eviction analysis, TREE at 865e509040 and a trusted REPLAY_DIR built for these same profiles.
+
+```sh
+python3 "$PERREQ/short_slots29.py" ex29-ppf80-1
+python3 "$PERREQ/floor_replay29.py" ex29-ppf80-1 47520 495 --detail
+python3 "$PERREQ/floor_replay29.py" f27-pp80-1 51200 400
+python3 "$PERREQ/floor_replay29.py" f27-pp96-1 51200 400
+```

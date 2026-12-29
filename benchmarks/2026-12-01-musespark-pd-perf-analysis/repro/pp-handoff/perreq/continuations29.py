@@ -15,7 +15,6 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
-
 from ppstep_lib import fwd_list, load_runs
 from trip29 import ORDER
 
