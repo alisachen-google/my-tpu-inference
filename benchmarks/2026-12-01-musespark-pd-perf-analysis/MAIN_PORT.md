@@ -20521,3 +20521,21 @@ The engines completed 0.3152 and 0.2886 requests per chip-second respectively. T
 * Before West8 ports29. Dry renders verified. 8 chips each for s28-ptoff-1 cf80076d55 vs s28-pton-1 6b94b95ba7. Only #37 differs. PP kernels 3adf07f62c, #3020 still 105addf06d. Same fixed-input real-acceptance P12 D6+75 pressure setup as recall29. Check control-port uniqueness per host, source and consumer errors, page verification, score, caps, P90 and throughput. A clean run without exposing a failed control tests correctness only.
 * Post-delete publication verified for both SP+EP jobs `j-01d882fd-ca06-478e-b619` and `j-677dbbcd-0922-4a27-96db`. Both dashboards subscribe to the SP+EP and PP tags, [frontier](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) and [per-dollar](http://go/cdk-portal/dash/d-f6d68140-0323-4133-aca9). The 36-lane record needed a second tag after delete.
 * Upstream #2858 exploratory port passed 152 scheduler tests. An independent single-row replay of the reported new spans with the fitted 300 ms model, 12 preceding steps, token granularity 1,024 and buckets to 8,192 changed 15,360 tokens out of 68,953,735 on West8 PP80 and none on West8 PP72 or Exos affinity PP80. Group packing and actual slot order are absent from the replay. No case for a new launch from that estimate.
+
+### Dec 29 06:41 UTC — compare the same return turns
+
+Run [paired_recency.py](repro/pp-handoff/perreq/paired_recency.py) with the two profile exports, first the subject and then the reference. Match on the same turn and output token count. Within each replay, take the preceding turn by correlation key and require its identity also to match between replays for the gap comparison. Keep successes lacking speed. No text used, no identifiers emitted. The 120 s cut is a diagnostic threshold.
+
+| Comparison | All matched | Mean new, subject vs reference | Same predecessor and both gaps ≥120 s | Mean new in that band | New over 65,536 in that band |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| PP80 vs single-host AGG | 2,381 | 4,330 vs 4,287 | 175 | 12,037 vs 8,204 | 6 vs 3 |
+| PP72 vs single-host AGG | 2,681 | 6,477 vs 4,395 | 206 | 37,841 vs 7,911 | 27 vs 4 |
+| PP80 vs SP+EP80 | 11,490 | 5,277 vs 4,888 | 632 | 15,834 vs 8,752 | 44 vs 13 |
+| PP72 vs SP+EP72 | 10,741 | 6,499 vs 4,707 | 569 | 42,528 vs 7,509 | 99 vs 9 |
+| Exos PP80 random vs affinity, pilots | 1,722 | 11,304 vs 7,426 | 143 | 66,499 vs 18,966 | 40 vs 14 |
+
+PP80 vs AGG had 101,368 excess new tokens on all 2,381 matches, 670,883 on the longer returns alone. PP80 vs SP+EP80 had 4,479,448 extra overall and 4,476,052 extra on longer returns. The 72-lane PP run has a specific window transfer problem in addition to normal variability. This evidence motivates protecting long returns without attributing the entire AGG throughput gap to them. Reference AGG `j-f3678411-667c-4393-a297`, PP80 `j-89b83116-a44b-480e-b89b`, SP+EP80 `j-5924958c-e822-4922-84ae`, PP72 `j-6818f349-8cf9-4c85-a501`, SP+EP72 `j-01d882fd-ca06-478e-b619`.
+
+The Exos random client on `j-5992bdd3-31e4-43a8-9941` had 1,723 completions and 28 cancelled at drain. The export drops the cancelled requests. The 143 shared long returns accounted for 6.80M extra new tokens vs 6.68M extra overall against the earlier affinity pilot `j-d7a045e8-7376-47a0-9491`. This is an exposure signal. Random has no per-decision key log. Separate times and censoring preclude an uplift claim.
+
+[Draft #34 pilot](https://github.com/alisachen-google/sglang-torchtpu/pull/34#issuecomment-8176934642) `j-963dc423-3b09-49d9-952e` vs affinity, 2,542 vs 2,546, zero errors or cancellations. Total throughput +0.42%, generated −0.12%. Single-read turns fell 303 to four. On the 2,510 matched turns mean TTFT went from 7.099 to 6.764 s but the first-token-to-completion interval went from 3.785 to 4.092 s. Keep headers consistent within pairs. No promotion on speed.
