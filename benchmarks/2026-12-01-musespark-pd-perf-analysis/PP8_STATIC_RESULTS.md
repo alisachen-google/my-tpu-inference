@@ -364,3 +364,24 @@ West8, one PP8 prefill and one decoder, 8 effective chips, real generation. Cont
 The capped responses left twelve missing values and inflated output throughput from 12.48 to 36.78. Omitting rounds five and six on both sides leaves 72 reuse requests per arm. Total throughput 6,603.78 vs 6,347.10 (−3.89%), output 11.24 vs 10.87, P90 316.90 vs 312.47. Paired field accuracy difference +0.23 pp [−3.82, +3.94], 50/144 extracted answers identical. Equivalence is unresolved.
 
 All eight PP ranks reported three retry recoveries apiece. Total loads 27 vs 26 and tokens 2,464,256 vs 2,391,808. No unknown or mismatched pages among 285–293 verified per stage. Stage-zero exposed copy wait summed to 134 vs 120 ms over 637 aligned reuse forwards. The control already hid almost all copies here. Leave the retry out of the next serving trial. [Review measurements](https://github.com/alisachen-google/sglang-torchtpu/pull/30#issuecomment-8173916068).
+
+### December 29. Packed PP8 exchange, draft #33
+
+West8 s28-gold-1 j-f40e02bc-90e7-4163-83e1 b541bcecd9, 04:07:41–04:13:50 UTC. s28-gnew-1 j-176c8659-5b6a-487d-bf19 6a3a787f6d, 04:17:30–04:23:40 UTC. Consecutive measured intervals. Eight serving chips each. Both archives verified and released. [Review discussion](https://github.com/alisachen-google/sglang-torchtpu/pull/33#issuecomment-8174202559).
+
+| Metric | Original collective | Packed collective |
+|---|---:|---:|
+| Cold total tokens/s/chip | 4,320.86 | 4,283.56 |
+| Cold P90 in tokens/s | 510.26 | 615.04 |
+| Reuse total tokens/s/chip | 7,200.32 | 7,199.87 |
+| Reuse output tokens/s/chip | 28.48 | 29.77 |
+| Reuse P90 in tokens/s | 341.65 | 311.16 |
+| Reuse mean TTFT in seconds | 29.76 | 28.37 |
+| Reuse cached input | 86.451% | 86.451% |
+| Correct fields out of 864 | 735 | 737 |
+| Successful requests out of 144 | 144 | 144 |
+| Capped replies | 1 | 1 |
+
+Both arms hit the generation limit in round five. Removing that entire round on both sides leaves 96 reuse requests per arm. Total throughput rises by 2.17% (7,951.12 to 8,123.63), output throughput rises from 15.29 to 17.47 and P90 falls by 9.39% (337.27 to 305.61). The change in output length makes the output-rate result hard to interpret. The full paired accuracy difference was +0.23 pp with a 95% interval of −1.51 to +2.08. Extracted fields agreed on 81 of 143 mutually answered requests, with one additional shared missing response. Equivalence is unresolved.
+
+All eight prefill stages aligned on 642 vs 640 reuse forwards. Stage-zero device time occupied 41.84% of both intervals. Each control stage recorded two pulls and 554 verified pages, along with 16–32 pages without a reference digest and no mismatches. The treatment held three offers and recorded no completed pulls. This test cannot validate the candidate's recall path. Measure it under sustained cache pressure before promotion.
