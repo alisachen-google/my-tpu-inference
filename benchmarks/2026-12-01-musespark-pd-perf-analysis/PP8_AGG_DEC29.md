@@ -446,3 +446,20 @@ For 7,123 sampled D seconds, the mean was 8.614 active rows. In 814.3 s a row wa
 | 10 | v3 | 57 | 1.589 | 12.421 | 13.671 | 56.1% |
 
 The sample sizes, launch times and context distributions differ. The sharp increase near nine streams motivates testing cap eight on v3. With the short v3 data, classifying slow seconds by row count gives an AUC of 0.910, active tokens 0.871 and active tokens plus 262,144 per active row 0.933. Treat this as exploratory. Test admission limits on live traffic and compare stalls and the full profile before drawing conclusions.
+
+### How often is the returning decoder different?
+
+On the PP88 and single-host comparison, counting equal-output turns even without a speed gives 2,102 matches and 3,449,795 extra fresh tokens at PP. This is a separate denominator from the 1,938 speed pairs. [Grouping by observed router choices](repro/pp-handoff/perreq/affinity_gap29.py) uses the complete MiniLB correlation streams. Positive differences mean more PP work.
+
+| Idle since same predecessor | PP worker | Turns | More than 65,536 extra | More than 65,536 fewer | Net extra tokens |
+|---|---|---:|---:|---:|---:|
+| At least 120 s on both | Same | 157 | 10 | 2 | 2,861,782 |
+| At least 120 s on both | Different | 1 | 1 | 0 | 82,176 |
+| Below 120 s on both | Same | 1,838 | 3 | 1 | 634,827 |
+| Below 120 s on both | Different | 18 | 0 | 0 | −12 |
+| Mixed age | Same | 35 | 0 | 0 | 11 |
+| Missing predecessor | Unknown | 53 | 1 | 1 | −128,989 |
+
+The 158 older turns account for 85.34% of the net excess. All 19 moves would still occur in the approximate decision replay of #45, including the large one. Other placements could still affect later load and cache state. In the 107 older cases with a prior completion inside both profiles, the gap between turns averaged 225.61 vs 223.61 s. The number of intervening starts was 848 vs 282 and fresh input demand during the gap 5.07M vs 1.24M. None of the 107 had as much intervening fresh and total input demand on the single host. That difference in cache pressure confounds estimates of the offload policy effect.
+
+[First admission logs](repro/pp-handoff/perreq/cache_tail_admit.py) uniquely match 14 of the 15 large positive differences within the client TTFT window. For 3,520,506 of 3,654,137 extra tokens, the FULL prefix match itself ended too soon. The remaining 133,631 were within the FULL length but outside the prefix used. Zero of those 14 admissions had fewer host tokens loaded than promised. This accounts for large positive differences only. The P stage counters over 3,615 s include 2,447 writes started and stored, 812 recall offers, 750 pulls, 16 too slow and 6 late. The run did not emit per-room offload traces. The precise eviction paths are unknown. More routing affinity, faster copies or extra sliding-window space alone have limited evidence as remedies here.
