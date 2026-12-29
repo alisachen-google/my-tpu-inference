@@ -478,3 +478,15 @@ West8. 1P1D PP8 against TP8. Same baseline cf80076d55 for each pair, 8 chips per
 * #37. 17 distinct P and 25 distinct D control ports. No transfer deadline on either side. 10 completed reads each, stage-zero native landing mean 863 vs 625 ms and late recalls two vs zero. Decision to admission rose from 19.3 to 31.8 s. PP0 repeat forward share 40.79% vs 42.46%. Verified 5,087–5,183 and 4,274–4,354 pages on eight stages. Field totals 738 vs 737/864, paired 95% document bootstrap interval −2.66 to +2.08 points. 82/144 matching answers, 28/144 exact outputs. No evidence of faster service. The reliability effect needs the original fault.
 * #38. Four early pulls per stage. 9 vs 10 total successful reads (3,752–3,824 vs 4,517–4,597 verified pages), 729,344 vs 1,064,960 tokens consumed at admission. Mean PP0 evaluation to decision 3.33 vs 0.70 s, decision to completion 4.33 vs 6.30 s and decision to admission 26.89 vs 29.20 s. Whole-second timing across different requests. PP0 repeat forward share 41.05% vs 41.64%. A baseline reply hit the cap in round three. Removing that round leaves 96 repeat turns each with total −14.63%, output −16.20%, TTFT +10.60% and client P90 +33.71%. For 15 uncapped pairs with both output spans at least 100 ms, P90 326 vs 416. At 250 ms only eight pairs remain and P90 changes direction, 312 vs 292. All-round field totals 746 vs 740/864, interval −2.55 to +1.39 points. 84/144 matching answers, 30/144 exact outputs. Keep the standard start.
 * Both tests had no page mismatches. The verification does not imply answer equivalence. Delivery buffering makes the static client rate especially sensitive to the output distribution.
+
+### Dec 29, serialized writes with the initial four-writer threshold
+
+One PP8 host and one D host in West8, 24 documents with six passes, one million device tokens and 196,608 context. Real BF16 acceptance. Throughput and score below cover the five repeated phases.
+
+| Version | Total / chip | Output / chip | P90 | Mean TTFT s | Correct / 720 | Identical parsed answers / 144 |
+|---|---:|---:|---:|---:|---:|---:|
+| Control | 4,011.98 | 7.10 | 421.74 | 47.58 | 613 | — |
+| [#39 initial](https://github.com/alisachen-google/sglang-torchtpu/pull/39#issuecomment-8179549117) | 4,572.08 | 17.76 | 332.22 | 37.74 | 618 | 82 |
+
+* No treatment exposure. Page verification limited writes to one, with four and two over-budget read evaluations against a busy writer. The old condition required four. PP0 completed 25 vs 23 pulls. No byte mismatches or native transfer failures. Cold score 127 vs 124 of 144.
+* The candidate hit the response cap once in pass two. Excluding that pass gave 3,869.41 vs 4,572.85 total and 6.87 vs 8.48 output per chip. Only 21 repeat requests showed at least 100 ms of client streaming on both sides. Their paired P90 was 325.50 vs 361.75. No evidence for speedup or answer equivalence.
