@@ -573,3 +573,20 @@ The three caps produced a large difference in generated tokens (124,539 vs 28,09
 ### Dec 29 second lossless stage compression test
 
 [Draft #26](https://github.com/alisachen-google/sglang-torchtpu/pull/26#issuecomment-8183757490). Default-site compressed treatment only. All eight ranks recorded 277 pages in the first restore. At the 8,192-page checkpoint, the encoded size was 83.575–84.366% of logical bytes. Each rank reported 15 raw pages. PP0 counted one late recall of 70,912 tokens with 614 ms landing time and 28 filtered offers. Cold 4,480.59 total tokens/s/chip and 123/144. Repeats 7,922.42 total, 16.24 generated, P90 297.53, TTFT 27.52 s and 620/720, zero truncations and zero errors. The raw control has not completed. No throughput or quality gain inferred.
+
+### Dec 29 duplicate host reclaim setting on PP
+
+West8, 1P1D, build cf80076d55, P8 D6+75 per rank, real speculative acceptance. Control j-7f4d9e96-bb6e-4819-9ac0 vs j-c99064ac-44d0-4658-bcf5 with SGLANG_HICACHE_SKIP_HOST_DUPLICATE_RECLAIM=1 on P. Existing option. No source change.
+
+| Repeat metric | Control | Skip duplicate reclaim |
+|---|---:|---:|
+| Seconds | 466.87 | 511.37 |
+| Total tokens/s/chip | 4,264.43 | 3,893.75 |
+| Output tokens/s/chip | 8.01 | 7.74 |
+| P90 interactivity | 466.13 | 392.17 |
+| Mean TTFT, s | 43.44 | 45.75 |
+| Correct / 720 | 618 | 616 |
+| Output caps | 0 | 0 |
+| Spans below 10 ms / 120 | 68 | 62 |
+
+Repeat total −8.69%, output −3.37%, P90 −15.87%. Short measured spans make P90 unstable. Accuracy changed by −0.28 percentage points with a paired bootstrap interval of [−1.94, +1.25]. The cold phases scored 129 and 127 of 144. Per rank restore counters showed 26 vs 25 pulls, 11,954 vs 11,446 pages, 2 vs 5 late and 3,261,440 vs 2,859,264 used tokens. Neither run had losses at full write occupancy. Keep the default. This pair provides no evidence for improving saturation losses under long replay.

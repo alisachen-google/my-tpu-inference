@@ -332,3 +332,33 @@ On PP7 in the first row 709.49 of 745.72 seconds coincide with unfinished upstre
 The Exos width-four pilot j-23072f99-7bfc-44fd-a831 finished 1,354/1,354 timed requests in 923.72 seconds with 16,785.20 total and 110.76 output tokens/s/chip, mean TTFT 13.36 s and P90 374.84. Compare independently with the earlier width-eight run j-ab6e133b-0b6a-4267-8d05 above, which had 17,900.95 total and P90 459.80. There was no shared timed window. The simulated accepted lengths were 3.06 and 4.05 respectively. Each uses its BF16 draft, 1P2D on 12 chips, and two rows per decoder.
 
 [paired_streams.py](repro/pp-handoff/perreq/paired_streams.py) finds 1,230 shared turns with positive spans. Their P90 was 375.56 at four and 459.49 at eight. Of these, 1,066 had similar stream counts. For these P90 was 374.23 and 459.07. Width eight had 100 one-read completions vs 29 for four. [paired_recency.py](repro/pp-handoff/perreq/paired_recency.py) matches 1,338 turns including short answers and finds 5,486 vs 5,445 mean fresh tokens, 14 long misses on either side and 13.39 vs 10.89 s mean TTFT. This supports a wider verification pilot with a larger cap for the high-interactivity region. Both profiles remain untagged.
+
+### Decoder registration pressure and PP return dependencies
+
+Use [dstat29.py](repro/pp-handoff/perreq/dstat29.py) with name:active-cap in the archive directory. For each D take TP0 batch lines inside the client window. Average multiple records within the same second, then sum across observed seconds and devices. An opportunity is an observed time with a nonempty preallocation queue, fewer active rows than the cap and zero ready rows. The next column additionally requires at least twice the active cap in the transfer queue. In the low-usage column both FULL and window use must be below 75%.
+
+| Profile | Observed D s | Mean active rows/D | Opportunity s | At metadata limit s | Low usage s | Unused row s at limit |
+|---|---:|---:|---:|---:|---:|---:|
+| West8 PP76, 6 | 7,198 | 5.529 | 369.4 | 364.6 | 359.1 | 1,024.6 |
+| West8 SP+EP76 second profile, 6 | 7,082 | 5.302 | 808.5 | 794.1 | 790.3 | 2,304.8 |
+| Exos PP52 width eight, 2 | 1,634 | 1.743 | 136.4 | 135.9 | 135.9 | 135.9 |
+| Exos PP52 width four, 2 | 1,627 | 1.789 | 96.8 | 96.8 | 96.8 | 96.8 |
+| Exos PP80 first control, 14 | 1,775 | 5.943 | 61.0 | 31.7 | 31.2 | 374.8 |
+| West8 PP80, 14 | 7,199 | 8.563 | 95.8 | 77.0 | 48.3 | 735.7 |
+
+The serving source reserves two extra request rows per active row for these small batches (pd_disaggregation_hook.py). The baseline scheduler creates two metadata entries per active row in total. The admission loop in disaggregation/decode.py stops when the metadata allocator is empty. The decoder-side transfer queue includes requests still waiting for prefill. All rows in the fourth numeric column had fewer active plus transfer plus ready requests than three times the cap. A transfer count can occasionally understate metadata held by draining work.
+
+For PP76 the exposed unused row time amounts to 2.57% of the observed active row time. This describes one opportunity at unchanged cost per row. It is neither a guarantee that another request is ready to register nor an end-to-end speedup estimate. Seconds without decode logs are excluded. The two D workers can wait simultaneously. Test [draft #17](https://github.com/alisachen-google/sglang-torchtpu/pull/17) first at low active caps. Larger batches can have little queue pressure.
+
+[loop_gaps29.py](repro/pp-handoff/perreq/loop_gaps29.py) takes the joined .steps and .runs.tsv files. Match all eight forward durations. For successive timed steps, measure PP0 completion to next PP0 execution start. Compute overlap with the time until PP7 completes the step twelve launches before that next forward. The default PP8 async depth here is five. Queue and pending tokens are snapshots on the preceding log line.
+
+| Profile | Matched transitions | PP0 service s | Gaps s | PP7 unfinished s | Queue and pending both zero, gap s |
+|---|---:|---:|---:|---:|---:|
+| West8 PP76 | 18,352 | 1,952.33 | 1,660.28 | 80.21 | 1,087.21 |
+| West8 PP80 | 18,055 | 2,467.53 | 1,154.57 | 108.71 | 573.81 |
+| Exos PP80 first control | 4,573 | 587.84 | 314.95 | 23.81 | 210.24 |
+| Exos PP52 width eight | 4,115 | 341.93 | 576.33 | 3.92 | 531.85 |
+
+These boundaries differ from the launch-only estimator above. The last two columns overlap. For PP76 only 4.83% of gap time overlaps the known device-side dependency. Host result processing and KV reclamation may continue after PP7. A zero queue snapshot leaves bootstrap and new arrivals unobserved. Increasing the ring alone has limited evidence here.
+
+Matching the two CC52 pilots by active rows, context and transfers gives 146,127 cycles per side after weighting. Width eight spends 6.674 ms in the main program, 0.833 ms in draft and 8.087 ms per cycle vs 5.240, 1.019 and 7.038 ms at width four. At the two simulated acceptance lengths, 4.05 / 8.087 ms vs 3.06 / 7.038 ms gives +15.2% gross tokens per cycle-second. End-to-end rates are in the preceding section. This comparison does not establish real draft accuracy.
