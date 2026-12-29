@@ -658,3 +658,13 @@ All jobs here used 24 documents, six rounds, real BF16 draft acceptance and temp
 * The West8 #48 1P1D windows did not overlap. Decode rank zero reached 23 refreshed offers. Repeat pulls changed from 23 to 21 with 3,048,704 vs 2,765,056 tokens used and two late per arm. The repeat accuracy interval is −0.42 to +3.19 points with 59 identical extracted answer sets. Check displaced branches before any new change.
 * The three Exos 1P2D repeat windows overlapped by about three minutes. Same cap six, P18, D6+60, 100 s half-life, 200,000 minimum load, 1.005 multiplier and 8,192 delta. Observed 14, 10 and 22 overload decisions. The router trace cannot prove which specific choices were reversed by either credit. A single capped response in #45 shifts both throughput metrics substantially. Excluding the entire affected round on both sides leaves −0.04% total for #45 vs the parent and −0.25% for #47 on top of #45. All-repeat accuracy intervals are −2.64 to +1.39 and −1.53 to +2.64 percentage points respectively. Only #45 exercised remote recall in this triple. All stages verified 277 pages.
 * Evidence remains insufficient for an accuracy equivalence claim. Hold all four changes out of the production curve pending stronger results.
+
+### Dec 29 sensitivity table correction for #45 and #47
+
+Each 1P2D group used 12 physical chips. The original all-repeat table above already used that denominator. The separate sensitivity check excludes the whole long5 round in all three arms because one #45 response hit the generation limit. Its first absolute throughput figures had used eight chips. Both draft descriptions and their linked conversations now show the 12-chip values. Relative deltas use unrounded measurements.
+
+| Exos arm without long5 | Total tokens/s/chip | Output tokens/s/chip | Total change vs preceding arm | Output change vs preceding arm |
+|---|---:|---:|---:|---:|
+| Parent | 5,671.50 | 9.98 | — | — |
+| #45 | 5,669.20 | 10.51 | −0.041% | +5.292% |
+| #45 and #47 | 5,654.89 | 9.99 | −0.252% | −4.908% |
