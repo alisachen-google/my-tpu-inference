@@ -2,7 +2,7 @@
 
 **The largest change on the curve is near P90 250.** West8 CC80 sustained 37,111 total and 282.97 generated tokens/s per serving chip at P90 253.69. The earlier West8 CC76 point at P90 255.50 had 34,254 and 252.20. This is a change of +8.34% total, +12.20% generated, −0.71% P90 and −4.35 s mean TTFT. The cap, client concurrency, code and hour changed. A controlled test is needed to attribute the improvement.
 
-[All 25 client results](PP8_12H_DEC29.csv) · [PP8 and SP+EP dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) · [AGG, P/D and VR200 per dollar](http://go/cdk-portal/dash/d-f6d68140-0323-4133-aca9) · [Draft evidence](PP8_PR_EVIDENCE.md) · [Static validation](PP8_STATIC_RESULTS.md)
+[中文专项分析](PP8_PD_VS_AGG_ZH.md) · [All 25 client results](PP8_12H_DEC29.csv) · [PP8 and SP+EP dashboard](http://go/cdk-portal/dash/d-98daa381-510e-4d1f-8641) · [AGG, P/D and VR200 per dollar](http://go/cdk-portal/dash/d-f6d68140-0323-4133-aca9) · [Draft evidence](PP8_PR_EVIDENCE.md) · [Static validation](PP8_STATIC_RESULTS.md)
 
 The CSV covers own AgentX profiles starting between 09:46 and 21:46 UTC, including results recovered after the window. Seven ran for an hour and 18 for 900 seconds. One further job failed in warmup. Real-acceptance static runs are tracked separately. The earlier highest-throughput runs below are references outside the CSV window.
 
