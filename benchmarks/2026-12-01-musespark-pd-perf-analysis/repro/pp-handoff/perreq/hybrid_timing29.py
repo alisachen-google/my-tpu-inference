@@ -25,6 +25,7 @@ def read(name, track, lo, hi):
     loads = defaultdict(list)
     out = []
     rows = []
+    labels = defaultdict(set)
     prev = None
     last = None
     gaps = Counter()
@@ -64,7 +65,8 @@ def read(name, track, lo, hi):
             gaps[cat] += (tm - last) / 1000
         last = tm
         if cat == "main":
-            bs = int(main[1]) - 1
+            bs = int(main[1])
+            labels[t].add(bs)
             if prev:
                 before, old = prev
                 elapsed = (tm - before) / 1000
@@ -73,6 +75,20 @@ def read(name, track, lo, hi):
             prev = (tm, bs)
             seen = []
             gaps = Counter()
+    # The compiler can shift every split ID when a graph changes. Require
+    # independent agreement with the rank-zero batch logs on each host.
+    offsets = Counter(
+        next(iter(labels[t])) - obs[0][0]
+        for t, obs in loads.items()
+        if len(obs) >= 2 and len(labels[t]) == 1 and len({r[0] for r in obs}) == 1
+    )
+    if not offsets or offsets.most_common(1)[0][1] < max(10, 0.95 * offsets.total()):
+        raise ValueError(f"Insufficient batch evidence on {track.name} {offsets}")
+    offset = offsets.most_common(1)[0][0]
+    print(track.name, "split minus rows by stable second", dict(offsets))
+    out = [(a - offset, b - offset, *other) for a, b, *other in out]
+    if any(min(a, b) < 1 for a, b, *_ in out):
+        raise ValueError(f"Unexplained target ID on {track.name}")
     print(
         name,
         track.name,
@@ -152,6 +168,8 @@ if __name__ == "__main__":
     weights = {k: min(len(a[k]), len(b[k])) for k in a.keys() & b.keys() if k[0] == 6}
     w = sum(weights.values())
     print("balanced 6-row clean cycles by 256K contexts", w)
+    if not w:
+        raise SystemExit("No common six-row support")
     for bins in [a, b]:
         print(
             *(
