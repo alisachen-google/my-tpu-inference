@@ -1001,3 +1001,61 @@ python3 "$PERREQ/rowfit29.py" ex29-ppf80-1 "$BASE/stall/ex29-ppf80-1.prefill.gz"
 python3 "$PERREQ/top_cost29.py" ex29-ppf80-1 "$BASE/stall/ex29-ppf80-1.prefill.gz" peer-long48ex.r28 ex29-spepf80-1.r28
 python3 "$PERREQ/rehome_chain29.py"
 ```
+
+## Dec 29 • Faster PP programs can coexist with lower serving rates
+
+Using one Exos clock hour, compare ex29-ppo80-1 (j-cb2d5f5d-94a7-4863-ae7c) with ex29-ppk80-1 (j-d04e400d-8d3a-433a-bf23). The baseline ran 08:24:40–08:39:49 UTC and the new kernels ran earlier, 08:06:39–08:21:52. The windows did not overlap. These were two 900 s pilots with 80 clients, 1P2D, 12 chips, cap 14, BF16 draft and the same earlier TP8 decode and router. The candidate changed the PP kernel set from 3adf07f62c to the #3020 snapshot at 105addf06d with #25, serving revisions b9836dfa27 and 5681544648. The default global block of 1,024 keys does not exercise the 4,096-key bound in #25.
+
+| Observation | Baseline | New PP kernels |
+|---|---:|---:|
+| Completed / errors | 2,586 / 0 | 2,488 / 0 |
+| Total / output tok/s/chip | 29,666.34 / 244.60 | 28,593.04 / 235.97 |
+| P90 interactivity / mean TTFT, s | 204.80 / 6.58 | 202.17 / 7.54 |
+| Total PP0 program / interlaunch gap, s | 587.96 / 314.83 | 582.96 / 317.13 |
+| PP0 steps / scheduled tokens | 4,574 / 18,087,116 | 4,696 / 18,390,838 |
+| Client fresh tokens | 17,760,970 | 18,278,197 |
+
+**Hold PP work fixed.** Match only single rows with invariant prefixes. Require identical bucket, new tokens, attention work and presence of a host hit. Weight each cell by its smaller count. These figures are measured program durations in ms. The per-step maximum over stages measures the slowest program in each batch. PP stages execute in sequence and overlap other batches.
+
+| Match | Weight | PP0 | Mean of 8 stages | Max of 8 stages |
+|---|---:|---:|---:|---:|
+| Exact, 802 cells | 1,106 | 104.73 → 95.72 | 101.27 → 92.91 | 106.13 → 97.54 |
+| Exact, 2,048 new behind ≥524,288 prefix | 42 | 232.83 → 214.75 | 229.68 → 213.13 | 233.06 → 216.85 |
+| Wider, 256 new-token and 2²⁴ pair bins | 2,339 | 100.56 → 91.30 | 97.00 → 88.38 | 102.09 → 93.05 |
+
+At the same recorded work, the two startup calibrations (attention slopes 1.645e-7 and 1.501e-7 ms) predict 566.09 → 523.25 s using the baseline sequence and 624.26–624.38 → 576.02–576.13 s using the new sequence. The latter bounds vary the five ambiguous steps independently. The calibrated **42.84–48.25 s** difference illustrates the magnitude at fixed work. It excludes pipeline gaps and all scheduling feedback. This is not a measured serving gain.
+
+### What changed the amount of work?
+
+All 2,470 common turns had equal output lengths. Fresh input rose 1,076,815 tokens in that intersection, equivalent to +62.19 modeled attention seconds using the baseline slope. The four largest increases in modeled attention all moved on load in the candidate. Each stayed and recalled from its prior D in the baseline. Each selected D had a zero offer in the candidate.
+
+| Candidate prompt | Baseline / candidate fresh | Baseline / candidate TTFT s | Prefix on prior D in candidate replay | PP0 exclusive s | #45 would stay |
+|---:|---:|---:|---:|---:|---|
+| 653,156 | 6,244 / 616,548 | 17.645 / 51.050 | 646,912 | 29.26 | Yes |
+| 599,032 | 248 / 599,032 | 10.95 / 46.43 | 598,784 | 21.58 | Yes |
+| 331,103 | 609 / 331,103 | 21.37 / 126.33 | 330,496 | 9.22 | No |
+| 185,249 | 36,260 / 185,249 | 12.17 / 12.49 | 148,992 | 2.78 | No |
+
+For the first two, 610,304 + 598,784 additional inputs give 63.80 extra modeled attention seconds. The two visits occupied 208 exclusive programs for **50.84 measured seconds** plus 32.03 s in mixed programs. Some other visits improved. The migration used sampled loads of 6,901,335 vs 5,186,148 and 6,972,378 vs 5,291,281 after 545 and 377 s. Both hosts had previously written the indicated prefixes on the prior D. No subsequent eviction was attributed to those paths. The opposite store replay found the same offer before and after the decision second. The first key has three possible branch owners, making that estimate less certain.
+
+**Router decision replay.** Of 2,243 identified returns, 42 moved on load. Replay each independently using the same observed effective loads and adjacent prompt sizes as estimates. Every visit the patch would keep had zero offer and no recall at the original destination. No change to future decisions, write traffic or queues is modeled.
+
+| Treatment | Moves avoided | Larger offers | Extra tokens | Strict single-owner subset |
+|---|---:|---:|---:|---:|
+| [#45](https://github.com/alisachen-google/sglang-torchtpu/pull/45#issuecomment-8196101526) | 5 | 3 | 1,285,120 | 674,816 |
+| [#45 + #47](https://github.com/alisachen-google/sglang-torchtpu/pull/47#issuecomment-8196101748) | 19 | 4 | 1,421,824 | 811,520 |
+
+This favors testing the kernel set with #45 before the recent-session extension. It cannot show that the new kernels caused a spill or that holding traffic on the old owner will improve throughput. Check active KV, queue imbalance, actual usable recalls and output correctness alongside rates.
+
+### Reproduction and correctness
+
+Use [kernel_spill29.py](repro/pp-handoff/perreq/kernel_spill29.py) in strict-rank. Run the rank extractor on both pilots first. Keep TREE at 865e509040, BASE, TRACES, REPLAY_DIR, ewave29 and the original events as above. Set COLD to 682b0784e7 and RECENT to 8affcbb67c.
+
+```sh
+for router in "$COLD" "$RECENT"
+do
+  PYTHONPATH="$PERREQ:$router/sgl-model-gateway/bindings/python/src" python3 "$PERREQ/kernel_spill29.py"
+done
+```
+
+The last-query writeback test originally reported an extra SWA write on the updated kernels. [Draft #53](https://github.com/alisachen-google/sglang-torchtpu/pull/53#issuecomment-8196175563) corrects its interpretation of page indices and checks complete suffix coverage. Serving code is unchanged. The #25 + #53 suite passed 1,421 tests and 25 subtests. The integrated stacks on the v3 decode backport (f171fba311 and 7545d49238) each passed 1,280 kernel and scheduler tests with 25 subtests, plus 1,086 wider tests with 356 subtests and six skips. These are CPU tests. Neither integrated build has measured live quality or speed in this comparison.
