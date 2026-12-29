@@ -553,3 +553,19 @@ Only 21 repeats had at least 100 ms of observed streaming on both sides. Their P
 | Pulls / late on all stages | 28 / 1 | 29 / 2 |
 
 The control produced 37,902 tokens in pass three vs 5,751. With that entire pass omitted on both sides the rows give 4,285.06 vs 5,182.41 total and 7.70 vs 10.75 output per chip. With all passes retained, 57 of 120 repeated answer sets matched exactly and the paired score interval was −1.81 to +4.72 percentage points. Only 20 pairs had at least 100 ms of streaming in both runs. No failed page verification. Control recorded a stale push. The candidate recorded zero landing guards. Do not attribute the apparent improvement to this patch. A useful follow-up must demonstrate simultaneous landing shortage and a decoder-backed alternative to the approved victim.
+
+### Dec 29 inactive overlap test and backend alias fix
+
+[Draft #42, first static test](https://github.com/alisachen-google/sglang-torchtpu/pull/42#issuecomment-8183440096). West8 1P1D with eight serving chips per arm. Both arms used the old admission path. TPU argument resolution replaces the launch alias raiden with tpu-sync. The initial code only checked the alias, and there was no activation log. The repeat windows overlapped for 8.27 seconds.
+
+| Repeat result | Parent | Inactive change |
+|---|---:|---:|
+| Total tokens/s/chip | 4,329.87 | 4,328.61 |
+| Generated tokens/s/chip | 33.66 | 7.64 |
+| P90 interactivity | 488.48 | 685.15 |
+| Mean TTFT, s | 45.09 | 43.06 |
+| Correct / 720 | 596 | 604 |
+| Capped outputs | 3 | 0 |
+| Spans below 10 ms / 120 | 69 | 75 |
+
+The three caps produced a large difference in generated tokens (124,539 vs 28,097). The repeat score difference was +1.11 percentage points, paired bootstrap interval [−1.67, +4.17]. Both scored 129/144 cold with zero request errors. Excluding repeat phases with caps in either arm left two phases with 4,182.13 vs 4,083.84 total tokens/s/chip, 246 vs 241 correct of 288. No optimization effect can be inferred. [Fix and regression checks](https://github.com/alisachen-google/sglang-torchtpu/pull/42#issuecomment-8183536453) reproduce four failures before the fix and eight passing order tests and seven passing subtests after the fix.

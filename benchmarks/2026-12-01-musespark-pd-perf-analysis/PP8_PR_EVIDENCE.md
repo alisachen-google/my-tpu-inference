@@ -2,7 +2,7 @@
 
 The table links to the measured impact or validation status in each managed draft. The PR body includes the test setup and caveats. A comment can describe an early gate such as CPU behavior, an inactive treatment or an inconclusive pilot. See [static results](PP8_STATIC_RESULTS.md) and [end-to-end diagnostic comparisons](PP8_AGG_DEC29.md) for interpretation.
 
-Checked the head revision, draft state, ownership and comment links on Dec 29 at 10:43 UTC. The first three drafts are upstream. The remaining drafts are on the fork.
+Checked the head revision, draft state, ownership and comment links on Dec 29 at 11:11 UTC. The first three drafts are upstream. The remaining drafts are on the fork.
 
 | PR | Change | Conversation |
 |---|---|---|
@@ -42,5 +42,5 @@ Checked the head revision, draft state, ownership and comment links on Dec 29 at
 | [#39](https://github.com/alisachen-google/sglang-torchtpu/pull/39) | Limit concurrent PP recalls while victim writes occupy every slot | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/39#issuecomment-8178296210) · [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/39#issuecomment-8179016470) · [Report 3](https://github.com/alisachen-google/sglang-torchtpu/pull/39#issuecomment-8179549117) · [Report 4](https://github.com/alisachen-google/sglang-torchtpu/pull/39#issuecomment-8180644661) · [Report 5](https://github.com/alisachen-google/sglang-torchtpu/pull/39#issuecomment-8181668754) |
 | [#40](https://github.com/alisachen-google/sglang-torchtpu/pull/40) | Guard approved write victims during PP recall eviction | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/40#issuecomment-8182533860) |
 | [#41](https://github.com/alisachen-google/sglang-torchtpu/pull/41) | Check write pressure when a PP recall reserves host pages | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/41#issuecomment-8180977574) |
-| [#42](https://github.com/alisachen-google/sglang-torchtpu/pull/42) | Preallocate Raiden destinations after decode fence registration | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/42#issuecomment-8181917855) |
+| [#42](https://github.com/alisachen-google/sglang-torchtpu/pull/42) | Preallocate Raiden destinations after decode fence registration | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/42#issuecomment-8181917855) · [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/42#issuecomment-8183440096) |
 | [#43](https://github.com/alisachen-google/sglang-torchtpu/pull/43) | Let PP decoders reuse evicted prefixes from a private HiCache window | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/43#issuecomment-8182718764) · [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/43#issuecomment-8182816072) |

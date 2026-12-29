@@ -20718,3 +20718,8 @@ Exos ex29-agq80 ex29-spepa80-1 j-c8a08fdf-6335-4db7-8198 completed on b9836dfa27
 ### Dec 29 11:05 UTC. Local execution on busy decoders
 
 * [Independent reference job j-ba509eb9-4e06-470c-9f34](PP8_AGG_DEC29.md#which-requests-can-safely-share-d-with-prefill). D ran 824 timed P forwards. 609 occurred with five other requests, each below or at the 1,024 bucket. Local decisions should account for existing streams and the fixed cost of a P program. Private peer artifacts remain local. No changes to peer jobs or tags.
+
+### Dec 29 11:12 UTC. Verify TPU sync normalization before claiming an overlap gain
+
+* West8 after29 j-adcc5398-3d34-41e6-9c79 and j-9c0c19a9-56ea-49f8-8d06 completed, archived and released. [Both ran the same path](PP8_STATIC_RESULTS.md#dec-29-inactive-overlap-test-and-backend-alias-fix). Updated [#42 and the conversation index](PP8_PR_EVIDENCE.md). West8 local29 launched 11:06 under the previously logged plan with j-41e5ff78-d7b4-4cb5-b60f and j-98d6c1ef-5a76-4dd1-a96b.
+* Before West8 afres29. Verified dry renders s28-azoff-1 cf80076d55 vs s28-azon-1 1d7357297c. The latter matches draft #42 at 911e44c3f2 by stable patch ID. PP8 3adf07f62c checked vs #3020 105addf06d, real BF16 draft acceptance, same 24-document 1P1D cap-six recipe P8 D6+75, eight chips per arm. Check for startup on the treatment alone, late forwards, host synchronizations, scores, capped outputs, page integrity and both rates. Reject an inactive path, stale reads, a regression in accuracy or worse service. Broader CPU comparison has 72 vs 80 passing tests and 46 vs 53 passing subtests with the same five failures on both revisions.
