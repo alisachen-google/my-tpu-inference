@@ -235,3 +235,21 @@ The reported prefix hits dropped to zero on 24 of 24 appends immediately after m
 
 * [Workspace cap #25, impact](https://github.com/alisachen-google/sglang-torchtpu/pull/25#issuecomment-8168702678). s28-pbef-1 j-2476eb27-7fa0-4928-95c7 vs s28-paft-1 j-00308958-4d1c-47bc-8afd, cap 14 and BKV 4096. Both cold and first append phases completed before midnight. Compared 48 turns. Total tok/s/chip 7,704.76 vs 7,948.88, output 14.58 vs 15.20, P90 271.84 vs 263.94, TTFT 27.85 vs 27.23 s. 254 vs 250 of 288 correct, −1.39 pp [−5.21,+2.08] with 23/48 identical extracted answers. Cold stage 0 service 28.29 vs 28.13 µs per token. Pipeline service sum 1,731 vs 1,697 ms. The third round of the treatment straddled midnight. No recall completed on the treatment. Both archives checked and jobs released.
 * qfour28 s28-qsbase-1 j-6e06d500-2417-433b-b1bd vs s28-qsnew-1 j-7418dcee-752f-4228-8ae6. Static cap six verify four. The base lost all cached tokens on long6, the first round started after midnight. Exclude the entire repeat comparison. The first four complete rounds (one cap each) are diagnostic only as they used opposite UTC dates. Total 8,402.55 vs 8,527.58, output 38.10 vs 36.80, P90 283.04 vs 283.03, mean TTFT 20.43 vs 20.68 s. 478 vs 496 of 576, +3.125 pp [−0.174,+6.250], 40/96 identical answers. Five recalls used on each run over all reuse rounds. Both archives verified and jobs released.
+
+## 2026-12-29. Bounded load-ahead with worker verification
+
+[Draft #27, impact](https://github.com/alisachen-google/sglang-torchtpu/pull/27#issuecomment-8169479901) on West8. Same 1P:1D and cap six. Real acceptance, identical 24 long documents, six rounds. Intrusive page verification on both arms. Control s28-abase-1 j-f6cf6d9a-ef9e-4c3d-80ce 8a90b3e413 at 00:07:41–00:13:38 vs s28-ald-1 j-0dbc7884-fa67-493f-9075 d6665d313a at 00:32:12–00:38:12. Both archived and released.
+
+| Reuse phase | Control | Load ahead |
+| --- | ---: | ---: |
+| Total tok/s/chip | 7,438.23 | 7,311.88 |
+| Output tok/s/chip | 29.54 | 20.07 |
+| P90 interactivity | 320.92 | 309.45 |
+| TTFT seconds | 28.85 | 28.77 |
+| Cached input | 86.451% | 86.451% |
+| Correct, of 720 | 610 | 625 |
+| Truncated responses | 1 | 0 |
+
+Exclude the entire round with a baseline cap and the untruncated four rounds still lose 2.38% total throughput and 1.74% P90. Output throughput swings from −32.06% to +44.75% with that exclusion. Full six-round score 735 vs 753 of 864. Paired difference +2.08 pp [−0.12,+4.51], only 56 of 144 identical answers. No output equivalence claim.
+
+All eight stages loaded 1,933,056 tokens in 23 attempts each. 14 pins removed at departure and nine expired per stage. PP0 logged nine quota skips and 0.084 s of uncovered copy waits, 554 verified pages and 16 unknown, with zero mismatches. Perfetto PP0 occupancy 39.15% vs 38.54%, mean 165.3 vs 165.6 ms. Stage alignment 642/642 vs 640/640. Pipeline late host launches averaged 1,550 vs 1,525 ms. Return-pending idle time fell from 7.46 to 5.65 s, but the saved time did not improve forward utilization. Hold the original change out of production. Screen the bounded retry only once.
