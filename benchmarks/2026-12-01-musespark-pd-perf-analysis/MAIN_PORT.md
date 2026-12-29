@@ -20415,3 +20415,19 @@ On the 2,257 common turns with measurable speed in PP80 and AGG alone, across 17
 
 - **t29-64-1**, concurrent PP8 and SP+EP arms, 900 seconds, eight chips each. Dry render confirmed one prefill, one decoder, no idle pod. Baseline b541bcecd9, cap 14, four draft positions and 3.06 simulated acceptance, fused BF16 draft on both, resident decode offload, 64 clients. Check #3020 at submission. The preparation scripts compare the rendered manifests against f27-40-3 after normalizing the selected client count, cap, duration and fused draft.
 - Test whether 64 clients sustain at least 12 simultaneous output streams on D. Compare successful requests/s, mean input and new input, TTFT, P90 interactivity, both throughputs and KV traffic. Long warmup and context mix make a short run unsuitable for frontier publication. Stop on repeated transfer failures or lack of throughput with comparable P90. A subsequent 3,600 s trial would need to reproduce the gain.
+
+### December 29 04:52 UTC. Decode pool trials submitted and measured stream distribution
+
+Exos cf80076d55, 04:51 UTC, 48 live + 16 new serving chips. Both jobs pending after create, with PP kernel tree 3adf07f62c and #3020 at 105addf06d checked again. Control ex29-mem16-1 j-f74ca2a2-e79d-400c-b59e, 1/16. Treatment ex29-mem32-1 j-879f0056-e981-40d2-b2e9, 1/32. The page check is the same on both. The client and the two job manifests passed the configuration comparison. No measured result yet.
+
+[stream_slots.py](repro/pp-handoff/perreq/stream_slots.py) integrates the overlap of client post-first-token intervals in each replay. Pass 51970.24 as the target, then one argument per capture in the form CHIPS,DECODE_CHIPS,CLIENTS,auto,PROFILE. Durations match the completed profiles. The lower tail here means few streams, independent of the benchmark's speed percentile.
+
+| Reference | Job | Dimensions | Mean streams | Time-weighted P10 / P50 / P90 count | Required mean at observed mix | Fraction of time at or above |
+|---|---|---|---:|---:|---:|---:|
+| AGG48 | j-f3678411-667c-4393-a297 | 4,4,48 | 7.15 | 5 / 7 / 9 | 7.15 | 43.61% |
+| PP80 | j-89b83116-a44b-480e-b89b | 12,8,80 | 15.86 | 6 / 16 / 26 | 21.28 | 23.67% |
+| PP40 | j-cbce4478-1f77-4a44-b33e | 8,4,40 | 7.36 | 3 / 7 / 12 | 12.25 | <0.01% |
+| PP96 | j-d06fabfb-4556-4e66-a22d | 12,8,96 | 17.93 | 8 / 20 / 24 | 24.61 | <0.01% |
+| SP+EP80 | j-5924958c-e822-4922-84ae | 12,8,80 | 12.92 | 5 / 13 / 21 | 17.94 | 22.70% |
+
+The last two columns hold the observed rate per active stream and tokens per completion fixed within each row. Only PP80/SP+EP80 form a contemporary pair. Exceeding the required count for an instant does not imply a throughput win. For the older cap-12 PP96 run even the derived mean of 24.61 exceeds the two decoders' combined admission cap. To improve the total we need to change the mix, service speed or number of useful streams. More clients at that cap alone have limited scope.
