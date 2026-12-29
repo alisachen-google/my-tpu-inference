@@ -278,3 +278,34 @@ One PP8 prefill and one decode replica on eight TPU7x chips, verification width 
 The stage-zero Perfetto device track averaged 218.1 → 214.3 ms per reuse step over 697 → 700 steps. All eight device tracks were present per server. All four baseline and five bounded-build pulls completed and the requested prefix was present at admission. No client errors.
 
 The six-round score difference was +0.93 percentage points with a paired document bootstrap 95% interval from −2.08 to +3.94 points. Only 53 of 144 extracted responses matched exactly. There were six missing values on the control and zero on the treatment. This does not establish output equivalence or rule out a regression. Retain the change for workspace headroom pending more evidence.
+
+## December 29, matched request sets and output cap sensitivity
+
+All trials below used one PP8 prefill and one TP8 decoder, 8 TPU7x chips, real bf16 draft acceptance, 24 fixed documents and 6 scored rounds. The reuse rows cover rounds 2–6. The second row in each block with a cap drops the entire affected round on both sides. This sensitivity analysis changes the workload. It cannot recover an uncapped result or support a causal effect size. Throughput includes all input and output tokens divided by 8 and by client time. Output counts only generated tokens. Higher P90 is faster.
+
+| Comparison and reuse set | Total tokens/s/chip | Output tokens/s/chip | P90 tokens/s | Mean TTFT s | Correct fields |
+|---|---:|---:|---:|---:|---:|
+| West8, v3 TP8 decode, all five | 15,361 → 15,260 | 27.30 → 27.47 | 289.71 → 294.39 | 14.24 → 14.38 | 621 → 619 / 720 |
+| West8, smaller decode tile, all five | 15,260 → 12,290 | 27.47 → 49.52 | 294.39 → 289.48 | 14.38 → 13.90 | 619 → 601 / 720 |
+| Same, omit round 4 | 12,764 → 13,082 | 23.24 → 26.47 | 315.88 → 304.71 | 17.13 → 16.67 | 497 → 489 / 576 |
+| Default cluster, fused draft, all five | 9,639 → 11,638 | 37.00 → 21.41 | 542.01 → 643.99 | 22.90 → 18.46 | 614 → 611 / 720 |
+| Same, omit round 5 | 14,054 → 14,475 | 24.74 → 26.32 | 550.31 → 638.87 | 15.43 → 15.04 | 490 → 488 / 576 |
+| West8, interior page check, all five | 7,208 → 7,035 | 13.00 → 26.85 | 347.28 → 337.71 | 29.22 → 30.11 | 619 → 620 / 720 |
+| Same, omit round 5 | 7,927 → 7,886 | 14.16 → 14.26 | 333.81 → 330.25 | 26.92 → 26.69 | 499 → 501 / 576 |
+
+Cached input was 86.451% for every five-round run. Paired document bootstrap intervals use the same 24 documents in all six rounds. A capped response left six fields missing. Exact match compares the extracted answers. The intervals include zero, and none establishes equivalent accuracy.
+
+| Comparison | All correct fields out of 864 | Change in points and paired 95% interval | Exact out of 144 | Cap | Measured windows UTC |
+|---|---:|---:|---:|---|---|
+| v3 decode | 748 → 747 | −0.12 [−2.43, +2.20] | 54 | Neither | 02:41:57–02:45:17 and 02:53:37–02:56:59 |
+| Smaller tile | 747 → 726 | −2.43 [−5.32, +0.35] | 58 | Candidate | 02:53:37–02:56:59 and 03:07:07–03:11:01 |
+| Fused draft | 741 → 737 | −0.46 [−2.20, +1.39] | 82 | Baseline | 02:59:35–03:04:18 and 02:51:54–02:56:03 |
+| Interior check | 742 → 746 | +0.46 [−2.08, +3.01] | 69 | Candidate | 02:58:19–03:04:22 and 02:59:04–03:05:14 |
+
+**Kernel detail.** Only the verification pair has overlapping windows. Perfetto has eight tracks per server. The TP8 v3 change saved target time on the smallest bucket (4.319 → 3.948 ms) but the pre-draft gap rose from 1.183 to 1.647 ms. Mean complete step 6.750 → 6.860 ms. On split 13, target 9.505 → 9.176 and complete step 10.794 → 10.557 ms. These are reuse steps without separately marked copies or extra work. The smaller-tile configuration improved split 13 further to 8.150 and 9.666 ms, respectively, with a different mix of requests. Since the client lost both P90 and correct fields, leave this setting out of the main stack. Both v3 tests used cap six and width four.
+
+**High interactivity.** The fused draft, head and KV writer at cap one and verify eight merit more testing. After excluding round five on both sides, the changes were +3.00% total, +6.39% output and +16.09% P90. Stage-zero device time per forward rose from 169.1 to 171.6 ms across all reuse steps. Keep the client and kernel evidence separate.
+
+**Page verification.** [Draft #29 validation](https://github.com/alisachen-google/sglang-torchtpu/pull/29#issuecomment-8172864106). Control verified 554 pages per stage, and 16–32 were unknown. Candidate verified 285–293 per stage and zero unknown. Zero reported mismatches. The candidate reported a late offer. A completed timely interior recall is still required.
+
+**Receipts.** v3 j-ed6dd81f-80b0-49bb-8f7b vs j-3bc4c516-5437-4c8e-a87b, 4d8cf0128f vs 8a90b3e413. Smaller tile on the second tree j-19c4a51c-f2a9-444e-8254 with SGLANG_TPU_MUSE_MK_DEV_BASE_STEP_MAX_ROWS=16. Fused draft j-4e98231e-9f52-4869-8360 vs j-f103b371-1cfc-446e-a9df on b541bcecd9. Interior check j-15d8ea6c-2157-4e5d-aeac vs j-7b2da53b-d567-4acc-8175, cbe05588e8 vs cc5a956412.
