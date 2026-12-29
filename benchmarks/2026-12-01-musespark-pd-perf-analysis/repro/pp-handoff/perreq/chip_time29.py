@@ -53,12 +53,16 @@ def label(role, name):
     return "other"
 
 
-def capture(name, observer=None):
+def capture(name, observer=None, *, single_host_trace=None):
+    """Read either an explicit unified trace or a conventional client pair."""
+    single_host = name == AGG or single_host_trace is not None
     path = (
         Path("peer-cmp-real-trace.json.gz")
         if name == AGG
         else Path(os.environ["BASE"], "stall", name + ".trace.json.gz")
     )
+    if single_host_trace is not None:
+        path = Path(single_host_trace)
     with gzip.open(path, "rb") as f:
         data = orjson.loads(f.read())
     if isinstance(data, dict):
@@ -70,12 +74,12 @@ def capture(name, observer=None):
         ):
             continue
         proc = e["pid"]
-        role = (
-            "U" if name == AGG else ("P" if proc == "sglang-server-0-0-exos" else "D")
-        )
+        # West8 embeds the pod name in a path. Exos emits the worker name alone.
+        prefill = re.search(r"(?:^|[-/])sglang-server-0-0-", str(proc))
+        role = "U" if single_host else ("P" if prefill else "D")
         tracks[proc, e["tid"]] = role, e["args"]["name"]
     assert Counter(r for r, t in tracks.values()) == (
-        {"U": 8} if name == AGG else {"P": 8, "D": 16}
+        {"U": 8} if single_host else {"P": 8, "D": 16}
     )
     windows = {name: window(name)}
     if name == AGG:
@@ -178,7 +182,7 @@ def account(name, spec, raw, by="end", count="output"):
     t0, t1 = window(spec)
     outputs, total, matches = volume(name, t0, t1, by)
     tokens = outputs if count == "output" else total
-    chips = 4 if name == AGG else 12
+    chips = 4 if "U" in raw["outside"] else 12
     rate = tokens / ((t1 - t0) * chips)
     result = {
         key: raw["ops"].get(key, 0) / (2 * tokens)
@@ -186,7 +190,7 @@ def account(name, spec, raw, by="end", count="output"):
     }
     for k in ("P", "D", "U"):
         result[k + "_residual"] = raw["outside"].get(k, 0) / (2 * tokens)
-    if name != AGG:
+    if chips == 12:
         result["P_other"] = (
             4e6 * (t1 - t0) / tokens - result["P_residual"] - result["P"]
         )

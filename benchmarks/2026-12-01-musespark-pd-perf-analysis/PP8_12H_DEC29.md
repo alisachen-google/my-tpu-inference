@@ -71,6 +71,46 @@ PP0 ran forwards for 2,464.48 s with 1,160.52 s between them. The return from PP
 
 The older PP80 build [trailed a traced reference](PP8_AGG_DEC29.md#what-we-can-compare) by about 1.98 ms per matched cycle. The new v3 target now has the lower target time in these samples. BF16 draft, verification and exposed gaps still cost extra. The two trace comparisons cover a small portion of the hour. The observations prioritize occupancy, reloading and registration before another target-only change.
 
+## Full-hour Perfetto costs for both PP operating points
+
+[Download the five full-hour measurements](PP8_CHIP_COST_DEC29.csv). The highest-throughput PP job spends **117.74 more chip microseconds per generated token** than the traced AGG replicate. Its prefill forward costs 207.83 less. The combined difference in main decode, draft, speculation, other programs and time outside programs more than offsets that saving. The PP point near 250 has a different problem. Its main call is 1.71 ms faster than AGG on this mix, but produces only 17.65 tokens per call instead of 22.31.
+
+The fastest AGG by total throughput, j-f3678411-667c-4393-a297, has only a client envelope in its trace. Use the CC48 replicate j-b2de89f9-1503-44e2-88e9 for the device rows below. It completed 4,532 requests with one error drop, 51,863.31 total, 317.26 output and P90 155.35. Its total is within 0.21% of the headline job. The clients and execution environments differ. Use this accounting to choose tests, without inferring a causal effect of PP or of a single setting.
+
+### Chip microseconds per generated token
+
+| Build / CC / decode cap | Prefill forward | Main decode | Draft | Speculation | Other programs | Outside programs | Total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| AGG replicate | 930.37 | 1,797.66 | 111.57 | 8.07 | 30.12 | 274.18 | 3,151.98 |
+| Dec 28 PP80 / 14 | 722.54 | 1,876.37 | 174.70 | 20.32 | 107.89 | 367.91 | 3,269.72 |
+| Dec 29 PP88 / 12 | 789.71 | 1,823.82 | 179.47 | 19.67 | 92.88 | 364.41 | 3,269.96 |
+| Dec 29 PP80 / 8 | 780.05 | 1,885.04 | 238.61 | 26.96 | 117.10 | 486.13 | 3,533.89 |
+| Dec 29 PP76 / 6 | 686.55 | 2,239.15 | 230.74 | 28.24 | 158.69 | 621.81 | 3,965.18 |
+
+Each row uses the entire measured interval including drain. Clip TPU program times to the client boundaries, sum the two tensor cores on each chip, divide by two and then by client generated tokens. The last column equals 1,000,000 divided by output tokens/s per serving chip. No overlap was found within any of the 8 or 24 tracks. Counts include the corresponding active prefill ranks. Other programs include layout operations and waits inside launch intervals. Outside programs includes stalls, idle time, drain and possible trace omissions. The AGG and PP draft programs cover different work.
+
+The recent PP80 versus PP76 comparison saves 431.29 chip microseconds per generated token. Main decode is down 354.11 and time outside programs is down 135.68. Prefill forward rose by 93.51. Attribution to v3 alone would be misleading because concurrent requests, decode cap, prefix mix and clock interval changed.
+
+### Why the total-token and output gaps differ
+
+| Client | Total tokens / output token | Outputs / main call | Main ms / call | Draft ms / call | Prefill chip µs / total token | Main chip µs / total token | All chip µs / total token |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| AGG replicate | 163.47 | 22.31 | 10.028 | 0.622 | 5.691 | 10.997 | 19.281 |
+| Dec 28 PP80 / 14 | 126.69 | 22.68 | 10.638 | 0.990 | 5.703 | 14.810 | 25.808 |
+| Dec 29 PP88 / 12 | 124.76 | 23.85 | 10.877 | 1.070 | 6.330 | 14.619 | 26.210 |
+| Dec 29 PP80 / 8 | 131.15 | 17.65 | 8.316 | 1.053 | 5.948 | 14.373 | 26.946 |
+| Dec 29 PP76 / 6 | 135.82 | 16.41 | 9.188 | 0.947 | 5.055 | 16.486 | 29.194 |
+
+One eight-rank main program counts as one worker call. The two CC80 profiles each have one more draft call than main call at the measured boundaries. Total includes cached inputs. Holding the Dec 28 PP output rate fixed and replacing its total-to-output mix with that of the AGG replicate would give about 50,000 total tokens/s/chip. This arithmetic does not assume the server could sustain that rate with a different workload.
+
+On the new PP80 P side, 2,172.54 of 2,436.22 aggregate seconds in receive intervals occur before the upstream forward finishes. The Dec 28 total peak has 2,184.18 of 2,450.71. Both are about 89%. Removing a layout copy cannot eliminate an upstream dependency. These seconds are summed over stages and overlap each other.
+
+### Decisions for the next pair
+
+* At high throughput, check the cost of draft and decode transitions, then preserve locality on returns. A first-turn policy can absorb new work on a less congested decoder without forcing an existing session to move.
+* Near 250, test whether existing transfer and request rows can support more concurrent streams without increasing the decode cap. Check generation per call, P90, errors, lost prefixes and fresh tokens together. A smaller queue or faster TTFT alone does not establish a gain.
+* [Reproduce the full-hour accounting](repro/pp-handoff/perreq/peak_chip_time.py) and [check wire dependencies](repro/pp-handoff/perreq/wire_intervals29.py). Use the historical labels in the script and the original traces. The [single-decision replay](repro/pp-handoff/perreq/placement_replay.py) is documented in [draft #62](https://github.com/alisachen-google/sglang-torchtpu/pull/62#issuecomment-8202020509).
+
 ## Reproduce
 
 * [Snapshot export](repro/pp-handoff/perreq/snapshot_dec29.py) checks the client summary, job ledger and request rows for each CSV entry. Final drain counts come from the archived client phase summaries. Preserve the aggregate receipts. Do not publish individual prompts, identifiers or logs.
