@@ -74,6 +74,21 @@ def compare(root):
         print("threshold", p, round(t, 2), round(per_dollar(t, TPU), 2))
     _, t, _ = next(i for i in points if i[2]["job"] == REFERENCE)
     print("P90 at anchor throughput", round(linear(tuple(-v for v in y), x, -t), 3))
+    measured = [(p, t) for p, t in zip(x, y) if 250 <= p <= 400]
+    for basis in ("active", "reserved"):
+        candidates = [
+            (s, v * int(r["active"]) / int(r[basis]), r["job"]) for s, v, r in points
+        ]
+        print(
+            basis, "best relative to interpolation",
+            max((v / linear(x, y, s), name) for s, v, name in candidates),
+        )
+        for p, rate in measured:
+            eligible = [(v / rate, name) for s, v, name in candidates if s >= p]
+            print(
+                basis, "at or above measured P90", p, "TPU threshold", rate,
+                "best ratio and job", max(eligible, default=None),
+            )
     return x, y, points
 
 
@@ -163,6 +178,8 @@ def draw(root, path, preview=None):
         "j-e4580164-fa3c-4703-a0d6": (4, -13, "334.10"),
         "j-e23d273d-7958-4a10-b1e7": (-8, -12, "297.87"),
         "j-c3f05618-31d4-4d5b-a63c": (-8, 9, "397.00"),
+        "j-70a68afd-1219-49f5-886a": (-8, 5, "388.95"),
+        "j-0111413c-03e3-4bd5-bb6a": (-8, 7, "361.59"),
     }
     symbols = {"West8": ("o", pp), "Exos": ("s", ex), "DC": ("^", "#793391")}
     for p, t, r in points:
