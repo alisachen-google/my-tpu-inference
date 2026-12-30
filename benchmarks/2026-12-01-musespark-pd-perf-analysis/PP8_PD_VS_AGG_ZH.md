@@ -536,3 +536,17 @@ python3 "$PERREQ/shared_time30.py" "$CLOCK" ex30-j4on62-1 --role pd --overlap-on
 python3 "$PERREQ/backfill30.py" prepare "$LOCAL/j4.json" ex30-j4ctl62-1 "$EVENTS" --fit "$LOCAL/ex30-j4ctl62-1.stable.npy" --maximum 3
 python3 "$PERREQ/backfill30.py" score "$LOCAL/j4.json" --budget 655360 --cap 3 --depth 8 --limit 4 --check
 ```
+
+## 12 月 30 日，复核 Junyan 一小时单机 AGG 和 PP8 的 1P3D 点
+
+| 任务 | 有效芯片 | P90 | 总 token/s/芯片 | 输出 token/s/芯片 | 百万 token/美元 | 对同速 VR200 插值 |
+|---|---:|---:|---:|---:|---:|---:|
+| [AGG CC48](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4d8eae1d-c2d2-471f-9dab) | 4 | 158.93 | 52,860.60 | 323.00 | 184.76 | +6.16% |
+| [PP8 1P2D CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) | 12 | 253.69 | 37,111.28 | 282.97 | 129.71 | −9.01% |
+| [PP8 1P3D CC60](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-6220cd54-8d69-468b-b8de) | 16 | 381.24 | 21,027.81 | 144.29 | 73.50 | −35.57% |
+
+AGG 有 4,599 次成功，一次 InvalidInferenceResultError，3,616.08 秒。已独立复算，单列为实验数据。它在目标区间外。PP8 计算分母为有效芯片，CC80 若按 16 枚分配芯片付费，实际为 97.28 百万 token/美元。不同并发、拓扑、接受长度和计时窗口的差异不应归因给某一项优化。
+
+AGG 用了 FP8 DFlash、无损压缩和加速前缀匹配。受最后一项启发，[草稿 #70](https://github.com/alisachen-google/sglang-torchtpu/pull/70#issuecomment-8211592851) 在 TPU 插件中对连续的 64 位整数序列分块比较，始终核对内容。CPU 上 131,072 个相同 token 的一次匹配中位数从 179.96 降到 57.27 微秒，随机校验 10,000 项一致。是否能提升 TPU P/D 吞吐还取决于它在实际调度循环中的调用频率和长度分布。
+
+1P3D 这次按重排后的最后一次完整运行计，未拼接中断前的记录。3,626.56 秒内成功 7,497 次，零错误。7,062 条可评分流都能关联到设备事件，按严格条件保留 4,975 条。在这组慢端样本中，主模型占 59.77%，draft 占 15.02%，步间间隔占 25.20%。若只把步间间隔缩短四分之一，固定工作量回放得到 P90 400.38。这是敏感性估计，吞吐缺口仍很大。P0 的 16,824 次前向合计 1,882.24 秒。可按队列状态分类的 1,730.29 秒空闲里，至少 1,614.80 秒队列长度小于五。此配置每个 D 最多同时执行两条请求，增加 D 数量的成本没有被吞吐抵消。
