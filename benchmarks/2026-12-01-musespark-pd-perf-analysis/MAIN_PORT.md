@@ -21418,3 +21418,10 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Draft KV default ex30-kvx-1 j-123bb27c-4893-4f02-9957 and BF16 control ex30-kvb-1 j-262b2be3-b118-42e0-8d8f. GSM8K BF16 control ex30-ixkb-1 j-f76d6890-7a1e-4545-b98b and default ex30-ixkx-1 j-355a058d-c9cf-41ce-8125. All four accepted with 94cf4849a3. #74 held.
 * Full-stage device benchmark ex30-pt8-1 j-54b1b2c9-3a8b-4a4a-97a5 accepted with 5277fbb49b on four chips. All submissions include pending work in quota checks.
+
+### Dec 30 09:17 UTC • static admission tests
+
+* All five scheduling runs reached Succeeded. Archived the role logs, KV diagnostics, timing output and Perfetto for each one before release. The repeat phase used 120 requests and scored six fields per request. One paired run per comparison. No dashboard points.
+* be8deb4eca, minimum two, budget 524,288. Zero bypass versus four bypasses versus four with eight idle passes gave 5,660.04 / 5,194.85 / 6,026.47 total tokens/s/chip, P90 502.31 / 490.02 / 437.11, TTFT 27.55 / 29.66 / 25.98 seconds, 578 / 574 / 572 correct out of 720 and 0 / 2 / 0 capped generations. Counted 25 TP0 relief events in the last arm. Recorded on #68 and #72.
+* 2d2c9b8c97, no prompt budget. Default versus target 196,608 saw 5,118.24 to 5,664.55 total, P90 631.61 to 460.90, TTFT 34.56 to 29.10 seconds, 577 to 576 fields correct, 0 to 1 capped generations. TP0 logged 30 length selection records. Recorded on #71.
+* The three comparisons have identical 86.795% client cache hit. Output length variation, including truncated generations, affects total and output rates. The paired resampling intervals include both small improvements and regressions. These results cannot show accuracy equivalence. Keep all three optional controls disabled.
