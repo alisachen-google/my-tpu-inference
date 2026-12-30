@@ -47,7 +47,7 @@ def compare(root):
         t = float(r["tokens_per_active_chip"])
         active = int(r["active"])
         reserved = int(r["reserved"])
-        assert 250 <= p <= 400 and 0 < active <= reserved
+        assert 250 <= p <= 450 and 0 < active <= reserved
         assert int(r["errors"]) == 0 and float(r["seconds"]) >= 3599
         assert all(math.isfinite(k) and k > 0 for k in (p, t))
         target = linear(x, y, p)
@@ -69,12 +69,12 @@ def compare(root):
             ),
         )
         points.append((p, t, r))
-    for p in [250, 275, 300, 325, 350, 375, 400]:
+    for p in [250, 275, 300, 325, 350, 375, 400, 425, 450]:
         t = linear(x, y, p)
         print("threshold", p, round(t, 2), round(per_dollar(t, TPU), 2))
     _, t, _ = next(i for i in points if i[2]["job"] == REFERENCE)
     print("P90 at anchor throughput", round(linear(tuple(-v for v in y), x, -t), 3))
-    measured = [(p, t) for p, t in zip(x, y) if 250 <= p <= 400]
+    measured = [(p, t) for p, t in zip(x, y) if 250 <= p <= 450]
     for basis in ("active", "reserved"):
         candidates = [
             (s, v * int(r["active"]) / int(r[basis]), r["job"]) for s, v, r in points
@@ -145,9 +145,9 @@ def draw(root, path, preview=None):
         fontsize=10.5,
         weight="bold",
     )
-    ax.set_xlim(246, 404)
+    ax.set_xlim(246, 454)
     ax.set_ylim(60, 152)
-    ax.set_xticks([250, 275, 300, 325, 350, 375, 400])
+    ax.set_xticks([250, 275, 300, 325, 350, 375, 400, 425, 450])
     ax.set_yticks(range(60, 151, 15))
     ax.tick_params(color="white", length=0, labelcolor=sub, pad=7)
     ax.grid(axis="both", color=grid, linewidth=0.85)
@@ -157,11 +157,11 @@ def draw(root, path, preview=None):
         fontsize=11,
         labelpad=8,
     )
-    xx = [250] + [v for v in x if 250 < v < 400] + [400]
+    xx = [250] + [v for v in x if 250 < v < 450] + [450]
     yy = [per_dollar(linear(x, y, p), TPU) for p in xx]
     ax.plot(xx, yy, color=vr, zorder=2, linewidth=2, linestyle=(0, (5, 3)))
     for p, t in zip(x, y):
-        if 250 <= p <= 400:
+        if 250 <= p <= 450:
             ax.scatter(
                 p,
                 per_dollar(t, TPU),
@@ -176,8 +176,9 @@ def draw(root, path, preview=None):
     layout = {
         REFERENCE: (8, -3, "CC80  ·  253.69"),
         "j-e4580164-fa3c-4703-a0d6": (4, -13, "334.10"),
-        "j-e23d273d-7958-4a10-b1e7": (-8, -12, "297.87"),
+        "j-e23d273d-7958-4a10-b1e7": (6, -15, "297.87"),
         "j-c3f05618-31d4-4d5b-a63c": (-8, 9, "397.00"),
+        "j-853eb555-0e3a-46a7-8951": (-8, 7, "444.86"),
         "j-70a68afd-1219-49f5-886a": (-8, 5, "388.95"),
         "j-0111413c-03e3-4bd5-bb6a": (-8, 7, "361.59"),
     }
