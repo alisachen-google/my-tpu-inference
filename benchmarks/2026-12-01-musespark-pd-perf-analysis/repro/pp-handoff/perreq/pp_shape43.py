@@ -2,7 +2,7 @@
 
 Run in the private directory that holds stall/. The PP0 launch log and its
 batch summary have different clock resolution. Use FIFO order anchored at
-the end of the log, require an exact program-to-bucket mapping, and check
+the end of the log (allow a single unmatched end record), require an exact program-to-bucket mapping, and check
 launch timestamps. Do not infer individual prompt lengths for packed rows.
 The PP0 busy estimate is the service proxy used by stagewait.py. All stage
 times sum durations on devices and may overlap across different batches.
@@ -59,12 +59,50 @@ def load_details(g, path):
     return dict(g, BL=[x for x, _, _ in pairs]), [d for _, d, _ in pairs]
 
 
+def summary_shift(forward, batches, indices, block):
+    """Recover one unmatched log-end record only with an exact shape check.
+
+    Check the entire window without reordering or dropping interior rows.
+    Prefer the end anchor. Permit an adjacent anchor only on long windows,
+    with several shapes, a unique match and close timestamps throughout.
+    """
+    anchor = len(forward) - len(batches)
+    if len(indices) < 128:
+        return anchor
+
+    def valid(shift):
+        mapping, reverse = {}, {}
+        for i in indices:
+            j = i - shift
+            if not 0 <= j < len(batches):
+                return False
+            launch, _, program = forward[i]
+            t, tokens, _ = batches[j]
+            size = -(-tokens // block)
+            if (
+                mapping.setdefault(program, size) != size
+                or reverse.setdefault(size, program) != program
+            ):
+                return False
+            if shift != anchor and abs(launch - t) > 5:
+                return False
+        return shift == anchor or len(mapping) >= 3
+
+    if valid(anchor):
+        return anchor
+    choices = [s for s in (anchor - 1, anchor + 1) if valid(s)]
+    if len(choices) != 1:
+        raise ValueError("no unique program-aligned PP0 offset")
+    print("adjusted end anchor by", choices[0] - anchor, file=sys.stderr)
+    return choices[0]
+
+
 def align(g, info, block):
     first = g["ORDER"][0]
     forward, batches = g["F"][first], g["BL"]
     if len(info) != len(batches):
         raise ValueError("different batch counts")
-    shift = len(forward) - len(batches)
+    shift = summary_shift(forward, batches, g["R"], block)
     mapping, result, slow = {}, [], 0
     for i in g["R"]:
         j = i - shift

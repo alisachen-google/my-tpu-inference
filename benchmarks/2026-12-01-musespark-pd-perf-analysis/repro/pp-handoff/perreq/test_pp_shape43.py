@@ -1,6 +1,6 @@
 import unittest
 
-from pp_shape43 import align, batch_details, summarize
+from pp_shape43 import align, batch_details, summarize, summary_shift
 
 
 def fixture():
@@ -31,6 +31,33 @@ class StageSizeTest(unittest.TestCase):
         self.assertEqual(data[1][:2], ((80, 129, 7), (2, 129, 16, 11, 5)))
         with self.assertRaises(ValueError):
             list(batch_details([row[:-1] + row]))
+
+    def test_unmatched_last_record(self):
+        sizes = [1, 3, 3, 2, 1, 2, 3, 1] * 30
+        forward = [(i, i + 0.1, n + 1) for i, n in enumerate(sizes)]
+        batches = [(i, n * 128, 0) for i, n in enumerate(sizes)]
+        window = range(5, len(sizes) - 5)
+        self.assertEqual(summary_shift(forward, batches, window, 128), 0)
+        self.assertEqual(summary_shift(forward, batches[:-1], window, 128), 0)
+        self.assertEqual(summary_shift(forward[:-1], batches, window, 128), 0)
+        broken = batches[:64] + batches[65:]
+        with self.assertRaises(ValueError):
+            summary_shift(forward, broken, window, 128)
+        distant = [(t + 20, n, q) for t, n, q in batches[:-1]]
+        with self.assertRaises(ValueError):
+            summary_shift(forward, distant, window, 128)
+
+    def test_ambiguous_adjacent_offsets(self):
+        # Both neighbors see identical complete groups of programs.
+        sizes = [1, 3, 3, 2, 1, 2, 3, 1] * 100
+        forward = [(i, i + 0.1, n) for i, n in enumerate(sizes)]
+        batches = [(i, 128 * n, 0) for i, n in enumerate(sizes)]
+        indices = list(range(1, len(sizes) - 1, 3))
+        for i in indices:
+            batches[i - 1] = batches[i + 1] = batches[i]
+            batches[i] = (i, 128, 0)
+        with self.assertRaises(ValueError):
+            summary_shift(forward, batches, indices, 128)
 
     def test_queued(self):
         g, rows = fixture()
