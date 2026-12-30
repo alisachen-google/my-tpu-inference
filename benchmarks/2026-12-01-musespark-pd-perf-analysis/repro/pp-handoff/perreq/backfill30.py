@@ -20,7 +20,7 @@ def prepare(p):
     from stable30 import routed
 
     groups, _ = routed(p.name, p.events)
-    curves = fit(np.concatenate([np.load(f) for f in p.fit]), 4)
+    curves = fit(np.concatenate([np.load(f) for f in p.fit]), p.maximum)
     source = [
         [[t.prompt, max(1, t.output - 1), bool(t.rate)] for t in rows]
         for rows in groups.values()
@@ -165,6 +165,12 @@ if __name__ == "__main__":
     a.add_argument("file", type=Path)
     a.add_argument("name")
     a.add_argument("events", type=Path)
+    a.add_argument(
+        "--maximum",
+        type=int,
+        default=4,
+        help="Largest observed per-worker row count to fit.",
+    )
     a.add_argument("--fit", nargs="+", type=Path, required=True)
     b = modes.add_parser("score")
     b.set_defaults(func=score)

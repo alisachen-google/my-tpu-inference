@@ -4,8 +4,27 @@ import contextlib
 import io
 import numpy as np
 from agg_pairs30 import percentile
-from shared_time30 import account, normalize_unified, traffic
+from shared_time30 import account, normalize_unified, selected, traffic
 from target_mix import Turn
+
+
+def test_selected():
+    full = {"full": (0, 5)}
+    both = dict(full, peer=(1, 5))
+    assert selected(both, True) == {"peer": (1, 5)}
+    assert selected(both, False) == both
+    for spec in (
+        full,
+        dict(full, peer=(0, 5)),
+        dict(full, peer=(-1, 3)),
+        dict(full, peer=(2, 6)),
+        dict(full, peer=(2, 2)),
+    ):
+        try:
+            selected(spec, True)
+        except ValueError:
+            continue
+        raise AssertionError("Invalid intersection")
 
 
 def test_counts_and_offsets():
@@ -66,6 +85,7 @@ def test_percentile():
 
 
 if __name__ == "__main__":
+    test_selected()
     test_counts_and_offsets()
     test_clipping()
     test_percentile()

@@ -139,14 +139,26 @@ def normalize_unified(times):
     )
 
 
-def combined(path, role, windows):
+def selected(windows, overlap_only):
+    full = windows["full"]
+    if not overlap_only:
+        return windows
+    subsets = {k: v for k, v in windows.items() if k != "full"}
+    if not subsets or any(
+        not (full[0] <= a < b <= full[1]) or (a, b) == full for a, b in subsets.values()
+    ):
+        raise ValueError("Require a proper overlap with a different run")
+    return subsets
+
+
+def combined(path, role, windows, *, overlap_only=False):
     ids, times = tracks(path, role, windows["full"])
     result = {}
     for events in times.values():
         events.sort()
     if role == "agg":
         normalize_unified(times)
-    for key, (start, end) in windows.items():
+    for key, (start, end) in selected(windows, overlap_only).items():
         raw = Counter()
         n = Counter()
         by_rank = defaultdict(list)
@@ -182,6 +194,11 @@ def main():
     ap.add_argument("name")
     ap.add_argument("--role", choices=["agg", "pd"], required=True)
     ap.add_argument("--with-run", nargs="+", default=[])
+    ap.add_argument(
+        "--overlap-only",
+        action="store_true",
+        help="Report only proper intersections. Omit full-window device accounting.",
+    )
     p = ap.parse_args()
 
     def rows(name):
@@ -198,7 +215,12 @@ def main():
         if w[1] <= w[0]:
             raise ValueError("Empty intersection")
         windows[other] = w
-    stats = combined(p.folder / (p.name + ".trace.json.gz"), p.role, windows)
+    stats = combined(
+        p.folder / (p.name + ".trace.json.gz"),
+        p.role,
+        windows,
+        overlap_only=p.overlap_only,
+    )
     for key, (chips, raw, n) in stats.items():
         a, b = windows[key]
         scale = (b - a) * chips
