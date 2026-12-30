@@ -8,7 +8,7 @@
 
 ## 对照结果
 
-截至 2026 年 12 月 30 日 18:13 UTC，使用 [InferenceX 原始测量](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 中 12 月 19 日同一组 VR200 数据。用官方 [读取规则](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/artifacts.py#L92-L133) 和 [延迟计算程序](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/request_metrics.py#L96-L153) 对 39 个一小时 PP8 运行的 356,303 次成功请求复算。端到端 P90 与 CDK 记录的最大绝对差小于 0.00001。只做指标对照，各组时段与版本不同。
+截至 2026 年 12 月 30 日 19:39 UTC，使用 [InferenceX 原始测量](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 中 12 月 19 日同一组 VR200 数据。用官方 [读取规则](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/artifacts.py#L92-L133) 和 [延迟计算程序](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/request_metrics.py#L96-L153) 对 40 个一小时 PP8 运行的 365,421 次成功请求复算。端到端 P90 与 CDK 记录的最大绝对差小于 0.00001。只做指标对照，各组时段与版本不同。
 
 | 测量 | 解码 P90 | 端到端 P90 | 平均 TTFT 秒 | 总 token/s/参与芯片 |
 |---|---:|---:|---:|---:|
@@ -17,6 +17,7 @@
 | [PP8，Exos CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8c7db1f6-5f8a-42c0-9ec6) | 250.37 | 8.87 | 11.68 | 36,048 |
 | [PP8，Exos CC80，继承 KV 精度](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e5d4814c-4074-4ab3-a20f) | 250.95 | 7.95 | 13.46 | 34,959 |
 | [PP8，Exos CC84，每台 D 最多生成 4 条](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8468b37c-cebd-4f1b-8241) | 320.26 | 3.89 | 26.03 | 31,544 |
+| [PP8，Exos CC80，每台 D 最多生成 4 条，24 MiB](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-1455a36f-9077-4a59-8318) | 327.24 | 4.47 | 23.05 | 31,273 |
 | [PP8，West8 CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) | 334.10 | 5.98 | 15.41 | 32,248 |
 | [PP8，West8 CC66，无上限](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-78a3aea2-ff4b-4d0b-b1bf) | 336.71 | 6.09 | 15.39 | 32,524 |
 | [PP8，West8 CC66，限制第 4 条](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-188c5088-3c58-4e6e-bd98) | 346.94 | 5.25 | 16.94 | 30,738 |
