@@ -91,6 +91,20 @@ VR 的 D 端 trtllm_prompt_cached_tokens 和逐步复用率均为零，D 仍从 
 
 [复算脚本](repro/pp-handoff/perreq/pp_dispatch30.py) 用 PJRT 起止日志对齐八级 forward，按第一级上批完成、末级最早在途批次完成、末级最近批次完成和下次发射切分间隔。剔除不连续、跨边界、计数矛盾和未覆盖一整秒的样本，只保留所有 D 有采样的秒，并逐秒与 [feed30](repro/pp-handoff/perreq/feed30.py) 的第一级服务时间核对。此表用当秒实测平均排队数，前表的八级 Perfetto 均值允许最多沿用两秒，样本数会不同。三个点均使用 `--limit 12`，按表中顺序分别使用 `--cap 4`、`--cap 3` 和 `--cap 2`。
 
+## 小批次分组能覆盖多少计算
+
+[PR #83](https://github.com/alisachen-google/sglang-torchtpu/pull/83#issuecomment-8228913053) 把短批次中部分填充的查询分组从 256 行缩到 64 行。下面用三条 Exos 基线各自完整的一小时服务记录估算适用范围。三轮均为 PP8、1P2D、并发 70、每台 D 最多生成 4 条、另有 16 个传输槽。表里的百分比都以该轮第一级执行时间为分母。各轮独立统计，不能据此判断搬运大小对覆盖率的影响。
+
+| 每次 D 搬运 | 对齐步骤数 | 1,024 或 2,048 行 | 其中只有 1 条活跃请求 | 至少有一段查询能少算的步骤 |
+|---|---:|---:|---:|---:|
+| [32 MiB](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-65bfa064-9f89-4b7c-b547) | 17,215 | 36.67% | 30.62% | 5.22%–9.92% |
+| [24 MiB](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c01f6e21-7008-4dea-b9d9) | 17,604 | 40.01% | 32.44% | 6.13%–12.11% |
+| [16 MiB](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-2152f013-c773-48c7-b9c1) | 16,760 | 35.43% | 29.48% | 5.30%–9.84% |
+
+服务端编译时保留 16 个请求槽，只有一条请求的批次也可能使用新路径。全局注意力每块 1,024 行，滑窗注意力每块 512 行。每块至少有四组，且尾块最多用到一半行时才跳过填充。单请求能直接算出两种分组执行的行数。对于混合请求，日志只有请求数和新增 token 总数。[计算脚本](repro/pp-handoff/perreq/pp_group_coverage48.py) 枚举所有正整数拆分可以达到的总数。下界要求每一种拆分都能减少某个查询块的计算，上界只要求存在一种拆分能减少计算。
+
+24 MiB 那轮，第一级共执行 1,996.67 秒，其中涉及减少计算的步骤合计 122.45–241.75 秒。时间包含整个步骤中的专家计算、投影等，只有部分注意力计算能省下来。小于 2,048 行的形状也可能增加循环开销。上述范围描述覆盖面，不能直接换算成吞吐或 P90 收益。32 和 16 MiB 各有一步的时间戳超过五秒容差，已排除。24 MiB 没有排除步骤。
+
 ## 复核
 
 - [聚合脚本](repro/pp-handoff/perreq/cache_bubble30.py) 在私有实验目录运行。feed 目录由 [feed30](repro/pp-handoff/perreq/feed30.py) 生成。West8 加上 --west-logs 参数指向完整服务日志。缓存读取与重新扫描须产出相同 CSV。原始 prompts、日志和逐请求标识不上传。
