@@ -1,6 +1,6 @@
 # PP8 P/D 与 VR200 在 P90 250–400 的每美元性能
 
-**截至 2026 年 12 月 30 日 04:56 UTC，PP8 在目标区间内的 13 个一小时测点均未超过 VR200 的同速成本曲线。** 其中 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 保留最高的每芯片吞吐，P90 253.69 时每美元少 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时少 8.95%。前者需要再提 9.90% 吞吐，或在维持吞吐的情况下把 P90 提到 305.37 才能打平。
+**截至 2026 年 12 月 30 日 05:59 UTC，PP8 在目标区间内的 14 个一小时测点均未超过 VR200 的同速成本曲线。** 其中 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 保留最高的每芯片吞吐，P90 253.69 时每美元少 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时少 8.95%。前者需要再提 9.90% 吞吐，或在维持吞吐的情况下把 P90 提到 305.37 才能打平。
 
 ![横轴 P90 交互速度，纵轴每美元百万总 token。VR200 参考曲线和 PP8 实测点](PP8_PD_COST_DEC30.png)
 
@@ -12,8 +12,8 @@ VR200 在 P90 271.0027 时实测每 GPU 137,176.46 token/s，每美元 136.80 �
 
 ### 怎样读图
 
-* [CDK 看板](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-98daa381-510e-4d1f-8641) 的 `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` 共 43 项。筛选实测 P90 250–400、时长至少 3,599 秒、客户端错误丢弃为零，得到图中 13 项。图中每个点均为独立任务。跨时段和跨集群的点用于比较指标位置，无法归因到某一改动。
-* [InferenceX Muse Spark Open 数据](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 于 04:54 UTC 核对，VR200 最新 6 个原始点均为 12 月 19 日。逐项回读看板 `musespark-vr200-dec19-curve`，P90 和单卡吞吐最大绝对差均小于 0.0001。250–400 间只有 271.00 是直接测量。其余同速参照为线性插值，受相邻原始点间距影响。超过插值线和超过实测点是两种证据，需分别报告。
+* [CDK 看板](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-98daa381-510e-4d1f-8641) 的 `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` 共 44 项。筛选实测 P90 250–400、时长至少 3,599 秒、客户端错误丢弃为零，得到图中 14 项。图中每个点均为独立任务。跨时段和跨集群的点用于比较指标位置，无法归因到某一改动。
+* [InferenceX Muse Spark Open 数据](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 于 05:40 UTC 核对，VR200 最新 6 个原始点均为 12 月 19 日。逐项回读看板 `musespark-vr200-dec19-curve`，P90 和单卡吞吐最大绝对差均小于 0.0001。250–400 间只有 271.00 是直接测量。其余同速参照为线性插值，受相邻原始点间距影响。超过插值线和超过实测点是两种证据，需分别报告。
 * 总吞吐含输入与输出。每美元百万 token = 每芯片总 token/s × 3,600 ÷ 芯片时成本 ÷ 1,000,000。沿用这个看板的内部成本假设，TPU7x 每有效芯片时 1.03 美元，VR200 每 GPU 时 3.61 美元。P90 是慢端交互速度，越高越好。性能测试用原版 BF16 draft 权重和该验证宽度对应的模拟接受长度。正确性使用另行固定输入的真实生成测试。
 * **实际申请成本也要核对。** West8 的 CC80 申请了 16 枚芯片，1P2D 服务用 12 枚。上图按 CDK 记录的 12 枚计算。若空闲的第 4 台主机也按相同单价计费，CC80 是 97.28 百万 token/美元，距 VR200 的 142.55 低 31.75%。需要在实际分配也为 12 枚的布局上复测，才能把看板优势解释为部署成本优势。
 
@@ -30,6 +30,7 @@ VR200 在 P90 271.0027 时实测每 GPU 137,176.46 token/s，每美元 136.80 �
 | [Exos 349.18](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7193c9e7-d65d-472f-9d53) | 26,573 | 174.07 | 92.88 | 120.67 | −23.04% | +29.93% |
 | [Exos 361.59](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-0111413c-03e3-4bd5-bb6a) | 27,221 | 208.88 | 95.14 | 118.11 | −19.45% | +24.15% |
 | [West8 363.11](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4e38ba21-ea7e-4aa9-a4f2) | 25,794 | 185.40 | 90.15 | 117.80 | −23.47% | +30.67% |
+| [Exos 381.24](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-6220cd54-8d69-468b-b8de) | 21,028 | 144.29 | 73.50 | 114.06 | −35.57% | +55.20% |
 | [Exos 388.95](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-70a68afd-1219-49f5-886a) | 24,379 | 161.09 | 85.21 | 112.47 | −24.24% | +32.00% |
 | [West8 397.00](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c3f05618-31d4-4d5b-a63c) | 20,968 | 142.12 | 73.28 | 110.81 | −33.87% | +51.21% |
 
@@ -118,4 +119,29 @@ python3 "$PERREQ/ready_ceiling30.py" "$EVENTS" f29-pp80-1 "$OUT.npy" "$LOGDIR/VR
 python3 "$PERREQ/retention30.py" perreq/f29-{pp,spep}80-1.jsonl
 python3 "$PERREQ/retention30.py" perreq/ex29-{pp,spep}f80-1.jsonl --common
 python3 "$PERREQ/miss_ledger29.py" ex29-ppf80-1
+```
+
+### 让长前缀在 D 的内存里多留一轮
+
+D 告诉 P 某段前缀可以回载时，如果 P 还保有这段 KV，可能当次不会读 D 的副本。若 D 先把副本当作淘汰候选，随后 P 也被迫腾出空间，下次可能要从头算。[#48](https://github.com/alisachen-google/sglang-torchtpu/pull/48) 尝试在 D 发现至少 128 个可恢复页时更新该分支的最近使用时间。每页 256 个 token，门槛是 32,768 个 token。这个策略可能把其他会话的唯一副本挤掉。
+
+下表用原始顺序回放写入和查询，固定 P 的本地命中、D 归属和请求时间。仅当关闭更新时回放的驻留页数和可恢复页数都与真实记录相差不超过一页，才纳入下表的净节省。对每一次查询，额外可恢复量至少 2,048 token 才算可用。净节省已扣除被挤走的 token。**这些是回放估计，尚无 128 页端到端加速结论。**
+
+| 流量 | 校准通过的查询 | 原 512 页净节省 token | 128 页净节省 token | 受益 / 受损查询 | 128 页挤走的 token |
+|---|---:|---:|---:|---:|---:|
+| [Exos CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-baf83b2d-2e00-472c-a611) | 9,681 | 6,404,352 | 7,609,600 | 62 / 13 | 1,543,936 |
+| [Exos CC76](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e23d273d-7958-4a10-b1e7) | 8,105 | 248,832 | 705,536 | 10 / 11 | 581,888 |
+| [DC CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-79bc982e-b9fe-4386-9fa0) | 9,275 | 4,549,376 | 5,853,184 | 50 / 19 | 1,121,280 |
+| [DC CC96](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e968f84c-b023-4d54-b5a6) | 9,019 | 7,719,936 | 9,379,840 | 75 / 23 | 1,281,536 |
+
+对 Exos CC80，包含预热在内的回放新增写入从 559,317 页降到 323,984 页。若把门槛进一步降为一页，在校准子集上净节省为 7,579,392，受损的查询增至 15 次。CC76 对阈值没有同样敏感，256 页的净节省还略高于 128 页。此前 [512 页真实生成实验](https://github.com/alisachen-google/sglang-torchtpu/pull/48#issuecomment-8201622670) 的重复请求总吞吐下降了 2.81%，且两次运行不重叠。需要在实时队列中核查实际回载量、等待时间和生成质量。
+
+```bash
+for pages in 512 128
+do
+  python3 "$PERREQ/refresh_replay29.py" ex29-ppf80-1 47520 495 "$pages"
+  python3 "$PERREQ/refresh_replay29.py" ex30-pp3a76-1 47520 495 "$pages"
+  python3 "$PERREQ/refresh_replay29.py" f27-pp80-1 51200 400 "$pages"
+  python3 "$PERREQ/refresh_replay29.py" f27-pp96-1 51200 400 "$pages"
+done
 ```
