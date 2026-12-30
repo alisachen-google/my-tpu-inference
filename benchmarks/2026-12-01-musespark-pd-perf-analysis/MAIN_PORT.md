@@ -21507,3 +21507,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * [Conventional and E2E-normalized P90](PP8_P90_DEC30_ZH.md). Recomputed both metrics over 209,365 requests in 23 jobs with InferenceX 675a508520e5. On the 38,340 West8 point, 171 of 1,187 E2E-tail requests also belong to the inter-token tail. The E2E-tail mean TTFT fraction is 98.41%. Verified the six latest VR200 points against the dashboard at 10:28 UTC. The two P90 definitions produce different rankings.
 * Exos accepted the PP W13 test ex30-pw13-1 j-3a33b737-9147-48ac-8141 on 5277fbb49b at 56 + 4 chips. Both ex30-pairkv jobs reached Running by 10:22 UTC. Wait for aligned rating windows.
+
+### Dec 30 10:35 UTC • seven-proposal draft cache comparison
+
+* Before ex30-al8x-1 and ex30-al8b-1. Exos has 44 running or queued chips plus 16 for these two assessments. Rechecked #3020 f76f47395f. Use 94cf4849a3 with unchanged PP and TP8, BF16 draft, 1P1D and four running requests per decoder. The 300–400 region uses width eight, so the width-four acceptance measurement alone cannot validate it.
+* Validated the two rendered service configurations differ only by the explicit BF16 draft cache override and PP layout required for the default FP8 cache. Compare positive counter increases over the same 80 SPEED-Bench coding inputs. Seven proposals use the standard verification reference 4.05 from the matching InferenceX identity. The 4.18 block value is for sensitivity only. Neither server simulates acceptance.
+* Both earlier three-proposal clients have entered the replay. The #73 service arms succeeded. Wait for their complete traces before attributing any timing changes.
