@@ -21447,3 +21447,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Submitted ex30-rpa35-1 j-e30caed5-e05b-4c32-9181 at 52 + 4 chips on Exos. Same authenticated 7d625e9483 tree as the PP baseline and a verified command manifest.
 * Confirmed all six published VR200 measurements against the dashboard again at 09:28 UTC. The updated analysis has 56 PP entries and 23 eligible duration/error observations at P90 250–450. The closest PP point is still 6.71% below the interpolated cost curve per active chip. The cap-seven trial is 18.56% below. Its 20% draft duration reduction in the fixed-stream sensitivity analysis moves P90 from 251.22 to 255.46. Keep the original cap when pursuing throughput.
+
+### Dec 30 09:44 UTC • CC84 PP compared with SP+EP
+
+* ex30-pair5k on Exos finished with no scored output errors. Both 1P2D, 12 active chips, 7d625e9483, simulated AL 3.06. The target TP decode tree matches 1b3631cb057. Both jobs are archived, validated and released. Verified the points on both dashboards.
+* ex30-pp5k84-1 had 10,601 successes, 33,564.82 tokens/s/active chip, 261.0 output tokens/s/chip, P90 interactivity 245.20, TTFT 17.39 s and prefill hit 94.79%. ex30-spep5k84-1 had 9,555 successes, 32,173.82, 236.40, 268.03, 21.54 s and 95.95% respectively.
+* PP gained 4.32% total throughput and lost 8.52% P90 interactivity across separate full client windows. After the SP+EP restart, the 308.21 s overlap covered PP drain and SP+EP ramp. It misses the 600 s common-window floor. Mean input lengths were 136,783 and 145,543. Neither a controlled win nor submission evidence.
