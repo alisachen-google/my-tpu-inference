@@ -21343,3 +21343,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 ### Dec 30 08:00 UTC • single-host TP8 context calibration
 
 * Before ex30-ctx1-1. Validated the Exos simple-command manifest, one four-chip ghostfish host, no weights or user prompts. Uses the verified 7d625e9483 source with decode tree 1b3631cb057. Eight synthetic layers including two global layers, 60 timed steps plus six warm-ups. Compare width eight at 3, 4 and 5 rows and width four at 8 rows. Each pair adds approximately 262,144 total context tokens. The four-row group also holds that sum fixed while moving the surplus to one row and reversing placement. Save per-rank output digests for repeatability. This is a hardware timing diagnostic, not a serving result or an accuracy pass.
+
+### Dec 30 08:01 UTC • Exos micro receipt and West8 result
+
+* Submitted ex30-ctx1-1 j-490ae305-a423-414c-aad0 on the four free Exos chips after checking 60 in use including pending. No benchmark tags. Source 7d625e9483, synthetic TP8 only.
+* West8 j-4ca4689d-ae00-402f-8248, CC80 source 476759ddb2, 12 of 16 allotted chips. Client, CDK values, Perfetto coverage and refreshed logs agree on 11,866 successes, 0 errors over 3,626.27 s, throughput 38,340.18 total and 294.05 output token/s/active chip. P90 250.386, TTFT mean 10.44 s, 95.98% cached against 97.03% theoretical. This is the no-metadata-change baseline. At the same speed the VR200 interpolation is 41,098.64, or a 6.71% deficit on active chips and a 30.03% deficit at whole-allocation cost.
