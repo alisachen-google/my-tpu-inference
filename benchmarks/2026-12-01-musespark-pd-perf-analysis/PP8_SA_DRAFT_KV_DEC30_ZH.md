@@ -73,4 +73,36 @@ python3 repro/pp-handoff/perreq/draft_kv36.py "$GOLD" "$CONTROL" "$CANDIDATE" --
 
 ## SPEED-Bench 的真实接受长度
 
-使用同一检查点和 80 个编码提示，核对官方摘要。流式请求，温度 1，top-p 0.95，最大 4,096 token，并发度 64。标准验证以 3 个提议 token 的 3.06 为参考，按官方四位小数比值与 0.95 至 1.05 的范围比较。不能选取更有利的验证方式替换基准。首轮两组均在客户端 tokenizer 初始化时失败，未产生有效计数。经离线请求校验后重新运行 [BF16 对照](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-ffd400b2-391d-4dc2-9121) 和 [继承 FP8 的候选](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7a98a378-44cb-4880-a2fb)。结果待核验。
+使用同一检查点和 80 个编码提示，核对官方摘要。流式请求，温度 1，top-p 0.95，最大 4,096 token，并发度 64。标准验证以 3 个提议 token 的 3.06 为参考，按官方四位小数比值与 0.95 至 1.05 的范围比较。不能选取更有利的验证方式替换基准。首轮两组均在客户端 tokenizer 初始化时失败，未产生有效计数。经离线请求校验后重新运行 [BF16 对照](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-ffd400b2-391d-4dc2-9121) 和 [继承 FP8 的候选](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7a98a378-44cb-4880-a2fb)。两端计数稳定、请求数和展开后的提示摘要一致，80/80 均成功。[PR #49 讨论](https://github.com/alisachen-google/sglang-torchtpu/pull/49#issuecomment-8218335340)已同步结果。
+
+| 指标 | 显式 BF16 KV | 默认继承 FP8 KV |
+|---|---:|---:|
+| 生成 token | 152,662 | 147,180 |
+| 验证调用 | 49,614 | 48,051 |
+| 接受的提议 token | 102,968 | 99,049 |
+| 平均接受长度 | 3.0754 | 3.0613 |
+| 与标准 3.06 的比值 | 1.0050 | 1.0004 |
+| 调用端计时，秒 | 113.35 | 115.75 |
+
+按 [SGLang 的计数规则](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/evals/EVALS.md#speculative-acceptance-gate)，先从生成量中扣除 80 个首 token，再除以验证次数。两组都在 ±5% 内。默认 KV 对 BF16 的真实接受长度下降 0.46%。本轮没有证明整体变快，两个客户端生成量也不同。保留默认继承配置以配合标准参考身份。显式 BF16 KV 继续用作真实评测对照。
+
+**采样时到底运行了什么。** 在 `94cf4849a3` 上，`base_spec_worker.py` 的过滤条件使 top-p 小于 1 的批次进入全词表验证。`block_spec_worker.py` 的 `_step_kernels_serve` 又要求贪心或仅在候选集合验收，因此本轮跳过了融合 draft 和融合提交路径。不能用温度 0 的 GSM8K 分解估计它的耗时。
+
+[分解代码](repro/pp-handoff/perreq/dflash_sampling36.py)按 8 条设备执行轨迹逐一核对程序顺序，限定为从本次选行到下一次选行的完整周期，去掉达到 50 ms 的长间隔。在出现最多的 draft 和目标程序组合中，BF16 与继承 FP8 分别有 7,744 和 7,656 个周期。下表为设备均值，单位为微秒。
+
+| 周期部分 | BF16 KV | 继承 FP8 KV |
+|---|---:|---:|
+| 选行 | 53.31 | 48.83 |
+| Draft 前向 | 1,104.54 | 1,087.51 |
+| 候选采样 | 35.73 | 36.68 |
+| 目标模型前向 | 8,696.53 | 8,647.17 |
+| 过滤与验证 | 600.63 | 594.43 |
+| 写入 draft KV | 171.32 | 169.48 |
+| 其他程序与间隔 | 90.82 | 75.72 |
+| 总计 | 10,752.88 | 10,659.81 |
+
+下一步可在保持原始 BF16 draft 的前提下，把候选得分还原到完整词表，继续调用原来的 top-p 验证。不能把过滤条件改成贪心或截断候选验收来节约时间。该改动若经开发验证，仍需上游收录后才能计入正式镜像。
+
+```bash
+python3 repro/pp-handoff/perreq/dflash_sampling36.py "$SCORES" "$WINDOWS" "$TRACE" --proposals 3
+```
