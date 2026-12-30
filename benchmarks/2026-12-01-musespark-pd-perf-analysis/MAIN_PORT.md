@@ -21362,3 +21362,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Recomputed the cache and stall table from ten complete sets of stage logs. Count each receive room once per decoder on TP0 and sum its held prefix over client input tokens in the measurement interval. At 334.10, 7,138 of 8,942 rooms had a nonzero prefix, covering 85.15% of input tokens. Across the ten points the weighted fraction is 83.32% to 96.10%. This count is distinct from backup admission.
 * Updated the 21-point VR200 comparison with the 38,340.18 measurement. The 12 active versus 16 allocated distinction is retained. Reproduced both tables and checked the chart and CDK entries.
+
+### Dec 30 08:12 UTC • context timing and trace control
+
+* ex30-ctx2-1 succeeded. Verified all ten case records and 80 case/rank digests from its archived output. For approximately 262,144 additional cached tokens the eight-layer median rose by 0.092, 0.127 and 0.089 ms at 3, 4 and 5 rows of width eight, and 0.068 ms at 8 rows of width four. Equal total context at four rows gave 2.876 ms balanced and 2.825 / 2.846 ms with the long context last / first. This measures host-synchronized calls. It does not establish an end-to-end gain.
+* Before ex30-ctx3-1. Repeat in reverse order on a free four-chip Exos host, same image, source and inputs. Capture three additional device-profiled steps per case after the timed section. Verify case/rank digests against the first run. Validated the render and checked #3020 at f76f47395f.
