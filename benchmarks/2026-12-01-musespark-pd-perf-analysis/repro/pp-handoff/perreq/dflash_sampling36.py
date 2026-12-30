@@ -115,6 +115,22 @@ def measure(events, start, stop, route="standard"):
     return (len(marks), len(out), count), result
 
 
+def timing_span(events, start, stop, route):
+    """Use draft start timestamps, retaining slow internal gaps and partial end cycles."""
+    prefix = _ROUTES[route][0]
+    marks = [ts for ts, _, name in events if name.startswith(prefix) and start <= ts < stop]
+    if len(marks) < 2 or any(b <= a for a, b in zip(marks, marks[1:])):
+        raise ValueError("Expected increasing draft starts inside the sample")
+    gaps = [b - a for a, b in zip(marks, marks[1:])]
+    return {
+        "before_first": (marks[0] - start) / 1e6,
+        "first_to_last": (marks[-1] - marks[0]) / 1e6,
+        "after_last": (stop - marks[-1]) / 1e6,
+        "longest_gap": max(gaps) / 1e6,
+        "gaps_ge_50ms": sum(dt for dt in gaps if dt >= 50_000) / 1e6,
+    }
+
+
 def summarize(trace, window, route="standard"):
     start, stop = window["ix"]
     if not (0 < stop - start < 3600):
@@ -142,7 +158,10 @@ def summarize(trace, window, route="standard"):
         if max(col) - min(col) > 2:
             raise ValueError("Rank counts differ, inspect the trace")
     us = {k: round(statistics.mean(x[k] for x in times), 2) for k in times[0]}
-    return {"selection_complete_dominant_per_rank": counts[0], "mean_us": us}
+    per_rank = [timing_span(items, start, stop, route) for items in decoder]
+    span = {k: round(statistics.median(x[k] for x in per_rank), 6) for k in per_rank[0]}
+    return {"selection_complete_dominant_per_rank": counts[0], "mean_us": us,
+            "draft_start_median_s": span}
 
 
 def main():

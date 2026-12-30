@@ -2,10 +2,21 @@
 
 import unittest
 
-from dflash_sampling36 import acceptance, check_config, measure
+from dflash_sampling36 import acceptance, check_config, measure, timing_span
 
 
 class TestSampling(unittest.TestCase):
+
+    def test_clock_edges(self):
+        name = "dflash_draft_worker_L385_split1_fwd"
+        events = [(t, 100, name) for t in (0, 11000, 21000, 71000, 9271000, 10000000)]
+        expected = dict(before_first=0.01, first_to_last=9.26, after_last=0.729,
+                        longest_gap=9.2, gaps_ge_50ms=9.25)
+        self.assertEqual(timing_span(events, 1000, 10000000, "block-step"), expected)
+        with self.assertRaises(ValueError):
+            timing_span(events, 1000, 10000000, "standard")
+        with self.assertRaises(ValueError):
+            timing_span(events[::-1], 1000, 10000000, "step")
 
     def test_fused_step(self):
         events = [
