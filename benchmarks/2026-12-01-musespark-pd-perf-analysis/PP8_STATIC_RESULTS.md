@@ -688,3 +688,25 @@ Each 1P2D group used 12 physical chips. The original all-repeat table above alre
 - The repeated documents had 15,882,386 input tokens per arm. Generated tokens fell from 31,123 to 28,975. Paired document bootstrap 95% intervals span −10.75% to +3.78% for relative P90 and −3.19 to +3.33 percentage points for field accuracy. 41 repeat fields improved, 39 regressed. Only 50 of 120 parsed answers and one combined reasoning and content hash matched. Equivalence is unproven.
 - On all eight decode ranks, each positive allocation poll agreed on the launch flag and number of new rows. With repeat windows mapped using the log second midpoint, 0 of 123 rows and 48 of 118 rows arrived under an outstanding launch. Summing the slowest rank per positive poll yielded 0.956 and 0.927 seconds over 359.48 and 357.65 seconds. This is a scale check, not a critical-path attribution. Polls adding no rows are excluded.
 - Perfetto PP0 TC0 forward program coverage 36.0% to 37.2%, count 626 to 640. The admission trace found 73.1% to 72.2% of prompt tokens. Successful remote pulls fell from 11 to 5 and the late counter rose from zero to nine. Peak D store usage 11,117 and 14,083 of 47,520 pages. Neither evicted a D store page. The control push length warning was the dropped record with no length field. All matched successful writes agreed. Do not promote this change on these results.
+
+## Dec 30 · Refreshing long prefixes in the decode store
+
+[Draft #48, results and trade-offs](https://github.com/alisachen-google/sglang-torchtpu/pull/48#issuecomment-8213476508). The control was [ex30-ret0-1](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-25c55a16-fce2-4db5-9a6b), the refresh arm [ex30-ret128-1](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7a07e001-c4e5-4d6a-aa13). Both used d1b4fdecee on Exos with one PP8 prefill, one TP8 decode, eight chips, concurrency 24, real width-four BF16 DFlash and at most eight active requests. Only the stage refresh threshold differed. The server logs confirm zero versus 128 pages. The controller did not export a count of refreshed offers in the captured logs.
+
+| Metric | Disabled | Refresh from 128 pages |
+|---|---:|---:|
+| Cold total tokens/s/chip | 4,107.22 | 4,059.24 |
+| Cold P90 output tokens/s | 756.75 | 770.45 |
+| Repeat total tokens/s/chip | 5,320.90 | 5,317.71 |
+| Repeat output tokens/s/chip | 21.64 | 9.76 |
+| Repeat P90 output tokens/s | 325.93 | 409.61 |
+| Repeat mean TTFT, seconds | 26.48 | 31.19 |
+| Correct cold / 144 | 121 | 125 |
+| Correct repeat / 720 | 569 | 590 |
+| Capped / errors, all 144 | 1 / 0 | 0 / 0 |
+
+Both trials have 15,882,386 input tokens across the same 120 repeat prompts. Repeat wall times were 374.64 and 374.02 seconds. The control generated 64,862 tokens, including one 32,768-token capped response, versus 29,207 on the refresh arm. **P90 improved by 25.67% while total throughput moved by −0.06%.** Omitting the entire sixth wave on both sides gave 342.82 → 414.31 P90 (+20.85%), 4,890.20 → 4,580.45 total (−6.33%) and 10.12 → 8.23 generated (−18.67%). Among the 58 paired responses within 10% of the longer output, 42 were faster. The mean number of streams seen by a request while generating fell from 2.74 to 2.17, based on client intervals. With wave six omitted it fell from 2.27 to 1.91. These are diagnostics conditional on the completed work.
+
+Pre- and post-refresh host counters recorded 12 recall offers each. Pulls rose from 6 to 11, late offers fell from 6 to 1. The client cached fraction changed from 86.795% to 86.769%. The prefill host evicted 0.23M versus 0.52M tokens without a copy in the decode store. Mean PP forward occupancy was 36.6% versus 37.1%. This run leaves the size and origin of the speed gain uncertain.
+
+47 wrong fields became correct, 31 correct fields became wrong, and 5 of 6 missing fields became correct. 53 of 119 jointly answered responses agreed. The 95% paired document bootstrap interval for the score change is −0.28 to +6.11 percentage points. This does not establish output equivalence or rule out an accuracy regression. Leave the option disabled by default. [Reproduction of paired results](repro/pp-handoff/static/compare_pp30.py) and [leave-one-wave-out sensitivity](repro/pp-handoff/static/paired_waves30.py) take the same two local static archives with `--chips 8`.
