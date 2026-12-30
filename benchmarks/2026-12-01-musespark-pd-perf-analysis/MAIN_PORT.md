@@ -21743,3 +21743,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 ### Dec 30 14:44 UTC • Same-host timing on the test cluster
 
 * Before dc30-bank12-1. Reviewed #3020 again at f76f47395f. Replaces the unsubmitted ex30-bank12-1 plan. The test cluster reports five unused 2x2x1 hosts. Exos has 64 chips allocated. Use a single four-chip test-cluster host for both versions and all seven shapes in the previous entry. Verified the rendered command, both attention files, same TPU7x image and no change in numerical flags. The candidate is 43c90397bb. A new check includes all scheduled and queued test work under the 64-chip budget, and refuses both names if already recorded. Also submitted s30-ds4-1 j-c59d1c0d-c709-48a5-868c to the static queue.
+
+### Dec 30 14:51 UTC • Live verification
+
+* Submitted dc30-bank12-1 j-db41078c-c10d-4efd-9cbd on test. Revision 43c90397bb. The first invocation rejected a malformed map argument before creating a job. Checked for duplicates and used the TPU JobSet role on the successful invocation.
+* s30-dl8-1 j-ad7d2123-3d4e-48ee-a750 archived and released, 740/864 correct with no missing or cut answers. Its earlier reference s30-dc8-1 scored 741/864. These were at different times. Observed aggregate throughput 6,815.30 to 6,544.71 per chip, P90 412.49 to 415.15 and output throughput −0.09%. No evidence of a speed improvement here. Both new seven-proposal runs completed their initial acceptance sample, awaiting independent raw scoring.
