@@ -31,6 +31,12 @@ class TestSampling(unittest.TestCase):
         self.assertEqual(counts, (2, 1, 1))
         self.assertEqual(times, dict(cycle=100, draft_step=14, scatter=3,
                                     target=64, accept=9, write=5, other=5))
+        corrected = [(t, d, name.replace("L947_", "L938_")) for t, d, name in events]
+        self.assertNotEqual(corrected, events)
+        self.assertEqual(measure(corrected, 150, 251, "step"), (counts, times))
+        unknown = [(t, d, name.replace("L947_", "L999_")) for t, d, name in events]
+        with self.assertRaises(ValueError):
+            measure(unknown, 150, 251, "step")
         combined = [(t, dt, n.replace("L947", "L964")) for t, dt, n in events]
         self.assertEqual(measure(combined, 150, 251, "block-step"), (counts, times))
         for route in ("standard", "step", "block"):
@@ -106,6 +112,12 @@ class TestSampling(unittest.TestCase):
             (210, 2, "spec_ops_L267_split55_fwd"),
         ]
         counts, times = measure(seq, 100, 211)
+        corrected = [(t, d, name.replace("L933_", "L924_")) for t, d, name in seq]
+        self.assertNotEqual(corrected, seq)
+        self.assertEqual(measure(corrected, 100, 211, "standard"), (counts, times))
+        unknown = [(t, d, name.replace("L933_", "L999_")) for t, d, name in seq]
+        with self.assertRaises(ValueError):
+            measure(unknown, 100, 211, "standard")
         self.assertEqual(counts, (2, 1, 1))
         self.assertEqual(times, dict(cycle=110, select=2, draft=10, sample=2,
                                      target=79, accept=8, write=5, other=4))

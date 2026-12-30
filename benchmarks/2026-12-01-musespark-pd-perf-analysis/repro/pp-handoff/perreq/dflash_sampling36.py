@@ -36,12 +36,14 @@ def acceptance(event, proposals, golden):
 # Program locations are specific to these revisions. The route must also
 # match the recorded flags. The block and standard counters come from the
 # same bit of arithmetic, so a passing ratio alone cannot select the route.
+# The RPA length fix shortened spec_ops by nine lines before the real
+# acceptance call. Use explicit pairs for the known locations only.
 _ROUTES = {
     "standard": (
-        "spec_ops_L267_", "unquant_", "dflash2_", "unquant_", "spec_ops_L933_", "dflash_L",
+        "spec_ops_L267_", "unquant_", "dflash2_", "unquant_", ("spec_ops_L933_", "spec_ops_L924_"), "dflash_L",
     ),
     "step": (
-        "dflash_draft_worker_L385_", "spec_ops_L97_", "unquant_", "spec_ops_L947_", "dflash_L",
+        "dflash_draft_worker_L385_", "spec_ops_L97_", "unquant_", ("spec_ops_L947_", "spec_ops_L938_"), "dflash_L",
     ),
     "block-step": (
         "dflash_draft_worker_L385_", "spec_ops_L97_", "unquant_", "spec_ops_L964_", "dflash_L",
@@ -153,6 +155,12 @@ def summarize(trace, window, route="standard"):
                if any(name.startswith(_ROUTES[route][-2]) for _, _, name in v)]
     if len(decoder) != 8:
         raise ValueError("Expected a single TP8 decode worker")
+    aliases = _ROUTES[route][-2]
+    if isinstance(aliases, tuple):
+        found = {prefix for row in decoder for _, _, label in row
+                 for prefix in aliases if label.startswith(prefix)}
+        if len(found) != 1:
+            raise ValueError("Ambiguous sampled verifier revision")
     counts, times = zip(*(measure(items, start, stop, route) for items in decoder))
     for col in zip(*counts):
         if max(col) - min(col) > 2:
