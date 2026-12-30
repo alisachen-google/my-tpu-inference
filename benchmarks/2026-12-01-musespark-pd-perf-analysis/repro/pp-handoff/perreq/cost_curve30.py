@@ -177,6 +177,7 @@ def draw(root, path, preview=None):
         REFERENCE: (8, -3, "CC80  ·  253.69"),
         "j-e4580164-fa3c-4703-a0d6": (4, -13, "334.10"),
         "j-e23d273d-7958-4a10-b1e7": (6, -15, "297.87"),
+        "j-971d4666-07b6-4e6b-a48a": (6, 5, "297.83"),
         "j-c3f05618-31d4-4d5b-a63c": (-8, 9, "397.00"),
         "j-853eb555-0e3a-46a7-8951": (-8, 7, "444.86"),
         "j-70a68afd-1219-49f5-886a": (-8, 5, "388.95"),
@@ -198,7 +199,7 @@ def draw(root, path, preview=None):
         ax.scatter(
             p,
             rate,
-            s=117 if focus else 75,
+            s=117 if focus else (40 if 297.8 <= p < 297.9 else 75),
             marker=mark,
             color=col,
             edgecolors="white",
