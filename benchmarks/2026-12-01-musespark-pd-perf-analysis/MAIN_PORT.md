@@ -21556,3 +21556,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * f29-pp80-8 j-746f5b14-1280-4f3b-9867 and f29-spep80-8 j-54b92f3e-7ab8-41f1-ac38 on 94cf4849a3 were submitted at 11:17. Both are running. s30-db8-1 j-e7d4b165-cb9b-4972-aa14 on d66e3aad82 is pending. Do not queue a second pending arm on that cluster.
 * ex30-ptier-1 j-776faeed-4b06-487e-a696 completed and was released after verifying all 96 finite output hashes, 12 traces and the receipt. For W13, changing the row tile from 320/80 to 384 with upstream tiers reduced four isolated medians in ms from 103.164 to 102.612, 311.817 to 311.419, 142.900 to 142.520 and 55.549 to 55.413. These sub-percent changes do not establish an end-to-end gain.
+
+### Dec 30 11:30 UTC • CC78, dual P90 readback
+
+* f29-pp78-3 j-a808cf8c-15ca-42d2-aa2a, 9,117/9,117 successful, 3,629.95 s, 31,406.35 total and 222.27 output tokens/s per active chip, 329.92 decode P90, 3.89 end-to-end P90, 25.48 s mean TTFT, 96.59% client hit. Checked both decoder roles and the P traces, all eight tracks each, 18,150 PP pairs with zero ordering and depth violations, 652,837 retained D cycles. Archived, verified and released the job. Both dashboards subscribe to the series, read back the job once. [Cost curve and fixed-cycle sensitivity](PP8_VR200_DEC30_ZH.md#cc78-的额外排队有没有换来吞吐), [24 points, 218,482 completions](PP8_P90_DEC30_ZH.md). The six VR200 records did not change.
+* s30-db8-1 entered Running. Submitted s30-dc8-1 j-d91003e0-fe34-4d34-b40b, the prechecked q8 standard verification static control on 94cf4849a3. No change to acceptance simulation or model weights.
