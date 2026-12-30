@@ -106,3 +106,15 @@ class Victim(unittest.TestCase):
         self.assertEqual(s["early_pages"], 8)
         self.assertEqual(s["incoming"], 48)
         self.assertEqual(s["overcommit"], 0)
+
+    def test_backlog_is_cleared_at_admission(self):
+        def arriving(t, start):
+            row, *rest = task(start, range(16))
+            return ((row[0], t * 1e6, *row[2:]), *rest)
+
+        work = [task(1, range(16)), arriving(4, 8), arriving(6, 9), arriving(12, 14)]
+        s = simulate(work, 16 * PAGE, 0, touch_delay=0, backlog_only=True)
+        self.assertEqual(s["early_checks"], 1)
+        self.assertEqual(s["early_hits"], 1)
+        self.assertEqual(s["early_pages"], 8)
+        self.assertEqual(s["incoming"], 40)
