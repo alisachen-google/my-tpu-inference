@@ -8,7 +8,7 @@ import math
 import numpy as np
 
 from satmodel30 import fit, holdout, saturated
-from stable30 import boundaries, programs, strength
+from stable30 import boundaries, exclude, programs, strength
 from target_mix import Turn
 
 
@@ -130,7 +130,32 @@ def test_fit():
         raise AssertionError("unsupported model accepted")
 
 
+def test_ambiguous_intervals():
+    rng = np.random.default_rng(29)
+    for n in (0, 1, 6, 25, 75):
+        start = rng.uniform(1, 30, size=n)
+        periods = list(zip(start, start + rng.uniform(0, 2, size=n)))
+        rows = np.zeros((500, 4))
+        rows[:, 0] = rng.uniform(0, 35, size=len(rows))
+        rows[:, 3] = rng.uniform(1, 15, size=len(rows))
+        for guard in (0, 10, 100):
+            valid = [
+                r
+                for r in rows
+                if not any(
+                    a <= r[0] + (r[3] + guard) / 1e3 and b >= r[0] - guard / 1e3
+                    for a, b in periods
+                )
+            ]
+            np.testing.assert_array_equal(
+                exclude(rows, periods, guard), np.array(valid).reshape((-1, 4))
+            )
+    rows = np.array([[1.0, 0, 0, 10], [2.0, 0, 0, 1], [10.0, 0, 0, 1]])
+    np.testing.assert_array_equal(exclude(rows, [(1.01, 2)], 0), rows[2:])
+
+
 if __name__ == "__main__":
+    test_ambiguous_intervals()
     test_boundaries()
     test_program_votes()
     test_fit()

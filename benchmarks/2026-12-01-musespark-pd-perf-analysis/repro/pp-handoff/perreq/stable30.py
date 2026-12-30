@@ -18,7 +18,7 @@ from target_mix import extract, p90
 from turn_eviction import routes
 
 
-def routed(name, events):
+def routed(name, events, omitted_intervals=None):
     profile = Path("perreq", name + ".jsonl")
     turns, omitted = extract(profile)
     meta = json.loads(Path("stall", name + ".digest.json").read_text())
@@ -36,12 +36,18 @@ def routed(name, events):
     for rows in groups.values():
         rows.sort(key=lambda t: t.start + t.ttft)
     missing = [t for t in turns.values() if not mapping.get(t.start)]
-    if any(t.rate > 0 for t in missing):
+    if omitted_intervals is not None:
+        # A room can be ambiguous if a drain truncated the correlation's
+        # assignment records. Omit its entire request on every worker.
+        omitted_intervals.extend(
+            (t.start - midnight, t.end - midnight) for t in missing
+        )
+    elif any(t.rate > 0 for t in missing):
         raise ValueError("Rated stream without unambiguous worker")
     print(
         "routed",
         sum(map(len, groups.values())),
-        "unrated omitted",
+        "ambiguous routes",
         len(missing),
         flush=True,
     )
@@ -188,14 +194,32 @@ def by_bin(rows, al, width):
             )
 
 
+def exclude(rows, intervals, guard_ms):
+    """Reject any target cycle touching an ambiguous request plus both guards."""
+    if not intervals:
+        return rows
+    bounds = np.asarray(intervals, dtype=float)
+    assert np.all(bounds[:, 1] >= bounds[:, 0]) and guard_ms >= 0
+    start, end = np.sort(bounds, axis=0).T
+    before = np.searchsorted(end, rows[:, 0] - guard_ms / 1e3, "left")
+    after = np.searchsorted(start, rows[:, 0] + (guard_ms + rows[:, 3]) / 1e3, "right")
+    assert np.all(before <= after)
+    return rows[before == after]
+
+
 def main(p):
-    groups, midnight = routed(p.name, p.events)
+    omitted_intervals = [] if p.exclude_ambiguous else None
+    groups, midnight = routed(p.name, p.events, omitted_intervals)
     kept = []
     for worker, rows in sorted(groups.items()):
         stub = p.name + (".decode" if not worker else f".decode{worker + 1}")
         arr = cycles(
             p.cache / stub, rows, midnight, p.guard_ms, p.log / (stub + ".dlogs")
         )
+        if omitted_intervals:
+            eligible = len(arr)
+            arr = exclude(arr, omitted_intervals, p.guard_ms)
+            print("cycles with only known routes", len(arr), "of", eligible)
         report(arr)
         kept.append(np.column_stack((np.full(len(arr), worker), arr)))
     stacked = np.concatenate(kept)
@@ -215,4 +239,9 @@ if __name__ == "__main__":
     ap.add_argument("--al", type=float, default=4.05)
     ap.add_argument("--width", type=int, default=131072)
     ap.add_argument("--save-local", type=Path)
+    ap.add_argument(
+        "--exclude-ambiguous",
+        action="store_true",
+        help="Omit cycles touching any unrouted request on all replicas.",
+    )
     main(ap.parse_args())
