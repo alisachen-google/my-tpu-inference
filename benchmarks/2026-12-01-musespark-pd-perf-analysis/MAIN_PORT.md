@@ -21565,3 +21565,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 ### Dec 30 11:32 UTC • W2 geometry check
 
 * Before ex30-ppw2t, ex30-pw2t-1, 4 chips, Exos. Checked #3020 f76f47395f and the 73f1042397 diagnostic on the retained PP base. Rendered and inspected. Compare the current 320/80 for both projections, 384-tier W13 with unchanged W2, then W2 320/64 or 288/96 on the same W13. Interleave 24 measured calls per case per option, verify every rank's hidden and KV hashes on the same seeded input, collect device traces. The microbenchmark does not change the serving stack. Count 60 running + 4 if still available.
+
+### Dec 30 11:34 UTC • W2 and acceptance controls
+
+* Exos accepted ex30-pw2t-1 j-9ff26e94-71b3-44f5-96ee on 73f1042397 at 60 + 4 chips and ex30-ac8x-1 j-44196c8c-064f-49f2-88cc on 94cf4849a3 at 56 + 8 after ex30-afdx-1 completed. The q8 control uses standard verification.
+* The first #76 counters for ex30-afdx-1 give (154,331 − 50,242 − 80) / 50,242 + 1 = 3.0702. All 80 completed. Hold any speed attribution until the control and trace are available. Checked InferenceX e7a22bfe79ca against 675a508520e5. Only the power reporting code, tests and a repository guidance file changed. The draft precision and acceptance rules were unchanged.
