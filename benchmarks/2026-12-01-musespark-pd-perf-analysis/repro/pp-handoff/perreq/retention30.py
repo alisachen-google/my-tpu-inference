@@ -5,12 +5,29 @@ time alone establishes KV identity, eviction or causality.
 """
 
 import argparse
+import json
 from collections import defaultdict
 from statistics import mean
 
 import numpy as np
 
 from paired_recency import band, history
+
+
+def incomplete_sources(path):
+    """Find sources with incomplete, non-cancelled profiling records."""
+    bad = set()
+    with open(path) as lines:
+        for line in lines:
+            rec = json.loads(line)
+            meta = rec["metadata"]
+            if meta["benchmark_phase"] != "profiling" or meta.get("was_cancelled"):
+                continue
+            metrics = rec.get("metrics") or {}
+            required = ("input_sequence_length", "output_sequence_length", "time_to_first_token")
+            if any(not (metrics.get(key) or {}).get("value") for key in required):
+                bad.add(meta["source_trace_id"])
+    return bad
 
 
 def groups(left, right, lag=120, tolerance=5, common=False):
@@ -73,5 +90,10 @@ if __name__ == "__main__":
     parser.add_argument("--common", action="store_true", help="Only fully contained pairs")
     args = parser.parse_args()
     g = groups(args.left, args.right, args.lag, args.tolerance, args.common)
+    excluded = incomplete_sources(args.left) | incomplete_sources(args.right)
+    print("sources with incomplete turns", len(excluded))
     for tag, items in sorted(g.items()):
         print(tag, report(items))
+        kept = [x for x in items if x[0] not in excluded]
+        if excluded and kept:
+            print(tag, "clean sources only", report(kept))

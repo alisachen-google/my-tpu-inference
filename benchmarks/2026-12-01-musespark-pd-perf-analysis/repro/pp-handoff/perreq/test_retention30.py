@@ -1,8 +1,10 @@
+import io
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from retention30 import groups, report
+from retention30 import groups, incomplete_sources, report
 
 
 class TestRetention(unittest.TestCase):
@@ -34,3 +36,25 @@ class TestRetention(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "do not overlap"):
                 groups("a", "b", common=True)
+
+    def test_incomplete_source(self):
+        def sample(tag, phase, cancelled=False, output=0):
+            return json.dumps({
+                "metadata": {
+                    "source_trace_id": tag, "benchmark_phase": phase,
+                    "was_cancelled": cancelled,
+                },
+                "metrics": {
+                    "input_sequence_length": {"value": 1025},
+                    "output_sequence_length": {"value": output},
+                    "time_to_first_token": {"value": 15},
+                },
+            })
+
+        lines = [
+            sample("a", "warmup"), sample("b", "profiling", True),
+            sample("c", "profiling", output=4), sample("d", "profiling"),
+            sample("d", "profiling", output=7),
+        ]
+        with patch("builtins.open", return_value=io.StringIO("\n".join(lines))):
+            self.assertEqual(incomplete_sources("records"), {"d"})
