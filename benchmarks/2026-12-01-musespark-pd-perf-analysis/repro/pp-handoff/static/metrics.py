@@ -51,7 +51,8 @@ def validate(data, scope=counts):
             raise ValueError("wall time mismatch "+k)
 
 
-def metrics(data, scope):
+def metrics(data, scope, *, chips=8):
+    assert chips in (8,12,16)
     validate(data,scope)
     rows=[r for k in scope for r in data[k]['rows'].values()]
     seconds=sum(data[k]["end"]["seconds"] for k in scope)
@@ -62,8 +63,8 @@ def metrics(data, scope):
     isl=sum(r["isl"] for r in rows)
     osl=sum(r["osl"] for r in rows)
     return dict(n=len(rows),seconds=round(seconds,4),errors=0,
-                rps=round(len(rows)/seconds,4),tpc=round((isl+osl)/8/seconds,2),
-                opc=round(osl/8/seconds,2),isl=isl,osl=osl,
+                rps=round(len(rows)/seconds,4),tpc=round((isl+osl)/chips/seconds,2),
+                opc=round(osl/chips/seconds,2),isl=isl,osl=osl,
                 hit_pct=round(100*sum(r["cached"] for r in rows)/isl,3) if all(r["cached"] is not None for r in rows) else None,
                 mean_ttft=round(stats.fmean(ttft),4),p90_ttft=round(stats.quantiles(ttft,n=10,method="inclusive")[8],4),
                 valid=len(rates),p90=round(stats.quantiles(rates,n=10,method="inclusive")[0],2) if len(rates)>1 else None,
@@ -72,8 +73,8 @@ def metrics(data, scope):
                 legacy_right=legacy["R"],legacy_wrong=legacy["W"],legacy_missing=legacy["M"])
 
 
-def compare(a,b,scope):
-    am, bm = metrics(a,scope),metrics(b,scope)
+def compare(a,b,scope, *,chips=8):
+    am, bm = metrics(a,scope,chips=chips),metrics(b,scope,chips=chips)
     paired=collections.Counter()
     delta=collections.Counter()
     for k in scope:
@@ -99,6 +100,11 @@ def compare(a,b,scope):
     changes=sorted(100*sum(draws.choices(vals,k=len(vals)))/am['total'] for _ in range(3000))
     gains={k:round(100*(bm[k]/am[k]-1),3) if am[k] and bm[k] else None
            for k in ['rps','tpc','opc','p90','mean_ttft','p90_ttft']}
+    def elapsed(d):
+        return sum(d[k]["end"]["seconds"] for k in scope)
+    for k,field in [("tpc",lambda z:z["isl"]+z["osl"]),("opc",lambda z:z["osl"])]:
+        if field(am):
+            gains[k]=round(100*(field(bm)*elapsed(a)/(field(am)*elapsed(b))-1),3)
     return dict(before=am,after=bm,percent_change=gains,matched=dict(paired),
                 accuracy_change_pp=round(100*sum(vals)/am["total"],3),
                 paired_bootstrap_95_pp=[round(changes[i],3) for i in (75,2924)])
