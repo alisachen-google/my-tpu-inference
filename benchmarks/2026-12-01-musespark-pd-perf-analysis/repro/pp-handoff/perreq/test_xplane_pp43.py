@@ -47,6 +47,14 @@ class PPTraceTest(unittest.TestCase):
         self.assertEqual(r["median_us"]["stage"], 30)
         self.assertEqual(r["median_us"]["other_dot"], 5)
 
+    def test_pp_stage_variants(self):
+        for name in ("tile35", "qtail44", "vlane46", "qguard47"):
+            with self.subTest(name=name):
+                xs = make_space()
+                for plane in xs.planes:
+                    plane.event_metadata[0].name = f"{name}_L54_split9_fwd(123)"
+                self.assertEqual(extract(xs, layers=1)["median_us"]["stage"], 30)
+
     def test_fused(self):
         r = extract(make_space(False), layers=1)
         self.assertEqual(r["standalone_calls"], 0)
