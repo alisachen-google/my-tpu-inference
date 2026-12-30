@@ -72,7 +72,12 @@ def events(folder):
                 if ev == "host_evict":
                     lost[m["sid"], int(m["before"])].append(m)
                 if ev == "recall_decision" and m["decision"] == "pull":
-                    pulls.append((stamp, int(m["pages"]), int(m["inflight_pages"])))
+                    # SP+EP records the starting page without the PP budget.
+                    # Preserve the recall and mark its in-flight count unknown.
+                    inflight = m.get("inflight_pages")
+                    pulls.append(
+                        (stamp, int(m["pages"]), None if inflight is None else int(inflight))
+                    )
                 if "room" in m:
                     r = room[str(m["room"])]
                     m["time"] = stamp
