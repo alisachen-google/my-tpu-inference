@@ -21442,3 +21442,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 ### Dec 30 09:28 UTC • global attention block test
 
 * Before ex30-rpa35-1, use four free Exos chips on 7d625e9483. Reviewed #3020 at f76f47395f. Retain the deployed PP 3adf07f62c attention program, including its score tile and masks. Vary only the global attention KV block length between 1,024, 2,048 and 4,096. Sliding attention stays at 512 by 1,024. Time the three arms in rotated order, 24 steps each after three warmups, two layers with one global. Seed identical nonzero inputs and compare every final KV and hidden tensor across arms on all eight ranks. Include maximum and relative hidden errors. Shapes 1,024 after 150k and 300k, 2,048 across two after 32,768 each. Collect device traces for the first shape. Check for drift due to changes in reduction order. These synthetic data do not enter dashboards.
+
+### Dec 30 09:30 UTC • PP and reference measurements
+
+* Submitted ex30-rpa35-1 j-e30caed5-e05b-4c32-9181 at 52 + 4 chips on Exos. Same authenticated 7d625e9483 tree as the PP baseline and a verified command manifest.
+* Confirmed all six published VR200 measurements against the dashboard again at 09:28 UTC. The updated analysis has 56 PP entries and 23 eligible duration/error observations at P90 250–450. The closest PP point is still 6.71% below the interpolated cost curve per active chip. The cap-seven trial is 18.56% below. Its 20% draft duration reduction in the fixed-stream sensitivity analysis moves P90 from 251.22 to 255.46. Keep the original cap when pursuing throughput.
