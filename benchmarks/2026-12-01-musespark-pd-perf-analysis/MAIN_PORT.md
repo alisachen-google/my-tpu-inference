@@ -21638,3 +21638,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 ### Dec 30 12:39 UTC • Isolated replay receipts
 
 * Submitted ex30-pgr3-1 j-feae62c7-2dec-42d1-b333 on 6d5407e0d3 for the bounded gather check. ex30-gctrl-1 j-d8fdda35-5183-4b7a-9ae1 is the independent static baseline on fefe1f2755. Both Running, four and eight chips respectively. No candidate static until the shape transition passes.
+
+### Dec 30 12:45 UTC • Admission budget and gather transition
+
+* West8 f29-pp66-4 and f29-pp66-5 ran concurrently. 9,039 and 8,523 successful requests, zero dropped errors. Confirmed every rank and ordering check, matched the full server logs to the PJRT events inside the timed window, released the two jobs and read each back once on both dashboards. At 12 serving chips out of 16 the results are 32,524.01 / 336.71 versus 30,737.92 / 346.94 (total tokens/s/chip and P90, respectively). The fourth-row token limit trades throughput for interaction speed. It does not speed up the matched kernels.
+* s30-df4-1 collected and released with 127/144 cold and 620/720 repeat fields correct on the stochastic stress set. Saved the complete trace and per-phase breakdown. Compare after the control completes.
+* Before ex30-gdm2-1. The previous failing 8,192 to 4,096 transition now passed 32 records, all eight ranks, two methods, finite with equal outputs and KV hashes. Continue checking the other six shapes. Isolate the changed gather in a static test while holding any serving decision. Rechecked upstream #3020 at f76f47395f and the retained 3adf07f62c parent. Validated both gather deltas, rendered the 6d5407e0d3 candidate and matched all 284 normalized fields against ex30-gctrl-1 except the two compile cache keys. 48 Exos chips active before adding eight.
