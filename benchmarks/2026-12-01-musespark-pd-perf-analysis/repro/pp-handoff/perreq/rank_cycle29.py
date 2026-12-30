@@ -135,6 +135,19 @@ def features(stub, include_spec=False):
     raw = orjson.loads(Path(pref + ".avg29").read_bytes())
     stamps = z[i]
     assert np.all(np.diff(stamps) >= 0)
+    # Compile order changes target ids. Infer a per-worker offset only
+    # when every stable, populated observation supports the same value.
+    offset = 1
+    if not agg:
+        offsets = {
+            split - 2 * round(run)
+            for sec, run, nt, unique, split, purity, num, *_ in raw
+            if 1 <= round(run) <= 12 and nt > 0 and unique == purity == 1 and num >= 30
+        }
+        if offsets == {0}:
+            offset = 0
+        elif offsets != {1}:
+            raise ValueError(f"{stub}: inconsistent target program offsets {offsets}")
     seconds = []
     for sec, run, nt, unique, split, purity, num, has_prefill, *rest in raw:
         bs = round(run)
@@ -143,7 +156,7 @@ def features(stub, include_spec=False):
             and nt > 0
             and unique == purity == 1
             and num >= 30
-            and split == (bs + 1 if agg else 2 * bs + 1)
+            and split == (bs + 1 if agg else 2 * bs + offset)
         ):
             continue
         lo, hi = np.searchsorted(stamps, [sec, sec + 1])
