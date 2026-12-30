@@ -128,3 +128,32 @@ VR 的 D 端 trtllm_prompt_cached_tokens 和逐步复用率均为零，D 仍从 
 
 - [聚合脚本](repro/pp-handoff/perreq/cache_bubble30.py) 在私有实验目录运行。feed 目录由 [feed30](repro/pp-handoff/perreq/feed30.py) 生成。West8 加上 --west-logs 参数指向完整服务日志。缓存读取与重新扫描须产出相同 CSV。原始 prompts、日志和逐请求标识不上传。
 - [流水线阶段](repro/pp-handoff/perreq/stagewait.py)、[稳态周期](repro/pp-handoff/perreq/stable30.py)、[慢流回放](repro/pp-handoff/perreq/phase_tail30.py) 各自独立。D 缓存跳传来自 Raiden pool_transfer.py 对 prefix_len 的处理。分钟页数来自 landing_log.py。D 备份命中来自 [offaudit](repro/pp-handoff/perreq/offaudit.py)。
+
+## 646,912 个 token 是怎样算出来的
+
+[这次 PP8 运行](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-d7a045e8-7376-47a0-9491)在 12 月 29 日 05:03:35 UTC 的 PP0 记录了一次长度为 646,912 的写入提议。当时每页 256 个 token，等于 2,527 页。05:03:37 有相同长度的 `push_stale`，原因为 `leaf_evicted`。测量区间内该长度仅出现这两条写入事件。随后复用时 D 只报出 143 页，共 36,608 个 token。不能把提议长度当成已写入量，更不能直接当成节省的计算量。
+
+1. P 首先检查完整注意力的缓存树路径、末端的滑窗 KV 是否都在主机内存。[路径长度](https://github.com/alisachen-google/sglang-torchtpu/blob/4bdc541b185b468423eacaf031a982f497d79c9f/sglang_tpu/disaggregation/decode_dram_offload/radix_host_ops.py#L92-L99)由沿途各节点存储的原始 token 个数相加得到。[缺少滑窗](https://github.com/alisachen-google/sglang-torchtpu/blob/4bdc541b185b468423eacaf031a982f497d79c9f/sglang_tpu/disaggregation/decode_dram_offload/stage_prefill_ops.py#L857-L879)时可以退到能恢复的祖先节点。
+2. [候选选择](https://github.com/alisachen-google/sglang-torchtpu/blob/4bdc541b185b468423eacaf031a982f497d79c9f/sglang_tpu/disaggregation/decode_dram_offload/stage_prefill_ops.py#L840-L849)每次最多检查 16 个临近驱逐的冷候选。[在途写入](https://github.com/alisachen-google/sglang-torchtpu/blob/4bdc541b185b468423eacaf031a982f497d79c9f/sglang_tpu/disaggregation/decode_dram_offload/stage_prefill_workers.py#L35-L39)最多 4 个。并发写入还受主机池锁定比例、已有备份和重叠路径限制。这些限制与请求本身的前缀长度是两件事。
+3. [提议](https://github.com/alisachen-google/sglang-torchtpu/blob/4bdc541b185b468423eacaf031a982f497d79c9f/sglang_tpu/disaggregation/decode_dram_offload/stage_prefill_ops.py#L914-L927)取候选长度。等各阶段同意后，[开始写前还会再查一遍](https://github.com/alisachen-google/sglang-torchtpu/blob/4bdc541b185b468423eacaf031a982f497d79c9f/sglang_tpu/disaggregation/decode_dram_offload/stage_prefill_ops.py#L1048-L1093)。这段时间内仍可能发生驱逐。只有 `push_done stored=1` 表示这次写入成功。D 可复用已有页面，实际传输量还需查看接收方日志。
+
+下表只统计各自测量区间的 PP0 事件。三份源文件在原运行 `b9836dfa27`、后续 `fefe1f2755` 和上述公开版本逐字节相同。这里检查跨配置适用性，没有拿不同时段的性能相减。每次都从启动事件的长度和页数反推每页 256 个 token。所有提议长度都是整页。
+
+| 运行 | 提议事件 | 不同长度数 | 中位 token | 最大 token | 646,912 对应的事件 |
+|---|---:|---:|---:|---:|---|
+| [ex29-ppa80-1](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-d7a045e8-7376-47a0-9491) | 651 | 344 | 97,280 | 735,744 | 提议、驱逐失效 |
+| [ex30-ppkc24-1](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c01f6e21-7008-4dea-b9d9) | 2,720 | 895 | 54,272 | 848,128 | 提议、启动、成功 |
+| [ex30-ppkp78-1](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e973c59b-46a1-4c1d-b016) | 2,609 | 874 | 48,896 | 848,128 | 提议、启动、成功 |
+| [ex30-ppkt84-1](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-62be0a8c-7236-4bef-9782) | 2,970 | 925 | 45,056 | 848,128 | 提议、启动、成功 |
+| [ex30-ppks84-1](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8468b37c-cebd-4f1b-8241) | 2,829 | 931 | 48,640 | 848,128 | 提议、启动、成功 |
+| [ex30-ppkx8-1](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e917c363-5108-4a7f-a4f5) | 2,151 | 809 | 57,088 | 848,128 | 提议、启动、成功 |
+| [ex30-ppkc16-1](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-2152f013-c773-48c7-b9c1) | 2,500 | 859 | 52,608 | 848,128 | 仅见提议 |
+| [ex30-ppkx16-1](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-65bfa064-9f89-4b7c-b547) | 2,501 | 862 | 51,968 | 848,128 | 提议、驱逐失效 |
+
+日志会省略连续重复的提议。提议事件数不等于请求数。相同长度可以来自不同请求。按长度筛选的事件不能证明跨运行的身份或因果关系。时间戳精确到秒，在窗口边缘可能漏计或多计一秒内的事件。本逻辑针对启用分阶段 DRAM 卸载的 PP，SP+EP 和 AGG 要单独检查。内核优化也有独立的适用条件，例如 #83 仅选择支持跳过填充且满足长度与槽位条件的 PP 注意力调用。
+
+[统计脚本](repro/pp-handoff/perreq/pp_push_lengths51.py)只输出汇总、可选指定长度的时间与事件类型。[合成测试](repro/pp-handoff/perreq/test_pp_push_lengths51.py)覆盖不同页大小、跨午夜、重复长度、其他阶段和异常记录。
+
+```bash
+python3 "$PERREQ/pp_push_lengths51.py" --length 646912 ex29-ppa80-1 ex30-ppkt84-1
+```

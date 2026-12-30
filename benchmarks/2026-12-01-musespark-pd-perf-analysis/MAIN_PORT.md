@@ -21938,3 +21938,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * [Draft 87](https://github.com/alisachen-google/sglang-torchtpu/pull/87) 817ddc0155 above 253ddfe5fb. Integrated 6621f48845 on 340f526d9d. Matched patch IDs. Both passed 449 tests and 425 subtests. One existing hardware warning. Ruff found the same 11 pre-existing diagnostics in both attention files and none in the test. The step still reads and writes the same number of pages. Check whether a burst after each pass over the probability slots helps or slows down the next step.
 * Before ex30-gr12-1 and ex30-gr21-1. Same seven cases as on12 and on21 on one Exos TP8 worker at a time. Compare 340f526d9d against 6621f48845 in both orders with 4098 table stride and 32 rows. Collect exact outputs from all ranks, 128 samples per case, device execution times and compile evidence of three refill groups. Cancel promotion on any numerical change. Both dry renders checked. PP unchanged on 3adf07f62c, upstream #3020 f76f47395f. No model service.
+
+### Dec 30 18:54 UTC • Count proposals separately from stored paths
+
+* Received ex30-gr12-1 j-9239872c-e3f0-4c8a-a96e. Running on four Exos chips, bringing the total with serving to 64.
+* [Eight request traces and code links](PP8_CACHE_BUBBLE_DEC30_ZH.md#646912-个-token-是怎样算出来的) cover 18,931 PP0 proposals. On j-d7a045e8-7376-47a0-9491 only the proposal and its stale length were seen for 646,912. On j-62be0a8c-7236-4bef-9782 the sequence for that size reached storage. Do not identify requests by size. The code for stage ops, workers and path length matched by Git blob across the two revisions and the public reference. The tool derives page size. Three host tests passed.
