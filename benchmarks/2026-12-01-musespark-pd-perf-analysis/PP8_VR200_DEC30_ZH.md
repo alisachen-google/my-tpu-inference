@@ -28,6 +28,20 @@ Exos 三组均用 fefe1f2755、PP8 1P2D、并发 70、每台 D 最多生成 4 �
 
 在 24 MiB 的[固定请求回放估算](repro/pp-handoff/perreq/draft_exposure42.py)中，假设目标模型耗时减少 5%，P90 约高 12.74，假设草稿耗时减少 5%，P90 约高 0.94。若把能暴露到请求路径上的草稿区间截到 1 毫秒，对应约高 5.68。这些数字均未重新调度，不可叠加，也不计入实测曲线。
 
+### 两到三条请求时，成对计算能覆盖多少步
+
+[短批次改动 #84](https://github.com/alisachen-google/sglang-torchtpu/pull/84#issuecomment-8227708062) 暂停。逐设备比较发现，受影响的 48 份随机权重输出都发生了变化。未改路径的 8 份完全一致。6 种受影响的形状中，5 种的目标模型设备时间变长。随机权重的输出差异不能用于估算真实模型的准确率降幅。
+
+即使解决了数值偏差，专用算术路径的机会也很少。验证宽度 8 时，窗口长 2,048，每块 512。把 8 个连续位置代入掩码，可以得到起点须至少为 2,048 且是 512 的整数倍。两条请求要在同一步都满足。每条活跃请求每步提交 1 至 8 个 token，连续 64 步首尾最多相差 504。两至三条固定请求的任意两对至少有一条共同请求，所以每个连续的 64 步窗口最多触发一次。即便完全省掉这些步的整个目标程序，也只能影响下表最后一列所示的时间。
+
+| 运行 | 稳定步 | 其中两至三条请求 | 连续片段 | 最多可触发步数 | 占全部稳定步的上限 | 占稳定步耗时的上限 |
+|---|---:|---:|---:|---:|---:|---:|
+| [Exos PP CC70 每次 24 MiB](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c01f6e21-7008-4dea-b9d9) | 427,445 | 39,951 | 787 | 1,115 | 0.261% | 0.239% |
+| [Exos PP CC70 每次 32 MiB](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-db0e37cf-89b7-4349-9a0f) | 194,682 | 26,153 | 499 | 715 | 0.367% | 0.356% |
+| [West8 PP CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-2e57e01e-02f5-4379-968e) | 214,956 | 32,061 | 599 | 864 | 0.402% | 0.378% |
+
+[覆盖上界脚本](repro/pp-handoff/perreq/swa_pair_bound46.py)读取 [stable30.py](repro/pp-handoff/perreq/stable30.py) 使用 `--exclude-ambiguous --guard-ms 100 --save-local` 保存的两台 D 合并数据。对设备程序、请求数、提示总长或 D 的变化及任何缺口都切段。假定各段内推断的请求集合持续活跃且没有撤回或重放。每段在至少相隔 64 步的约束下挑选耗时总和最大的目标程序。24 MiB 组的上限为 10.56 / 4,424.95 个解码机秒。[最初报告](https://github.com/alisachen-google/sglang-torchtpu/pull/84#issuecomment-8227234986) 只覆盖 D1 的 17,721 / 215,248 步。这里的上限仅约束成对算术分支，预取和派发仍可影响每一个短步。各行是独立诊断，不能用作吞吐增益或真实分支命中计数。
+
 ### West8 单切片并发 66 的 PP 与 SP+EP
 
 [PP8](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-2e57e01e-02f5-4379-968e) 和 [SP+EP](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-92c6ca9a-ebb2-4eaf-a545) 使用相同版本 94cf4849a3，1P2D、每台 D 上限 4、7 个提议、原始 BF16 草稿权重、继承 E4M3 KV、模拟接受长度 4.05。共同 3,533.75 秒内，PP8 为 31,068 token/s/有效芯片和 P90 341.26，SP+EP 为 34,100 和 344.75，PP8 分别低 8.89% 和 1.01%。每台 D 平均活跃 3.17 和 3.38 条。去掉前后各 300 秒，PP8 仍低 6.51% 和 1.04%。这里相同的单切片均按 12 枚有效芯片，若计入全部 16 枚，两组吞吐都乘 0.75。
