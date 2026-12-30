@@ -101,7 +101,7 @@ python3 repro/pp-handoff/perreq/draft_kv36.py "$GOLD" "$CONTROL" "$CANDIDATE" --
 | 其他程序与间隔 | 90.82 | 75.72 |
 | 总计 | 10,752.88 | 10,659.81 |
 
-下一步可在保持原始 BF16 draft 的前提下，把候选得分还原到完整词表，继续调用原来的 top-p 验证。不能把过滤条件改成贪心或截断候选验收来节约时间。该改动若经开发验证，仍需上游收录后才能计入正式镜像。
+根据这一观察，可以在保持原始 BF16 draft 的前提下，把候选得分还原到完整词表，继续调用原来的 top-p 验证。不能把过滤条件改成贪心或截断候选验收来节约时间。该改动若经开发验证，仍需上游收录后才能计入正式镜像。
 
 ```bash
 python3 repro/pp-handoff/perreq/dflash_sampling36.py "$SCORES" "$WINDOWS" "$TRACE" --proposals 3
@@ -128,3 +128,32 @@ python3 repro/pp-handoff/perreq/dflash_sampling36.py "$SCORES" "$WINDOWS" "$TRAC
 **两组均满足接受长度区间。** 时间是 8 条执行轨道上主要程序组合的均值。继承 FP8 时每步少 82.05 µs，约 0.79%。其中主模型少 53.99 µs，draft 前向和 KV 写入合计少 12.06 µs。两次随机采样输出长度不同，单轮数据不足以把整步变化归因于 KV 或推断 AgentX 性能。复算时将上面的参数换成 `--proposals 7`。
 
 [#76](https://github.com/alisachen-google/sglang-torchtpu/pull/76) 保持标准校验并复用融合 draft 前向。[#77](https://github.com/alisachen-google/sglang-torchtpu/pull/77) 单独验证块校验能否在真实 top-p 下增加接受长度。两者独立基于 `94cf4849a3`，不变更权重精度。正式提交仍需指定未修改镜像与同一服务的完整准确率验证。
+
+## 在 top-p 下融合 BF16 草稿步骤
+
+[PR #76 与完整记录](https://github.com/alisachen-google/sglang-torchtpu/pull/76#issuecomment-8219738426) 将候选分数散射回完整词表。它保留原始 BF16 草稿权重，沿用目标模型的 FP8 KV 和原有 top-p 验证。两次服务运行都使用 Exos 的 8 芯片、1P1D、宽度 4、解码上限 6、并发 64，实际采样，提示渲染摘要完全相同。两次测量的时间窗口不同。
+
+| 观测量 | [原版本](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5538376-6b88-4d68-8830) | [融合步骤](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-12e1d284-173f-4540-bdf9) |
+|---|---:|---:|
+| 成功请求 | 80/80 | 80/80 |
+| 验证次数 | 50,401 | 50,242 |
+| 含额外 token 的接受长度 | 3.0666 | 3.0702 |
+| 相对标准 3.06 | 1.0022 | 1.0033 |
+| 每个核上占比最高的完整程序组合出现次数 | 8,122 | 8,019 |
+| 选行、草稿、采样与候选准备，µs | 1,177.80 | 737.05 |
+| 目标模型前向，µs | 8,665.89 | 8,629.38 |
+| 过滤与验证，µs | 592.68 | 592.42 |
+| 草稿 KV 写入，µs | 169.00 | 150.88 |
+| 其余程序与间隔，µs | 70.17 | 18.82 |
+| 周期合计，µs | 10,675.54 | 10,128.56 |
+| 生成 token 数 | 154,642 | 154,331 |
+| 含客户端启动和最终计数采集的总秒数 | 121.1325 | 114.7348 |
+| 该区间的全服务输出 token/s | 1,276.64 | 1,345.11 |
+
+**平均周期缩短 5.12%，其中草稿准备减少了 440.75 µs，解释了总差值的 80.58%。** 融合后草稿程序为 713.39 µs，散射为 23.66 µs。目标程序时间也有小幅波动。输出速率按上述整个计时区间估算增加 5.36%。这组数据使用真实采样，不能外推到模拟接受长度的 AgentX，接受长度通过也不保证逐题精度。
+
+复算时为新程序指定实际解码配置。D 的验证器开关、草稿权重和 KV 精度必须与轨迹匹配。
+
+```bash
+python3 repro/pp-handoff/perreq/dflash_sampling36.py "$SCORES" "$WINDOWS" "$TRACE" --proposals 3 --route step --decode-config "$DECODE_CONFIG"
+```
