@@ -21,6 +21,35 @@ from target_mix import extract, p90
 from turn_eviction import routes
 
 
+def named_decoders(choices):
+    """Map two-host slices in role order, keeping 0-0 for prefill.
+
+    Named endpoints are sufficient when the trace lacks room annotations.
+    Only accept one run, contiguous served positions and a single URL per D.
+    """
+    from urllib.parse import urlsplit
+
+    mapping = {}
+    jobs = set()
+    for decision in choices:
+        u = urlsplit(decision)
+        match = re.fullmatch(
+            r"([a-z0-9-]+)-sglang-server-(\d+)-([01])\.\1", u.hostname or ""
+        )
+        if not (match and u.scheme in {"http", "https"} and u.port and not u.username):
+            raise ValueError("Expected an unambiguous two-host decoder endpoint")
+        jobs.add(match[1])
+        worker = 2 * int(match[2]) + int(match[3]) - 1
+        mapping[decision] = worker
+    if (
+        len(jobs) != 1
+        or len(mapping) not in (1, 2, 3)
+        or set(mapping.values()) != set(range(len(mapping)))
+    ):
+        raise ValueError("Incomplete, mixed or duplicate decoder set")
+    return mapping
+
+
 def route_index(folder):
     d_by_room = defaultdict(set)
     for path in folder.glob("*-decode-*-*.part"):
@@ -35,16 +64,26 @@ def route_index(folder):
                     d_by_room[key].add(role)
     dec = {}
     counts = Counter()
+    selected = Counter()
     with (folder / "router.log").open(errors="replace") as f:
         for line in f:
             if '"pool":"decode"' in line and '{"room"' in line:
                 ev = json.JSONDecoder().raw_decode(line[line.index('{"room"') :])[0]
+                selected[ev["decision"]] += 1
                 location = d_by_room.get(str(ev["room"]))
                 if location:
                     (d,) = location
                     assert dec.setdefault(ev["decision"], d) == d
                     counts[d] += 1
-    assert dec and min(counts.values()) >= 100
+    if not d_by_room:
+        dec = named_decoders(selected)
+        assert min(selected.values()) >= 100
+        print(
+            "decoder endpoints by role",
+            sorted((dec[k], v) for k, v in selected.items()),
+        )
+        return dec
+    assert set(dec) == set(selected) and min(counts.values()) >= 100
     assert set(dec.values()) == set(range(len(dec)))
     print("matched route to store offers by D", sorted(counts.items()))
     return dec

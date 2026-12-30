@@ -57,6 +57,33 @@ def test_reference_intervals():
             assert counts[k] == np.sum((cuts[:, 0] >= x) & (cuts[:, 0] < y))
 
 
+def test_named_decoders():
+    from phase_tail30 import named_decoders
+
+    names = [
+        f"http://example-sglang-server-{v}.example:30000" for v in ("0-1", "1-0", "1-1")
+    ]
+    for count in (1, 2, 3):
+        assert named_decoders(reversed(names[:count])) == {
+            n: i for i, n in enumerate(names[:count])
+        }
+    for invalid in [
+        [],
+        names[1:],
+        [names[0], names[1].replace("example", "other")],
+        [names[0], names[0].replace("30000", "30001")],
+        [names[0].replace("0-1", "0-0")],
+        [names[0].replace(".example", ".other")],
+        ["http://[::1]:30000"],
+    ]:
+        try:
+            named_decoders(invalid)
+        except ValueError:
+            continue
+        raise AssertionError("invalid worker set accepted")
+
+
 if __name__ == "__main__":
     test_reference_intervals()
     print("249 cases passed")
+    test_named_decoders()
