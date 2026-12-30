@@ -1,0 +1,76 @@
+# Muse PP8 P/D 的 DFlash2 精度与性能验证
+
+**当前选择是原始 BF16 draft 权重和计算，draft KV 沿用目标模型的 FP8 E4M3。** 这个存储选项符合 [InferenceX 的 draft KV 条款](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/CONTRIBUTING.md#draft-model-precision)。现有证据支持把它作为对照候选，尚不足以把本地改动用于正式提交。当前实测没有显示它能稳定提升整步速度。保留 BF16 KV 作为实测对照。
+
+[布局兼容性 PR 与实测](https://github.com/alisachen-google/sglang-torchtpu/pull/49#issuecomment-8217418406) · [PP8 成本曲线](PP8_VR200_DEC30_ZH.md) · [优化验证索引](PP8_PR_EVIDENCE.md)
+
+## 使用范围
+
+- 采用 [RadixArk 原始 DFlash2](https://huggingface.co/RadixArk/Muse-Spark-Open-DFlash2/blob/46c90f412549c472941a68382d91a99e5e6372a0/config.json)。实测权重文件与发布版本 SHA-256 一致，4,887,479,552 个参数均为 BF16。关闭 draft 权重量化与另行融合的 FP8 DFlash2 程序。目标模型的 KV 参数为 `--kv-cache-dtype fp8_e4m3`，省略 draft KV 和 draft 量化参数。在测试版本的 Pallas 路径上，未指定 draft KV 时继承目标设置。两端启动记录和分配日志均已核对。
+- [Muse DFlash2 的两条参考配置](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/golden_al_distribution/identities.yaml#L326-L350) 均记录默认 draft 精度、默认 draft KV 和显式 FP8 目标 KV。基线显式指定 BF16 draft KV，仅用于真实接受长度的对照。以参考接受长度驱动吞吐测试时，不能直接把这组显式覆盖当成默认配置。参考值还要与实际的采样方法、验证方法、拓扑、是否自适应相符。
+- [提交检查表](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/docs/PR_REVIEW_CHECKLIST.md#L64-L76) 要求服务栈使用指定镜像内的代码。本次使用本地集成版本，单头页面布局依赖 #49。候选词投影共用目标模型输出头，需对照指定镜像的默认加载行为核验。当前缺少已确认的 TPU 基线镜像及不带补丁的部署证明。不得把开发环境用的布局选择变量当成正式提交所需的参数。
+- [AgentX 的接受长度验证](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/evals/EVALS.md#speculative-acceptance-gate) 需要在同一评测作业、同一服务器上先跑真实接受长度，随后执行评测。这里分开跑是为了快速筛选。还需在获得授权后完成 [GPQA Diamond](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/evals/EVALS.md#agentic-gpqa-diamond) 的 198 题两轮共 396 次请求，与 GSM8K 在同一次 lm-eval 中复验。两个门槛分别为 80% 和 90%。本页的单项结果不作为正式 SA 成绩。
+
+## 同配置 GSM8K
+
+同一集群、同一集成版本 `94cf4849a3`、1P1D、8 芯片，PP8 预填充、TP8 解码，24 并发，最多 6 个解码请求，验证宽度 4，3 个提议 token。开启 DRAM 卸载、页面检查和真实接受。五样本提示，温度 0，最多生成 16,384 个 token。两组全部请求输入摘要、每题输入长度一致，无错误、无重试。成功尝试参与计分，较早被替换的容器没有发送评测请求。
+
+| 指标 | [BF16 KV](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-f76d6890-7a1e-4545-b98b) | [继承 FP8 KV](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-355a058d-c9cf-41ce-8125) |
+|---|---:|---:|
+| 严格匹配 | 1,292 / 1,319 | 1,290 / 1,319 |
+| 正确率 | 97.95% | 97.80% |
+| 触及长度上限 | 29 | 20 |
+| 若长度截断一律算错 | 1,263 / 1,319 | 1,270 / 1,319 |
+| 生成 token | 1,356,836 | 1,211,017 |
+| 验证调用 | 388,335 | 351,642 |
+| 实际平均接受长度 | 3.4906 | 3.4401 |
+| 墙钟秒数 | 631.19 | 583.54 |
+| 输出 token/s，全组 | 2,149.65 | 2,075.28 |
+
+严格匹配使用 [固定版本 lm-eval](https://github.com/EleutherAI/lm-evaluation-harness/tree/b315ef3b05176acc9732bb7fdec116abe1ecc476) 与 InferenceX 的请求及适配器。私有归档只保留末次严格匹配字段和摘要。在本地重放该字段进行严格评分，不报告宽松评分。4 题从对变错，2 题从错变对。以题为单位重采样 10 万次，正确率差 −0.152 个百分点，95% 区间 [−0.531, +0.227]。没有证明等价，也没有复现逐字一致的输出。
+
+实际平均接受长度取计数差值，公式为（生成 token 数 − 完成请求数）÷ 验证调用数。FP8 KV 的接受长度下降 1.45%，输出量也少了 10.75%，单看整组用时会高估收益。这里的接受长度来自数学题，不能代替下文的编码题验收。
+
+## Perfetto 和 PJRT
+
+对齐每台解码器 8 路设备轨迹。以主模型启动到下一次主模型启动为一步，使用最后到达的设备时间，保留相邻两步的 draft 与主模型程序都相同且周期低于 50 ms 的样本。两边最常见的主模型程序号都是 13。数字仅在本次构建中有意义。
+
+| 最常用程序 | BF16 KV | 继承 FP8 KV | 差值 |
+|---|---:|---:|---:|
+| 步数 | 61,403 | 55,761 | |
+| 主模型，ms | 8.3155 | 8.3563 | +40.8 μs |
+| draft，ms | 0.7478 | 0.7239 | −23.9 μs |
+| 其余间隔与提交，ms | 0.1868 | 0.1925 | +5.7 μs |
+| 整步，ms | 9.2500 | 9.2726 | +22.6 μs |
+
+把筛选上限改为 25 或 100 ms，整步差值仍约 23 μs。计时含同步，设备和请求长度分布也会影响主模型时间。不能将 +40.8 μs 归因于 draft KV。即使其余时间完全不变，单靠这 23.9 μs 的节省也只够把整步缩短约 0.26%。
+
+TP8 下每个 rank 只有一个 draft KV 头。FP8 需要按字补齐，#49 的生产端也按目的 rank 排列。每层每个 token，P 仍为 4,096 B，单个 D rank 仍为 512 B。D 上滑窗池 411,648 个 token，两组 K 和 V 每项各 0.49 GB。P 的末级 167,936 个 token，两组 K 和 V 每项各 1.60 GB。在这个布局上，缩小标量位宽没有减少实际分配，也没有把每页搬运字节数减半。
+
+## 静态长上下文
+
+[BF16 KV 作业](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-262b2be3-b118-42e0-8d8f) 与 [FP8 KV 作业](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-123bb27c-4893-4f02-9957) 各 144 个计分请求，冷启动 24 个，重复访问 120 个。下表仅列重复访问。两组命中率均为 86.795%，输入都是 15,882,386 token。
+
+| 指标 | BF16 KV | 继承 FP8 KV |
+|---|---:|---:|
+| 每芯片总 token/s | 5,383.08 | 5,149.45 |
+| 每芯片输出 token/s | 21.49 | 9.88 |
+| P90 交互速度，token/s | 312.49 | 490.86 |
+| 平均 TTFT，秒 | 29.36 | 32.07 |
+| 正确字段 | 572 / 720 | 576 / 720 |
+| 输出 token | 63,662 | 30,545 |
+| 流内平均并发数，含当前流 | 2.61 | 1.69 |
+
+BF16 的一条请求生成到 32,768 上限。剔除双方对应的整个第二轮后，吞吐仍从 4,890.76 降至 4,321.45，P90 从 330.20 升至 636.20，正确字段从 460/576 到 458/576。重复访问时间窗只重叠约 86 秒，流内并发也不同。这里的 P90 变化不能外推为 AgentX 服务加速。没有将这些诊断点加入吞吐看板。
+
+## 复核方法
+
+[配对统计与解码时间分解](repro/pp-handoff/perreq/draft_kv36.py) 和 [单测](repro/pp-handoff/perreq/test_draft_kv36.py) 只输出汇总值。使用前先按 [rank_landing](repro/pp-handoff/perreq/rank_landing.py) 和 [pjrt_submission29](repro/pp-handoff/perreq/pjrt_submission29.py) 生成与每个测量窗口一致的数组。静态测试用 [逐轮配对](repro/pp-handoff/static/paired_waves30.py) 再去掉命中长度上限的整轮对照。输入、回答、单题分数和原始轨迹均留在私有归档。
+
+```bash
+python3 repro/pp-handoff/perreq/draft_kv36.py "$GOLD" "$CONTROL" "$CANDIDATE" --profiles "$PROFILES"
+```
+
+## SPEED-Bench 的真实接受长度
+
+使用同一检查点和 80 个编码提示，核对官方摘要。流式请求，温度 1，top-p 0.95，最大 4,096 token，并发度 64。标准验证以 3 个提议 token 的 3.06 为参考，按官方四位小数比值与 0.95 至 1.05 的范围比较。不能选取更有利的验证方式替换基准。首轮两组均在客户端 tokenizer 初始化时失败，未产生有效计数。经离线请求校验后重新运行 [BF16 对照](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-ffd400b2-391d-4dc2-9121) 和 [继承 FP8 的候选](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7a98a378-44cb-4880-a2fb)。结果待核验。
