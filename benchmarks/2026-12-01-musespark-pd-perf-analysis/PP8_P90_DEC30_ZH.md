@@ -8,18 +8,23 @@
 
 ## 对照结果
 
-截至 2026 年 12 月 30 日 11:27 UTC，使用 [InferenceX 原始测量](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 中 12 月 19 日同一组 VR200 数据。用官方 [读取规则](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/artifacts.py#L92-L133) 和 [延迟计算程序](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/request_metrics.py#L96-L153) 对 24 个一小时 PP8 运行的 218,482 次成功请求复算。端到端 P90 与 CDK 记录的最大绝对差小于 0.00001。只做指标对照，各组时段与版本不同。
+截至 2026 年 12 月 30 日 12:50 UTC，使用 [InferenceX 原始测量](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 中 12 月 19 日同一组 VR200 数据。用官方 [读取规则](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/artifacts.py#L92-L133) 和 [延迟计算程序](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/request_metrics.py#L96-L153) 对 27 个一小时 PP8 运行的 247,129 次成功请求复算。端到端 P90 与 CDK 记录的最大绝对差小于 0.00001。只做指标对照，各组时段与版本不同。
 
 | 测量 | 解码 P90 | 端到端 P90 | 平均 TTFT 秒 | 总 token/s/参与芯片 |
 |---|---:|---:|---:|---:|
 | [原始 PP8，West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) | 253.69 | 8.57 | 11.78 | 37,111 |
 | [PP8，West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4ca4689d-ae00-402f-8248) | 250.39 | 10.09 | 10.44 | 38,340 |
 | [PP8，Exos CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8c7db1f6-5f8a-42c0-9ec6) | 250.37 | 8.87 | 11.68 | 36,048 |
+| [PP8，Exos CC80，继承 KV 精度](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e5d4814c-4074-4ab3-a20f) | 250.95 | 7.95 | 13.46 | 34,959 |
 | [PP8，West8 CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) | 334.10 | 5.98 | 15.41 | 32,248 |
+| [PP8，West8 CC66，无上限](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-78a3aea2-ff4b-4d0b-b1bf) | 336.71 | 6.09 | 15.39 | 32,524 |
+| [PP8，West8 CC66，限制第 4 条](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-188c5088-3c58-4e6e-bd98) | 346.94 | 5.25 | 16.94 | 30,738 |
 | [PP8，West8 CC78](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a808cf8c-15ca-42d2-aa2a) | 329.92 | 3.89 | 25.48 | 31,406 |
 | [单机 AGG，CC48](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-f3678411-667c-4393-a297) | 156.09 | 10.43 | 16.81 | 51,970 |
 | VR200，449971 | 271.00 | 30.94 | 3.09 | 137,176 |
 | VR200，449972 | 123.46 | 53.58 | 1.33 | 186,331 |
+
+West8 CC66 的两条同期记录只改变第 4 条请求进入解码批次时的上下文预算。上限设为 1,048,576 token 后，解码 P90 从 336.71 升到 346.94，端到端 P90 从 6.09 降到 5.25。端到端慢端请求的平均等待占比分别为 99.25% 和 99.36%。这个比例只针对按端到端速度排序最慢的一成请求。
 
 AGG 是独立诊断，有一条错误丢弃，并使用了不同的 draft 权重精度。它不进入 PP8 统计或合规候选。[成本说明](PP8_VR200_DEC30_ZH.md)列出参与和申请芯片两种口径。按该图的内部成本，直接对齐 449971 要达到解码 271.00、每有效 TPU 芯片 39,139 token/s。若关注 SA 端到端曲线，449972 在端到端速度和吞吐上都超过 449971，不能把后者当成该口径的前沿点。
 

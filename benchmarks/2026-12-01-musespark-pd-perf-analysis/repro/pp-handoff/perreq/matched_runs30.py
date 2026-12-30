@@ -3,6 +3,9 @@
 Use stable30 samples with --exclude-ambiguous. Match disjoint episodes, not
 individual steps. Routing, transfer pressure and hardware remain uncontrolled.
 Prompt lengths approximate KV lengths because generated tokens are omitted.
+By default require overlapping real time. For comparisons of different periods,
+--elapsed-time aligns each profile to its first request. Such a comparison is
+descriptive only. It cannot control for time of day or cluster conditions.
 """
 
 import argparse
@@ -117,20 +120,34 @@ def report(a, b, tag):
     )
 
 
+def boundaries(rows, elapsed):
+    """Keep absolute clock bounds until after matching a client to device time."""
+    start = [min(r.start for r in a) for a in rows]
+    stop = [max(r.end for r in a) for a in rows]
+    if elapsed:
+        span = min(t - s for s, t in zip(start, stop, strict=True))
+        bounds = [(s, s + span) for s in start]
+    else:
+        bounds = [(max(start), min(stop))] * len(rows)
+    if min(t - s for s, t in bounds) <= 600:
+        raise ValueError("Need more than 600 s within each aligned interval")
+    return bounds
+
+
 def main(p):
     rows = []
     for name in p.names:
         t, omitted = extract(Path("perreq", name + ".jsonl"))
         assert t and not omitted
         rows.append(list(t.values()))
-    lo = max(min(r.start for r in a) for a in rows)
-    hi = min(max(r.end for r in a) for a in rows)
-    assert hi - lo > 600
+    windows = boundaries(rows, p.elapsed_time)
+    if p.elapsed_time:
+        print("Elapsed-time alignment only. Wall clock and cluster load can differ.")
     print(
         "seconds completed inside total/chip output/chip ttft p90 inside-p90 active/D"
     )
     for trim in (0, 300):
-        for name, vals in zip(p.names, rows, strict=True):
+        for name, vals, (lo, hi) in zip(p.names, rows, windows, strict=True):
             print(
                 name,
                 trim,
@@ -140,7 +157,7 @@ def main(p):
             )
     sets = []
     vectors = []
-    for name in p.names:
+    for name, (lo, hi) in zip(p.names, windows, strict=True):
         g, day = routed(name, p.events, [])
         assert len(g) == p.decoders and day <= lo < hi <= day + 86400
         cycles = np.load(p.folder / (name + ".stable.npy"))
@@ -150,8 +167,10 @@ def main(p):
         ]
         assert len(active) > 0
         data = intervals(active, minimum=p.minimum)
-        sets.append(data)
         vectors.append(distributions(data, g, day))
+        if p.elapsed_time:
+            data[:, 1] -= lo - day
+        sets.append(data)
         print(name, "cycles episodes", len(active), len(data))
     for seconds, total, peak in [
         (300, 65536, None),
@@ -189,4 +208,9 @@ if __name__ == "__main__":
     parser.add_argument("--minimum", type=int, default=5)
     parser.add_argument("--decoders", type=int, default=2)
     parser.add_argument("--chips", type=int, default=12)
+    parser.add_argument(
+        "--elapsed-time",
+        action="store_true",
+        help="Align profile starts for separate-period diagnostics",
+    )
     main(parser.parse_args())

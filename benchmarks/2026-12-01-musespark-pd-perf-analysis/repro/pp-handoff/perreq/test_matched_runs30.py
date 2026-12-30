@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from matched_runs30 import distributions, match, summary
+from matched_runs30 import boundaries, distributions, match, summary
 from target_mix import Turn
 
 
@@ -43,3 +43,21 @@ def test_constrained_pairing():
     a[:, 4] = [99, 1, 4]
     b[:, 4] = [99, 2, 3]
     assert select(None) == [(0, 0), (1, 1)]
+
+
+def test_separate_clocks_are_opt_in():
+    a = [turn(10, 1000, 10)]
+    b = [turn(4100, 5200, 20)]
+    with pytest.raises(ValueError):
+        boundaries([a, b], False)
+    assert boundaries([a, b], True) == [(10, 1000), (4100, 5090)]
+    assert boundaries([b, a], True) == [(4100, 5090), (10, 1000)]
+
+
+def test_concurrent_boundaries():
+    a = [turn(10, 800, 10), turn(690, 1400, 20)]
+    b = [turn(160, 1000, 20)]
+    assert boundaries([a, b], False) == [(160, 1000)] * 2
+    assert boundaries([a, b], True) == [(10, 850), (160, 1000)]
+    with pytest.raises(ValueError):
+        boundaries([a, [turn(170, 770, 1)]], True)

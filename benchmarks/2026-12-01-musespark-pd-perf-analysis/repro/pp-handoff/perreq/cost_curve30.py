@@ -176,7 +176,8 @@ def draw(root, path, preview=None):
     layout = {
         REFERENCE: (8, -3, "CC80  ·  253.69"),
         "j-4ca4689d-ae00-402f-8248": (21, -3, "250.39"),
-        "j-e4580164-fa3c-4703-a0d6": (4, -13, "334.10"),
+        "j-78a3aea2-ff4b-4d0b-b1bf": (4, 5, "336.71"),
+        "j-188c5088-3c58-4e6e-bd98": (7, -4, "346.94"),
         "j-e23d273d-7958-4a10-b1e7": (6, -15, "297.87"),
         "j-971d4666-07b6-4e6b-a48a": (6, 5, "297.83"),
         "j-c3f05618-31d4-4d5b-a63c": (-8, 9, "397.00"),
@@ -240,7 +241,7 @@ def draw(root, path, preview=None):
     fig.text(
         0.045,
         0.065,
-        "TPU7x USD 1.03 / active chip-hour    ·    VR200 USD 3.61 / GPU-hour    ·    CC80 on West8 uses 12 of 16 allocated chips",
+        "TPU7x USD 1.03 / active chip-hour    ·    VR200 USD 3.61 / GPU-hour    ·    West8 1P2D uses 12 of 16 allocated chips",
         color=sub,
         fontsize=10,
     )
