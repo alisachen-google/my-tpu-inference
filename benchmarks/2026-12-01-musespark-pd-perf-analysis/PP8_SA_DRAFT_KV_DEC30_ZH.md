@@ -4,6 +4,21 @@
 
 [布局兼容性 PR 与实测](https://github.com/alisachen-google/sglang-torchtpu/pull/49#issuecomment-8217418406) · [PP8 成本曲线](PP8_VR200_DEC30_ZH.md) · [优化验证索引](PP8_PR_EVIDENCE.md)
 
+## 四页方案复核 · 12 月 30 日 16 时 UTC
+
+保留原版 BF16 DFlash2 权重、BF16 草稿网络计算和继承目标的 E4M3 KV。采用四页滑窗暂存。页数控制内核一次读入的范围，模型可见窗口仍为 2,048 token。关闭草稿权重量化。下表来自同一时段的 [Exos 四页](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-10190b88-08dd-453e-b8c5)和[三页](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-d1794cf1-1e6c-4d30-ba1a)服务，均为 1P1D、7 提议、普通验收规则，先测 80 条真实采样，再跑全量 GSM8K，详见 [PR #80 的数据和方法](https://github.com/alisachen-google/sglang-torchtpu/pull/80#issuecomment-8226438768)。
+
+| 指标 | 四页 | 三页 |
+|---|---:|---:|
+| 实际平均接受长度，含 bonus | 4.1277 | 4.1060 |
+| 同一重复程序组的草稿调用均值，微秒 | 712.95 | 714.47 |
+| 验收阶段输出 token/s | 1,265.80 | 1,244.28 |
+| GSM8K 答对题数 | 1,288 / 1,319 | 1,289 / 1,319 |
+| 达生成上限题数 | 25 | 24 |
+| 将所有达上限的题视为错误时的答对题数 | 1,263 | 1,265 |
+
+两组各 1,319 条请求均成功，无重试。数值答案一致 1,313 条，完整生成 token 哈希一致 180 条。5 题判分不同，其中 2 题四页答对，3 题三页答对。双侧精确配对检验 p = 1。单题差距无法证明精度提高或严格等价，三页也没有降低完整草稿调用时间。两边的接受长度和 GSM8K 达到相应数值要求。正式 SA 验证仍需在认可的原版镜像中核对默认路径，包括和目标共享的词表头，并使用获授权的 GPQA Diamond 完成评测。此处的开发镜像结果不代表提交已获批准。
+
 ## 12 月 30 日更正 · 宽度 8 已重测，宽度 4 还在复测
 
 在[上游 #3223](https://github.com/sgl-project/sglang-torchtpu/pull/3223)和[本分支 #79](https://github.com/alisachen-google/sglang-torchtpu/pull/79)核查中，发现普通注意力路径多算了一次草稿块长度。已提交前缀为 10、块宽为 4 时，实际传给注意力的长度为 18，应为 14。宽度为 8 时，实际为 26，应为 18。旧 KV 槽有可能进入注意力范围。融合步骤直接使用块末尾位置，传入方式不同。修复把普通路径的输入统一为前缀长度，在融合步骤内部仅加一次有效扩展长度。

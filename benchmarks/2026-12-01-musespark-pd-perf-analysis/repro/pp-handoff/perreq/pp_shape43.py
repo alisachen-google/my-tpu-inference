@@ -24,18 +24,39 @@ DETAIL = re.compile(
 )
 
 
-def details(path):
-    with gzip.open(path, "rt", errors="ignore") as f:
-        for line in f:
-            if (
-                line.startswith("[2")
-                and " PP0 " in line[:40]
-                and "Prefill batch" in line
-            ):
-                m = DETAIL.search(line)
-                if not m:
-                    raise ValueError("missing PP0 fields")
-                yield tuple(map(int, m.groups()))
+HEADER = re.compile(
+    r"\[\d{4}-\d{2}-\d{2} (\d{2}):(\d{2}):(\d{2}) PP0 PID\d+\] Prefill batch, "
+)
+QUEUE = re.compile(r"#queue-req: (\d+)")
+
+
+def batch_details(lines):
+    # Concurrent logging can append a PP0 summary to the end of an unrelated
+    # JSON record. Recover that summary without parsing or exposing the JSON.
+    for line in lines:
+        if "Prefill batch," not in line or " PP0 " not in line:
+            continue
+        headers = list(HEADER.finditer(line))
+        for i, header in enumerate(headers):
+            stop = headers[i + 1].start() if i + 1 < len(headers) else len(line)
+            m = DETAIL.match(line, header.end(), stop)
+            q = QUEUE.search(line, header.end(), stop)
+            if not m or not q:
+                raise ValueError("missing PP0 fields")
+            detail = tuple(map(int, m.groups()))
+            h, minute, sec = map(int, header.groups())
+            batch = (3600 * h + 60 * minute + sec, detail[1], int(q[1]))
+            yield batch, detail, not header.start()
+
+
+def load_details(g, path):
+    with gzip.open(path, "rt", errors="ignore") as source:
+        pairs = list(batch_details(source))
+    if [x for x, _, plain in pairs if plain] != g["BL"]:
+        raise ValueError("unaligned standalone summaries")
+    if len(pairs) > len(g["BL"]):
+        print("recovered inline summaries", len(pairs) - len(g["BL"]), file=sys.stderr)
+    return dict(g, BL=[x for x, _, _ in pairs]), [d for _, d, _ in pairs]
 
 
 def align(g, info, block):
@@ -122,7 +143,8 @@ def main():
     if args.block <= 0 or args.cut <= 0 or args.cut % args.block:
         raise ValueError("cut must be a positive multiple of the block size")
     g = stages(args.name)
-    data = align(g, list(details(Path("stall", args.name + ".prefill.gz"))), args.block)
+    g, info = load_details(g, Path("stall", args.name + ".prefill.gz"))
+    data = align(g, info, args.block)
     rows = list(summarize(data, args.block, args.cut))
     writer = csv.DictWriter(sys.stdout, fieldnames=rows[0], lineterminator="\n")
     writer.writeheader()

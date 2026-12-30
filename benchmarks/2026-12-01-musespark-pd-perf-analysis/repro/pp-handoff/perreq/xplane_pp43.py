@@ -42,7 +42,7 @@ def core_steps(plane, steps, layers):
             name = plane.event_metadata[e.metadata_id].name
             start = line.timestamp_ns * 1000 + e.offset_ps
             if line.name == "XLA Modules":
-                if re.match(r"(ogate43|tile35)_L\d+_split\d+_fwd\b", name):
+                if re.match(r"(ogate43|tile35|qtail44)_L\d+_split\d+_fwd\b", name):
                     modules.append((start, e.duration_ps))
             else:
                 kind = op_kind(name)

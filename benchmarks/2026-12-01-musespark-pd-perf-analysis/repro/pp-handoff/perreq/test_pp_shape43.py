@@ -1,6 +1,6 @@
 import unittest
 
-from pp_shape43 import align, summarize
+from pp_shape43 import align, batch_details, summarize
 
 
 def fixture():
@@ -20,6 +20,18 @@ def fixture():
 
 
 class StageSizeTest(unittest.TestCase):
+    def test_joined_records(self):
+        row = (
+            "[2026-12-30 00:01:20 PP0 PID1] Prefill batch, "
+            "#new-seq: 2, #new-token: 129, #cached-token: 16, "
+            "#hbm-hit-token: 11, #host-hit-token: 5, #queue-req: 7"
+        )
+        data = list(batch_details([row, "{}" + row + row, row.replace("PP0", "PP1")]))
+        self.assertEqual([x[2] for x in data], [True, False, False])
+        self.assertEqual(data[1][:2], ((80, 129, 7), (2, 129, 16, 11, 5)))
+        with self.assertRaises(ValueError):
+            list(batch_details([row[:-1] + row]))
+
     def test_queued(self):
         g, rows = fixture()
         a, b = align(g, rows, 128)
