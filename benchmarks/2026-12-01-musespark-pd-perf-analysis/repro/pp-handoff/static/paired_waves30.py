@@ -67,6 +67,8 @@ def study(a, b, chips):
     pairs = [(a[k]["rows"][i], b[k]["rows"][i]) for k in waves for i in a[k]["rows"]]
     agreement = {}
     filters = {
+        "span_100ms": lambda r, t: min(r["span"], t["span"]) >= 0.1,
+        "span_200ms": lambda r, t: min(r["span"], t["span"]) >= 0.2,
         "uncapped": lambda r, t: not any(d["finish"] == "length" for d in (r, t)),
         "similar_length": lambda r, t: (
             min(r["osl"], t["osl"]) >= 0.9 * max(r["osl"], t["osl"])
@@ -109,6 +111,13 @@ def study(a, b, chips):
         return result
 
     return {
+        "below_10_ms": [
+            sum(row["span"] < 0.01 for row in group) for group in zip(*pairs)
+        ],
+        "median_span_ms": [
+            round(1000 * stats.median(row["span"] for row in group), 3)
+            for group in zip(*pairs)
+        ],
         "repeat": measure(waves),
         "by_wave": {k: measure([k]) for k in waves},
         "exclude": {k: measure([p for p in waves if p != k]) for k in waves},
