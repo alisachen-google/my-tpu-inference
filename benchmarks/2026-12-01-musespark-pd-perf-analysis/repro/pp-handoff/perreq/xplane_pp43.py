@@ -48,6 +48,10 @@ def core_steps(plane, steps, layers):
                 kind = op_kind(name)
                 if kind:
                     ops.append((start, e.duration_ps, kind))
+                    # Subset of the expert total, measured on each core
+                    # before the cross-core maximum. Never add to experts.
+                    if name.startswith("%gmm_v2-w2rp-sc-"):
+                        ops.append((start, e.duration_ps, "expert_w2"))
     if len(modules) != steps:
         raise ValueError("missing or extra stages")
     out = []

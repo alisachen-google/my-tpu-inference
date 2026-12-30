@@ -61,6 +61,25 @@ class PPTraceTest(unittest.TestCase):
         self.assertEqual(r["median_us"]["standalone_gate"], 0)
         self.assertEqual(r["median_us"]["gate_and_projection"], 12)
 
+    def test_w2_is_a_subset_of_expert_time(self):
+        xs = make_space()
+        for i, plane in enumerate(xs.planes):
+            plane.event_metadata[4].name = "%gmm_v2-w2rp-sc-gm2.7"
+            plane.event_metadata[5].name = "%gmm_v2-g_256-m_4096-act_silu"
+            for rep in range(3):
+                base = rep * 50000000 + 25000000
+                plane.lines[1].events.add(
+                    metadata_id=4, offset_ps=base, duration_ps=(1 + i) * 1000000
+                )
+                plane.lines[1].events.add(
+                    metadata_id=5,
+                    offset_ps=base + 2000000,
+                    duration_ps=(3 - 2 * i) * 1000000,
+                )
+        stats = extract(xs, layers=1)["median_us"]
+        self.assertEqual(stats["experts"], 4)
+        self.assertEqual(stats["expert_w2"], 2)
+
     def test_missing_stage(self):
         xs = make_space()
         del xs.planes[0].lines[0].events[0]
