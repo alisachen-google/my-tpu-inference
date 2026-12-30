@@ -19,6 +19,8 @@ VR200 在 P90 271.0027 时实测每 GPU 137,176.46 token/s，每美元 136.80 �
 
 ### 怎样读图
 
+[同一请求的两种 P90 和首 token 代价](PP8_P90_DEC30_ZH.md)列出 InferenceX 端到端口径。此图采用解码 P90。
+
 * [CDK 看板](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-98daa381-510e-4d1f-8641) 的 `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` 共 56 项。筛选实测 P90 250–450、时长至少 3,599 秒、客户端错误丢弃为零，得到图中 23 项。图中每个点均为独立任务。跨时段和跨集群的点用于比较指标位置，无法归因到某一改动。
 * [InferenceX Muse Spark Open 数据](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 于 09:28 UTC 核对，VR200 最新 6 个原始点均为 12 月 19 日。逐项回读看板 `musespark-vr200-dec19-curve`，P90 和单卡吞吐最大绝对差均小于 0.0001。250–450 间只有 271.00 是直接测量。其余同速参照为线性插值，受相邻原始点间距影响。超过插值线和超过实测点是两种证据，需分别报告。
 * 总吞吐含输入与输出。每美元百万 token = 每芯片总 token/s × 3,600 ÷ 芯片时成本 ÷ 1,000,000。沿用这个看板的内部成本假设，TPU7x 每有效芯片时 1.03 美元，VR200 每 GPU 时 3.61 美元。P90 是慢端交互速度，越高越好。性能测试用原版 BF16 draft 权重和该验证宽度对应的模拟接受长度。正确性使用另行固定输入的真实生成测试。

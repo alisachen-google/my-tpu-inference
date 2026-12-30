@@ -21502,3 +21502,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Exos accepted ex30-ppkv80-1 j-cc28d940-d930-4ef7-bdb0 and ex30-spepkv80-1 j-86a5459d-5eff-4e30-bf2e. Preserve their independent warmup and rated boundaries for the overlap check.
 * Before ex30-pw13-1. Checked #3020 at f76f47395f, retained the #73 integration 5277fbb49b and verified the rendered four-chip diagnostic. Allocate 56 + 4 on Exos if still within budget. Test whether a single grouped W13 projection saves the second gather and boundary read at 1,024 to 4,096 rows and whether that still holds for the most common 8,192-row chunk. The large case can lose the overlap between the two segments. Keep #73 on in both arms, use the same weights and stage inputs, rotate the execution order for 24 steps, compare every hidden and KV digest and record traces. Diagnostic only.
+
+### Dec 30 10:30 UTC • price comparison and timing definitions
+
+* [Conventional and E2E-normalized P90](PP8_P90_DEC30_ZH.md). Recomputed both metrics over 209,365 requests in 23 jobs with InferenceX 675a508520e5. On the 38,340 West8 point, 171 of 1,187 E2E-tail requests also belong to the inter-token tail. The E2E-tail mean TTFT fraction is 98.41%. Verified the six latest VR200 points against the dashboard at 10:28 UTC. The two P90 definitions produce different rankings.
+* Exos accepted the PP W13 test ex30-pw13-1 j-3a33b737-9147-48ac-8141 on 5277fbb49b at 56 + 4 chips. Both ex30-pairkv jobs reached Running by 10:22 UTC. Wait for aligned rating windows.

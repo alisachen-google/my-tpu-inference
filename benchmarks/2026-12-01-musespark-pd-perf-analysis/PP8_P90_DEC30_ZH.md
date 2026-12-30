@@ -1,0 +1,40 @@
+# 同一批 AgentX 请求的两种 P90
+
+**目标继续按解码 P90 250–400 和每美元吞吐考察。** [InferenceX 对 AgentX 的定义](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/docs/MODELS.md#agentx-guidelines)还要求单独看端到端速度。解码快、等待久的点，可能在第二种口径下被其他点超过。两种速度的单位都是每用户输出 token/s。
+
+- 解码 P90 先统计有效请求的平均 token 间隔，取第 90 百分位再取倒数。没有有效间隔的短回复不参与这列。
+- 端到端 P90 先逐请求算总耗时除以输出长度，取第 90 百分位再取倒数。排队、预填充和首 token 等待都计入。即使没有 token 间隔，只要延迟和输出长度有效，该请求也计入。
+- 按 [InferenceX 的展示规则](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/docs/MODELS.md#north-star-pareto-policy)，还需先在端到端速度对相应纵轴的比较中不被支配。[CDK 的内部成本图](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-98daa381-510e-4d1f-8641)继续按解码 P90 优化。这里列出的本地测量均未获 SA 提交认证。
+
+## 对照结果
+
+截至 2026 年 12 月 30 日 10:28 UTC，使用 [InferenceX 原始测量](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 中 12 月 19 日同一组 VR200 数据。用官方 [读取规则](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/artifacts.py#L92-L133) 和 [延迟计算程序](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/request_metrics.py#L96-L153) 对 23 个一小时 PP8 运行的 209,365 次成功请求复算。端到端 P90 与 CDK 记录的最大绝对差小于 0.00001。只做指标对照，各组时段与版本不同。
+
+| 测量 | 解码 P90 | 端到端 P90 | 平均 TTFT 秒 | 总 token/s/参与芯片 |
+|---|---:|---:|---:|---:|
+| [原始 PP8，West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) | 253.69 | 8.57 | 11.78 | 37,111 |
+| [PP8，West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4ca4689d-ae00-402f-8248) | 250.39 | 10.09 | 10.44 | 38,340 |
+| [PP8，Exos CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8c7db1f6-5f8a-42c0-9ec6) | 250.37 | 8.87 | 11.68 | 36,048 |
+| [PP8，West8 CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) | 334.10 | 5.98 | 15.41 | 32,248 |
+| [单机 AGG，CC48](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-f3678411-667c-4393-a297) | 156.09 | 10.43 | 16.81 | 51,970 |
+| VR200，449971 | 271.00 | 30.94 | 3.09 | 137,176 |
+| VR200，449972 | 123.46 | 53.58 | 1.33 | 186,331 |
+
+AGG 是独立诊断，有一条错误丢弃，并使用了不同的 draft 权重精度。它不进入 PP8 统计或合规候选。[成本说明](PP8_VR200_DEC30_ZH.md)列出参与和申请芯片两种口径。按该图的内部成本，直接对齐 449971 要达到解码 271.00、每有效 TPU 芯片 39,139 token/s。若关注 SA 端到端曲线，449972 在端到端速度和吞吐上都超过 449971，不能把后者当成该口径的前沿点。
+
+## 慢的请求有多大重合
+
+以 38,340 的 West8 点为例，11,866 次计分请求中 11,233 次有有效 token 间隔。按端到端速度排在最慢一成的 1,187 次请求中，只有 171 次也落在解码慢端，另有 237 次没有有效 token 间隔。这 1,187 次请求的输出长度中位数为 113，TTFT 中位数为 19.68 秒。逐请求计算 TTFT 占总耗时的比例，再取平均得到 98.41%。
+
+在所有请求上独立回放，保持其余时间不动并重新排序。将首 token 之后的时间减去 10%，端到端 P90 从 10.09 到 10.12。将 TTFT 减半，则到 19.55。它们是延迟敏感度，不能推算真实吞吐或相加。当前按解码 P90 冲刺时，应同时记录等待代价。若另做面向端到端的对照，优先测降低并发和限制长请求前方的排队时间。调度不能使用未来输出长度。
+
+## 复算
+
+[逐任务汇总](PP8_P90_DEC30.csv) · [代码](repro/pp-handoff/perreq/agentx_p90_36.py) · [测试](repro/pp-handoff/perreq/test_agentx_p90_36.py)
+
+将 `PYTHONPATH` 包含的 InferenceX 路径固定在 `675a508520e5008c59c52d67e3ceb1f6aa6d5695` 的 `inferencex-e2e` 子目录。输入为本地的任务映射和逐请求文件，输出只有统计量。
+
+```bash
+python3 repro/pp-handoff/perreq/agentx_p90_36.py PP8_PD_COST_DEC30.csv "$LEDGER" "$PRIVATE_PROFILES" PP8_P90_DEC30.csv
+python3 repro/pp-handoff/perreq/test_agentx_p90_36.py
+```
