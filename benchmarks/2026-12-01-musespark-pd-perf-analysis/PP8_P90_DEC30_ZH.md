@@ -8,7 +8,7 @@
 
 ## 对照结果
 
-截至 2026 年 12 月 30 日 12:50 UTC，使用 [InferenceX 原始测量](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 中 12 月 19 日同一组 VR200 数据。用官方 [读取规则](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/artifacts.py#L92-L133) 和 [延迟计算程序](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/request_metrics.py#L96-L153) 对 27 个一小时 PP8 运行的 247,129 次成功请求复算。端到端 P90 与 CDK 记录的最大绝对差小于 0.00001。只做指标对照，各组时段与版本不同。
+截至 2026 年 12 月 30 日 13:59 UTC，使用 [InferenceX 原始测量](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 中 12 月 19 日同一组 VR200 数据。用官方 [读取规则](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/artifacts.py#L92-L133) 和 [延迟计算程序](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/request_metrics.py#L96-L153) 对 29 个一小时 PP8 运行的 268,648 次成功请求复算。端到端 P90 与 CDK 记录的最大绝对差小于 0.00001。只做指标对照，各组时段与版本不同。
 
 | 测量 | 解码 P90 | 端到端 P90 | 平均 TTFT 秒 | 总 token/s/参与芯片 |
 |---|---:|---:|---:|---:|
@@ -27,6 +27,12 @@
 West8 CC66 的两条同期记录只改变第 4 条请求进入解码批次时的上下文预算。上限设为 1,048,576 token 后，解码 P90 从 336.71 升到 346.94，端到端 P90 从 6.09 降到 5.25。端到端慢端请求的平均等待占比分别为 99.25% 和 99.36%。这个比例只针对按端到端速度排序最慢的一成请求。
 
 AGG 是独立诊断，有一条错误丢弃，并使用了不同的 draft 权重精度。它不进入 PP8 统计或合规候选。[成本说明](PP8_VR200_DEC30_ZH.md)列出参与和申请芯片两种口径。按该图的内部成本，直接对齐 449971 要达到解码 271.00、每有效 TPU 芯片 39,139 token/s。若关注 SA 端到端曲线，449972 在端到端速度和吞吐上都超过 449971，不能把后者当成该口径的前沿点。
+
+### 并发 80 的两次补测
+
+[West8 的 PP](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-746f5b14-1280-4f3b-9867) 解码 P90 为 251.10，端到端为 8.50。端到端最慢的 1,174 条里，216 条也在解码慢端，251 条没有可计算的 token 间隔。它们的 TTFT 中位数为 24.89 秒。同期 [SP+EP](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-54b92f3e-7ab8-41f1-ac38) 解码为 265.01，端到端为 6.57。解码指标与端到端指标对这两组的排序相反。
+
+另一个时段的 [Exos PP](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-95cb3356-67bf-47cd-a202) 解码 P90 为 251.49，端到端为 5.31。端到端最慢的 979 条里，130 条同时在解码慢端，116 条没有有效间隔。它们的 TTFT 中位数为 40.48 秒。优化交互速度可以接受 TTFT 增长，仍要单独报告整条请求的代价。
 
 ## 慢的请求有多大重合
 
