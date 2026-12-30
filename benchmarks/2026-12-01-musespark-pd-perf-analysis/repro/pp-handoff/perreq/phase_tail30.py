@@ -22,25 +22,40 @@ from turn_eviction import routes
 
 
 def named_decoders(choices):
-    """Map two-host slices in role order, keeping 0-0 for prefill.
+    """Map a single slice or a set of two-host slices in role order.
 
-    Named endpoints are sufficient when the trace lacks room annotations.
-    Only accept one run, contiguous served positions and a single URL per D.
+    Only use the endpoint fallback when worker positions cover every decoder,
+    with 0-0 reserved for prefill. Mixed layouts are ambiguous without room IDs.
     """
     from urllib.parse import urlsplit
 
-    mapping = {}
+    positions = {}
     jobs = set()
     for decision in choices:
         u = urlsplit(decision)
         match = re.fullmatch(
-            r"([a-z0-9-]+)-sglang-server-(\d+)-([01])\.\1", u.hostname or ""
+            r"([a-z0-9-]+)-sglang-server-([0-9]+)-([0-9]+)\.\1", u.hostname or ""
         )
-        if not (match and u.scheme in {"http", "https"} and u.port and not u.username):
-            raise ValueError("Expected an unambiguous two-host decoder endpoint")
+        if not (
+            match
+            and u.scheme in {"http", "https"}
+            and u.port
+            and u.username is None
+            and u.path in ("", "/")
+            and not u.query
+            and not u.fragment
+        ):
+            raise ValueError("Expected an unambiguous decoder endpoint")
         jobs.add(match[1])
-        worker = 2 * int(match[2]) + int(match[3]) - 1
-        mapping[decision] = worker
+        group, host = int(match[2]), int(match[3])
+        if str(group) != match[2] or str(host) != match[3]:
+            raise ValueError("Expected canonical worker indices")
+        positions[decision] = (group, host)
+    if any(g for g, _ in positions.values()) and any(
+        h > 1 for _, h in positions.values()
+    ):
+        raise ValueError("Cannot mix single-slice and two-host worker indices")
+    mapping = {key: 2 * g + h - 1 for key, (g, h) in positions.items()}
     if (
         len(jobs) != 1
         or len(mapping) not in (1, 2, 3)
@@ -134,8 +149,8 @@ def measure(table, cuts, origin):
     edges = np.stack([starts, ends])
     area = np.stack(
         [
-            np.diff(cumulative(l, h, edges), axis=0)[0]
-            for l, h in zip(cuts.T, cuts.T[1:])
+            np.diff(cumulative(left, right, edges), axis=0)[0]
+            for left, right in zip(cuts.T, cuts.T[1:])
         ],
         axis=1,
     )

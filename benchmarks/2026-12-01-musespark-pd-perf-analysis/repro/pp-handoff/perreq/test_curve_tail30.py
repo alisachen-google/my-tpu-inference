@@ -67,8 +67,19 @@ def test_named_decoders():
         assert named_decoders(reversed(names[:count])) == {
             n: i for i, n in enumerate(names[:count])
         }
+    single = [names[0].replace("0-1", f"0-{i}") for i in (1, 2, 3)]
+    for count in (1, 2, 3):
+        assert named_decoders(reversed(single[:count])) == {
+            n: i for i, n in enumerate(single[:count])
+        }
     for invalid in [
         [],
+        single[1:],
+        [single[0], single[2]],
+        [*single[:2], names[2]],
+        [single[0].replace("0-1", "00-01")],
+        [single[0] + "/api"],
+        [single[0].replace("http://", "http://user@")],
         names[1:],
         [names[0], names[1].replace("example", "other")],
         [names[0], names[0].replace("30000", "30001")],
