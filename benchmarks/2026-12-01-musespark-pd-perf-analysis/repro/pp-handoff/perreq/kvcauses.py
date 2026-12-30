@@ -92,7 +92,7 @@ def admissions(run):
     return by
 
 
-def split(run, trace):
+def split(run, trace, observe=None):
     R = []
     for l in export(run):
         r = json.loads(l); m = r["metadata"]
@@ -105,6 +105,8 @@ def split(run, trace):
     for r in R:
         day = r["s"] % 86400; c = [x for x in by.get(r["p"], []) if day - 2 <= x[0] <= r["f"] % 86400 + 2]
         d = min(c, key=lambda x: abs(x[0] - day)) if c else None
+        if observe is not None:
+            r["candidates"] = len(c)
         r["found"] = min(d[1], r["p"]) if d else 0; r["a"] = r["s"] + max(0, d[0] + 0.99 - day) if d else r["s"]; family[r["tr"]].append(r)
     T = collections.Counter()
     for r in R:
@@ -120,6 +122,8 @@ def split(run, trace):
         x = {"new": r["p"] - known, "no window": held - r["c"], "in prefill": max(0, flying - max(done, held))}
         rest = known - held - x["in prefill"]; k = "rounding" if rest <= 1024 else "text differs" if r["a"] - last < 120 else "evicted"; x[k] = x.get(k, 0) + rest
         assert abs(sum(x.values()) - computed) <= 2, (computed, x)
+        if observe is not None:
+            observe(r["s"], r["e"], computed, r["candidates"], x.copy())
         T["requests"] += 1; T["computed"] += computed
         for k, v in x.items(): T[k] += v; T[k, "n"] += v > 1024
     return T

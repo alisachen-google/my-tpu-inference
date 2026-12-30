@@ -21257,3 +21257,7 @@ Next eligible 16 Exos chips are earmarked for ex30-static-post with ex30-post0-1
 Verified j-6220cd54-8d69-468b-b8de exactly once in the PP8 sheet on both dynamic dashboards. Cost report, source CSV and chart now include 14 clean in-range hours. At 381.24 it needs 55.20% additional throughput to tie, so keep 1P2D in front of 1P3D cap two. The private D-stage counterfactual covers four workloads at measured capacities. Recheck displacement on new traffic and compare against #48's prior static loss before claiming an improvement.
 
 The private instrumentation child 9226ebb8eb of 169705065e compares the CPU prefix routines with per-process counts only. Verified both wrappers on 512 exact and partial calls each. PP8 dry plans apply the same flag to P and D, identical instrumentation and real acceptance for the mixed-input comparison. No TPU result yet.
+
+### Dec 30 06:10 UTC • Account for the full window of j-a5022a69-466a-45a4-aadc
+
+The first and final planned five minutes averaged 9.49 and 34.98 in flight with very different PP0 loads. During the final five, 51 older direct revisits account for 1.85M of 5.62M fresh tokens. Long-prefix block matching independently estimates 2.34M on the indexed subset. [Window counts and measurement limits](PP8_VR200_DEC30_ZH.md#cc80-开始和结束时的吞吐损失). Throughput and time sums match whole-run measurements for three profiles. Analysis tests passed 24 cases. The pending full A/B of 128 pages (ex30-ret5a) successfully rendered both arms but still needs the verified fixed-input experiment first.
