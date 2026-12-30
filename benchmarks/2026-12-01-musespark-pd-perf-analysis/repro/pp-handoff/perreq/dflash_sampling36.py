@@ -1,6 +1,6 @@
 """Audit real, filtered DFlash2 acceptance and its device trace.
 
-This reader is specific to the sampled, unfused trace labels on 94cf4849a3.
+Use the sampled trace labels of 94cf4849a3, bcf0cf9edd or d66e3aad82.
 It rejects greedy, synthetic and unrecognized trace layouts. Inputs stay local.
 """
 
@@ -33,12 +33,50 @@ def acceptance(event, proposals, golden):
                 ratio=ratio, in_band=0.95 <= ratio <= 1.05)
 
 
-def measure(events, start, stop):
-    """Use one complete row-selection to next-selection interval per cycle."""
-    marks = [i for i, (_, _, name) in enumerate(events) if name.startswith("spec_ops_L267_")]
+# Program locations are specific to these revisions. The route must also
+# match the recorded flags. The block and standard counters come from the
+# same bit of arithmetic, so a passing ratio alone cannot select the route.
+_ROUTES = {
+    "standard": (
+        "spec_ops_L267_", "unquant_", "dflash2_", "unquant_", "spec_ops_L933_", "dflash_L",
+    ),
+    "step": (
+        "dflash_draft_worker_L385_", "spec_ops_L97_", "unquant_", "spec_ops_L947_", "dflash_L",
+    ),
+    "block": (
+        "spec_ops_L267_", "unquant_", "dflash2_", "unquant_", "spec_ops_L950_", "dflash_L",
+    ),
+}
+
+
+def check_config(config, proposals, route):
+    """Check the decode config, including the block verifier, for the tested stacks."""
+    a = config["server_args"]
+    e = config["runtime_env"]
+    if (a["tp_size"] != 8 or a["speculative_algorithm"] != "DFLASH"
+            or a["speculative_num_draft_tokens"] != proposals + 1
+            or e["SGLANG_SIMULATE_ACC_LEN"] != "-1"
+            or e["SGLANG_TPU_DFLASH_FP8_DRAFT"] != "0"
+            or e.get("SGLANG_TPU_DFLASH2_MEGAKERNEL", "0") != "0"
+            or a.get("speculative_draft_model_quantization") is not None
+            or a["kv_cache_dtype"] != "fp8_e4m3"):
+        raise ValueError("Expected a BF16 draft on a real TP8 decoder")
+    if e.get("SGLANG_TPU_SPEC_BLOCK_VERIFICATION", "0") != ("1" if route == "block" else "0"):
+        raise ValueError("Unexpected block verification setting")
+    if route != "standard" and a.get("speculative_draft_kv_cache_dtype") is not None:
+        raise ValueError("Expected inherited KV")
+    if route == "step" and any(
+            e.get("SGLANG_TPU_DFLASH_" + k) != "1"
+            for k in ("DRAFT_MEGAKERNEL", "FUSED_HEAD_TOPK", "FUSED_KV_WRITER")):
+        raise ValueError("Missing step kernel flag")
+
+
+def measure(events, start, stop, route="standard"):
+    """Align at the draft entry for both the split and the fused programs."""
+    kinds = _ROUTES[route]
+    marks = [i for i, (_, _, name) in enumerate(events) if name.startswith(kinds[0])]
     if len(marks) < 2:
         raise ValueError("Expected sampled DFlash2 program order")
-    kinds = ("spec_ops_L267_", "unquant_", "dflash2_", "unquant_", "spec_ops_L933_", "dflash_L")
     out = []
     for i, j in zip(marks, marks[1:]):
         rows = [(s, d, name) for s, d, name in events[i:j] if "_fwd" in name]
@@ -51,21 +89,30 @@ def measure(events, start, stop):
         dt = events[j][0] - events[i][0]
         if not (0 < dt < 50_000):
             continue
-        sel, draft, sample, target, accept, write = [x[1] for x in rows]
+        # The step already includes selection and proposal sampling. On
+        # this route the standalone second program scatters into the dense
+        # vocabulary. Never compare draft alone across the two layouts.
+        if route == "step":
+            draft, scatter, target, accept, write = [x[1] for x in rows]
+            parts = (draft, scatter, target, accept, write)
+        else:
+            parts = tuple(x[1] for x in rows)
         extra = dt - sum(x[1] for x in rows)
         if extra < -len(rows):
             raise ValueError("Overlapping device intervals")
-        out.append(((rows[1][2], rows[3][2]), (dt, sel, draft, sample, target, accept, write, extra)))
+        out.append(((rows[-5][2], rows[-3][2]), (dt, *parts, extra)))
     if not out:
         raise ValueError("No complete, recognized cycles")
     label, count = collections.Counter(k for k, _ in out).most_common(1)[0]
     selected = [v for k, v in out if k == label]
     names = "cycle select draft sample target accept write other".split()
-    result = dict(zip(names, (statistics.mean(v) for v in zip(*selected))))
+    if route == "step":
+        names = "cycle draft_step scatter target accept write other".split()
+    result = dict(zip(names, (statistics.mean(v) for v in zip(*selected)), strict=True))
     return (len(marks), len(out), count), result
 
 
-def summarize(trace, window):
+def summarize(trace, window, route="standard"):
     start, stop = window["ix"]
     if not (0 < stop - start < 3600):
         raise ValueError("Invalid interval")
@@ -84,10 +131,10 @@ def summarize(trace, window):
             by_track[key].append((row["ts"], row["dur"], row["name"]))
     del data
     decoder = [sorted(v) for v in by_track.values()
-               if any(name.startswith("spec_ops_L933_") for _, _, name in v)]
+               if any(name.startswith(_ROUTES[route][-2]) for _, _, name in v)]
     if len(decoder) != 8:
         raise ValueError("Expected a single TP8 decode worker")
-    counts, times = zip(*(measure(items, start, stop) for items in decoder))
+    counts, times = zip(*(measure(items, start, stop, route) for items in decoder))
     for col in zip(*counts):
         if max(col) - min(col) > 2:
             raise ValueError("Rank counts differ, inspect the trace")
@@ -101,16 +148,23 @@ def main():
     ap.add_argument("windows", type=Path)
     ap.add_argument("trace", type=Path)
     ap.add_argument("--proposals", type=int, choices=[3, 7], required=True)
+    ap.add_argument("--route", choices=tuple(_ROUTES), default="standard")
+    ap.add_argument("--decode-config", type=Path)
     args = ap.parse_args()
+    if args.route != "standard" and args.decode_config is None:
+        ap.error("The selected route requires --decode-config")
+    if args.decode_config is not None:
+        check_config(json.loads(args.decode_config.read_bytes()), args.proposals, args.route)
     event = json.loads(args.score.read_text())
-    # Muse DFlash2, default-default identity, standard verification.
-    check = acceptance(event, args.proposals, {3: 3.06, 7: 4.05}[args.proposals])
-    std = event["results"]["standard"]
+    is_block = args.route == "block"
+    golden = {3: 3.10, 7: 4.18} if is_block else {3: 3.06, 7: 4.05}
+    check = acceptance(event, args.proposals, golden[args.proposals])
+    std = event["results"]["block" if is_block else "standard"]
     if (check["ratio"] != std["ratio"] or check["al"] != std["acceptance_length"]
             or check["in_band"] != (std["status"] == "pass")):
         raise ValueError("Acceptance disagrees with replay client")
     print(json.dumps(check))
-    print(json.dumps(summarize(args.trace, json.loads(args.windows.read_text()))))
+    print(json.dumps(summarize(args.trace, json.loads(args.windows.read_text()), args.route)))
 
 
 if __name__ == "__main__":

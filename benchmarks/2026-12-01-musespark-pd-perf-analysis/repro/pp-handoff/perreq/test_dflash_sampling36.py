@@ -2,10 +2,61 @@
 
 import unittest
 
-from dflash_sampling36 import acceptance, measure
+from dflash_sampling36 import acceptance, check_config, measure
 
 
 class TestSampling(unittest.TestCase):
+
+    def test_fused_step(self):
+        events = [
+            (150, 14, "dflash_draft_worker_L385_split11_fwd"),
+            (164, 3, "spec_ops_L97_split13_fwd"),
+            (167, 64, "unquant_L918_split12_fwd"),
+            (231, 9, "spec_ops_L947_split88_fwd"),
+            (240, 5, "dflash_L1386_split25_fwd"),
+            (250, 12, "dflash_draft_worker_L385_split11_fwd"),
+        ]
+        counts, times = measure(events, 150, 251, "step")
+        self.assertEqual(counts, (2, 1, 1))
+        self.assertEqual(times, dict(cycle=100, draft_step=14, scatter=3,
+                                    target=64, accept=9, write=5, other=5))
+        for route in ("standard", "block"):
+            with self.assertRaises(ValueError):
+                measure(events, 150, 251, route)
+        with self.assertRaises(ValueError):
+            measure(events[:1] + events[2:], 150, 251, "step")
+
+    def test_block_route(self):
+        events = [
+            (10 * i, 8, n + "split1_fwd") for i, n in enumerate((
+                "spec_ops_L267_", "unquant_", "dflash2_", "unquant_",
+                "spec_ops_L950_", "dflash_L", "spec_ops_L267_",
+            ))
+        ]
+        self.assertEqual(measure(events, 0, 61, "block")[1]["cycle"], 60)
+        with self.assertRaises(ValueError):
+            measure(events, 0, 61, "standard")
+
+    def test_must_match_decode_config(self):
+        a = dict(tp_size=8, speculative_algorithm="DFLASH", speculative_num_draft_tokens=8,
+                 kv_cache_dtype="fp8_e4m3")
+        e = dict(SGLANG_SIMULATE_ACC_LEN="-1", SGLANG_TPU_DFLASH_FP8_DRAFT="0",
+                 SGLANG_TPU_SPEC_BLOCK_VERIFICATION="1")
+        config = dict(server_args=a, runtime_env=e)
+        check_config(config, 7, "block")
+        for route in ("standard", "step"):
+            with self.assertRaises(ValueError):
+                check_config(config, 7, route)
+        for field, value in (("SGLANG_SIMULATE_ACC_LEN", "4.18"),
+                             ("SGLANG_TPU_DFLASH_FP8_DRAFT", "1")):
+            with self.assertRaises(ValueError):
+                check_config(dict(server_args=a, runtime_env={**e, field: value}), 7, "block")
+        with self.assertRaises(ValueError):
+            check_config(config, 3, "block")
+        a["speculative_draft_kv_cache_dtype"] = "bfloat16"
+        with self.assertRaises(ValueError):
+            check_config(config, 7, "block")
+
     def test_counter_identity(self):
         scores = dict(total=80, errors=None, stable=True, metrics_count=2,
                       counters=dict(generation_tokens=147180, num_requests=80,
