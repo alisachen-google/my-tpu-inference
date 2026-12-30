@@ -20,7 +20,12 @@ class TestSampling(unittest.TestCase):
         self.assertEqual(counts, (2, 1, 1))
         self.assertEqual(times, dict(cycle=100, draft_step=14, scatter=3,
                                     target=64, accept=9, write=5, other=5))
-        for route in ("standard", "block"):
+        combined = [(t, dt, n.replace("L947", "L964")) for t, dt, n in events]
+        self.assertEqual(measure(combined, 150, 251, "block-step"), (counts, times))
+        for route in ("standard", "step", "block"):
+            with self.assertRaises(ValueError):
+                measure(combined, 150, 251, route)
+        for route in ("standard", "block", "block-step"):
             with self.assertRaises(ValueError):
                 measure(events, 150, 251, route)
         with self.assertRaises(ValueError):
@@ -44,6 +49,12 @@ class TestSampling(unittest.TestCase):
                  SGLANG_TPU_SPEC_BLOCK_VERIFICATION="1")
         config = dict(server_args=a, runtime_env=e)
         check_config(config, 7, "block")
+        with self.assertRaises(ValueError):
+            check_config(config, 7, "block-step")
+        opts = {"SGLANG_TPU_DFLASH_" + k: "1" for k in (
+            "DRAFT_MEGAKERNEL", "FUSED_HEAD_TOPK", "FUSED_KV_WRITER",
+        )}
+        check_config(dict(server_args=a, runtime_env={**e, **opts}), 7, "block-step")
         for route in ("standard", "step"):
             with self.assertRaises(ValueError):
                 check_config(config, 7, route)

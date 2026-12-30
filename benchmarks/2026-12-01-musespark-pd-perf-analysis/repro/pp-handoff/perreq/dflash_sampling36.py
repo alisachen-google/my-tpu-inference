@@ -43,6 +43,9 @@ _ROUTES = {
     "step": (
         "dflash_draft_worker_L385_", "spec_ops_L97_", "unquant_", "spec_ops_L947_", "dflash_L",
     ),
+    "block-step": (
+        "dflash_draft_worker_L385_", "spec_ops_L97_", "unquant_", "spec_ops_L964_", "dflash_L",
+    ),
     "block": (
         "spec_ops_L267_", "unquant_", "dflash2_", "unquant_", "spec_ops_L950_", "dflash_L",
     ),
@@ -61,11 +64,11 @@ def check_config(config, proposals, route):
             or a.get("speculative_draft_model_quantization") is not None
             or a["kv_cache_dtype"] != "fp8_e4m3"):
         raise ValueError("Expected a BF16 draft on a real TP8 decoder")
-    if e.get("SGLANG_TPU_SPEC_BLOCK_VERIFICATION", "0") != ("1" if route == "block" else "0"):
+    if e.get("SGLANG_TPU_SPEC_BLOCK_VERIFICATION", "0") != ("1" if route in ("block", "block-step") else "0"):
         raise ValueError("Unexpected block verification setting")
     if route != "standard" and a.get("speculative_draft_kv_cache_dtype") is not None:
         raise ValueError("Expected inherited KV")
-    if route == "step" and any(
+    if route in ("step", "block-step") and any(
             e.get("SGLANG_TPU_DFLASH_" + k) != "1"
             for k in ("DRAFT_MEGAKERNEL", "FUSED_HEAD_TOPK", "FUSED_KV_WRITER")):
         raise ValueError("Missing step kernel flag")
@@ -92,7 +95,7 @@ def measure(events, start, stop, route="standard"):
         # The step already includes selection and proposal sampling. On
         # this route the standalone second program scatters into the dense
         # vocabulary. Never compare draft alone across the two layouts.
-        if route == "step":
+        if route in ("step", "block-step"):
             draft, scatter, target, accept, write = [x[1] for x in rows]
             parts = (draft, scatter, target, accept, write)
         else:
@@ -106,7 +109,7 @@ def measure(events, start, stop, route="standard"):
     label, count = collections.Counter(k for k, _ in out).most_common(1)[0]
     selected = [v for k, v in out if k == label]
     names = "cycle select draft sample target accept write other".split()
-    if route == "step":
+    if route in ("step", "block-step"):
         names = "cycle draft_step scatter target accept write other".split()
     result = dict(zip(names, (statistics.mean(v) for v in zip(*selected)), strict=True))
     return (len(marks), len(out), count), result
@@ -156,7 +159,7 @@ def main():
     if args.decode_config is not None:
         check_config(json.loads(args.decode_config.read_bytes()), args.proposals, args.route)
     event = json.loads(args.score.read_text())
-    is_block = args.route == "block"
+    is_block = args.route in ("block", "block-step")
     golden = {3: 3.10, 7: 4.18} if is_block else {3: 3.06, 7: 4.05}
     check = acceptance(event, args.proposals, golden[args.proposals])
     std = event["results"]["block" if is_block else "standard"]
