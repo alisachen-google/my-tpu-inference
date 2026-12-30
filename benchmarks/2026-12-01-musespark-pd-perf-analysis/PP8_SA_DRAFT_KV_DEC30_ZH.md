@@ -157,3 +157,37 @@ python3 repro/pp-handoff/perreq/dflash_sampling36.py "$SCORES" "$WINDOWS" "$TRAC
 ```bash
 python3 repro/pp-handoff/perreq/dflash_sampling36.py "$SCORES" "$WINDOWS" "$TRACE" --proposals 3 --route step --decode-config "$DECODE_CONFIG"
 ```
+
+## 宽度 8 的真实采样与长提示检查
+
+[PR #77 的结果](https://github.com/alisachen-google/sglang-torchtpu/pull/77#issuecomment-8220465297) 支持继续默认使用标准验证。两条路径均保留 BF16 草稿权重，继承 E4M3 KV。下表是 Exos 1P1D、并发 64、D 侧上限 4 的 80 条固定输入。每次提出 7 个候选，接受长度包含额外 token。
+
+| 观测量 | [标准验证](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-44196c8c-064f-49f2-88cc) | [整块验证](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a81a8236-0300-4fa7-bf33) |
+|---|---:|---:|
+| 成功数 | 80/80 | 80/80 |
+| 验证次数 | 38,613 | 38,053 |
+| 接受的候选 | 118,707 | 120,361 |
+| 接受长度 / 各自参考值 | 4.0743 / 4.05 | 4.1630 / 4.18 |
+| 单步耗时，µs | 10,295.13 | 10,424.29 |
+| 其中目标前向，µs | 8,272.48 | 8,322.54 |
+| 其中过滤和验证，µs | 503.98 | 529.32 |
+| 生成 token | 157,400 | 158,494 |
+| 客户端全程，秒 | 126.0959 | 126.1885 |
+| 全服务输出 token/s | 1,248.26 | 1,256.01 |
+
+整块验证每次相对多接收 2.18%，同时平均周期增加 1.25%。整轮输出率只增加 0.62%。两次计时均包含客户端准备和计数采集。每组仅一次，不能归结为稳定提升。
+
+### 长提示的配对结果
+
+[标准验证](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-d91003e0-fe34-4d34-b40b) 与 [整块验证](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e7d4b165-cb9b-4972-aa14) 分别在同一静态测试集群使用 8 芯片，温度 0.2、top-p 0.95、并发 24。剔除预热。逐条匹配 24 条长提示及其五轮复用，共 144 条、19,026,631 个输入 token。两组报告的输入缓存命中率均为 72.234%。
+
+| 指标 | 标准 | 整块 | 变化 |
+|---|---:|---:|---:|
+| 答对评分项 | 741/864 | 738/864 | −0.35 个百分点 |
+| 截断 / 缺答 | 0 / 0 | 0 / 0 | 0 |
+| 总 token/s/芯片 | 6,815.30 | 6,663.53 | −2.23% |
+| 输出 token/s/芯片 | 12.50 | 12.82 | +2.59% |
+| P90 交互速度，token/s | 412.49 | 428.66 | +3.92% |
+| 平均首 token 延迟，秒 | 31.10 | 31.40 | +0.30 |
+
+交互速度使用请求首 token 之后生成速度的第 10 百分位，冷启动单独看下降 10.76%。按提示分组配对重采样，重复请求跟随同一提示，正确率差异的 95% 区间为 [−2.55, +1.74] 个百分点。随机采样下 68/144 条答案哈希一致。**现有证据不足以判定精度等价。** 接受长度符合区间仅覆盖其中一项检查，静态数据、AgentX 性能开发点和 SA 正式提交各自分开报告。
