@@ -157,3 +157,22 @@ VR 的 D 端 trtllm_prompt_cached_tokens 和逐步复用率均为零，D 仍从 
 ```bash
 python3 "$PERREQ/pp_push_lengths51.py" --length 646912 ex29-ppa80-1 ex30-ppkt84-1
 ```
+
+## 让 P 的滑窗计算块从已有前缀的页边界开始
+
+[Draft #97](https://github.com/alisachen-google/sglang-torchtpu/pull/97) 单独移植了 [Junyan 在 05e5a30ec9 的滑窗优化](https://github.com/sgl-project/sglang-torchtpu/commit/05e5a30ec960394b3359150288f09dbcfc8daa30)，范围限定为按头分组的预填充。保留主模型、草稿、D 端和缓存精度。该改动调整 P 计算窗口内注意力时的取数范围，不改变 D 储存页的位置。
+
+窗口含 2,048 个 token，查询块 512 个，KV 块 1,024 个，页长 256。长前缀如果从 KV 块内第 256 或第 768 个 token 处结束，连续 8,192 个新 token 每组头会访问 56 个 KV 块。用页边界平移计算网格后只需 48 次。余数为 512 时，两种方案都是 48 次，平移仍可避免同一个块里混入缓存和新 KV。前缀很短、未按页对齐、全局注意力、跨设备条带化或仅用缓存时都保留原来的块边界。
+
+[根据 PP0 的启动记录与批次摘要对齐](repro/pp-handoff/perreq/swa_coverage74.py)，只选择单请求且命中量大于零的批次。调度器对已经计入过的连续分块将命中量记为零，多请求批次又只记录总量。两类均不推断起点。
+
+| 并发 | 对齐批次 | 已知前缀 | 块访问次数减少的批次 | 已知前缀的块访问次数，改前 → 改后 | 访问次数减少的批次占第一级服务时间 |
+|---|---:|---:|---:|---:|---:|
+| [64](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-2afd9aea-57bf-4408-a61c) | 15,812 | 2,752 | 1,206 | 22,619 → 21,020 | 5.55% |
+| [70](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c01f6e21-7008-4dea-b9d9) | 17,604 | 2,828 | 1,258 | 24,921 → 23,095 | 5.16% |
+| [80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-1455a36f-9077-4a59-8318) | 17,356 | 2,609 | 1,119 | 24,117 → 22,428 | 4.59% |
+| [84](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-62be0a8c-7236-4bef-9782) | 17,487 | 2,249 | 1,019 | 21,373 → 19,790 | 3.74% |
+
+表中按每个滑窗层的一组头计数。末列包含该批次的专家、全局注意力和其他操作，不能当作节省时间。另用 [实际准入的前缀和新增长度](repro/pp-handoff/perreq/swa_cuts74.py) 构造分块情景。CC70 若每次最多切 8,192 个 token，访问次数下降 4.07%。只把长请求第一次切分的上限缩短一页，其他分块上限不变，则下降 9.31%。这是对分块边界的敏感性检查，无法替代真实分块时序。
+
+两个版本各通过 38 个主机测试和 18 个子测试。[主机导出](repro/pp-handoff/perreq/export_swa74.py) 检查了 1,024 和 8,192 行程序的首尾头组以及全局对照，地址校验覆盖每个新页只由最后一个访问它的查询写入。分块可能改变归约顺序。设备检查需同时比较隐藏状态、各层 KV、有限值和真实长文本输出。当前无新 TPU 计时或端到端收益结论。
