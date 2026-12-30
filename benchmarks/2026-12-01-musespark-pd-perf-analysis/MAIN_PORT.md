@@ -21240,3 +21240,8 @@ Next eligible 16 Exos chips are earmarked for ex30-static-post with ex30-post0-1
 17 analysis tests passed. Exos j-e23d273d-7958-4a10-b1e7 included two raw start timestamps that round to the same float. Excluding the entire affected sessions removed 13 profiling rows and allowed 9,788 of 9,805 total visits to align. The older cap-14 run excluded none for that reason.
 
 **05:34 UTC.** The SP+EP arm j-7f726fcb-df16-492d-93a0 had seven failed rooms at 3,072 pages. It remains quarantined. No failed request had lengths for the paired calculation. Excluding the entire source trace with these failures still leaves 8,646,096 of 11,407,433 excess input tokens in 480 older pairs. This is diagnostic only, including the residual load disturbance. The 4,096-page recheck is necessary. Eighteen analysis tests passed.
+
+### Dec 30 05:37 UTC • Exos #69 receipts
+
+* After ex30-pp4b60-1 j-6220cd54-8d69-468b-b8de reached Succeeded, the guard found 48 occupied chips in our other four jobs. Submitted the pre-registered mixed-length PP8 cases ex30-post0-1 j-46e67b72-4cca-4123-95a0 and ex30-post1-1 j-888729b8-b28f-42db-9752 from 89fa46e2d1. Both passed the live #3020 and exact rendered configuration checks. No duplicate jobs. Verify actual launch ordering and real speculative output before any AgentX change.
+* The final attempt of ex30-pp4b60-1 reports 7,497 successes, no errors and 3,626.56 s in the client summary. P90 381.24 at 21,027.81 total and 144.29 output tokens/s/chip, mean TTFT 13.67 s. VR200 would require 32,634.62 at that speed. Archive and device checks pending.
