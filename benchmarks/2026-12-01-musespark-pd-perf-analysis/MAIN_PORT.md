@@ -21088,3 +21088,8 @@ Five CPU cases failed on the parent. New public 4199f011e0 and integrated 2cd2c1
 
 * [PP8 vs SP+EP matched cycles, in Chinese](PP8_PD_VS_AGG_ZH.md#12-月-30-日补充--300400-档的调优依据). Used all four D workers. 1–3 rows with matched active KV and transfer and preallocation queues show 9.168 vs 8.274 ms, including 2.972 vs 2.264 ms after verification and before draft. At 6–8 rows draft takes 1.033 vs 0.765 ms after matching by batch and active KV. This is a timing association. It does not isolate a kernel or a transfer.
 * Fixed the trace reader after observing the first SP+EP D used even program numbers for all pure seconds. Confirmed 572, 555, 582 and 584 stable seconds and matching queue observations. Re-read both dashboard subscriptions and both CC80 job records and confirmed exactly one entry in each corresponding series after cleanup.
+
+### Dec 30 00:27 UTC • Before synthetic decode -10
+
+* NAP r-7eedc, 18 x 4 chips. Real AgentX data access on this identity remains unavailable on NAP. No permission changes. Use only seeded random tensors on 7d625e9483, printed effective settings and the upstream unchanged five-layer thresholds. Target q4 and q8. Arms ta defaults, tb explicit BF16 collectives, tc no FP8 intermediate, td also disable expert input and output rounding, te raise the untiled step limit to 48, tf same limit with ex_lhs_fp8=0. Also time width 8 at four and five requests and width 4 at eight and five requests with a 150k history.
+* No substitution of the experimental PP RPA path in the two prioritized points. Partial -8 has deterministic h/j repetitions but sampled outputs differ between g/h even though the seeds and input descriptor agree. Quantify the effect before any potential adoption.
