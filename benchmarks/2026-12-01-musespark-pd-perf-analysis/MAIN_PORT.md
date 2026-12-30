@@ -21352,3 +21352,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 ### Dec 30 08:03 UTC • Exos context calibration environment
 
 * j-490ae305-a423-414c-aad0 reached Failed before running any steps. The image's editable install attempted to replace system distribution metadata and encountered an I/O error. No timings. Before retrying as ex30-ctx2-1, verified a new render using the Exos serving recipe's approach of per-process Python metadata and a source overlay under the temporary directory. Same revision, workload, image and four chips. Submission requires the previous job to be terminal as well as the shared cluster cap.
+
+### Dec 30 08:04 UTC • CC80 published and isolated metadata retry
+
+* j-4ca4689d-ae00-402f-8248 passed both archive checks before release. Published the dynamic PP8 frontier tag, verified a single matching record at both dashboard subscriptions and rechecked 11,866 successes, P90 250.39, 38,340.18 total and 294.05 output per active chip. Complete worker traces give above 99.9% matching cycles on each decoder.
+* After checking the first calibration was Failed and 60 chips were active or queued, submitted ex30-ctx2-1 j-f5f7d34d-6e31-4662-925c on four chips. This submission uses temporary Python package metadata. No global install.
