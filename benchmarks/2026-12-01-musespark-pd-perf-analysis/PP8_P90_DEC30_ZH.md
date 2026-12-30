@@ -8,7 +8,7 @@
 
 ## 对照结果
 
-截至 2026 年 12 月 30 日 14:24 UTC，使用 [InferenceX 原始测量](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 中 12 月 19 日同一组 VR200 数据。用官方 [读取规则](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/artifacts.py#L92-L133) 和 [延迟计算程序](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/request_metrics.py#L96-L153) 对 30 个一小时 PP8 运行的 277,698 次成功请求复算。端到端 P90 与 CDK 记录的最大绝对差小于 0.00001。只做指标对照，各组时段与版本不同。
+截至 2026 年 12 月 30 日 16:11 UTC，使用 [InferenceX 原始测量](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 中 12 月 19 日同一组 VR200 数据。用官方 [读取规则](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/artifacts.py#L92-L133) 和 [延迟计算程序](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/results/agentic/request_metrics.py#L96-L153) 对 35 个一小时 PP8 运行的 321,806 次成功请求复算。端到端 P90 与 CDK 记录的最大绝对差小于 0.00001。只做指标对照，各组时段与版本不同。
 
 | 测量 | 解码 P90 | 端到端 P90 | 平均 TTFT 秒 | 总 token/s/参与芯片 |
 |---|---:|---:|---:|---:|
@@ -37,6 +37,10 @@ AGG 是独立诊断，有一条错误丢弃，并使用了不同的 draft 权重
 ### 并发 70 同期对照
 
 [Exos PP](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-db0e37cf-89b7-4349-9a0f) 的解码 P90 为 337.42，端到端为 6.08。9,050 条请求中 8,586 条具备有效的解码间隔。端到端最慢的 905 条中，89 条同时落入解码最慢的一成，150 条没有有效解码间隔。这 905 条的 TTFT 中位数为 30.84 秒，等待占总时长的平均比例为 99.24%。[同期 SP+EP](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-173bc313-0b97-41db-a7eb) 的两项指标分别为 349.45 和 6.36。此处两项排序相同。
+
+### 并发 70 的三种 KV 拷贝大小
+
+[24 MiB 组](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c01f6e21-7008-4dea-b9d9)全程的解码 P90 是 336.49，端到端 P90 是 6.51。9,262 条请求中有 8,816 条具备有效解码间隔。端到端最慢的 927 条里，115 条也在解码最慢的一成内，91 条缺少有效解码间隔。这 927 条的输出长度中位数为 117，TTFT 中位数为 32.25 秒，首 token 前的等待平均占总时间的 99.14%。全程 32 和 16 MiB 的解码 P90 分别为 338.13 和 339.87，端到端 P90 分别为 6.13 和 6.14。只看前者会排出不同次序。运行有部分重叠，调参影响见[共同时间窗分析](PP8_VR200_DEC30_ZH.md#三组同时运行时的-kv-搬运)。
 
 ## 慢的请求有多大重合
 

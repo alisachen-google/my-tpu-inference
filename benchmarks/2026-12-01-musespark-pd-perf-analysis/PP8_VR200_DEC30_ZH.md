@@ -1,6 +1,6 @@
 # PP8 P/D 与 VR200 在 P90 250–450 的每美元性能
 
-**截至 2026 年 12 月 30 日 14:24 UTC，PP8 在目标区间内的 30 个一小时测点均未超过 VR200 的同速成本曲线。** [West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4ca4689d-ae00-402f-8248) 在 P90 250.39 时达到 38,340 token/s/有效芯片，按有效芯片计最接近插值线，差 6.71%。若吞吐不降，需要提到 284.54 才能打平。原 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 的 P90 为 253.69，差 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时差 8.95%。
+**截至 2026 年 12 月 30 日 16:11 UTC，PP8 在目标区间内的 35 个一小时测点均未超过 VR200 的同速成本曲线。** [West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4ca4689d-ae00-402f-8248) 在 P90 250.39 时达到 38,340 token/s/有效芯片，按有效芯片计最接近插值线，差 6.71%。若吞吐不降，需要提到 284.54 才能打平。原 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 的 P90 为 253.69，差 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时差 8.95%。
 
 ![横轴 P90 交互速度，纵轴每美元百万总 token。VR200 参考曲线和 PP8 实测点](PP8_PD_COST_DEC30.png)
 
@@ -8,7 +8,29 @@
 
 VR200 在 P90 271.0027 时实测每 GPU 137,176.46 token/s，每美元 136.80 百万 token。要同时达到这两个数，TPU 的 P90 至少为 271.0027，且每有效芯片至少 39,138.99 token/s。相对原 253.69 点，需要交互速度提高 6.82%，吞吐同时提高 5.46%。对新的 250.39 点，**交互速度需提高 8.23%，吞吐同时提高 2.08%**。当前 P90 达到这一要求的 PP 中，吞吐最高的是 [West8 CC74](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-971d4666-07b6-4e6b-a48a)，每有效芯片 33,106.29 token/s。相对 VR200 的 271 实测点，每美元低 15.41%。若用其自身速度 297.83 对应的 VR200 插值，差距为 11.85%。在全额计入申请芯片的同一筛选条件下，最优仍为 Exos CC76 的 297.87 和 32,670.05。
 
-计入申请但闲置的芯片后，最接近 VR200 同速插值的是 [Exos CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8c7db1f6-5f8a-42c0-9ec6)。12 枚申请的芯片全部参与服务，P90 250.37 和每芯片 36,048 token/s 对应每美元 125.99 百万 token，低 12.29%。新的 West8 CC80 按 16 枚计只有 100.50 百万 token/美元，差 30.03%。West8 CC66 若按 16 枚计为 84.53 百万 token/美元。
+**按申请芯片全额计费，最接近 VR200 同速插值的是 [Exos CC70、24 MiB](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c01f6e21-7008-4dea-b9d9)。** 12 枚申请芯片全部参与服务，解码 P90 336.49，每芯片每秒 32,020 个总 token，每美元 111.91 百万 token。VR200 的插值为每美元 123.29 百万，低于它 9.23%，同速下还需提升 10.17% 才打平。West8 的单切片 1P2D 使用 16 枚里的 12 枚，CC80 的每美元性能若按全部 16 枚计为 100.50 百万 token，低于同速插值 30.03%。各组用本次实测速度对照同一条公开 GPU 参考线。
+
+### 三组同时运行时的 KV 搬运
+
+Exos 三组均用 fefe1f2755、PP8 1P2D、并发 70、每台 D 最多生成 4 条、额外 16 个传输槽、原始 BF16 草稿权重、继承 E4M3 KV、7 个提议、模拟接受长度 4.05。只调整 D 端每次往芯片拷贝的字节预算。三次完整运行分别成功 8,893、9,262、9,009 条，无计分丢弃。全小时数据在下方成本表，[PR #21](https://github.com/alisachen-google/sglang-torchtpu/pull/21#issuecomment-8226950260) 同时记录三个窗口的区别。
+
+下表只统计 14:54:40.777 至 15:39:14.292 UTC 内完成的请求，共 2,673.515 秒。使用 [matched_runs30.py](repro/pp-handoff/perreq/matched_runs30.py) 的 boundaries 和 summary，另在首尾各裁掉 300 秒作敏感性检查。重叠窗的统计用于判断变化，仪表板只放完整运行。
+
+| 每次拷贝预算 | 总 token/s/芯片 | 输出 token/s/芯片 | 解码 P90 | 平均 TTFT 秒 | 每台 D 正在生成的平均条数 | 裁剪后总 token/s/芯片 |
+|---|---:|---:|---:|---:|---:|---:|
+| [32 MiB](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-65bfa064-9f89-4b7c-b547) | 32,476 | 223.59 | 334.17 | 17.41 | 3.46 | 31,665 |
+| [24 MiB](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c01f6e21-7008-4dea-b9d9) | 32,699 | 229.11 | 339.82 | 13.31 | 3.52 | 32,522 |
+| [16 MiB](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-2152f013-c773-48c7-b9c1) | 29,930 | 212.10 | 348.39 | 11.78 | 3.11 | 31,083 |
+
+只看 32 与 24 MiB 两组，可取到更长的 3,006.22 秒。此时 24 MiB 的 P90 高 1.66%，总吞吐低 3.61%，裁剪后吞吐又高 1.79%。这说明总吞吐对请求组合和边界很敏感。保留 24 MiB 做并发扫描，暂无充分依据修改默认值。
+
+[Perfetto 的 8 条执行轨道](repro/pp-handoff/perreq/rank_landing.py)显示，32、24、16 MiB 三组分别有 1.820%、1.695%、1.204% 的首条轨道草稿区间超过 4 毫秒，区间包括同步等待。两台 D 的 TP0 分钟计数分别为 865,990、891,728、881,877 个落地页，拷贝调用为 32,506、42,155、58,848 次。减小分片同时伴随更多调用和更少长尾，16 MiB 下活跃并发也下降了。以上是各自完整时段的诊断，不能单独证明因果。
+
+在 24 MiB 的[固定请求回放估算](repro/pp-handoff/perreq/draft_exposure42.py)中，假设目标模型耗时减少 5%，P90 约高 12.74，假设草稿耗时减少 5%，P90 约高 0.94。若把能暴露到请求路径上的草稿区间截到 1 毫秒，对应约高 5.68。这些数字均未重新调度，不可叠加，也不计入实测曲线。
+
+### West8 单切片并发 66 的 PP 与 SP+EP
+
+[PP8](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-2e57e01e-02f5-4379-968e) 和 [SP+EP](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-92c6ca9a-ebb2-4eaf-a545) 使用相同版本 94cf4849a3，1P2D、每台 D 上限 4、7 个提议、原始 BF16 草稿权重、继承 E4M3 KV、模拟接受长度 4.05。共同 3,533.75 秒内，PP8 为 31,068 token/s/有效芯片和 P90 341.26，SP+EP 为 34,100 和 344.75，PP8 分别低 8.89% 和 1.01%。每台 D 平均活跃 3.17 和 3.38 条。去掉前后各 300 秒，PP8 仍低 6.51% 和 1.04%。这里相同的单切片均按 12 枚有效芯片，若计入全部 16 枚，两组吞吐都乘 0.75。
 
 ### Exos 并发 70 的 PP 与 SP+EP
 
@@ -106,8 +128,8 @@ West8 的 [CC78](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&j
 
 [同一请求的两种 P90 和首 token 代价](PP8_P90_DEC30_ZH.md)列出 InferenceX 端到端口径。此图采用解码 P90。
 
-* [CDK 看板](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-98daa381-510e-4d1f-8641) 的 `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` 共 63 项。筛选实测 P90 250–450、时长至少 3,599 秒、客户端错误丢弃为零，得到图中 30 项。图中每个点均为独立任务。跨时段和跨集群的点用于比较指标位置，无法归因到某一改动。
-* [InferenceX Muse Spark Open 数据](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 于 13:21 UTC 核对，VR200 最新 6 个原始点均为 12 月 19 日。逐项回读看板 `musespark-vr200-dec19-curve`，P90 和单卡吞吐最大绝对差均小于 0.0001。250–450 间只有 271.00 是直接测量。其余同速参照为线性插值，受相邻原始点间距影响。超过插值线和超过实测点是两种证据，需分别报告。
+* [CDK 看板](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-98daa381-510e-4d1f-8641) 的 `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` 共 68 项。筛选实测 P90 250–450、时长至少 3,599 秒、客户端错误丢弃为零，得到图中 35 项。图中每个点均为独立任务。跨时段和跨集群的点用于比较指标位置，无法归因到某一改动。
+* [InferenceX Muse Spark Open 数据](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 于 16:06 UTC 核对，VR200 最新 6 个原始点均为 12 月 19 日。逐项回读看板 `musespark-vr200-dec19-curve`，P90 和单卡吞吐最大绝对差均小于 0.0001。250–450 间只有 271.00 是直接测量。其余同速参照为线性插值，受相邻原始点间距影响。超过插值线和超过实测点是两种证据，需分别报告。
 * 总吞吐含输入与输出。每美元百万 token = 每芯片总 token/s × 3,600 ÷ 芯片时成本 ÷ 1,000,000。沿用这个看板的内部成本假设，TPU7x 每有效芯片时 1.03 美元，VR200 每 GPU 时 3.61 美元。P90 是慢端交互速度，越高越好。性能测试用原版 BF16 draft 权重和该验证宽度对应的模拟接受长度。正确性使用另行固定输入的真实生成测试。
 * **实际申请成本也要核对。** West8 的 CC80 申请了 16 枚芯片，1P2D 服务用 12 枚。上图按 CDK 记录的 12 枚计算。若空闲的第 4 台主机也按相同单价计费，CC80 是 97.28 百万 token/美元，距 VR200 的 142.55 低 31.75%。需要在实际分配也为 12 枚的布局上复测，才能把看板优势解释为部署成本优势。
 
@@ -131,8 +153,13 @@ West8 的 [CC78](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&j
 | [West8 329.92](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a808cf8c-15ca-42d2-aa2a) | 31,406 | 222.27 | 109.77 | 124.65 | −11.93% | +13.55% |
 | [Exos 333.69](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7aa5c929-a7c2-41c8-a293) | 25,990 | 170.93 | 90.84 | 123.87 | −26.67% | +36.36% |
 | [West8 334.10](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) | 32,248 | 215.99 | 112.71 | 123.78 | −8.95% | +9.82% |
+| [Exos 336.49](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c01f6e21-7008-4dea-b9d9) | 32,020 | 221.81 | 111.91 | 123.29 | −9.23% | +10.17% |
 | [West8 336.71](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-78a3aea2-ff4b-4d0b-b1bf) | 32,524 | 217.11 | 113.68 | 123.25 | −7.76% | +8.42% |
 | [Exos 337.42](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-db0e37cf-89b7-4349-9a0f) | 31,678 | 218.73 | 110.72 | 123.10 | −10.06% | +11.18% |
+| [Exos 338.13](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-65bfa064-9f89-4b7c-b547) | 30,869 | 214.11 | 107.89 | 122.95 | −12.25% | +13.96% |
+| [Exos 338.27](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e917c363-5108-4a7f-a4f5) | 29,505 | 200.46 | 103.12 | 122.92 | −16.11% | +19.20% |
+| [Exos 339.87](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-2152f013-c773-48c7-b9c1) | 31,254 | 216.74 | 109.24 | 122.60 | −10.90% | +12.23% |
+| [West8 340.36](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-2e57e01e-02f5-4379-968e) | 31,075 | 208.64 | 108.61 | 122.49 | −11.33% | +12.78% |
 | [West8 346.85](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a62adcee-3682-47d9-bf07) | 21,595 | 123.58 | 75.48 | 121.16 | −37.70% | +60.52% |
 | [West8 346.94](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-188c5088-3c58-4e6e-bd98) | 30,738 | 204.67 | 107.43 | 121.14 | −11.31% | +12.76% |
 | [Exos 346.94](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a93afa22-d45a-49bf-8b79) | 26,588 | 173.84 | 92.93 | 121.14 | −23.29% | +30.36% |
