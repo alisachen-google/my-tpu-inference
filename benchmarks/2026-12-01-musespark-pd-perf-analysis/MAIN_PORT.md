@@ -21278,3 +21278,10 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Before any job was created the preflight for ex30-static-ret stopped when #3020 moved from 911330804a to f76f47395f. The single new commit adds a default-on host radix match hook, registration, cache-key handling and unit tests. Verified no changes to megakernels, batched RPA or Pallas MoE across those two revisions. The PP snapshot in our experiments remains 3adf07f62c, with decode/tp tree 1b3631cb057. No new upstream hook in these arms. Review its coverage against our local #70 before spending a separate benchmark slot.
 * Refetched and verified the head. Rerendered the planned static retention, CC80 admission, CC84 PP vs SP+EP, and West8 CC90 and CC78 configurations with matching diagnostics apart from the upstream check. The failed preflight never created a start marker or a receipt. Next slots remain subject to live accounting including queued work.
+
+### Dec 30 06:32 UTC • Six accepted submissions on Exos, 64 chips including pending work
+
+* 06:30 ex30-static-ret j-25c55a16-fce2-4db5-9a6b and j-7a07e001-c4e5-4d6a-aa13 on d1b4fdecee. Eight chips per job, 0 vs 128. PP 3adf07f62c for all new PP arms with upstream f76f47395f checked. No preflight retry duplication.
+* 06:30 ex30-join5a j-3b274de1-33df-4495-8da9 and j-88842075-75e3-4a46-8f68 on f24975be07. Decode admission off vs 1,572,864 tokens at seven rows. 12 chips each.
+* 06:32 ex30-pair5k j-66c1b7c7-1266-4b5b-a5fa and j-c522ccfe-6350-4b48-99ea on 7d625e9483. Matched CC84 PP and SP+EP. 12 chips each.
+* The #69 mixed test archived both 25-object bundles and verified the final scores against the initial parser. Deferred preallocation was active on 48 repeat allocation rows, but the repeat P90 point estimate went down 6.22% and 39 previously correct fields regressed. Do not promote. See PP8_STATIC_RESULTS.md and [the second draft report](https://github.com/alisachen-google/sglang-torchtpu/pull/69#issuecomment-8212388455). Both completed jobs released.

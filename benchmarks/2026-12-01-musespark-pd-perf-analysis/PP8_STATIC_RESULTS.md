@@ -668,3 +668,23 @@ Each 1P2D group used 12 physical chips. The original all-repeat table above alre
 | Parent | 5,671.50 | 9.98 | — | — |
 | #45 | 5,669.20 | 10.51 | −0.041% | +5.292% |
 | #45 and #47 | 5,654.89 | 9.99 | −0.252% | −4.908% |
+
+### Dec 30 06:31 UTC • Launch decode before page reservation
+
+[Draft #69, repeat results and limits](https://github.com/alisachen-google/sglang-torchtpu/pull/69#issuecomment-8212388455). Exos j-46e67b72-4cca-4123-95a0 and j-888729b8-b28f-42db-9752 on 89fa46e2d1, the same instrumented stack with deferred preallocation off and on. One pipeline prefill, one decode, cap 8 plus 16 transfer rows, q4 real BF16 DFlash. The 176 sidecar records per arm and both full archives produced identical scores for each arm.
+
+| Metric | Control | Deferred |
+|---|---:|---:|
+| Cold total/chip | 4,085.36 | 4,098.37 |
+| Cold P90 | 708.13 | 650.39 |
+| Repeat total/chip | 5,533.50 | 5,561.03 |
+| Repeat output/chip | 10.82 | 10.13 |
+| Repeat P90 | 349.94 | 328.16 |
+| Repeat mean TTFT, s | 31.24 | 28.92 |
+| Correct cold / 144 | 120 | 124 |
+| Correct repeat / 720 | 577 | 579 |
+| Capped / errors, all 144 | 0 / 0 | 0 / 0 |
+
+- The repeated documents had 15,882,386 input tokens per arm. Generated tokens fell from 31,123 to 28,975. Paired document bootstrap 95% intervals span −10.75% to +3.78% for relative P90 and −3.19 to +3.33 percentage points for field accuracy. 41 repeat fields improved, 39 regressed. Only 50 of 120 parsed answers and one combined reasoning and content hash matched. Equivalence is unproven.
+- On all eight decode ranks, each positive allocation poll agreed on the launch flag and number of new rows. With repeat windows mapped using the log second midpoint, 0 of 123 rows and 48 of 118 rows arrived under an outstanding launch. Summing the slowest rank per positive poll yielded 0.956 and 0.927 seconds over 359.48 and 357.65 seconds. This is a scale check, not a critical-path attribution. Polls adding no rows are excluded.
+- Perfetto PP0 TC0 forward program coverage 36.0% to 37.2%, count 626 to 640. The admission trace found 73.1% to 72.2% of prompt tokens. Successful remote pulls fell from 11 to 5 and the late counter rose from zero to nine. Peak D store usage 11,117 and 14,083 of 47,520 pages. Neither evicted a D store page. The control push length warning was the dropped record with no length field. All matched successful writes agreed. Do not promote this change on these results.
