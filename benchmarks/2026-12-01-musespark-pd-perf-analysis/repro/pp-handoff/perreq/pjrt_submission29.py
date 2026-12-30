@@ -106,7 +106,30 @@ def parse(stub, *, fused=False, capture_log=False):
         np.savez(stub + "." + kind + ".npz", **out)
 
 
-def normalize(stub, tr, target=False):
+def align_launches(starts, finishes, completions):
+    """Align a single missing start only if every finish closes one epoch.
+
+    Program IDs repeat. A finish and the preceding finish bound exactly
+    one possible launch interval on a serial host track. Require a complete,
+    strictly ordered sequence of finishes and completions with identical
+    split IDs. The absent launch gets a sentinel, never a derived timestamp.
+    """
+    assert 0 < len(starts) + 1 == len(finishes) == len(completions)
+    assert len(starts) > 0
+    a, b, c = (z // 10000 for z in (starts, finishes, completions))
+    assert all(np.all(np.diff(z) > 0) for z in (a, b, c))
+    assert np.all(b <= c)
+    assert np.array_equal(finishes % 10000, completions % 10000)
+    pos = np.searchsorted(b, a, side="left")
+    assert pos[-1] < len(b) and np.all(np.diff(pos) > 0)
+    assert np.all((pos == 0) | (a > b[np.maximum(pos - 1, 0)]))
+    assert np.array_equal(starts % 10000, finishes[pos] % 10000)
+    out = np.full_like(finishes, -1)
+    out[pos] = starts
+    return out
+
+
+def normalize(stub, tr, target=False, *, missing_start=None):
     header = "tgt29" if target else "pjrt29"
     data = np.load(stub + "." + header + ".npz")
     keys = sorted({k.rsplit("_", 1)[0] for k in data.files})
@@ -119,9 +142,14 @@ def normalize(stub, tr, target=False):
         idx = np.searchsorted(p, y + 1)
         ok = idx < len(p)
         idx = np.clip(idx, 0, len(p) - 1)
+        if missing_start is not None and len(js) + 1 == len(jf) == len(jc):
+            js = align_launches(js, jf, jc)
+            absent = js[idx] == -1
+            missing_start |= absent
+            print(stub, header, k, "excluded missing launch", int(absent.sum()))
         assert len(js) == len(jf) == len(jc), (stub, k, len(js), len(jf), len(jc))
         ok &= (
-            (js[idx] % 10000 == jc[idx] % 10000)
+            ((js[idx] == -1) | (js[idx] % 10000 == jc[idx] % 10000))
             & (jf[idx] % 10000 == jc[idx] % 10000)
             & (p[idx] == y + 1)
         )
@@ -143,8 +171,9 @@ def normalize(stub, tr, target=False):
 
 def normalized(stub):
     tr = np.load(stub + ".rank29.npy", mmap_mode="r")
-    d, fd, k, ok = normalize(stub, tr)
-    t, ft, u, good = normalize(stub, tr, True)
+    missing = np.zeros(len(tr), dtype=bool)
+    d, fd, k, ok = normalize(stub, tr, missing_start=missing)
+    t, ft, u, good = normalize(stub, tr, True, missing_start=missing)
     print(
         stub,
         len(tr),
@@ -156,7 +185,7 @@ def normalized(stub):
         np.sum(tr[:, :, 2].min(1) == 0),
         flush=True,
     )
-    idx = ok & good
+    idx = ok & good & ~missing
     assert ok.all() and np.all(good == (tr[:, :, 2].min(1) > 0))
     return tr, d, fd, k, t, ft, u, idx
 

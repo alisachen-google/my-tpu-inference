@@ -1,6 +1,6 @@
 # PP8 P/D 与 VR200 在 P90 250–400 的每美元性能
 
-**截至 2026 年 12 月 30 日 05:59 UTC，PP8 在目标区间内的 14 个一小时测点均未超过 VR200 的同速成本曲线。** 其中 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 保留最高的每芯片吞吐，P90 253.69 时每美元少 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时少 8.95%。前者需要再提 9.90% 吞吐，或在维持吞吐的情况下把 P90 提到 305.37 才能打平。
+**截至 2026 年 12 月 30 日 06:41 UTC，PP8 在目标区间内的 17 个一小时测点均未超过 VR200 的同速成本曲线。** 其中 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 保留最高的每芯片吞吐，P90 253.69 时每美元少 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时少 8.95%。前者需要再提 9.90% 吞吐，或在维持吞吐的情况下把 P90 提到 305.37 才能打平。
 
 ![横轴 P90 交互速度，纵轴每美元百万总 token。VR200 参考曲线和 PP8 实测点](PP8_PD_COST_DEC30.png)
 
@@ -8,21 +8,24 @@
 
 VR200 在 P90 271.0027 时实测每 GPU 137,176.46 token/s，每美元 136.80 百万 token。要同时达到这两个数，TPU 的 P90 至少为 271.0027，且每有效芯片至少 39,138.99 token/s。相对指定的 CC80，**需要交互速度提高 6.82%，吞吐同时提高 5.46%**。当前 P90 达到这一要求的 PP 中，吞吐最高的是 [Exos CC76](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e23d273d-7958-4a10-b1e7)，每芯片 32,670.05 token/s。相对 VR200 的 271 实测点，每美元低 16.53%。若用其自身速度 297.87 对应的 VR200 插值，差距为 13.01%。
 
-把申请但闲置的芯片计入成本后，目标区间中最接近 VR200 同速插值的也是 Exos CC76。它使用了全部 12 枚申请的芯片。West8 CC66 按 12 枚有效芯片计最接近插值，若按 16 枚计则为 84.53 百万 token/美元。
+计入申请但闲置的芯片后，最接近 VR200 同速插值的是 [Exos CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8c7db1f6-5f8a-42c0-9ec6)。12 枚申请的芯片全部参与服务，P90 250.37 和每芯片 36,048 token/s 对应每美元 125.99 百万 token，低 12.29%。West8 CC66 按 12 枚有效芯片计最接近插值，若按 16 枚计则为 84.53 百万 token/美元。
 
 ### 怎样读图
 
-* [CDK 看板](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-98daa381-510e-4d1f-8641) 的 `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` 共 44 项。筛选实测 P90 250–400、时长至少 3,599 秒、客户端错误丢弃为零，得到图中 14 项。图中每个点均为独立任务。跨时段和跨集群的点用于比较指标位置，无法归因到某一改动。
-* [InferenceX Muse Spark Open 数据](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 于 05:40 UTC 核对，VR200 最新 6 个原始点均为 12 月 19 日。逐项回读看板 `musespark-vr200-dec19-curve`，P90 和单卡吞吐最大绝对差均小于 0.0001。250–400 间只有 271.00 是直接测量。其余同速参照为线性插值，受相邻原始点间距影响。超过插值线和超过实测点是两种证据，需分别报告。
+* [CDK 看板](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-98daa381-510e-4d1f-8641) 的 `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` 共 47 项。筛选实测 P90 250–400、时长至少 3,599 秒、客户端错误丢弃为零，得到图中 17 项。图中每个点均为独立任务。跨时段和跨集群的点用于比较指标位置，无法归因到某一改动。
+* [InferenceX Muse Spark Open 数据](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 于 06:39 UTC 核对，VR200 最新 6 个原始点均为 12 月 19 日。逐项回读看板 `musespark-vr200-dec19-curve`，P90 和单卡吞吐最大绝对差均小于 0.0001。250–400 间只有 271.00 是直接测量。其余同速参照为线性插值，受相邻原始点间距影响。超过插值线和超过实测点是两种证据，需分别报告。
 * 总吞吐含输入与输出。每美元百万 token = 每芯片总 token/s × 3,600 ÷ 芯片时成本 ÷ 1,000,000。沿用这个看板的内部成本假设，TPU7x 每有效芯片时 1.03 美元，VR200 每 GPU 时 3.61 美元。P90 是慢端交互速度，越高越好。性能测试用原版 BF16 draft 权重和该验证宽度对应的模拟接受长度。正确性使用另行固定输入的真实生成测试。
 * **实际申请成本也要核对。** West8 的 CC80 申请了 16 枚芯片，1P2D 服务用 12 枚。上图按 CDK 记录的 12 枚计算。若空闲的第 4 台主机也按相同单价计费，CC80 是 97.28 百万 token/美元，距 VR200 的 142.55 低 31.75%。需要在实际分配也为 12 枚的布局上复测，才能把看板优势解释为部署成本优势。
 
 | 实测点 | 总 token/s/有效芯片 | 输出 token/s/有效芯片 | PP 百万 token/美元 | 同 P90 的 VR200 百万 token/美元 | 距 VR200 | PP 需要增加的吞吐 |
 |---|---:|---:|---:|---:|---:|---:|
+| [Exos 250.37](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8c7db1f6-5f8a-42c0-9ec6) | 36,048 | 277.92 | 125.99 | 143.65 | −12.29% | +14.01% |
 | [West8 253.69](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) | 37,111 | 282.97 | 129.71 | 142.55 | −9.01% | +9.90% |
 | [West8 255.50](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a16e3e03-d3e2-45db-b4bd) | 34,254 | 252.20 | 119.72 | 141.95 | −15.66% | +18.56% |
+| [Exos 275.16](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-d1ad23bf-da30-4174-8156) | 32,106 | 246.01 | 112.21 | 135.94 | −17.45% | +21.14% |
 | [West8 275.35](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-77a466b4-b242-4304-8c4b) | 32,318 | 226.57 | 112.96 | 135.90 | −16.88% | +20.31% |
 | [West8 282.80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-6818f349-8cf9-4c85-a501) | 25,199 | 193.85 | 88.07 | 134.36 | −34.45% | +52.56% |
+| [Exos 293.92](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7eb64d63-e5f4-4321-a7c7) | 32,258 | 237.75 | 112.75 | 132.07 | −14.63% | +17.14% |
 | [Exos 297.87](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e23d273d-7958-4a10-b1e7) | 32,670 | 237.14 | 114.19 | 131.26 | −13.01% | +14.95% |
 | [Exos 333.69](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7aa5c929-a7c2-41c8-a293) | 25,990 | 170.93 | 90.84 | 123.87 | −26.67% | +36.36% |
 | [West8 334.10](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) | 32,248 | 215.99 | 112.71 | 123.78 | −8.95% | +9.82% |
@@ -169,4 +172,33 @@ done
 
 ```bash
 python3 "$PERREQ/traffic_windows30.py" f29-pp80-1 "$LOCAL/f29-pp80-1.feed.npy"
+```
+
+## Exos CC80 的 12 芯片实验
+
+四次运行使用相同的 1P2D 布局、活跃请求以外的 16 行、4,096 页传输上限、98 GiB、BF16 DFlash 和会话亲和。用 7d625e9483，PP 预填充用 3adf07f62c，解码 TP8 目录为 1b3631cb057。预填充端每 rank 64 GiB，解码端每 rank 合计 66 GiB。PP 将其中 60 GiB 留给回存，SP+EP 按原配方使用 66 GiB。各宽度按原配方模拟接受长度，不能用这些数据判断输出精度。
+
+| 预填充和单 D 上限 | 成功请求 | P90 | 总 token/s/芯片 | 输出 token/s/芯片 | 平均 TTFT 秒 | 距同速 VR200 |
+|---|---:|---:|---:|---:|---:|---:|
+| [PP 宽 4，上限 8](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8c7db1f6-5f8a-42c0-9ec6) | 11,345 | 250.37 | 36,048 | 277.92 | 11.68 | −12.29% |
+| [PP 宽 8，上限 6](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-d1ad23bf-da30-4174-8156) | 10,051 | 275.16 | 32,106 | 246.01 | 19.05 | −17.45% |
+| [PP 宽 8，上限 5](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7eb64d63-e5f4-4321-a7c7) | 9,728 | 293.92 | 32,258 | 237.75 | 20.48 | −14.63% |
+| [SP+EP 宽 8，上限 5](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7bd8c34d-5a03-4c0b-8b31) | 9,178 | 306.58 | 31,582 | 226.35 | 22.29 | −14.74% |
+
+四次 CDK 错误丢弃计数均为零。PP 宽 8 上限 5 的客户端在停止送入新请求后还记录了 21 次取消。上述数字包含全部有记录的成功请求。相同配置的 PP 和 SP+EP 相比，整个测量期总吞吐高 2.14%，输出吞吐高 5.04%，P90 低 4.13%。速度较低使每美元吞吐的领先幅度在同速参照下几乎消失。
+
+### 同时段的差距
+
+* 05:25:56–06:20:58 UTC，共 3,302.12 秒。按结束时间计算，PP 为 33,589、SP+EP 为 31,484 token/s/芯片，P90 为 293.06 和 307.99。各去掉首尾五分钟后为 34,319 和 32,199，P90 为 292.17 和 307.34。只选整个请求都落在中间时段的流，P90 为 292.22 和 307.33。这些截窗只用于诊断。
+* 同一 55 分钟内，每台 D 平均处于首 token 到结束之间的输出流为 4.32 和 3.71。Perfetto 按每个总 token 归一化，PP 预填充 forward 为 6.12 芯片微秒，SP+EP 为 9.33。两者预填充没有程序在执行的时间分别为 2.77 和 0.94 芯片微秒。D 主模型为 16.60 和 17.21，draft 为 1.69 和 1.59。前者为跨全部 rank 的设备区间，不能等同于单个用户的等待时间。PP 在完整窗口边界处各级计数相差 11，共同时段只差 1，按两端裁剪后的执行区间计算。
+* 在同样有五行的稳定区间，两边各取至少五步，相距不超过 300 秒，总提示长度和排序后每条提示长度差均不超过 65,536 token。每个区间只使用一次，共 197 对。PP 减 SP+EP 的单步耗时差中位数为 −0.020 ms，其中主模型 −0.067 ms，draft +0.077 ms。各项中位数不能相加。将上述阈值收紧至 180 秒和 32,768 token，剩 56 对，单步差为 −0.023 ms。长度用输入估算，未完全控制 KV 分布、传输和主机差异。
+* 全程 PP 宽 4 上限 8 中，严格匹配并低于 300 的 4,484 条流，平均活跃 7.57 行，主模型占 83.64%，draft 占 8.81%，程序间隔占 7.51%。只给严格匹配的流去掉全部间隔，P90 回放到 266.52。主模型耗时降 10% 回放到 267.35。未改变请求分组或重新计算排队，不能将回放当成赢过 VR200 的证据。
+* 该次 PP 宽 4 记录的 7,367 万新 token 中，42 次回到原 D 但备份不足的大请求占约 785 万。31 次此前写入过，30 次写入后又被驱逐。不能假设这些 token 都可以省去。保留更长前缀会挤掉其他会话，优先测量实际净收益。
+
+在分析宽 8 上限 6 的一个 D 时，单个轨道的 287,298 条提交结束中少了一条提交开始记录。检查前后顺序和程序编号后排除了受影响的相邻周期。所有服务端原始时间戳、客户端测量和看板数据保持原样。
+
+```bash
+python3 "$PERREQ/shared_time30.py" "$CLOCK" ex30-pp3i80-1 --role pd --with-run ex30-spep3i80-1 --overlap-only
+python3 "$PERREQ/shared_time30.py" "$CLOCK" ex30-spep3i80-1 --role pd --with-run ex30-pp3i80-1 --overlap-only
+python3 "$PERREQ/matched_runs30.py" "$EVENTS" "$STABLE" ex30-pp3i80-1 ex30-spep3i80-1
 ```
