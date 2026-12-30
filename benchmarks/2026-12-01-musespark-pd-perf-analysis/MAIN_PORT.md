@@ -21748,3 +21748,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Submitted dc30-bank12-1 j-db41078c-c10d-4efd-9cbd on test. Revision 43c90397bb. The first invocation rejected a malformed map argument before creating a job. Checked for duplicates and used the TPU JobSet role on the successful invocation.
 * s30-dl8-1 j-ad7d2123-3d4e-48ee-a750 archived and released, 740/864 correct with no missing or cut answers. Its earlier reference s30-dc8-1 scored 741/864. These were at different times. Observed aggregate throughput 6,815.30 to 6,544.71 per chip, P90 412.49 to 415.15 and output throughput −0.09%. No evidence of a speed improvement here. Both new seven-proposal runs completed their initial acceptance sample, awaiting independent raw scoring.
+
+### Dec 30 14:58 UTC • Seven-proposal repeat with corrected prefix lengths
+
+* s30-dm8-1 j-2376dd51-8ca8-47c4-88c8 archived and released after independent score, trace and ownership checks. [Static and Perfetto metrics](PP8_SA_DRAFT_KV_DEC30_ZH.md), [#76](https://github.com/alisachen-google/sglang-torchtpu/pull/76#issuecomment-8224839022), [#79](https://github.com/alisachen-google/sglang-torchtpu/pull/79#issuecomment-8224852070). Hold conclusions on the three-proposal case until the cut responses are retested.
+* [XPlane reader](repro/pp-handoff/perreq/xplane_step43.py) takes a trace archive and checks both local core streams in each profile. Five tests pass with the OpenXLA XPlane schema at SHA-256 1491efbb71b645598bda8f7af7d9d1d483eb2be31bdd9465b76ff0ac983c5919. Verified all ten profiled shapes in the previous reverse-order control. At 4×8 and 150k, the median of the two-core maxima was 1,989.2 µs. Three extra steps on one chip, recorded separately from the timed host calls.
