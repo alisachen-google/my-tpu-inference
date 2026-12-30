@@ -21668,3 +21668,7 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * s30-dl4-1 j-289891a1-9791-4407-9e7a queued on the test cluster and ex30-al4l-1 j-4e52a0bb-6a79-42e6-a51a admitted to Exos. Wait for a free slot before launching the remaining controls.
 * [Draft #79](https://github.com/alisachen-google/sglang-torchtpu/pull/79#issuecomment-8222024859) and [#76 correction](https://github.com/alisachen-google/sglang-torchtpu/pull/76#issuecomment-8222025124) verified in both body and conversation. [Accuracy note](PP8_SA_DRAFT_KV_DEC30_ZH.md) explains the confound.
 * ex30-pgr3-1 archived, verified and released. [#78 device replay](https://github.com/alisachen-google/sglang-torchtpu/pull/78#issuecomment-8222039496) on the guarded path matched all 64 hidden and KV pairs and produced 16 XPlanes. Device lane 101.33 to 99.06 ms at 8192 zero prefix, both 53.75 ms at 4096. Wait for static serving quality and timing.
+
+### Dec 30 13:20 UTC • TP8 output reduction
+
+* Before ex30-ors-1. Reviewed f76f47395f on #3020 and confirmed that 476759ddb2, 47f8f89f53 and f76f47395f share TP8 tree 1b3631cb057. Keep the PP source fixed at 3adf07f62c. 60 allocated plus 4 chips on Exos. Checked fefe1f2755, source archive and dry render. The isolated probe compares paired vs ordinary output reduce-scatter for 4×8, 6×4 and 8×4 including long and mixed prefixes. Same devices and inputs, 60 timed calls, eight layers. Reject changed outputs or lack of repeated timing gain. No serving change. Count timing markers even with worker logs joined on one line.
