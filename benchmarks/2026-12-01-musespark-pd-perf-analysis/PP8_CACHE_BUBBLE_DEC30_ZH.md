@@ -105,6 +105,25 @@ VR 的 D 端 trtllm_prompt_cached_tokens 和逐步复用率均为零，D 仍从 
 
 24 MiB 那轮，第一级共执行 1,996.67 秒，其中涉及减少计算的步骤合计 122.45–241.75 秒。时间包含整个步骤中的专家计算、投影等，只有部分注意力计算能省下来。小于 2,048 行的形状也可能增加循环开销。上述范围描述覆盖面，不能直接换算成吞吐或 P90 收益。32 和 16 MiB 各有一步的时间戳超过五秒容差，已排除。24 MiB 没有排除步骤。
 
+## 分叉处的滑窗缓存能节省多少重算
+
+12 月 30 日的[静态对照](https://github.com/alisachen-google/sglang-torchtpu/pull/25#issuecomment-8230829477)在第三轮改变文档后半段。每轮包括 16 篇长文档和 8 篇短文档，首轮长度约 195,000 和 2,440 token，混合平均约 131,000。两种 PP 内核都出现了相同的失配。16 篇长文档的完整注意力 KV 各匹配 106,752 个 token，但这个位置没有可复用的滑窗前缀。模型从头计算了每篇长文档，全批新增计算 3,154,211 个 token。
+
+[基线](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-149fca7e-ab6e-44fb-a6ee)第三轮用时 200.96 秒，[候选](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-336ec476-c47b-4c40-a40f)为 198.93 秒。候选唯一一次截断发生在第四轮，最后一个请求比倒数第二个晚完成 8.85 秒。第五轮两边各有 11 次跨机回载完成。静态测试里的分叉集中在一轮，直接外推到 AgentX 会高估保留更多滑窗状态的收益。
+
+在一小时 AgentX 记录中，按输入长度、新计算长度和客户端时间唯一配对每条请求的首次准入日志。下表只统计带滑窗分叉标记、且完整 KV 命中长度减去实际前缀至少为 4,096 的请求。占比的分母是整小时新增计算 token。未唯一配对的请求和更小的差值不进入分子。即使能补上所有这些滑窗状态，也需要承担保存和读取的成本。表中比例衡量潜在重算量，不能当成吞吐增幅。
+
+| 测点 | 满足条件的请求 | 命中却未复用的 token | 占整小时新增计算 |
+|---|---:|---:|---:|
+| [Exos 291.89](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-62be0a8c-7236-4bef-9782) | 28 | 1,466,624 | 2.38% |
+| [Exos 320.26](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8468b37c-cebd-4f1b-8241) | 27 | 1,877,248 | 3.63% |
+| [Exos 330.07](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e973c59b-46a1-4c1d-b016) | 14 | 614,144 | 1.19% |
+| [Exos 336.49](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c01f6e21-7008-4dea-b9d9) | 23 | 820,224 | 1.63% |
+| [West8 340.36](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-2e57e01e-02f5-4379-968e) | 21 | 748,288 | 1.78% |
+| [West8 347.46](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-19c0ace5-474e-452e-a48c) | 18 | 665,344 | 2.16% |
+
+[静态逐轮程序](repro/pp-handoff/perreq/static_turn50.py)用六个客户端窗口分开统计第一级工作量，秒级时间戳同时落入两轮的事件单列。重复的准入记录只计第一次。[AgentX 配对程序](repro/pp-handoff/perreq/available_prefix.py)使用对应客户端与服务端记录。这组补测独立于页首的 10 个点。
+
 ## 复核
 
 - [聚合脚本](repro/pp-handoff/perreq/cache_bubble30.py) 在私有实验目录运行。feed 目录由 [feed30](repro/pp-handoff/perreq/feed30.py) 生成。West8 加上 --west-logs 参数指向完整服务日志。缓存读取与重新扫描须产出相同 CSV。原始 prompts、日志和逐请求标识不上传。
