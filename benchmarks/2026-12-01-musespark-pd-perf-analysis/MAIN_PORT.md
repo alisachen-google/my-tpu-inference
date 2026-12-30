@@ -21348,3 +21348,7 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Submitted ex30-ctx1-1 j-490ae305-a423-414c-aad0 on the four free Exos chips after checking 60 in use including pending. No benchmark tags. Source 7d625e9483, synthetic TP8 only.
 * West8 j-4ca4689d-ae00-402f-8248, CC80 source 476759ddb2, 12 of 16 allotted chips. Client, CDK values, Perfetto coverage and refreshed logs agree on 11,866 successes, 0 errors over 3,626.27 s, throughput 38,340.18 total and 294.05 output token/s/active chip. P90 250.386, TTFT mean 10.44 s, 95.98% cached against 97.03% theoretical. This is the no-metadata-change baseline. At the same speed the VR200 interpolation is 41,098.64, or a 6.71% deficit on active chips and a 30.03% deficit at whole-allocation cost.
+
+### Dec 30 08:03 UTC • Exos context calibration environment
+
+* j-490ae305-a423-414c-aad0 reached Failed before running any steps. The image's editable install attempted to replace system distribution metadata and encountered an I/O error. No timings. Before retrying as ex30-ctx2-1, verified a new render using the Exos serving recipe's approach of per-process Python metadata and a source overlay under the temporary directory. Same revision, workload, image and four chips. Submission requires the previous job to be terminal as well as the shared cluster cap.
