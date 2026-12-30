@@ -4,6 +4,12 @@
 
 [布局兼容性 PR 与实测](https://github.com/alisachen-google/sglang-torchtpu/pull/49#issuecomment-8217418406) · [PP8 成本曲线](PP8_VR200_DEC30_ZH.md) · [优化验证索引](PP8_PR_EVIDENCE.md)
 
+## 12 月 30 日更正 · 真实采样需要重测
+
+在[上游 #3223](https://github.com/sgl-project/sglang-torchtpu/pull/3223)和[本分支 #79](https://github.com/alisachen-google/sglang-torchtpu/pull/79)核查中，发现普通注意力路径多算了一次草稿块长度。已提交前缀为 10、块宽为 4 时，实际传给注意力的长度为 18，应为 14。宽度为 8 时，实际为 26，应为 18。旧 KV 槽有可能进入注意力范围。融合步骤直接使用块末尾位置，传入方式不同。修复把普通路径的输入统一为前缀长度，在融合步骤内部仅加一次有效扩展长度。
+
+下文涉及从普通路径切换到融合步骤的 [#76 实验](https://github.com/alisachen-google/sglang-torchtpu/pull/76#issuecomment-8222025124)，保留原始数据以便复核。两组同时改变了可见 KV 范围，因此这些数据暂时无法说明单独融合能提升多少，也不能据此判断精度等价。重测保持原始 BF16 权重和计算、默认 KV，分别核对宽度 4 和 8 的真实接受长度与静态答案。模拟接受长度的 AgentX 曲线不能用于这项精度判断。
+
 ## 使用范围
 
 - 采用 [RadixArk 原始 DFlash2](https://huggingface.co/RadixArk/Muse-Spark-Open-DFlash2/blob/46c90f412549c472941a68382d91a99e5e6372a0/config.json)。实测权重文件与发布版本 SHA-256 一致，4,887,479,552 个参数均为 BF16。关闭 draft 权重量化与另行融合的 FP8 DFlash2 程序。目标模型的 KV 参数为 `--kv-cache-dtype fp8_e4m3`，省略 draft KV 和 draft 量化参数。在测试版本的 Pallas 路径上，未指定 draft KV 时继承目标设置。两端启动记录和分配日志均已核对。
