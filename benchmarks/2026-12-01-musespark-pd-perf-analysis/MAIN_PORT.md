@@ -21561,3 +21561,7 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * f29-pp78-3 j-a808cf8c-15ca-42d2-aa2a, 9,117/9,117 successful, 3,629.95 s, 31,406.35 total and 222.27 output tokens/s per active chip, 329.92 decode P90, 3.89 end-to-end P90, 25.48 s mean TTFT, 96.59% client hit. Checked both decoder roles and the P traces, all eight tracks each, 18,150 PP pairs with zero ordering and depth violations, 652,837 retained D cycles. Archived, verified and released the job. Both dashboards subscribe to the series, read back the job once. [Cost curve and fixed-cycle sensitivity](PP8_VR200_DEC30_ZH.md#cc78-的额外排队有没有换来吞吐), [24 points, 218,482 completions](PP8_P90_DEC30_ZH.md). The six VR200 records did not change.
 * s30-db8-1 entered Running. Submitted s30-dc8-1 j-d91003e0-fe34-4d34-b40b, the prechecked q8 standard verification static control on 94cf4849a3. No change to acceptance simulation or model weights.
+
+### Dec 30 11:32 UTC • W2 geometry check
+
+* Before ex30-ppw2t, ex30-pw2t-1, 4 chips, Exos. Checked #3020 f76f47395f and the 73f1042397 diagnostic on the retained PP base. Rendered and inspected. Compare the current 320/80 for both projections, 384-tier W13 with unchanged W2, then W2 320/64 or 288/96 on the same W13. Interleave 24 measured calls per case per option, verify every rank's hidden and KV hashes on the same seeded input, collect device traces. The microbenchmark does not change the serving stack. Count 60 running + 4 if still available.
