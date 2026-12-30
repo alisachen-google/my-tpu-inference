@@ -21747,7 +21747,7 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 ### Dec 30 14:51 UTC • Live verification
 
 * Submitted dc30-bank12-1 j-db41078c-c10d-4efd-9cbd on test. Revision 43c90397bb. The first invocation rejected a malformed map argument before creating a job. Checked for duplicates and used the TPU JobSet role on the successful invocation.
-* s30-dl8-1 j-ad7d2123-3d4e-48ee-a750 archived and released, 740/864 correct with no missing or cut answers. Its earlier reference s30-dc8-1 scored 741/864. These were at different times. Observed aggregate throughput 6,815.30 to 6,544.71 per chip, P90 412.49 to 415.15 and output throughput −0.09%. No evidence of a speed improvement here. Both new seven-proposal runs completed their initial acceptance sample, awaiting independent raw scoring.
+* s30-dl8-1 j-ad7d2123-3d4e-48ee-a750 archived and released, 740/864 correct with no missing or cut answers. Its aggregate throughput was 6,544.71 tokens/s/chip with P90 415.15. The earlier run was in another hour, so no performance delta is assigned to this fix. Both new seven-proposal runs completed their initial acceptance sample, awaiting independent raw scoring.
 
 ### Dec 30 14:58 UTC • Seven-proposal repeat with corrected prefix lengths
 
@@ -21763,3 +21763,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Verified both archives and released ex30-sg8a-1 j-def24dd1-86a2-464e-98e0 and ex30-sg8b-1 j-e5eaa9dd-f516-47ea-bf36. [Paired counts and timing](PP8_SA_DRAFT_KV_DEC30_ZH.md) and [#76 conversation](https://github.com/alisachen-google/sglang-torchtpu/pull/76#issuecomment-8225061382). The live and archived first run matched on all 1,319 records after excluding the outer log timestamp. Reran the full archive and score check independently. The service switch mattered for the sampled phase. The greedy check used the fused program in both versions.
 * Submitted ex30-sg8c-1 j-d1794cf1-1e6c-4d30-ba1a and ex30-sg8d-1 j-10190b88-08dd-453e-b8c5 as the next pair. Both entered Running. Submitted the first three-proposal repeat s30-du4-1 j-d9a980ab-b112-4772-bf58 when the test cluster reported two free TPU hosts.
+
+### Dec 30 15:12 UTC • Timing scope and target microbenchmark
+
+* Corrected [#79](https://github.com/alisachen-google/sglang-torchtpu/pull/79#issuecomment-8224852070) and the earlier log to withdraw cross-hour deltas. Only dl8 and dm8 were measured in the same hour. That pair tests reuse of the fused step while holding the length fix constant. Schedule a new control in the same hour to measure the length fix itself.
+* dc30-bank12-1 j-db41078c-c10d-4efd-9cbd failed to rendezvous. 23 address resolution warnings for IPv6 loopback over 784 seconds, zero benchmark steps. Captured the logs, stopped this attempt and verified Deleted. Rechecked all eight saved outputs.
+* Before dc30-ip12-1 and, if the first measured pair is usable, dc30-ip21-1 in reverse order. #3020 still at f76f47395f. Same 43c90397bb vs parent, seven shapes on a four-chip test host. Require the original attempt to be Deleted and one available host per attempt. Use an explicit IPv4 loopback check and an ephemeral TCP port. No change to image, kernels, timing or correctness checks.
