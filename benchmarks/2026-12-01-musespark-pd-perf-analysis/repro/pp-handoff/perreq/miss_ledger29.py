@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from kvcauses import Trace, shared
 from paired_recency import history
 from turn_eviction import checked, events, prior_rows, routes
-from vacancy29 import ledger, recover
+from vacancy29 import client_keys, ledger, recover
 
 PAGE = 256
 BIG = 65536
@@ -133,9 +133,15 @@ def analyze(run):
     prior = prior_rows(f)
     rooms, losses, _ = events(folder)
     m = routes(f, folder / "router.log")
-    m.update(recover(f, folder, a, m, rooms))
+    _, excluded = client_keys(f, exclude_collisions=True)
+    for t in excluded:
+        m.pop(t, None)
+    print("profiling rows in ambiguous sessions", sum(q.start in excluded for q in a.values()))
+    m.update(recover(f, folder, a, m, rooms, excluded=excluded))
     tab = ledger(a, m, rooms)
     ids, owners = trace_rows(f, m, rooms)
+    for t in excluded:
+        ids.pop(t, None)
     snap, shard, pushed, lost = snapshots(folder)
     offers = defaultdict(list)
     for key, room in rooms.items():

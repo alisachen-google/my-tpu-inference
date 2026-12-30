@@ -17,15 +17,33 @@ from target_mix import extract
 from turn_eviction import checked, events, routes
 
 
-def recover(profile, folder, turns, mapping, rooms):
-    """Recover sessions with extra room records from a strict unique match."""
+def client_keys(profile, *, exclude_collisions=False):
+    """Reject ambiguous float times, or exclude their entire sessions.
+
+    The room matcher uses epoch seconds as float64. Different raw nanoseconds
+    can round to the same key, even when raw starts are unique. Drop whole
+    sessions to prevent rematching a collided room to a later request.
+    """
     keys = {}
+    blocked = set()
     with profile.open() as lines:
         for line in lines:
             d = json.loads(line)["metadata"]
             start = d["request_start_ns"] / 1e9
-            assert start not in keys
-            keys[start] = d["x_correlation_id"]
+            key = d["x_correlation_id"]
+            if start in keys:
+                if not exclude_collisions:
+                    raise ValueError("Rounded start collision in client profile")
+                blocked.update((keys[start], key))
+            keys[start] = key
+    return keys, {start for start, key in keys.items() if key in blocked}
+
+
+def recover(profile, folder, turns, mapping, rooms, *, excluded=None):
+    """Recover sessions with extra room records from a strict unique match."""
+    keys, blocked = client_keys(profile, exclude_collisions=excluded is not None)
+    if excluded is not None and blocked != excluded:
+        raise ValueError("Client profile exclusions changed during matching")
     candidates = defaultdict(list)
     with (folder / "router.log").open(errors="replace") as lines:
         for line in lines:
@@ -36,7 +54,7 @@ def recover(profile, folder, turns, mapping, rooms):
     edges = defaultdict(list)
     degrees = Counter()
     for q in turns.values():
-        if mapping.get(q.start):
+        if q.start in blocked or mapping.get(q.start):
             continue
         for d in candidates[keys[q.start]]:
             room = str(d["room"])
