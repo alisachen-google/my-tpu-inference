@@ -106,3 +106,25 @@ python3 repro/pp-handoff/perreq/draft_kv36.py "$GOLD" "$CONTROL" "$CANDIDATE" --
 ```bash
 python3 repro/pp-handoff/perreq/dflash_sampling36.py "$SCORES" "$WINDOWS" "$TRACE" --proposals 3
 ```
+
+## 七个草稿 token 的真实接受长度
+
+[BF16 KV 对照](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-55c1eba4-8f3b-4cad-a211)和[继承 E4M3 KV](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-f706963b-0a76-4e61-8d4c)在 Exos 同期各完成 80 条 SPEED-Bench 请求。两边使用同一集成代码 `94cf4849a3`、1P1D、宽度 8、D 最多同时服务 4 条、客户端并发 64、4096 输出上限、温度 1 和 top-p 0.95。均为标准验证，使用 [4.05 基准](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/golden_al_distribution/muse-spark-open-816b-a42b-nvfp4__dflash__muse-spark-open-dflash2__default-default.yaml)。[PR 讨论记录](https://github.com/alisachen-google/sglang-torchtpu/pull/49#issuecomment-8218945250)同步了数据。
+
+| 指标 | BF16 KV | 继承 FP8 KV |
+|---|---:|---:|
+| 完成 | 80/80 | 80/80 |
+| 生成 token | 150,199 | 156,056 |
+| 接受的草稿 token | 112,978 | 117,565 |
+| 验证步 | 37,141 | 38,411 |
+| 平均接受长度 | 4.0419 | 4.0607 |
+| 与 4.05 的比值 | 0.9980 | 1.0026 |
+| 代表轨道的主要程序周期 / 可识别完整周期 | 9,024 / 9,381 | 9,391 / 9,715 |
+| 平均周期 µs | 10,381.07 | 10,299.02 |
+| 选行 / draft 前向 / 候选采样 µs | 50.05 / 1,180.33 / 51.60 | 47.00 / 1,170.02 / 50.90 |
+| 主模型 / 过滤与验证 µs | 8,329.53 / 503.75 | 8,275.54 / 504.62 |
+| 写入 draft KV / 其他与间隔 µs | 171.57 / 94.24 | 169.82 / 81.11 |
+
+**两组均满足接受长度区间。** 时间是 8 条执行轨道上主要程序组合的均值。继承 FP8 时每步少 82.05 µs，约 0.79%。其中主模型少 53.99 µs，draft 前向和 KV 写入合计少 12.06 µs。两次随机采样输出长度不同，单轮数据不足以把整步变化归因于 KV 或推断 AgentX 性能。复算时将上面的参数换成 `--proposals 7`。
+
+[#76](https://github.com/alisachen-google/sglang-torchtpu/pull/76) 保持标准校验并复用融合 draft 前向。[#77](https://github.com/alisachen-google/sglang-torchtpu/pull/77) 单独验证块校验能否在真实 top-p 下增加接受长度。两者独立基于 `94cf4849a3`，不变更权重精度。正式提交仍需指定未修改镜像与同一服务的完整准确率验证。
