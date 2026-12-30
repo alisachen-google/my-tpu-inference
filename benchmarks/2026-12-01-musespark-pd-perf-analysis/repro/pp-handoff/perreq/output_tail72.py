@@ -90,9 +90,9 @@ def extend(group, lengths):
     return sizes, expanded
 
 
-def replay(data, cap, policy, verify=False):
+def replay(data, cap, policy, verify=False, *, factory=Cache):
     sizes, records = data
-    c = Cache(sizes, cap // PAGE)
+    c = factory(sizes, cap // PAGE)
     stats = c.stats
     if policy not in ("plus", "minus", "prompt", "mixed", "reserved"):
         raise ValueError("unknown policy")
