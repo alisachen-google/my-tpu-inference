@@ -4,11 +4,36 @@
 
 [布局兼容性 PR 与实测](https://github.com/alisachen-google/sglang-torchtpu/pull/49#issuecomment-8217418406) · [PP8 成本曲线](PP8_VR200_DEC30_ZH.md) · [优化验证索引](PP8_PR_EVIDENCE.md)
 
-## 12 月 30 日更正 · 真实采样需要重测
+## 12 月 30 日更正 · 宽度 8 已重测，宽度 4 还在复测
 
 在[上游 #3223](https://github.com/sgl-project/sglang-torchtpu/pull/3223)和[本分支 #79](https://github.com/alisachen-google/sglang-torchtpu/pull/79)核查中，发现普通注意力路径多算了一次草稿块长度。已提交前缀为 10、块宽为 4 时，实际传给注意力的长度为 18，应为 14。宽度为 8 时，实际为 26，应为 18。旧 KV 槽有可能进入注意力范围。融合步骤直接使用块末尾位置，传入方式不同。修复把普通路径的输入统一为前缀长度，在融合步骤内部仅加一次有效扩展长度。
 
 下文涉及从普通路径切换到融合步骤的 [#76 实验](https://github.com/alisachen-google/sglang-torchtpu/pull/76#issuecomment-8222025124)，保留原始数据以便复核。两组同时改变了可见 KV 范围，因此这些数据暂时无法说明单独融合能提升多少，也不能据此判断精度等价。重测保持原始 BF16 权重和计算、默认 KV，分别核对宽度 4 和 8 的真实接受长度与静态答案。模拟接受长度的 AgentX 曲线不能用于这项精度判断。
+
+## 7 提议补测 · 先验收再测 GSM8K
+
+[分步服务](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-def24dd1-86a2-464e-98e0) 和 [融合服务](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e5eaa9dd-f516-47ea-bf36) 在 Exos 同期运行，各 1P1D、8 枚有效芯片、4 个 D 槽位，先后完成两项检查。两组都使用 #79 的长度修正，保留 BF16 草稿和默认继承的 E4M3 KV。变更是 [#76 的过滤采样融合](https://github.com/alisachen-google/sglang-torchtpu/pull/76#issuecomment-8225061382)。配置核查和评分均在归档后重做。
+
+| 指标 | 分步 | 融合 |
+|---|---:|---:|
+| SPEED-Bench 真实采样，完成请求 | 80/80 | 80/80 |
+| 标准验收的已接受草稿 / 验证步数 | 115,545/37,010 | 111,767/35,777 |
+| 平均接受长度，参考值 4.05 | 4.122 | 4.124 |
+| 采样阶段耗时，秒 | 121.916 | 114.774 |
+| 采样阶段输出 token | 152,635 | 147,624 |
+| 采样阶段输出 token/s，整组 | 1,251.96 | 1,286.21 |
+| 最常见完整程序组合，µs/周期 | 10,398.04 | 9,746.20 |
+| 其中草稿相关调用，µs | 1,307.88 | 780.44 |
+| 其中主模型，µs | 8,290.91 | 8,286.15 |
+| GSM8K 严格匹配 | 1,290/1,319 | 1,289/1,319 |
+| GSM8K 正确率 | 97.80% | 97.73% |
+| 达到生成上限 | 23 | 24 |
+| 将所有达到上限的回答按错计 | 96.06% | 95.91% |
+| GSM8K 输出 token/s，整组 | 2,377.43 | 2,354.76 |
+
+第一阶段温度 1.0、top-p 0.95。Perfetto 确认分步组运行选取、草稿、采样三个程序，融合组运行草稿步骤和分发，保留全词表目标验证。融合后草稿相关调用短 40.33%，主要周期短 6.27%，整段输出率提高 2.74%。两个进程在第一步前后和中途的等待差异很大。相邻草稿开始时间的最大间隔从 0.09 秒变为 5.98 秒。单次结果不能保证相同幅度的线上收益。
+
+第二阶段采用温度 0 和 5-shot GSM8K，1,319 个请求均成功且无重试。两边在这一阶段本来都走融合步骤，不能借此评价 top-p 路径本身的精度。按 InferenceX 的[消息提取逻辑](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/evals/patches/lm_eval_sitecustomize.py#L12-L28)和[最后一次严格匹配](https://github.com/SemiAnalysisAI/InferenceX/blob/675a508520e5008c59c52d67e3ceb1f6aa6d5695/inferencex-e2e/infx/evals/gsm8k.yaml#L32-L37)评分。空正文时回退到推理字段。另用固定版本的 lm-eval 离线复算已提取的数字，分数一致。1,311 题数字相同，158 题的完整回复文本哈希相同，4 题仅对照答对、3 题仅融合答对。保留该方案继续评测。还缺正式固定镜像和获授权的 GPQA Diamond 验证，不能标为已通过 SA 提交。
 
 ## 使用范围
 
