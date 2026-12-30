@@ -21474,3 +21474,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Submitted ex30-pt0-1 j-1e01552f-1237-488d-8a2e and ex30-pt1-1 j-ab0f4f29-0320-4d92-8edb on Exos at 53adea64e3. Matched eight-chip runs. No other code or draft change.
 * The two original SPEED-Bench clients ex30-alkb-1 and ex30-alkx-1 failed in local AIPerf tokenizer setup. Both recorded the start of the 80-request protocol, neither produced a settled acceptance measurement. Preserve the failed diagnostics and reproduce the launch on CPU before assigning fresh identifiers. No server accuracy result follows from a benchmark client failure.
+
+### Dec 30 10:01 UTC • real acceptance client repair
+
+* Isolated CPU reproduction using the deployed AIPerf 0.12.0 client. In offline mode it passed an absolute directory to the local snapshot resolver which requires a repository ID. Resolved all six unchanged tokenizer files using the served model ID and a content-addressed local snapshot. Remain offline. Template file digest matches both original attempts. A network-isolated loopback transport check replayed all 80 unique prompts exactly, each streaming with temperature 1.0, top-p 0.95 and 4,096-token limit. No accuracy or acceptance measurement from that client check.
+* Before ex30-al2x-1 and ex30-al2b-1. Rechecked #3020 f76f47395f. Same 94cf4849a3, PP 3adf07f62c and TP8 1b3631cb057 as ex30-alkx-1 and ex30-alkb-1, eight Exos chips each. Same 80-request SPEED-Bench real AL procedure and generation settings. Only the local tokenizer cache setup changed. Check the two settled metric endpoints, verify call counts and actual aggregate generation counts. Do not re-use the original job IDs.
