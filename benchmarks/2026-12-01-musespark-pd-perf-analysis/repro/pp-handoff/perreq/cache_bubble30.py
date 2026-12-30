@@ -6,7 +6,8 @@ with the two public InferenceX art<ID>.zip files and --api JSON. The default
 outputs contain aggregate numeric fields only. The selected TPU jobs also
 need NAME.digest.json, NAME.{prefill,decode,decode2,...}.kv.json, NAME.audit,
 NAME.perfetto.json and NAME.perfqueue.json in stall/, plus the timed server
-logs and perreq/NAME.jsonl. No cache, time or occupancy interpolation.
+logs and perreq/NAME.jsonl. Supply --west-logs with full, unfiltered
+West8 server logs for the direct prefix counters. No cache, time or occupancy interpolation.
 """
 
 import argparse
@@ -204,7 +205,7 @@ def held_logs(path):
                     yield prefix[12:20].decode(), *[s.decode() for s in m.groups()]
 
 
-def pp8(n, feed, cached):
+def pp8(n, feed, cached, west_logs=None):
     def output(suffix):
         return Path(f"stall/{n}.{suffix}")
 
@@ -232,13 +233,17 @@ def pp8(n, feed, cached):
     rooms, _, pages = server[:3]
     held = {}
     accept = []
+    west = n.startswith(("f28-", "f29-")) and west_logs is not None
+    extracts = feed / "full34" if west else feed
     for k in engines:
         if cached:
             rows = [
-                s.split() for s in (feed / f"{n}.{k}.reuse34").read_text().splitlines()
+                s.split()
+                for s in (extracts / f"{n}.{k}.reuse34").read_text().splitlines()
             ]
         else:
-            rows = held_logs(output(k + ".gz"))
+            path = output(k + ".gz")
+            rows = held_logs(west_logs / path.name if west else path)
         for stamp, room, known, got in rows:
             if not a <= sec(stamp) < b:
                 continue
@@ -324,6 +329,7 @@ def main():
     a.add_argument("--api", type=Path)
     a.add_argument("--vr-dir", type=Path)
     a.add_argument("--feed", type=Path)
+    a.add_argument("--west-logs", type=Path)
     a.add_argument(
         "--cached", action="store_true", help="reuse private extracts of held_logs"
     )
@@ -338,7 +344,7 @@ def main():
     if args.feed:
         write(
             args.output / "PP8_CACHE_BUBBLE_DEC30.csv",
-            [pp8(n, args.feed, args.cached) for n in JOBS],
+            [pp8(n, args.feed, args.cached, args.west_logs) for n in JOBS],
         )
 
 

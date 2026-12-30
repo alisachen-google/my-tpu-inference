@@ -175,6 +175,7 @@ def draw(root, path, preview=None):
     ax.text(273, 141.4, "VR200  ·  19 Dec", color=vr, weight="bold", fontsize=11)
     layout = {
         REFERENCE: (8, -3, "CC80  ·  253.69"),
+        "j-4ca4689d-ae00-402f-8248": (21, -3, "250.39"),
         "j-e4580164-fa3c-4703-a0d6": (4, -13, "334.10"),
         "j-e23d273d-7958-4a10-b1e7": (6, -15, "297.87"),
         "j-971d4666-07b6-4e6b-a48a": (6, 5, "297.83"),

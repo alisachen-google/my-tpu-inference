@@ -10,14 +10,16 @@
 
 | P90 | 客户端总命中 | 理论上限 | P 直接 HBM | P 主机 | P 新算 | 客户端每请求新 token | D 已持有 FULL 前缀 | D 主机备份报价成功 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| [334.10](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) | 97.05% | 97.47% | 30.99% | 66.01% | 2.99% | 4,596 | 约 85.21% | 38.42% |
+| [334.10](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) | 97.05% | 97.47% | 30.99% | 66.01% | 2.99% | 4,596 | 85.15% | 38.42% |
 | [349.18](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7193c9e7-d65d-472f-9d53) | 96.64% | 97.50% | 37.30% | 59.31% | 3.39% | 5,565 | 84.95% | 37.76% |
 | [361.59](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-0111413c-03e3-4bd5-bb6a) | 95.07% | 97.00% | 25.30% | 69.50% | 5.21% | 6,784 | 83.32% | 28.33% |
 | [388.95](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-70a68afd-1219-49f5-886a) | 96.45% | 97.49% | 34.05% | 62.34% | 3.61% | 5,950 | 85.01% | 36.05% |
 
-**D 指负责逐步生成的 decode。** Raiden 在接收前上报本机已有的 prefix_len，跳过这些 FULL 页。逐请求汇总只数每个 D 的 TP0，每个 room 最多一次，除以客户端 prompt tokens。统计按同一 UTC 秒窗切分，边界有少量错位。West8 归档缺逐请求日志，使用 1 − 256 × 已传 FULL 页数 ÷ 落地请求数 ÷ 平均输入长度估算。334 点有 8,883 个分钟计数覆盖的请求，客户端 8,942 个。Exos 的 362 和 389 以相同估计式得 83.29% 和 84.57%。分钟法受跨窗请求、页取整和请求混合影响。它仅近似省去的 FULL KV，未计 SWA。389 虽然复用率约 85%，每次平均仍需传约 25,826 个 token 的 FULL 页，超过约 5,950 个新 token 的四倍。
+**D 指负责逐步生成的 decode。** Raiden 在接收前上报本机已有的 prefix_len，跳过这些 FULL 页。逐请求汇总只数每个 D 的 TP0，每个 room 最多一次，除以客户端 prompt tokens。统计按同一 UTC 秒窗切分，边界有少量错位。West8 的简化日志省略了逐请求行，改从未过滤的完整服务日志读取。334 点从 8,942 个请求中取得 7,138 个非零前缀，直接测量 85.15%。再用 1 − 256 × 已传 FULL 页数 ÷ 落地请求数 ÷ 平均输入长度估算，8,883 个分钟计数覆盖的请求对应 85.21%。Exos 的 362 和 389 以相同估计式得 83.29% 和 84.57%。分钟法受跨窗请求、页取整和请求混合影响。它仅近似省去的 FULL KV，未计 SWA。389 虽然复用率约 85%，每次平均仍需传约 25,826 个 token 的 FULL 页，超过约 5,950 个新 token 的四倍。
 
 D 另有一份给 P 回载的主机备份。“报价成功”是 matched ÷ (matched + not stored + no window)，按次数统计。它不代表设备前缀命中，也不保证最终被 P 采用。例如 334 有 3,434 次匹配、4,682 次未存、821 次缺滑窗。P 侧实际发起 405 次拉取，拉回约 9,130 万 token，入批用到约 7,770 万。备份容量或匹配率改善多少能转成端到端收益，须看入批和发出首 token 的时间。
+
+十个 TPU 点的 D FULL 前缀已在本地持有的比例为 83.32% 至 96.10%。最高为 P90 397.00，每台 D 最多两条请求，三台 D 的总吞吐仅 20,968 token/s/有效芯片。高前缀命中确实减少了传输，仍需结合在跑行数和每步代价判断是否划算。缓存率不能直接用于优化方案排序。
 
 ## VR200 能核实到哪一步
 
@@ -77,5 +79,5 @@ VR 的 D 端 trtllm_prompt_cached_tokens 和逐步复用率均为零，D 仍从 
 
 ## 复核
 
-- [聚合脚本](repro/pp-handoff/perreq/cache_bubble30.py) 在私有实验目录运行。feed 目录由 [feed30](repro/pp-handoff/perreq/feed30.py) 生成。默认逐端扫描日志，缓存读取和重新扫描已产生相同 CSV。原始 prompts、日志和逐请求标识不上传。
+- [聚合脚本](repro/pp-handoff/perreq/cache_bubble30.py) 在私有实验目录运行。feed 目录由 [feed30](repro/pp-handoff/perreq/feed30.py) 生成。West8 加上 --west-logs 参数指向完整服务日志。缓存读取与重新扫描须产出相同 CSV。原始 prompts、日志和逐请求标识不上传。
 - [流水线阶段](repro/pp-handoff/perreq/stagewait.py)、[稳态周期](repro/pp-handoff/perreq/stable30.py)、[慢流回放](repro/pp-handoff/perreq/phase_tail30.py) 各自独立。D 缓存跳传来自 Raiden pool_transfer.py 对 prefix_len 的处理。分钟页数来自 landing_log.py。D 备份命中来自 [offaudit](repro/pp-handoff/perreq/offaudit.py)。

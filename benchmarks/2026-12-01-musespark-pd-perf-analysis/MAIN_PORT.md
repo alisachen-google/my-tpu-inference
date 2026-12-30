@@ -21357,3 +21357,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * j-4ca4689d-ae00-402f-8248 passed both archive checks before release. Published the dynamic PP8 frontier tag, verified a single matching record at both dashboard subscriptions and rechecked 11,866 successes, P90 250.39, 38,340.18 total and 294.05 output per active chip. Complete worker traces give above 99.9% matching cycles on each decoder.
 * After checking the first calibration was Failed and 60 chips were active or queued, submitted ex30-ctx2-1 j-f5f7d34d-6e31-4662-925c on four chips. This submission uses temporary Python package metadata. No global install.
+
+### Dec 30 08:09 UTC • direct D prefix counters and CC80 chart
+
+* Recomputed the cache and stall table from ten complete sets of stage logs. Count each receive room once per decoder on TP0 and sum its held prefix over client input tokens in the measurement interval. At 334.10, 7,138 of 8,942 rooms had a nonzero prefix, covering 85.15% of input tokens. Across the ten points the weighted fraction is 83.32% to 96.10%. This count is distinct from backup admission.
+* Updated the 21-point VR200 comparison with the 38,340.18 measurement. The 12 active versus 16 allocated distinction is retained. Reproduced both tables and checked the chart and CDK entries.
