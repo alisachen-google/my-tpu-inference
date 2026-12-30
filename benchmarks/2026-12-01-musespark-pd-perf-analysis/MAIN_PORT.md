@@ -21469,3 +21469,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Before ex30-pt0-1 and ex30-pt1-1 on Exos. Same integrated 53adea64e3 on both, cherry-pick of 5277fbb49b onto the single-head layout 94cf4849a3. Checked upstream #3020 f76f47395f. Adopt only #73 on the 3adf07f62c PP base. Serving TP8 tree 1b3631cb057, draft BF16, target KV FP8 E4M3, draft KV default, real rather than simulated acceptance. 62 targeted CPU tests and three subtests passed. The complete eight-layer check matched all 48 KV and hidden digest pairs.
 * Eight chips each. 1P1D, CC24, cap six, width four, transfer slots 12, 4,096 pages, 98 GiB. 144 long-context scored requests plus warmup. Same rendered parameters except names and the PP expert tile measurement switch at 0 or 1. Compare exact supported fields, output lengths and overlap, time across repeated prompts, P/D cache, dispatch exposure and trace. This is diagnostic, with no SA or frontier label.
+
+### Dec 30 09:56 UTC • precision validation status
+
+* Submitted ex30-pt0-1 j-1e01552f-1237-488d-8a2e and ex30-pt1-1 j-ab0f4f29-0320-4d92-8edb on Exos at 53adea64e3. Matched eight-chip runs. No other code or draft change.
+* The two original SPEED-Bench clients ex30-alkb-1 and ex30-alkx-1 failed in local AIPerf tokenizer setup. Both recorded the start of the 80-request protocol, neither produced a settled acceptance measurement. Preserve the failed diagnostics and reproduce the launch on CPU before assigning fresh identifiers. No server accuracy result follows from a benchmark client failure.
