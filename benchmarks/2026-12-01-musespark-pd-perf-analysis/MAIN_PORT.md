@@ -22899,3 +22899,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Two 1P1D greedy static pairs at fa35cc2074 on DC. All four 8-chip PP8 TP8 q8 cap4 D 1/64 CC24, 24 long documents × 6 visits, natural acceptance, BF16 draft, target E4M3, transfer-page verification on P. Rechecked #3020 f76f47395f, #3010 283a92b782, PP snapshot 3adf07f62c tree 2314e242067d and D TP tree 1b3631cb057. Repeated all source/offline and dry checks serially after a concurrent fetch produced an empty FETCH_HEAD on one dry run. All four passed. Compared rendered P and D inputs, single difference within each pair.
 * s30-qa8-1 vs s30-qb8-1. P capped at 1M with SWA drop diagnostics on both. Only QB selects the existing stale window first policy on P. 17 eviction component tests passed. Count lost last-copy windows with FULL still live, matched pages, host operations, lock or page errors and resulting output. Do not mistake a configured eviction mode for coverage.
 * s30-qc8-1 vs s30-qd8-1. No P token cap or drop diagnostics. Change only P SWA/FULL 1/16 → 1/32. Check all stage pool sizes, actual windows and page mismatches before MZ. No D eviction change.
+
+### Dec 31 19:55 UTC · CC84 receipt and benchmark reference
+
+* ex31-ppmu84-1 j-7c5ec4c6-9d82-4f2f-a22a fa35cc2074
+* Submitted the prelogged Exos hour when MT finished and 48 chips were still running. MU pending, total including pending 60. CC84, q8 cap5 extra16 D 1/64 copy 24 MiB, 1P2D 12 active chips. Verified PP snapshot 3adf07f62c against the pinned comparison, current #3020 f76f47395f. Re-read the InferenceX source at 19:52 UTC and verified the same six VR200 points against their dashboard jobs with maximum absolute P90 and throughput differences under 0.00005.
+* MS formal profiling intervals start at 19:47:50.103 SP+EP and 19:48:53.962 PP. Use the intersection for an additional comparison. MT completed and is awaiting its CDK trace.
