@@ -22443,3 +22443,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * [#125](https://github.com/alisachen-google/sglang-torchtpu/pull/125#issuecomment-8251569451) c23d082018 posts newly evaluated recall votes after the current verdict. First read one slot earlier at each of three simulated delays. Kept speed veto and reservation limits. CPU public 1,107 tests, integrated d0303af3a7 with all-page checks 1,131 tests, and c7fd974c0f also including #116 passed 1,277. Each skipped six.
 * Before Exos ex31-static-mxj. Plan ex31-mxh-1 40f3467686, ex31-mxi-1 d0303af3a7 and ex31-mxj-1 c7fd974c0f, matched 8-chip PP8 1P1D controls with real acceptance, 144 long requests, BF16 draft, inherited KV, q8 cap4 extra16 copy24, 12.6/5.4 GB host memory and a common 1M ceiling. H→I adds only #125. I→J then adds only #116. Check rankwise clocks, pulls, admitted tokens, labels, Perfetto, score, cutoffs and throughput before considering an hour.
 * Agreed configuration scope after the feature trials includes routing, P/D ratio, eviction policy, caps and transfer budget. The experimental matrix tracks these independently.
+
+### Dec 31 10:45 UTC · ex31-static-mxd receipts
+
+* Exos matched long static PP8 1P1D with real acceptance. M versus M plus #124, including nonintrusive counters for the selected last victim. Eight chips per arm. No HBM, queue, routing or decode settings differ.
+* ex31-mxc-1 j-199030d7-c52c-4e1e-b64f 32464cf5e4
+* ex31-mxd-1 j-50d13ebc-da1c-469d-93f1 6f56c0cd2a
