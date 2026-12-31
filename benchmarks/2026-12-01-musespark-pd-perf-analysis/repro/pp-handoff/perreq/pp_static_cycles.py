@@ -23,10 +23,15 @@ import metrics
 from pp_static_intervals import server_role
 
 
-def draft_starts(events, ranks=8):
+DEFAULT_MARKER = "dflash_draft_worker_"
+
+
+def draft_starts(events, ranks=8, marker=DEFAULT_MARKER):
+    if not marker or not marker.strip():
+        raise ValueError("an explicit draft marker is required")
     lanes = defaultdict(list)
     for e in events:
-        if e["ph"] != "X" or not e["name"].startswith("dflash_draft_worker_"):
+        if e["ph"] != "X" or not e["name"].startswith(marker):
             continue
         if not e["name"].endswith("_fwd") or server_role(e["pid"]) != "D":
             continue
@@ -78,12 +83,12 @@ def audit(groups, visits, ticks, width, margin=0.002, allowance=2):
     return dict(sums)
 
 
-def read(name, count, ranks):
+def read(name, count, ranks, marker=DEFAULT_MARKER):
     groups = metrics.load(name)
     visits = (metrics.groups["cold"] + metrics.groups["repeat"])[:count]
     metrics.validate(groups, ["warmup", *visits])
     with gzip.open(Path("stall", name + ".trace.json.gz")) as f:
-        ticks = draft_starts(json.load(f), ranks)
+        ticks = draft_starts(json.load(f), ranks, marker)
     return groups, visits, ticks
 
 
@@ -96,12 +101,17 @@ def main():
         required=True,
         help="Maximum emitted tokens per verification step",
     )
+    p.add_argument(
+        "--marker",
+        default=DEFAULT_MARKER,
+        help="Exact event prefix. Verify the program occurs once per step on every rank.",
+    )
     p.add_argument("--ranks", type=int, default=8)
     p.add_argument("--visits", type=int, choices=range(1, 7), default=6)
     p.add_argument("--margin-ms", nargs="+", type=float, default=[2, 20])
     a = p.parse_args()
     for job in a.jobs:
-        data = read(job, a.visits, a.ranks)
+        data = read(job, a.visits, a.ranks, a.marker)
         for ms in a.margin_ms:
             print(job, ms, audit(*data, a.width, ms / 1000))
 

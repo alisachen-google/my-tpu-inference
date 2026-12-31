@@ -36,6 +36,21 @@ class StaticCycles(unittest.TestCase):
             with self.assertRaises(ValueError):
                 draft_starts(args, 2)
 
+    def test_sampled_programs_and_other_workers(self):
+        events = [
+            event(1, 2),
+            dict(event(1, 10), name="sample_L3_split5_fwd"),
+            dict(event(2, 12), name="sample_L3_split5_fwd"),
+            dict(event(1, 14), name="sample_L3_split5_fwd", pid="worker-0-0-exos"),
+            dict(event(2, 16), name="sample_L3_split5_bwd"),
+        ]
+        self.assertEqual(
+            draft_starts(events, 2, "sample_L3_"), [(11, "sample_L3_split5_fwd")]
+        )
+        for marker in ["", "  ", "missing_", "dflash_draft_worker_"]:
+            with self.assertRaises(ValueError):
+                draft_starts(events, 2, marker)
+
     def test_bounds(self):
         ticks = [(100.250, "x"), (100.6, "x"), (101.01, "y")]
         z = audit(group(0.5, 25), ["v"], ticks, 8)
