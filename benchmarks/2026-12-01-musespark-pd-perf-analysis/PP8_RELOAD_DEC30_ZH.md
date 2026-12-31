@@ -22,6 +22,23 @@ P 接收的备份量、P 在 admission 多命中的量和 D 接收的传输量�
 
 同一关联键上连续、互不重叠、回到同一 D 的请求共 7,686 条。7,030 条记录非零命中。仅 4 条的命中长度超过上一轮 prompt 长度，每条只多 1 个 token。这里比较的是长度边界，没有逐 token 证明 KV 来源。客户端重新序列化、多轮分叉、256 token 页对齐与 [SWA 尾部重新分配](https://github.com/alisachen-google/sglang-torchtpu/blob/4bdc541b185b468423eacaf031a982f497d79c9f/python/sglang/srt/disaggregation/decode.py#L1292-L1316) 都会影响可用长度。保留生成过程仍在使用的页是硬要求。对已经结束的请求，单独保护输出尾部的收益证据很弱。
 
+### 一个可以检查页来源的例子
+
+[CPU 复现脚本](repro/pp-handoff/perreq/lineage84.py) 让 SGLang 的请求对象和 FULL + SWA 基数树处理同一轮会话。给 P 发来的输入位置和 D 写入的输出位置各打一个标记，打乱物理页顺序。到下一轮时，核对树返回的每个槽位及其标记。真实执行 [结束时提交](https://github.com/alisachen-google/sglang-torchtpu/blob/4bdc541b185b468423eacaf031a982f497d79c9f/python/sglang/srt/mem_cache/common.py#L473-L486)、[截到尾窗之前再上锁](https://github.com/alisachen-google/sglang-torchtpu/blob/4bdc541b185b468423eacaf031a982f497d79c9f/sglang_tpu/pd_decode_swa_hicache.py#L667-L691) 和淘汰逻辑。传输、分配器和 KV 内容使用测试替身，无法测量 TPU 性能。没有使用真实请求内容。
+
+每行上一轮输入 8,193 个 token，页长 256，窗口 2,047。最后采样的一个 token 尚未写 KV。下一轮把上轮输入和回答原样拼接，再加新 token。最后一行只替换上轮回答的首个 token。
+
+| 上轮输出 | 本轮额外输入 | 上轮结束时保留 | 本轮命中 P 写入 | 本轮命中 D 写入 | 本轮命中合计 |
+|---:|---:|---:|---:|---:|---:|
+| 513 | 0 | 8,704 | 6,656 | 0 | 6,656 |
+| 3,073 | 0 | 11,264 | 8,193 | 1,023 | 9,216 |
+| 3,073 | 2,048 | 11,264 | 8,193 | 3,071 | 11,264 |
+| 3,073 | 2,048，回答分叉 | 11,264 | 8,192 | 0 | 8,192 |
+
+第一行中 D 已经保存了部分输出，但下一轮的滑窗从输入中间开始，P 会重发这段尾窗。第三行中下一轮新增的输入已经填满尾窗，所以命中能走到上轮最后一个完整页。第四行的第 33 页含 1 个输入 token 和 255 个输出 token，回答一分叉，整页都不能复用。四种情况下，锁住的前缀在强制回收时均幸存。解锁并清空后再查，设备和本地主机命中均为零，本机写队列为空。另测中断、不留设备副本及 128 组随机边界，共 134 组通过。
+
+在对应服务源码根目录使用 CPU 单测环境执行 `python /path/to/lineage84.py`。这组例子证明代码能复用两类来源。真实会话还受历史分支、路由、尾窗与淘汰影响，需要用实际日志单独估算。
+
 ## 哪些请求触发了大传输
 
 [分析脚本](repro/pp-handoff/perreq/reload53.py) 先按关联键和顺序配对客户端与路由，再按 room 关联 D 的 TP0 记录。拒绝请求数不等、时间重叠或开始时间冲突的关联。主样本 9,262 个请求全部对齐，7,305 条非零命中的持有长度与接收页数全部符合 prompt 边界。服务端只在 prefix_len 大于零时写 [持有日志](https://github.com/alisachen-google/sglang-torchtpu/blob/4bdc541b185b468423eacaf031a982f497d79c9f/sglang_tpu/disaggregation/raiden/pool_transfer.py#L2128-L2136)。缺少这条日志时按零命中估算，存在漏日志风险。重建量与独立 [landing 计数](https://github.com/alisachen-google/sglang-torchtpu/blob/4bdc541b185b468423eacaf031a982f497d79c9f/sglang_tpu/disaggregation/raiden/landing_log.py#L1-L27) 在不同时间边界上相差约 0.3%。
