@@ -22538,3 +22538,11 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * ex31-static-mxf and ex31-static-myb were archived, verified at the four exact source revisions, linked in #116 and #128, and released. See PP8_EXPERIMENTS_DEC31_ZH.md for normalized Perfetto intervals and paired totals. Fixed stops preclude an accuracy claim.
 * Before Exos ex31-static-mym, same 144 requests × 256 output tokens, real acceptance, 1P1D with 8 chips each. ex31-myj-1 084090e7ad with page verification, ex31-myk-1 084090e7ad without it. Then ex31-myl-1 f3e45a21e0 and ex31-mym-1 54c5fb127a in timing mode. No changes to the client, precision, caps or placement. All four sanitized renders passed and argument equality was checked after excluding name, build salt and the stated measurement switch. Submit only within shared capacity. These timing controls cannot replace the separate real-answer validation with page verification.
+
+### Dec 31 12:27 UTC · ex31-static-mym receipts
+
+* Equal-volume timing controls. Only the first arm has page digest verification. Other three are timing only.
+* ex31-myj-1 j-8327f6c0-faba-475d-9e14 084090e7ad
+* ex31-myk-1 j-7e3b13fd-270b-4a36-a8d1 084090e7ad
+* ex31-myl-1 j-69000b87-4bae-474b-8d07 f3e45a21e0
+* ex31-mym-1 j-f4278eac-f67d-441b-8e8b 54c5fb127a
