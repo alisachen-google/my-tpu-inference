@@ -22341,3 +22341,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Exos 1P1D static pressure on H and I, 8 chips per arm, with and without #118 on the same measurements. Checked heads.
 * ex31-mwh-1 j-9b37d865-3939-43c1-8c8c edf3c1f2bf
 * ex31-mwi-1 j-c9d25dc1-0c61-4c65-ab15 7313a7595d
+
+### Dec 31 09:00 UTC · ex31-static-mww receipts
+
+* Exos 1P1D pressure, 8 chips per arm. J and K retain the identical page checking and client as H and I. Combined build passed 1,262 CPU tests and 524 subtests with seven skips. They are diagnostic only. An additional check for interior windows will be tested separately.
+* ex31-mwj-1 j-ba5910dd-ed35-4960-bc23 76091c670b
+* ex31-mwk-1 j-a8fea6bc-3593-4358-98d4 82e5d25911
