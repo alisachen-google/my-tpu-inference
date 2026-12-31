@@ -22653,3 +22653,10 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Test timing controls s30-on8-1 j-af9f31a5-4cda-4a96-8b2d fefe1f2755 and s30-oo8-1 j-860bdb7b-c42c-4d8d-88c3 246347030d each matched all 6,506 mapped files. Await a free pair of hosts and no pending job before op8.
 * Exos ex31-mza-1 / mzb / mzc verified, archived and released. [#132](https://github.com/alisachen-google/sglang-torchtpu/pull/132#issuecomment-8256619117) showed just 0.124 versus 0.224 seconds full with demand across 960 admissions each. Keep 98 GiB and distinguish the generated lengths and the single cap from tracing overhead.
 * At 14:27 UTC the 84 tagged PP entries contain 51 qualifying one-hour jobs. Included four omitted verified measurements in the repo, with no re-tagging. The six VR measurements still match the dashboard. See the [cost comparison](PP8_VR200_DEC30_ZH.md).
+
+### Dec 31 14:35 UTC · ex31-mj76 receipts
+
+* Concurrent Exos AgentX one-hour comparison, 36 active chips at CC76. PP8 with the dense weights released, SP+EP at the same commit and PP8 control. Each uses 1P2D, q8, BF16 draft weights, 4 decode rows, 16 extra slots, 24 MiB receives and simulated acceptance length 4.05. The page verifier remains off for serving.
+* ex31-ppmj76-1 j-187adf00-c9b1-4f5b-9575 f3e45a21e0
+* ex31-spepmj76-1 j-1ec4428c-6614-49e1-8b6c f3e45a21e0
+* ex31-ppbj76-1 j-2c60d89b-49ac-4cc6-ac99 084090e7ad
