@@ -22428,3 +22428,11 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Exos, PP8 static, 1P1D real acceptance. A and B differ only by #116. Same 0.92 share and no explicit prefill token ceiling in either arm. Count actual KV capacities and served coverage.
 * ex31-mxa-1 j-eebfb6d2-b9ff-43dc-9189 084090e7ad
 * ex31-mxb-1 j-f05f93c2-e35b-4c21-85cb 54c5fb127a
+
+### Dec 31 · Normal window evidence and next two independent comparisons
+
+* [Test matrix](PP8_EXPERIMENTS_DEC31_ZH.md) and [KV movement](PP8_KV_MOVES_DEC31_ZH.md) §§13–15 record four ordinary-window runs, exact retained pages, scores and phase timing with whole-second inclusive UTC bounds. Paired N/O verified and released. No window-only repair in O. Also checked all eight initial memory estimates of the paired CC70 PP engine.
+* Fork #124 on 0c62837efc, integrated 6f56c0cd2a. A single safe neighbor may replace the last oversize FULL duplicate. Count the actual substitutions separately from longer-term rewrites. Passed 1,115 and 1,153 tests with six skips each.
+* Before Exos ex31-static-mxd, plan ex31-mxc-1 32464cf5e4 and ex31-mxd-1 6f56c0cd2a with only #124 and its diagnostic added. Same FULL 12.6 GB, SWA 5.4 GB and 1M prefill cap. Check exact path activation, host fit, rewriting, page labels, Perfetto and answers.
+* Before Exos ex31-static-mxg, plan ex31-mxe-1, ex31-mxf-1 and ex31-mxg-1, each 54c5fb127a, static HBM shares 0.92, 0.925 and 0.93 respectively, no prefill token ceiling. Check that the compressed relay actually reduced the reserve in A/B and assess room on the loaded stages before this wave.
+* Each static arm uses 8 chips 1P1D, real acceptance on 144 long requests, q8 cap4 extra16 copy24, BF16 draft weights, inherited target E4M3 KV, and all-stage page checks. Both waves dry-checked and prelogged. Respect the existing per-cluster capacity check.
