@@ -160,7 +160,7 @@ def measure(table, cuts, origin):
     return area / (ends - starts)[:, None], ns
 
 
-def sample(name, ev, cache, max_ms, al):
+def sample(name, ev, cache, max_ms, al, *, timed_routes=False):
     profile = Path("perreq", name + ".jsonl")
     turns, omit = extract(profile)
     if omit:
@@ -171,7 +171,10 @@ def sample(name, ev, cache, max_ms, al):
     midnight = min(q.start for q in turns.values()) // 86400 * 86400
     assert max(q.end for q in turns.values()) <= midnight + 86400
     by_d = defaultdict(dict)
-    mapping = routes(profile, ev / name / "router.log")
+    from pp_route_bracket import bounded_routes
+
+    resolver = bounded_routes if timed_routes else routes
+    mapping = resolver(profile, ev / name / "router.log")
     names = route_index(ev / name)
     for i, q in enumerate(turns.values()):
         item = mapping.get(q.start)
@@ -342,8 +345,8 @@ def strict(data, turns, target, dev=0.05):
         )
 
 
-def report(name, ev, cache, max_ms, al, target):
-    data, turns = sample(name, ev, cache, max_ms, al)
+def report(name, ev, cache, max_ms, al, target, *, timed_routes=False):
+    data, turns = sample(name, ev, cache, max_ms, al, timed_routes=timed_routes)
     for dev in (0.05, 0.025, 0.10):
         strict(data, turns, target, dev)
 
@@ -356,5 +359,12 @@ if __name__ == "__main__":
     p.add_argument("--max-ms", type=int, default=100)
     p.add_argument("--al", type=float, default=3.06)
     p.add_argument("--target", type=float, default=300)
+    p.add_argument(
+        "--timed-routes",
+        action="store_true",
+        help="Match each router line uniquely between request start and first token.",
+    )
     a = p.parse_args()
-    report(a.name, a.events, a.cache, a.max_ms, a.al, a.target)
+    report(
+        a.name, a.events, a.cache, a.max_ms, a.al, a.target, timed_routes=a.timed_routes
+    )

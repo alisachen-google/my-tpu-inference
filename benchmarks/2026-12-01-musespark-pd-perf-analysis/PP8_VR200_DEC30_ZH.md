@@ -1,6 +1,6 @@
 # PP8 P/D 与 VR200 在 P90 250–450 的每美元性能
 
-**截至 2026 年 12 月 31 日 22:24 UTC，PP8 在目标区间内的 55 个一小时测点均未超过 VR200 的同速成本曲线。** [West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4ca4689d-ae00-402f-8248) 在 P90 250.39 时达到 38,340 token/s/有效芯片，按有效芯片计最接近插值线，差 6.71%。若吞吐不降，需要提到 284.54 才能打平。原 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 的 P90 为 253.69，差 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时差 8.95%。
+**截至 2026 年 12 月 31 日 22:58 UTC，PP8 在目标区间内的 57 个一小时测点均未超过 VR200 的同速成本曲线。** [West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4ca4689d-ae00-402f-8248) 在 P90 250.39 时达到 38,340 token/s/有效芯片，按有效芯片计最接近插值线，差 6.71%。若吞吐不降，需要提到 284.54 才能打平。原 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 的 P90 为 253.69，差 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时差 8.95%。
 
 ![横轴 P90 交互速度，纵轴每美元百万总 token。VR200 参考曲线和 PP8 实测点](PP8_PD_COST_DEC30.png)
 
@@ -8,6 +8,7 @@
 
 | CDK 任务 | P90 | 总吞吐 | 每美元 | 同速打平值 | 距离打平线 | 从当前点需提高 |
 |---|---:|---:|---:|---:|---:|---:|
+| [CC84 新栈](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7c5ec4c6-9d82-4f2f-a22a) | 297.57 | 33,708 | 117.81 | 37,572 | −10.28% | +11.46% |
 | [CC80 B](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-f3c34eba-f703-48e9-9d0c) | 317.33 | 30,417 | 106.31 | 36,406 | −16.45% | +19.69% |
 | [CC80 A](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-f7decc79-843d-4ca2-b2e6) | 318.11 | 31,052 | 108.53 | 36,360 | −14.60% | +17.09% |
 | [CC76 第二轮对照](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-2c60d89b-49ac-4cc6-ac99) | 329.76 | 31,709 | 110.83 | 35,672 | −11.11% | +12.50% |
@@ -15,7 +16,10 @@
 | [CC76](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e026b008-647e-4a6c-a5e7) | 330.75 | 31,137 | 108.83 | 35,614 | −12.57% | +14.38% |
 | [CC76 新栈重启后](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-fd39ca7c-e0fa-4f7a-bb5e) | 333.91 | 31,613 | 110.49 | 35,427 | −10.77% | +12.07% |
 | [CC70](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-de5c49b1-1f87-44cf-9be3) | 335.34 | 31,606 | 110.47 | 35,343 | −10.57% | +11.83% |
+| [CC70 新栈](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-d820cea8-c5a9-4b32-a47f) | 340.30 | 31,750 | 110.97 | 35,050 | −9.41% | +10.39% |
 | [CC62](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-5b90ba69-8e88-4826-9255) | 350.98 | 27,139 | 94.85 | 34,420 | −21.15% | +26.83% |
+
+刚补的两个点都在 Exos，1P2D，PP8、TP8、宽度 8、BF16 草稿、模拟接受 4.05，启用 D 主机卸载，额外 16 个位置，拷贝块 24 MiB。CC84 每台 D 最多同时生成 5 条，CC70 为 4 条。输出吞吐分别为 246.68 和 219.47 token/s/芯片，平均 TTFT 21.48 和 14.91 秒。CC84 剔除了第一次中断的 100 秒，只保留独立重启后完整一小时。两个点同时改变了总并发与 D 上限，只用于更新曲线。计费分子含输入，不能将总吞吐变化解释成生成速度变化。
 
 [CC62 的 D 端分解](PP8_EXPERIMENTS_DEC31_ZH.md#三条请求时的主模型计算)显示，慢端样本中主模型占生成周期的 90.23%。在 P90 350.98，VR200 插值为每美元 120.30 百万总 token，PP8 每芯片还差 7,282 token/s。已有另一时段的 1P3D 点同时达到 361.59 和 27,221。CC62 可用于定位问题，不能据此认定 1P2D 比 1P3D 慢。
 
@@ -25,7 +29,7 @@ CC76 的 PP 任务被抢占后自动重跑，最终 8,937 条请求全部成功�
 
 ### 直接比较 VR200 的实测点
 
-VR200 在 P90 271.0027 时实测每 GPU 137,176.46 token/s，每美元 136.80 百万 token。要同时达到这两个数，TPU 的 P90 至少为 271.0027，且每有效芯片至少 39,138.99 token/s。相对原 253.69 点，需要交互速度提高 6.82%，吞吐同时提高 5.46%。对新的 250.39 点，**交互速度需提高 8.23%，吞吐同时提高 2.08%**。当前 P90 达到这一要求的 PP 中，吞吐最高的是 [West8 CC74](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-971d4666-07b6-4e6b-a48a)，每有效芯片 33,106.29 token/s。相对 VR200 的 271 实测点，每美元低 15.41%。若用其自身速度 297.83 对应的 VR200 插值，差距为 11.85%。在全额计入申请芯片的同一筛选条件下，最优仍为 Exos CC76 的 297.87 和 32,670.05。
+VR200 在 P90 271.0027 时实测每 GPU 137,176.46 token/s，每美元 136.80 百万 token。要同时达到这两个数，TPU 的 P90 至少为 271.0027，且每有效芯片至少 39,138.99 token/s。相对原 253.69 点，需要交互速度提高 6.82%，吞吐同时提高 5.46%。对新的 250.39 点，**交互速度需提高 8.23%，吞吐同时提高 2.08%**。满足该交互速度下限的 PP 中，吞吐最高的是 [Exos CC84](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7c5ec4c6-9d82-4f2f-a22a)，每芯片 33,707.83 token/s。12 片全部参与服务，按申请芯片和按有效芯片的结果相同。相对 VR200 的 271 实测点，每美元低 13.88%。用自身速度 297.57 对应的 VR200 插值，低 10.28%。
 
 **按申请芯片全额计费，最接近 VR200 同速插值的是 [Exos CC70、24 MiB](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c01f6e21-7008-4dea-b9d9)。** 12 枚申请芯片全部参与服务，解码 P90 336.49，每芯片每秒 32,020 个总 token，每美元 111.91 百万 token。VR200 的插值为每美元 123.29 百万，低于它 9.23%，同速下还需提升 10.17% 才打平。West8 的单切片 1P2D 使用 16 枚里的 12 枚，CC80 的每美元性能若按全部 16 枚计为 100.50 百万 token，低于同速插值 30.03%。各组用本次实测速度对照同一条公开 GPU 参考线。
 
@@ -173,7 +177,7 @@ West8 的 [CC78](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&j
 [同一请求的两种 P90 和首 token 代价](PP8_P90_DEC30_ZH.md)列出 InferenceX 端到端口径。此图采用解码 P90。
 
 * [CDK 看板](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-98daa381-510e-4d1f-8641) 的 `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` 共 84 项。筛选实测 P90 250–450、时长至少 3,599 秒、客户端错误丢弃为零，得到图中 51 项。图中每个点均为独立任务。跨时段和跨集群的点用于比较指标位置，无法归因到某一改动。
-* [InferenceX Muse Spark Open 数据](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 于 12 月 31 日 22:10 UTC 核对，VR200 最新 6 个原始点均为 12 月 19 日。逐项回读看板 `musespark-vr200-dec19-curve`，P90 和单卡吞吐最大绝对差均小于 0.0001。250–450 间只有 271.00 是直接测量。其余同速参照为线性插值，受相邻原始点间距影响。超过插值线和超过实测点是两种证据，需分别报告。
+* [InferenceX Muse Spark Open 数据](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 于 12 月 31 日 22:52 UTC 核对，VR200 最新 6 个原始点均为 12 月 19 日。逐项回读看板 `musespark-vr200-dec19-curve`，P90 和单卡吞吐最大绝对差均小于 0.0001。250–450 间只有 271.00 是直接测量。其余同速参照为线性插值，受相邻原始点间距影响。超过插值线和超过实测点是两种证据，需分别报告。
 * 总吞吐含输入与输出。每美元百万 token = 每芯片总 token/s × 3,600 ÷ 芯片时成本 ÷ 1,000,000。沿用这个看板的内部成本假设，TPU7x 每有效芯片时 1.03 美元，VR200 每 GPU 时 3.61 美元。P90 是慢端交互速度，越高越好。性能测试用原版 BF16 draft 权重和该验证宽度对应的模拟接受长度。正确性使用另行固定输入的真实生成测试。
 * **实际申请成本也要核对。** West8 的 CC80 申请了 16 枚芯片，1P2D 服务用 12 枚。上图按 CDK 记录的 12 枚计算。若空闲的第 4 台主机也按相同单价计费，CC80 是 97.28 百万 token/美元，距 VR200 的 142.55 低 31.75%。需要在实际分配也为 12 枚的布局上复测，才能把看板优势解释为部署成本优势。
 
