@@ -22666,3 +22666,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * s30-op8-1 j-3763cd68-f38e-4c36-9d71 a85590f445. 6,506/6,506 uploaded source files matched. All three timing controls are submitted.
 * ex31-myv-1 j-6fdd67bc-d84e-4d13-8d0d succeeded on automatic retry. Verified the complete 39-file archive, paired final pod names with trace labels, excluded prior-attempt logs and the interrupted client from measurements, then released. [#130](https://github.com/alisachen-google/sglang-torchtpu/pull/130#issuecomment-8256953565) total −0.30% and P90 +4.17% in the later attempt. [#129](https://github.com/alisachen-google/sglang-torchtpu/pull/129#issuecomment-8256953702) with scan change held fixed total −2.15% and P90 −3.54%. See [timings](PP8_EXPERIMENTS_DEC31_ZH.md).
 * Prelog ex31-mk76. Two 1P2D Exos pilots, CC76 and 1,200 seconds, 12 active chips each. Wait until the other jobs need ≤40 chips and none is pending. ex31-ppbk76-1 84041927a1 has #115/#128/#132. ex31-ppmk76-1 a464beb7d1 adds only #130. Stable patch IDs match 9a099b0ff9 and 96c2503098. Same 98 GiB, q8, cap 4, extra 16, 24 MiB, no page verifier, BF16 draft weights, 4.05 simulated acceptance. All render arguments except job names and source keys matched. 364 and 365 tests passed, six skipped each. Compare traces and P90 in the common window. No dashboard promotion for pilots.
+
+### Dec 31 14:48 UTC · ex31-mk76 receipts
+
+* Isolate the active-piece scan with identical occupancy diagnostics. 1,200s non-publishable Exos pilots at CC76, 12 chips each.
+* ex31-ppmk76-1 j-2b414277-fb2e-46ff-bec4 a464beb7d1
+* ex31-ppbk76-1 j-44b5aab1-e76e-4267-8198 84041927a1
