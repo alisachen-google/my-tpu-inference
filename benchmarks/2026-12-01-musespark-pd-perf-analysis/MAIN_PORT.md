@@ -22491,3 +22491,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * TP8 paired depth-two tail check in reversed order. Four chips.
 * ex31-dt21-1 j-c6b24af6-c35d-4e2b-84f3 061d48bbf7
+
+### Dec 31 11:29 UTC · ex31-static-mxf receipts
+
+* Equal volume PP8 factorial, original layout and stage-local KV allocation alone. Eight chips each.
+* ex31-mxe-1 j-cb82aaae-86e0-42f0-816e 084090e7ad
+* ex31-mxf-1 j-9ee17a3f-3999-4274-a9c2 54c5fb127a
