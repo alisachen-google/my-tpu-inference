@@ -22329,3 +22329,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Exos 1P1D static long recall, 8 chips per arm. F serves as the local control for G with live draft captures. Rechecked heads.
 * ex31-mwf-1 j-44e089c9-cc38-429a-9081 084090e7ad
 * ex31-mwg-1 j-ce62399d-ff8a-4053-9ef8 54c5fb127a
+
+### Dec 31 08:54 UTC · static sliding-window pressure factorial before launch
+
+* Exos, 8 chips per endpoint pair. First ex31-static-mwv with ex31-mwh-1 edf3c1f2bf and ex31-mwi-1 7313a7595d. Testing #118 against the same instrumented control. Second ex31-static-mww after combined CPU validation and available capacity, ex31-mwj-1 76091c670b and ex31-mwk-1 82e5d25911. Same two arms with #113 and #114. All include #115, #117 and #119. Checked patch identity against the published versions, rendered and compared every serving, routing and client option in each pair. No serving kernels changed.
+* Static diagnostic only. Preserve the default static FULL host budget of 12.6 decimal GB and P device cap 1,000,000. Reduce host window budget from 5.4 GB to 0.4 GB, equivalent to roughly 32,768 window tokens, to exercise eviction among 24 long and short documents. Six rounds, PP8 1P1D, q8 cap4 BF16 draft weights and inherited target KV, real acceptance and verification. Confirm capacities from all stages, evictions by component, recalls, actual landing and success, field accuracy, paired uncertainty, phase timings, traces and queue behavior. Exclude static points from AgentX comparisons.
+* Initial broad tests in parallel hit the host memory reserve in a separate DCP test. Packed older diagnostic files with readback checks. Sequential #118 on the instrumented build passed 1,250 tests and 524 subtests with seven skips. Static baseline / repair / combined tests completed earlier. The combined run logged five stale prefix fallbacks that need investigation before any serving claim.
