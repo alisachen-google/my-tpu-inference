@@ -22376,3 +22376,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Exos standard host control N vs window-only O, 1P1D, eight effective chips each. Source checks cover interior SWA and draft windows. Prior capacity guard stopped before creating any work. Rechecked six active jobs / 48 chips and submitted the unique pair. Corrected the earlier label, Raiden max blocks 4096 and chunked prefill 8192 confirmed.
 * ex31-mwn-1 j-77fa071a-e6e5-4957-af90 40f3467686
 * ex31-mwo-1 j-141c9a36-8d7a-4bb9-99cc 99b622d71a
+
+### Dec 31 09:37 UTC · live auxiliary measurements and transfer parity gate
+
+* ex31-mwf-1 j-44e089c9-cc38-429a-9081 vs ex31-mwg-1 j-ce62399d-ff8a-4053-9ef8 both finished. Checked logs, Perfetto, all rows and byte accounting and released. [Draft 116 report](https://github.com/alisachen-google/sglang-torchtpu/pull/116#issuecomment-8250248798). Stage-zero reserve 2.62 → 1.12 GiB, total +2.76%, output −8.68%, score 709 → 698 / 864. Both pools held at 999,936. Static streaming intervals bunch up. Keep off the production stack pending checks.
+* Prelog ex31-auxbit-1, Exos single host four chips, eight ranks, cc0462ab15 integrated #116 on fefe1f2755. Same heads #3020 f76f47395f, #3010 283a92b782, #3178 42aba2837e. Verified local reference test and one-bit negative control. Exercise real multi-tensor buffered send/receive with FP32 stream and BF16 auxiliary columns at 1,024/2,048/4,096/8,192 rows by width 8,192. Compare every arrival and every packed draft slot to independent seeded bit patterns in both dense and compact modes, including repeated, nonmonotonic and late captures. Eight completed reports required. This checks the relay only, with no generation, performance or curve claim.
