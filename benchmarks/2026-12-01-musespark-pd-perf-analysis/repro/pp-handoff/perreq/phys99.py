@@ -25,6 +25,13 @@ class Placement:
         self.stat = Counter()
         self.rows = []
 
+    def begin(self, t, event, p, o):
+        """Hook for observers that integrate page lifetimes between events."""
+
+    def retained(self, final):
+        """Number of full pages to publish when the request completes."""
+        return final
+
     def bind(self, cache, pages, ps):
         self.mask = np.zeros(pages + 1, dtype=bool)
         self.ps = ps

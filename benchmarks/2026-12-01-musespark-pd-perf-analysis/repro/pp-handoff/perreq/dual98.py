@@ -160,6 +160,8 @@ def replay(group, full, window, collapse, ps, limit, check, *, placement=None):
     ):
         for t, i, kind, pos in sorted(events(rows)):
             s, f, e, p, o, actual, path = rows[i]
+            if placement is not None:
+                placement.begin(t, kind, p, o)
             a = p // 256
             lim = max(0, (p - WIN) // 256)
             total = (p + 255) // 256
@@ -213,7 +215,10 @@ def replay(group, full, window, collapse, ps, limit, check, *, placement=None):
                 reserve(live[i], pos, a)
             else:
                 x = live.pop(i)
-                insert(x, final, max(a, final - 8), a, True)
+                cursor = max(a, final - 8)
+                if placement is not None:
+                    final = placement.retained(final)
+                insert(x, final, min(final, cursor), a, True)
                 cache.unlock(x["lock"])
             if placement is not None and kind == 3:
                 placement.release(x, final)
