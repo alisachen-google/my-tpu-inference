@@ -22746,3 +22746,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Upstream v3/#3020 f76f47395f, #3010 283a92b782, #3178 42aba2837e rechecked. Exos was 36/64 running with no waiting jobs. Submitted the prelogged single-factor 1,200 s pair at 16:39, total 60/64 with both new jobs, both 84041927a1.
 * ex31-ppmm76-1 j-764862c8-f295-4390-b2f7 16 MiB
 * ex31-ppbm76-1 j-3c3c6f2f-cc1c-479c-a154 24 MiB
+
+### Dec 31 16:47 UTC · Fixed four-row intervals and verification of the baseline
+
+* Verified source, archive, scores, trace and release of completed DC s30-oy8-1. Its baseline has one generation at the length limit. Compare all visits and the same uncensored visits on both sides. Only the local collector of s30-oz8-1 was interrupted, then resumed against the existing job. No second submit.
+* Submitted s30-pd8-1 j-628d22e1-d4b7-4d8d-8a46 on f3e45a21e0 after seeing 12 free hosts, mapped 6,506/6,506. This is the prelogged serial appendix-150 control for #136.
+* Added offline-only timestamp guards and disjoint episode matching. 24 tests passed. 401 more SP+EP requests uniquely attributed, zero ambiguous completed profiles on either arm. The refreshed matched-turn set is 4,326 pairs. Among four-row stable episodes matched by the four prompt sizes and time, PP minus SP+EP is +0.091 ms per cycle, comprising +0.078 target, +0.150 draft and −0.137 transitions. Sensitivities in PP8_KV_MOVES_DEC31_ZH.md §22.

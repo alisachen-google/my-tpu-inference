@@ -38,7 +38,7 @@ class Record(NamedTuple):
     unassigned: float
 
 
-def from_run(name, events, cache, al, max_ms, lower, upper):
+def from_run(name, events, cache, al, max_ms, lower, upper, *, timed_routes=False):
     source = Path("perreq", name + ".jsonl")
     turns, dropped = extract(source)
     stats = json.loads(Path("stall", name + ".digest.json").read_text())
@@ -46,7 +46,10 @@ def from_run(name, events, cache, al, max_ms, lower, upper):
     assert abs(p90(list(turns.values())) - stats["p90"]) < 0.011
     midnight = min(t.start for t in turns.values()) // 86400 * 86400
     assert max(t.end for t in turns.values()) <= midnight + 86400
-    mapping = routes(source, events / name / "router.log")
+    from pp_route_bracket import bounded_routes
+
+    resolver = bounded_routes if timed_routes else routes
+    mapping = resolver(source, events / name / "router.log")
     roles = route_index(events / name)
     workers = defaultdict(dict)
     for i, (key, t) in enumerate(turns.items()):
@@ -156,7 +159,16 @@ def report(args):
     assert hi > lo
     print("shared seconds", round(hi - lo, 3))
     a, b = runs = [
-        from_run(n, args.events, args.cache, args.al, args.max_ms, lo, hi)
+        from_run(
+            n,
+            args.events,
+            args.cache,
+            args.al,
+            args.max_ms,
+            lo,
+            hi,
+            timed_routes=args.timed_routes,
+        )
         for n in args.names
     ]
     keys = sorted(a.keys() & b.keys(), key=repr)
@@ -213,4 +225,5 @@ if __name__ == "__main__":
     p.add_argument("--al", type=float, required=True)
     p.add_argument("--max-ms", type=int, default=100)
     p.add_argument("--trials", type=int, default=2000)
+    p.add_argument("--timed-routes", action="store_true")
     report(p.parse_args())

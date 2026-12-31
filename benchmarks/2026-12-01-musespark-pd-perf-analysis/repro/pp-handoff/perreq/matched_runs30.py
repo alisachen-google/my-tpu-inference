@@ -158,7 +158,7 @@ def main(p):
     sets = []
     vectors = []
     for name, (lo, hi) in zip(p.names, windows, strict=True):
-        g, day = routed(name, p.events, [])
+        g, day = routed(name, p.events, [], timed_routes=p.timed_routes)
         assert len(g) == p.decoders and day <= lo < hi <= day + 86400
         cycles = np.load(p.folder / (name + ".stable.npy"))
         active = cycles[
@@ -213,4 +213,5 @@ if __name__ == "__main__":
         action="store_true",
         help="Align profile starts for separate-period diagnostics",
     )
+    parser.add_argument("--timed-routes", action="store_true")
     main(parser.parse_args())

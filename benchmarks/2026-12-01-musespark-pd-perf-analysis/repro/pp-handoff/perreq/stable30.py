@@ -18,7 +18,7 @@ from target_mix import extract, p90
 from turn_eviction import routes
 
 
-def routed(name, events, omitted_intervals=None):
+def routed(name, events, omitted_intervals=None, *, timed_routes=False):
     profile = Path("perreq", name + ".jsonl")
     turns, omitted = extract(profile)
     meta = json.loads(Path("stall", name + ".digest.json").read_text())
@@ -26,7 +26,10 @@ def routed(name, events, omitted_intervals=None):
     assert abs(p90(list(turns.values())) - meta["p90"]) < 0.011
     midnight = min(t.start for t in turns.values()) // 86400 * 86400
     assert max(t.end for t in turns.values()) < midnight + 86400
-    mapping = routes(profile, events / name / "router.log")
+    from pp_route_bracket import bounded_routes
+
+    resolver = bounded_routes if timed_routes else routes
+    mapping = resolver(profile, events / name / "router.log")
     roles = route_index(events / name)
     groups = defaultdict(list)
     for t in turns.values():
@@ -209,7 +212,9 @@ def exclude(rows, intervals, guard_ms):
 
 def main(p):
     omitted_intervals = [] if p.exclude_ambiguous else None
-    groups, midnight = routed(p.name, p.events, omitted_intervals)
+    groups, midnight = routed(
+        p.name, p.events, omitted_intervals, timed_routes=p.timed_routes
+    )
     kept = []
     for worker, rows in sorted(groups.items()):
         stub = p.name + (".decode" if not worker else f".decode{worker + 1}")
@@ -244,4 +249,5 @@ if __name__ == "__main__":
         action="store_true",
         help="Omit cycles touching any unrouted request on all replicas.",
     )
+    ap.add_argument("--timed-routes", action="store_true")
     main(ap.parse_args())
