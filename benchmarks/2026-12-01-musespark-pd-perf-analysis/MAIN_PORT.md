@@ -22503,3 +22503,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Equal volume PP8 factorial. Free duplicate dense weights alone, then combine with stage-local allocation. Eight chips each.
 * ex31-mya-1 j-06752d06-4107-4bbe-ae12 f3e45a21e0
 * ex31-myb-1 j-656586b6-e847-4875-88d9 7add9d53bb
+
+### Dec 31 · TPU static results for bounded host fit and recall scheduling
+
+* ex31-mxc-1 and ex31-mxd-1 recorded four equal substitutions across all stages retaining 152,576 positions at selection. A capped request in the control accounted for 16.14 seconds of the 26.94 second gap. Lower P90 and differing generation lengths prevent a speed claim.
+* ex31-mxk-1, ex31-mxl-1 and ex31-mxm-1 showed 13 ballot attempts and 13 settlement rechecks when active. Both changes together gained 1.84% total throughput, lost 16.60% in static interactivity and scored 699 vs 714 of 864. Hold out of AgentX. All five jobs verified with full logs and two serving hosts, then released. See PP8_KV_MOVES_DEC31_ZH.md sections 19–20 and the draft PR evidence log.
