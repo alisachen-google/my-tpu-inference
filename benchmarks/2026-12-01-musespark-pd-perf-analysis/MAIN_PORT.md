@@ -22689,3 +22689,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * s30-om8-1 j-21f08e49-0757-4f55-a398 terminal archive, static responses and Perfetto verified, released. 554 verified pages per rank without a mismatch, 16 to 32 unverified per rank. Static delivery spans fail a conservative draft-cycle check on 96/144 candidate records versus 103/144 parent records. Published the evidence and 3 passing clock tests.
 * s30-oq8-1 j-af62bb60-44eb-46ce-9495 f3e45a21e0. Submitted after checking 6 free hosts. 6,506 mapped files matched. Keep the remaining DC submissions gated by pending state and actual host availability.
+
+### Dec 31 15:06 UTC · Static pool comparison and recipe audit
+
+* s30-or8-1 j-583514f6-0427-4834-b981 fa35cc2074 after parent started. 6,506/6,506 uploaded files match. s30-on8-1 j-af9f31a5-4cda-4a96-8b2d completed and verified, released after collection.
+* [Recipe inventory](PP8_RECIPE_MATRIX_DEC31_ZH.md). 51 qualified hours with 100 matched Exos role logs and 18 West8 job specifications. 4 parser tests passed. All 33 Exos runs used MiniLB session affinity with the same load metric, cooldown, polling interval and radix policy. No causal tuning conclusion from the historical grid.
