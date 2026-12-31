@@ -276,6 +276,20 @@ PP7 启动记录还显示释放了 7.70 GiB 无用草稿权重的引用。各站
 
 [计时脚本](repro/pp-handoff/perreq/pp_recall_clock.py) 输入最终 prefill pod 的日志目录，按入批时间选择整秒 UTC 窗口，也能处理跨日。例如 CC70 使用 `--window 07:04:48 08:05:18`。CC80 对应 j-f7decc79-843d-4ca2-b2e6 和 j-f3c34eba-f703-48e9-9d0c。
 
+## 16. PP0 的间隔里有多少在等最早一批
+
+**这一组最多有 12 批在途。** 异步深度为 5，PP 为 8，[循环长度](https://github.com/alisachen-google/sglang-torchtpu/blob/873237429ae68002a86e45aaaf1d0d2f5b0a94a5/python/sglang/srt/managers/scheduler_pp_mixin.py#L891-L894) 是 13，发射前等待的是[往前第 12 批的输出](https://github.com/alisachen-google/sglang-torchtpu/blob/873237429ae68002a86e45aaaf1d0d2f5b0a94a5/python/sglang/srt/managers/scheduler_pp_mixin.py#L1361-L1372)。此前的 8 批口径对应异步深度 1。流水线 stage 数、在途批次数和 D 端请求上限是三个参数。
+
+| 实验 | 严格对齐间隔 | PP0 无前向秒 | 满 12 批时的间隔秒 | 其中最早一批仍未在 PP7 完成的秒数 | 占所有间隔 | 队列均值小于 5 条时的间隔秒 |
+|---|---:|---:|---:|---:|---:|---:|
+| CC70 短查询 | 16,882 | 1,494.89 | 111.68 | 72.93 | 4.88% | 1,376.80 |
+| CC80 原窗口 | 17,009 | 1,498.23 | 114.99 | 76.56 | 5.11% | 1,366.66 |
+| CC80 小窗口 | 17,068 | 1,472.49 | 110.17 | 73.04 | 4.96% | 1,364.94 |
+
+[设备事件脚本](repro/pp-handoff/perreq/slot_pressure.py) 设置 `PP_INFLIGHT_LIMIT=12`。用连续、按序、八站前向大小可映射的片段区分两类时间。一个间隔从上一批 PP0 设备前向结束到下一批发射。至少有 12 批结果未到时，计算最早一批末站前向和间隔的交集。PP7 前向结束后的输出环、CPU 控制和传输等待另算。队列按间隔开始时同一秒内的样本均值分组，含还在分块的长请求和 KV 未就绪请求带来的限制。队列少与满槽等待可能同时出现。间隔包含其他设备工作，不能当成全部可消除的空闲。
+
+**如何验证。** [#125](https://github.com/alisachen-google/sglang-torchtpu/pull/125#issuecomment-8251569451) 让 stage 在拿到共同评估许可后立即发布本次判断。仍要等全体投票才能发起读。八站模拟把进入读取提前一个调度周期。[#126](https://github.com/alisachen-google/sglang-torchtpu/pull/126#issuecomment-8251759452) 在回载已结算且仍在排队时，立即重新检查 D 端是否已预留，并保留原来的超时扫描。在真实通道的 CPU 用例中，原先要等下次扫描才能更新状态，现在当前步就能发布。实际收益需分别比较提议至评估、评估至决定和完成至离队，还需检查前向间隔与 D 是否因此得到更多请求。
+
 ## 复现
 
 [聚合脚本](repro/pp-handoff/perreq/kvpaths31.py) 读取私有服务端事件和计数，输出无提示词、会话键和请求号的汇总。用 `--interval 18:46:31 19:44:08` 得到 CC64 同时段事件与分钟日志，省略参数则用每条任务的测量期。加 `--all-events` 只改变事件范围。客户端对齐用 [matched_runs30.py](repro/pp-handoff/perreq/matched_runs30.py)，每条请求只在完成时计一次产出，使用同一时段的正速率第 10 百分位表示 P90 交互速度。原始日志仅保留在受控环境。

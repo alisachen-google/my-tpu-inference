@@ -22449,3 +22449,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Exos matched long static PP8 1P1D with real acceptance. M versus M plus #124, including nonintrusive counters for the selected last victim. Eight chips per arm. No HBM, queue, routing or decode settings differ.
 * ex31-mxc-1 j-199030d7-c52c-4e1e-b64f 32464cf5e4
 * ex31-mxd-1 j-50d13ebc-da1c-469d-93f1 6f56c0cd2a
+
+### Dec 31 · PP in-flight depth and early readiness trial
+
+* Corrected the older depth-1 interpretation using the actual CC70 and CC80 depth of five. Across 16,882 / 17,009 / 17,068 matched launches, a full 12-batch window with the oldest last stage unfinished overlaps 4.88% / 5.11% / 4.96% of stage-zero forward gaps. See §16 of PP8_KV_MOVES_DEC31_ZH.md.
+* #126 d945da3e29 rechecks a settled queued room before the next bootstrap poll, with the same abort, cleared-room and decode-reservation checks. Four focused cases, 1,106 public tests, 1,130 integrated and 1,135 combined with #125, each suite with six skips.
+* Before Exos ex31-static-mxm. Replace the unsubmitted H/I/J proposal with ex31-mxk-1 40f3467686, ex31-mxl-1 d0303af3a7 and ex31-mxm-1 058a8e50b3. Isolate #125 and then #126 on the same recall path. The relay already has a separate uncapped comparison. The earlier H/I/J renders are not submissions. All three PP8 1P1D arms use 8 chips, 144 long requests, actual acceptance, q8 cap4 extra16 copy24, BF16 draft weights with inherited KV, 1M prefill ceiling, regular 12.6/5.4GB FULL/window, matching engine, input and routing checks. Count actual recall starts, rechecks, late and failed pulls, page checks, timings and outputs. Verified all three dry renders.
