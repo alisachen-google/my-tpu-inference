@@ -22533,3 +22533,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Equal volume standalone reservation recheck against parent, eight chips per run.
 * ex31-myh-1 j-1ac037e7-74f6-4d92-83e0 40f3467686
 * ex31-myi-1 j-2cb66019-1b42-417d-b0d9 40306e3d91
+
+### Dec 31 12:13 UTC · fixed output and verification cost preflight
+
+* ex31-static-mxf and ex31-static-myb were archived, verified at the four exact source revisions, linked in #116 and #128, and released. See PP8_EXPERIMENTS_DEC31_ZH.md for normalized Perfetto intervals and paired totals. Fixed stops preclude an accuracy claim.
+* Before Exos ex31-static-mym, same 144 requests × 256 output tokens, real acceptance, 1P1D with 8 chips each. ex31-myj-1 084090e7ad with page verification, ex31-myk-1 084090e7ad without it. Then ex31-myl-1 f3e45a21e0 and ex31-mym-1 54c5fb127a in timing mode. No changes to the client, precision, caps or placement. All four sanitized renders passed and argument equality was checked after excluding name, build salt and the stated measurement switch. Submit only within shared capacity. These timing controls cannot replace the separate real-answer validation with page verification.
