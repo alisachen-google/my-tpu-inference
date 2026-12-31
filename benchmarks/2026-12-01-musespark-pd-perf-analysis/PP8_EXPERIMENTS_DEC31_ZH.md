@@ -191,3 +191,25 @@ D 每次检查接收队列时，一个请求调用一次全局轮询，全局轮
 PP CC76 匹配 8,281 条，排除 816 条，1,289 次首次放置改了 90 次，含后续共 381 次，需要挪动至少 528.78 流秒。回放不能推算新的完成时间或实际 P90。这条规则暂不进线上配置，后续实测保持会话亲和并观察排队。
 
 重放用 [pp_backup_index.py](repro/pp-handoff/perreq/pp_backup_index.py)、[pp_backup_overlap.py](repro/pp-handoff/perreq/pp_backup_overlap.py)、[pp_draft_span.py](repro/pp-handoff/perreq/pp_draft_span.py)、[pp_first_placement.py](repro/pp-handoff/perreq/pp_first_placement.py)、[pp_cut_wait.py](repro/pp-handoff/perreq/pp_cut_wait.py)。回放顺序为 `ex31-ppma70-1 ex31-spepma70-1 ex31-ppmp80-1 ex31-ppmp80-2 ex31-ppmq70-1 ex31-ppmh76-1 ex31-spepmh76-1`。
+
+## 自然生成复测和接收端拆分
+
+Exos 同时提交，同一静态工作负载、1P1D、8 芯、24 并发、真实接受、q8、D 生成 4 加 16 个接收位，P 静态份额 0.92、无额外 token 上限。均为 144 条，19,023,065 输入 token，0 截断和客户端错误。组间启动有偏差，按各组相同的六轮计算，统计不包含预热。静态 P90 不能放入 AgentX 性能图。
+
+| 组别 | 总 / 输出 token/s/芯片 | 静态 P90 | 平均 TTFT 秒 | 输出量 | 正确 / 864 | PP0 调度 D2H / H2D GB |
+|---|---:|---:|---:|---:|---:|---:|
+| N 基线 | 9,155.85 / 19.53 | 413.43 | 16.70 | 40,668 | 701 | 16.117 / 0.311 |
+| O [释放权重 #128](https://github.com/alisachen-google/sglang-torchtpu/pull/128#issuecomment-8255261834) | 9,649.57 / 17.63 | 423.41 | 15.74 | 34,810 | 702 | 3.541 / 0 |
+| P [共享轮询 #129](https://github.com/alisachen-google/sglang-torchtpu/pull/129#issuecomment-8255267162) | 9,052.90 / 18.29 | 401.97 | 16.43 | 38,520 | 688 | 16.174 / 0.311 |
+| Q #129 加 [#51](https://github.com/alisachen-google/sglang-torchtpu/pull/51#issuecomment-8255267437) 和 [#19](https://github.com/alisachen-google/sglang-torchtpu/pull/19#issuecomment-8255267573) | 9,034.67 / 17.20 | 408.62 | 16.67 | 36,290 | 704 | 15.899 / 0.311 |
+
+* N→O 总吞吐 +5.39%，输出吞吐 −9.76%。第六轮缓存均为 3,182,592 token、无编译。文档 18 分别生成 6,474 和 189 token，都答对 3 个字段。N 的这条请求流式生成 10.32 秒。整轮 N / O 耗时 16.32 / 4.07 秒，其中 D 内核并集 11.81 / 3.48 秒，开头各有 4.30 / 0.31 秒空档。前五轮总吞吐只差 +0.48%，静态 P90 从 440.20 到 425.10。这次的主要变化包含了真实输出量差异，不能全算成同步校验造成的等待。
+* 按 24 份文档配对重采样 3,000 次，保留每份文档所有轮次。O、P、Q 对 N 的得分差 95% 区间分别为 [−2.43,+2.89]、[−3.82,+0.81]、[−2.66,+3.36] 个百分点。O 的 43 个字段从对变错，44 个从错变对。得分接近不意味着输出一致。
+* P、Q 的 TP0 各报告 707,312、728,867 次复用轮询结果，完整报告周期均记录 693 次传输、41 个多段房间。P 相对 N 吞吐 −1.12%，静态 P90 −2.77%。Q 相对 P 吞吐 −0.20%、静态 P90 +1.65%，还不能拆给 #51 和 #19 各自。P、Q 最后一轮 D 内核并集 3.77、3.83 秒，还有前后数秒空档。暂不放入生产配方。
+* 四组开启了检查，但远端回载与验证的回载页均为零。因此该组不能宣称验证了回载字节。所有源配置、归档、客户端摘要和 Perfetto 均已检查，完成后已释放。
+
+## 在接收线程准备 PP 备份的一致性摘要
+
+CC76 共同窗口按开始时间计有 2,180 次 push_begun，共 221,797,632 个 token，236 次达到 262,144 个 token。每次 stage 0 用 int64 将 token ID 发给 8 个 D rank。原始 ID 共约 14.20 GB，未计 JSON、传输协议与 KV。这里按开始计数，上面的表按完成计数，所以窗口边界处的样本数不同。
+
+[#131](https://github.com/alisachen-google/sglang-torchtpu/pull/131#issuecomment-8255131360) 在拿管理器锁之前，使用现有打包字节和原相同顺序的作用域准备摘要，避免 D 调度循环重新打包和拼接。保留跨 rank 一致性检查。两棵树共 481 / 487 个 CPU 测试通过，各随机比较 1,000 个合成头。集成版 262,144 token 的消息，接收线程 3.316 → 5.876 ms、调度线程取出和摘要准备 4.099 → 0.001 ms、总计 7.465 → 5.877 ms。1,048,576 token 时总计 27.944 → 22.893 ms。接收线程还需要处理同一连接上的其他消息，必须在压力下验证。复测脚本为 [pp_push_manifest.py](repro/pp-handoff/perreq/pp_push_manifest.py)。
