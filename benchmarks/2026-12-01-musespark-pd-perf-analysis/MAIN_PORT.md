@@ -22752,3 +22752,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Verified source, archive, scores, trace and release of completed DC s30-oy8-1. Its baseline has one generation at the length limit. Compare all visits and the same uncensored visits on both sides. Only the local collector of s30-oz8-1 was interrupted, then resumed against the existing job. No second submit.
 * Submitted s30-pd8-1 j-628d22e1-d4b7-4d8d-8a46 on f3e45a21e0 after seeing 12 free hosts, mapped 6,506/6,506. This is the prelogged serial appendix-150 control for #136.
 * Added offline-only timestamp guards and disjoint episode matching. 24 tests passed. 401 more SP+EP requests uniquely attributed, zero ambiguous completed profiles on either arm. The refreshed matched-turn set is 4,326 pairs. Among four-row stable episodes matched by the four prompt sizes and time, PP minus SP+EP is +0.091 ms per cycle, comprising +0.078 target, +0.150 draft and −0.137 transitions. Sensitivities in PP8_KV_MOVES_DEC31_ZH.md §22.
+
+### Dec 31 16:54 UTC · Grouped closing notices and tail candidate
+
+* s30-oz8-1 passed archive, source, output, trace and release checks. #135 grouped 14 notices on each PP rank, both checked and unchecked. Checked +2.48% total and −9.35% client P90. Without page checks, −0.97% total, +0.01% P90. No promotion. Verified [PR body and discussion](https://github.com/alisachen-google/sglang-torchtpu/pull/135#issuecomment-8260122947) and updated evidence index.
+* Submitted s30-pe8-1 j-72d692bf-1f56-4962-9dc6 dc HEAD 61447e4f61 after seeing 12 free hosts with no waiting jobs. Verified all 6,506 mapped files. This is the #136 counterpart to s30-pd8-1 with the same longer additions. The other workload identifiers are unchanged.
