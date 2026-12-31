@@ -35,7 +35,8 @@ def assignment(windows, records):
     return out
 
 
-def bounded_routes(profile, log):
+def bounded_routes(profile, log, *, include_time=False):
+    """Optionally include the UTC millisecond routing log time as decision_ns."""
     windows = []
     with profile.open() as lines:
         for line in lines:
@@ -58,5 +59,9 @@ def bounded_routes(profile, log):
             clock = datetime.strptime(line[1:24], "%Y-%m-%d %H:%M:%S,%f")
             stamp = clock.replace(tzinfo=timezone.utc)
             ns = int(stamp.timestamp()) * 1_000_000_000 + stamp.microsecond * 1000
+            if include_time:
+                if "decision_ns" in entry:
+                    raise ValueError("unexpected source clock field")
+                entry["decision_ns"] = ns
             records[entry["key"]].append((ns, entry))
     return assignment(windows, records)

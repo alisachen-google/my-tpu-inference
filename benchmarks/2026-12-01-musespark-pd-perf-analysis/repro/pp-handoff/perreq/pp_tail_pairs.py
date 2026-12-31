@@ -9,7 +9,6 @@ from collections import Counter
 from pathlib import Path
 from statistics import fmean, median
 
-import metrics
 from ppstep_lib import is_fwd, load_runs
 
 RANKS = ("0x0x0_TC0", "1x0x0_TC1")
@@ -46,6 +45,8 @@ def tail(x, y):
 
 
 def read(base, name):
+    import metrics
+
     data = metrics.load(name)
     rows, times, first, last = load_steps(base, name)
     windows = []
