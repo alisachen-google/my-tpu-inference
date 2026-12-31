@@ -32,6 +32,16 @@ def gaps(events, start, end):
     return holes
 
 
+def server_role(pid):
+    """Recognize the captured server in an Exos or GKE single-pair trace."""
+    for i, role in enumerate(("P", "D")):
+        if pid.endswith(f"-0-{i}-exos") or re.search(
+            rf"/[^/]+-sglang-server-0-{i}-[a-z0-9]+/sglang-server$", pid
+        ):
+            return role
+    return None
+
+
 def intervals(name):
     rows = {"P": [], "D": []}
     compile_windows = []
@@ -43,9 +53,9 @@ def intervals(name):
         if e["name"].startswith("Compile:"):
             compile_windows.append((t, stop))
             continue
-        for i, role in enumerate(rows):
-            if e["pid"].endswith(f"-0-{i}-exos"):
-                rows[role].append((t, stop))
+        role = server_role(e["pid"])
+        if role:
+            rows[role].append((t, stop))
     assert all(rows.values())
     return rows, compile_windows
 

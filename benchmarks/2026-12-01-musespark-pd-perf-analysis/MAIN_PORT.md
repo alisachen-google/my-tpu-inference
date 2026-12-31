@@ -22603,3 +22603,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * s30-oj8-1 j-936d4053-0cdd-4644-a489 parent fefe1f2755, s30-ok8-1 j-0cdc786a-b5d7-4a8c-9652 integrated 246347030d. Both on test, two hosts apiece, natural greedy, q8, cap 4, concurrency 24, byte checks on. Matched all 6,506 serving, test-client and TPU files from each mapped upload to its checked-out revision.
 * s30-oh8-1 j-4a60f865-829e-4c9c-8845 collected, verified and released. Review output lengths before attributing changes to #109.
+
+### Dec 31 13:46 UTC · Exos staging observation and pressure prelog
+
+* [#109 natural comparison](PP8_EXPERIMENTS_DEC31_ZH.md) has a sign reversal when omitting the visit with two long completions. Keep out of the serving stack pending further evidence. All 144 serial output hashes matched from R to T on #128, against 49/144 for the independent R/S controls. No remote page verification coverage on this workload.
+* [#132](https://github.com/alisachen-google/sglang-torchtpu/pull/132) 9a099b0ff9, integrations 02215e5d58 and 84041927a1. Same patch cb806e6ed0b135d8facf36391746f438c945e5fc, 381/386/410 CPU tests, 6 skips each. Keep the existing observer setting. A changing occupancy sequence must have no gaps before it is used for timing.
+* ex31-static-mzc, 3 × 8 chips. ex31-mza-1 f3e45a21e0, ex31-mzb-1 84041927a1 with staging trace, ex31-mzc-1 84041927a1 and D staging budget 68 GiB instead of 98 GiB. Check actual slots per rank and other pool sizes. Matched dry renders except job names, code salt and this D budget. Greedy, q8 cap4 plus 16, 24 clients, D copy 24 MiB, 4096 blocks, uncapped P, assistant weights BF16, page checks on. Separate observer overhead from slot changes. These are diagnostics.
