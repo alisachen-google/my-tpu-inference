@@ -24,7 +24,18 @@ from page_events98 import REAL, WIN, events
 SW = cp.ComponentType.SWA
 
 
-def replay(group, full, window, collapse, ps, limit, check, *, placement=None):
+def replay(
+    group,
+    full,
+    window,
+    collapse,
+    ps,
+    limit,
+    check,
+    *,
+    placement=None,
+    window_policy=None,
+):
     if full % REAL or window % (REAL * 8) or min(full, window, ps) < 1:
         raise ValueError("expected aligned positive pools and page size")
     sizes, rows = group
@@ -40,6 +51,8 @@ def replay(group, full, window, collapse, ps, limit, check, *, placement=None):
     if placement is not None:
         placement.bind(cache, full // REAL, ps)
     stats = Counter()
+    if window_policy is not None:
+        window_policy.bind(cache, ps, stats)
     page_cap = full // REAL
     win_cap = window // REAL
     live = {}
@@ -116,6 +129,9 @@ def replay(group, full, window, collapse, ps, limit, check, *, placement=None):
             x["slots"][: n * ps] = kept
             cache.unlock(x["lock"])
             x["lock"] = cache.lock(result.last_device_node)
+
+        if window_policy is not None:
+            window_policy.insert(x, result, finished)
 
     def reserve(x, pos, a):
         nxt = (pos + 16 + 255) // 256
@@ -202,6 +218,8 @@ def replay(group, full, window, collapse, ps, limit, check, *, placement=None):
                     final = placement.retained(final)
                 insert(x, final, min(final, cursor), a, True)
                 cache.unlock(x["lock"])
+                if window_policy is not None:
+                    window_policy.release(x)
             if placement is not None and kind == 3:
                 placement.release(x, final)
             trim()

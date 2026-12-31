@@ -56,3 +56,24 @@ CC70 去掉容量限制后还有 326,056 页。其中首次出现的可匹配页
 - [sweep103.py](repro/pp-handoff/perreq/sweep103.py) 默认跑 28 组，补跑 `--weights 30 180 --modes context delta hits pair tempo all length gap`，每次用一个 `--horizon`，依次给 10、30、60、120。1/64 加 `--cap 7637760`，使用同八类特征和默认 90 秒权重、30 秒窗口。[rank103.py](repro/pp-handoff/perreq/rank103.py) 每份文件分别计算三个样本的平均变化。
 - [full103.py](repro/pp-handoff/perreq/full103.py) 传入三份输入和 `--tests context:180:30:1 context:180:60:1 hits:90:30:0 context:0:30:1` 保存为 `observed`，运行 `python report103.py base observed`。末位 1 表示按页龄划分连续五段，等五段观察完才加入。末位 0 为单段。直方图收缩系数 12。[学习逻辑](repro/pp-handoff/perreq/history103.py)只在回收前更新，页面标签失效后不再参与打分。另测未来追加输入不改变此前决策、同页多个观察者、延迟和负例。
 - 没有将预知信息、脚本或这几组参数放入服务。没有新增 TPU 测点或改动 CDK 曲线。
+
+## 四份 CC76 实际请求回放的 SWA 淘汰顺序
+
+固定各自的 1P2D 到达序列与物理池，重新比较三个选择。旧窗口优先把当前滑窗以前的非共享窗口推向淘汰端。私有尾部优先在请求结束解锁后把未共享的尾部推向淘汰端。两项可以同时开启。使用服务 Python 树的同一组降级方法和锁。D 只查询 FULL 到保留窗口边界，SWA 压力有时会连带释放叶子的 FULL。模型忽略传输时延的反馈，改变的是页回收顺序。
+
+| 来源 | 有效请求 | FULL / SWA 容量 token | 实测推算入站页 | LRU 回放 | 旧窗口优先 | 私有尾部优先 | 两项同时 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [BR](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8c91f227-403c-450d-aa13) | 2865 | 7,658,240 / 477,184 | 286010 | 291894 | 291894 | 289825 | 290390 |
+| [MR](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-46409184-3ad5-4ca4-9984) | 2957 | 8,849,664 / 137,216 | 268624 | 292525 | 292517 | 293076 | 293039 |
+| [ML](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-944ad1f8-e501-4be3-928b) | 3001 | 8,849,664 / 137,216 | 248868 | 267347 | 267347 | 266594 | 266813 |
+| [BL](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c7a13c22-5330-4441-aa01) | 2888 | 6,614,784 / 411,648 | 316424 | 319216 | 319216 | 319329 | 319306 |
+
+* 新栈的 MR、ML 合计 5,958 次。旧窗口优先分别调用降级 852 和 875 次，只让一个请求少传 8 页。私有尾部优先分别多传 551 页、少传 753 页，方向相反。MR 中 122 个请求多传、1 个少传。只有少数很长的前缀抵消了许多小损失。
+* BR 旧窗口降级 521 次，入站页完全不变。私有尾部降级 5,911 次，少传 0.71%。BL 有 4 个 FULL 页预算超限事件，单列诊断，排除收益判断。各行只在行内比较，不在作业之间归因。
+* 校准使用输入页数减去 D 的命中页数，没有命中记录的按零计算。LLM 输入的前缀共享按同会话的散列及实际长度推断。MR、ML 有 2,878 和 2,913 个请求页数完全吻合，合计 97.2%。但 LRU 总量分别高估 8.90%、7.43%，远大于这两个改动的差异。默认顺序暂留，既不能从这里报吞吐，也不能据此排除 P 侧减少主机备份的收益。
+* [构建输入](repro/pp-handoff/perreq/pp_window_inputs.py) 按时间区间匹配。四份合计 11,711 个有效请求一一匹配，均找到接收报价，每份各有一个请求缺少前缀索引，按独有页处理。脚本要求单独的私有目录，每份取名为作业名。不要提交索引。使用 [双池回放](repro/pp-handoff/perreq/dual98.py) 和 [顺序对照](repro/pp-handoff/perreq/pp_window_order.py)，默认每逻辑页以四个 CPU 位置代替 256 个 token。缩小测试与 256 位置的版本对齐，并覆盖共享、锁与空请求。例子使用 MR 的实际池，需在对应服务的 CPU 环境运行第二行。
+
+```sh
+python pp_window_inputs.py "$RUN" "$PRIVATE" "$ROUTES"
+python "$PERREQ/pp_window_order.py" "$PRIVATE/$RUN.d98" 8849664 137216
+```
