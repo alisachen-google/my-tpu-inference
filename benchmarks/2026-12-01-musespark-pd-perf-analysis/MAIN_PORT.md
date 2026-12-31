@@ -22515,3 +22515,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * ex31-myc-1 j-b5a1c852-4f4a-43a3-a97e 084090e7ad
 * ex31-myd-1 j-2331ee4b-c955-4445-bc3a f3e45a21e0
 * ex31-mye-1 j-1ea89052-3781-4b58-ab16 7add9d53bb
+
+### Dec 31 · CC76, device checks and the next controlled static tests
+
+* ex31-ppmh76-1 j-e026b008-647e-4a6c-a5e7 and ex31-spepmh76-1 j-bceb47b8-36a2-4ab6-be33 completed at 31,136.94 / 330.75 and 31,464.54 / 343.26. Verified code, raw files, all three serving hosts and trace, released both and confirmed one entry each in the dynamic series of d-98daa381-510e-4d1f-8641 and d-f6d68140-0323-4133-aca9. PP has higher output tokens per chip. Section 21 of PP8_KV_MOVES_DEC31_ZH.md gives matched turns, the eight-track split and the high-transfer tail. Refreshed the external reference at 11:32 UTC. Six VR200 records still match the existing data, so no duplicate import.
+* ex31-dt12-1 j-bca59883-ebb5-4dcf-91a2 and ex31-dt21-1 j-c6b24af6-c35d-4e2b-84f3 finished. All arrays and new KV digests matched in both orders. Reviewed profiler and wall times and released. No stable benefit from pairing depth-two remainders.
+* Before ex31-static-myg, ex31-myf-1 32464cf5e4 and ex31-myg-1 6f56c0cd2a test bounded FULL victim selection at equal 256-token outputs. Before ex31-static-myi, ex31-myh-1 40f3467686 and ex31-myi-1 40306e3d91 compare reservation recheck alone with its parent. The two pairs keep a 1M prefill token ceiling, same FULL and window budgets, q8, cap 4, 16 extra, actual BF16 draft sampling with inherited KV, 144 long requests per run. Both rendered pairs passed comparison and each uses 16 chips. Collect length, prompt equality, stage activation, clock and page checks. No official speed or answer claim from forced completions.
