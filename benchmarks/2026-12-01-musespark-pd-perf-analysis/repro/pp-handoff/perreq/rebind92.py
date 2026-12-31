@@ -31,7 +31,7 @@ def tail_start(length):
     return floor(max(length - WINDOW, 0))
 
 
-def prime(prompt, slots, situation):
+def prime(prompt, slots, situation, *, prepare=None):
     """Seed an empty cache or the prefix consumed on the same D."""
     if situation == "cold":
         req, tree, q = row(prompt, slots)
@@ -50,6 +50,8 @@ def prime(prompt, slots, situation):
     prior.finished_len = 1
     cp.release_kv_cache(prior, tree, checkpoint=True)
     assert tree.evictable_size() == count
+    if prepare is not None:
+        prepare(tree, prompt, count)
     req, held = probe(q, prompt)
     expected = min(count, tail_start(len(prompt)))
     assert len(held) == expected, (len(held), expected, count)
@@ -78,9 +80,9 @@ def prime(prompt, slots, situation):
     return req, tree, q, canonical, expected
 
 
-def step(fn, prompt, answer, slots, kind):
+def step(fn, prompt, answer, slots, kind, *, prepare=None):
     setattr(CACHE, QUAL, fn)
-    req, tree, q, canonical, held = prime(prompt, slots, kind)
+    req, tree, q, canonical, held = prime(prompt, slots, kind, prepare=prepare)
     pool = tree.req_to_token_pool
     n = len(prompt)
     committed = n + len(answer) - 1
