@@ -22584,3 +22584,11 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * After the outstanding jobs leave 32 chips within our limit, ex31-static-myx uses ex31-myu-1 084090e7ad, ex31-myv-1 70e78e924a (#130), ex31-myw-1 2f4eef7275 (#129) and ex31-myx-1 e155f533ac (#129 plus #130). All include the same #115 measurement, no weight release. Four separate 8-chip jobs with the same natural 24×6 workload, real acceptance, checked both ways, q8 cap4 extra16, 4096 blocks, 98 GiB, BF16 draft and inherited KV. No production claim.
 * The two new checkouts share #130 patch 7d5862c53e26af23bd81b4e492da1e8a0cafd41e. Respectively 362 and 371 tests passed, 6 skipped each. Four sanitized renders matched all recipe and service arguments except labels and build salt. Count transfers, multi-piece rooms, agreement logs, shared drains and output field differences before attributing any change. Hold if contested, startup changed or not activated.
+
+### Dec 31 13:25 UTC · ex31-static-myx receipts
+
+* Four matched Exos 8-chip jobs. Nonsimulated natural generation and page checks for #129 and #130 in a two-factor design.
+* ex31-myu-1 j-775397e4-db43-4eed-b94d 084090e7ad
+* ex31-myv-1 j-6fdd67bc-d84e-4d13-8d0d 70e78e924a
+* ex31-myw-1 j-f315d085-6d6a-4c0e-b9d5 2f4eef7275
+* ex31-myx-1 j-36e1c11c-24f0-46ea-af7f e155f533ac
