@@ -22365,3 +22365,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Exos two standard-host static 1P1D arms. Same suffix and window recall with complete source checks. M alone protects completed host pages during the vote.
 * ex31-mwl-1 j-cec3e396-2808-4d84-ae1f 4c8cc6c816
 * ex31-mwm-1 j-ceff3c43-10d8-414c-a802 32464cf5e4
+
+### Dec 31 09:29 UTC · PP admission tier cross-check and reserve experiment
+
+* ex31-mwc-1 j-55b9bd84-55f0-4cf2-82b4 vs ex31-mwd-1 j-9d2dd036-044a-4d1d-9ab1. Archived both logs, timing, transfer audits and Perfetto and released. Reported [#112](https://github.com/alisachen-google/sglang-torchtpu/pull/112#issuecomment-8250016760). First reserved load fired 89 times. Static tpc +5.33%, output +12.01%, client P90 −19.07% with substantial stream bunching, score 697 → 698 / 864. The final H2D gate delta was 3 ms and does not explain this swing.
+* Sections 10 and 11 of [the analysis](PP8_KV_MOVES_DEC31_ZH.md) include two rerun scripts checked against the first extraction. Of 1,487 matched CC70 PP/SP turns within the simultaneous interval, 486 below both estimated capacities explain only 3.37M of the 101.02M extra host hits. After bootstrap, switches from HBM to host are below 0.7% of host hits in all four PP production traces tested. Focus on HBM residence before a follow-up arrives.
