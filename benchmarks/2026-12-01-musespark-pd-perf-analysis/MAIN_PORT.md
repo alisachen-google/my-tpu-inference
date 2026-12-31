@@ -22694,3 +22694,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * s30-or8-1 j-583514f6-0427-4834-b981 fa35cc2074 after parent started. 6,506/6,506 uploaded files match. s30-on8-1 j-af9f31a5-4cda-4a96-8b2d completed and verified, released after collection.
 * [Recipe inventory](PP8_RECIPE_MATRIX_DEC31_ZH.md). 51 qualified hours with 100 matched Exos role logs and 18 West8 job specifications. 4 parser tests passed. All 33 Exos runs used MiniLB session affinity with the same load metric, cooldown, polling interval and radix policy. No causal tuning conclusion from the historical grid.
+
+### Dec 31 15:20 UTC · Pool receipts and host-read drain prelog
+
+* s30-os8-1 j-dea0b5aa-51e1-4421-8df1 f3e45a21e0 and s30-ot8-1 j-c540381d-967c-422e-a4db fa35cc2074. Each submitted after the previous pending jobs cleared. Verified both mapped uploads, 6,506/6,506 each.
+* Verified terminal results for s30-oo8-1 j-860bdb7b-c42c-4d8d-88c3 and s30-op8-1 j-3763cd68-f38e-4c36-9d71 including static responses, serving logs and trace. Released both. Added the unverified-page timing evidence to #131 and #133.
+* Prelog static DC, 8 chips per PP8/TP8 arm if available. #134 is 8ce4858a24 public and 03a39b7aa4 integrated, stable patch ID 749b12b75ae2. CPU tests 603 / 609 passed plus 282 / 284 subtests. Same PP and TP kernels, BF16 draft weights, cap4, default extra slots, CC24 greedy six visits and fixed P pressure. No production tags. s30-ou8-1 03a39b7aa4 verifies pages against the existing s30-oq8-1 parent. For timing, s30-ov8-1 f3e45a21e0 and s30-ow8-1 03a39b7aa4 disable only verification. Do not infer overlap from independent runs. Check actual host-poll sharing. All three offline and cluster renders passed.
