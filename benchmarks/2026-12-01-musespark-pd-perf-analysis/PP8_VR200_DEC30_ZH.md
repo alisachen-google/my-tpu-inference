@@ -1,8 +1,10 @@
 # PP8 P/D 与 VR200 在 P90 250–450 的每美元性能
 
-**截至 2026 年 12 月 30 日 20:09 UTC，PP8 在目标区间内的 42 个一小时测点均未超过 VR200 的同速成本曲线。** [West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4ca4689d-ae00-402f-8248) 在 P90 250.39 时达到 38,340 token/s/有效芯片，按有效芯片计最接近插值线，差 6.71%。若吞吐不降，需要提到 284.54 才能打平。原 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 的 P90 为 253.69，差 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时差 8.95%。
+**截至 2026 年 12 月 31 日 08:24 UTC，PP8 在目标区间内的 47 个一小时测点均未超过 VR200 的同速成本曲线。** [West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4ca4689d-ae00-402f-8248) 在 P90 250.39 时达到 38,340 token/s/有效芯片，按有效芯片计最接近插值线，差 6.71%。若吞吐不降，需要提到 284.54 才能打平。原 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 的 P90 为 253.69，差 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时差 8.95%。
 
 ![横轴 P90 交互速度，纵轴每美元百万总 token。VR200 参考曲线和 PP8 实测点](PP8_PD_COST_DEC30.png)
+
+[最新一组 Exos CC70](PP8_KV_MOVES_DEC31_ZH.md) 的 PP8 1P2D 运行 3,629.89 秒，9,047 条成功、零请求错误，P90 338.96，总吞吐 31,339.45 token/s/芯片。按每芯片小时 1.03 美元、VR200 每 GPU 小时 3.61 美元，同速线性插值需要 35,129.54。目前低 10.79%，从本点起吞吐还需增加 12.09%。12 颗申请芯片都在使用。[InferenceX 公开数据](https://inferencex.semianalysis.com/api/v1/benchmarks?model=Muse-Spark-Open) 仍为 12 月 19 日的六个 VR200 测点。338.96 位于两个实测点之间，区间内的真实曲率未知。
 
 ### 直接比较 VR200 的实测点
 
