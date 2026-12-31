@@ -502,6 +502,43 @@ python3 "$PERREQ/pp_fixed_streams.py" "$EVENTS" "$OUT" ex31-{ppbj,spepmj}76-1 --
 
 [空行归因](repro/pp-handoff/perreq/pp_prefill_demand.py) 接收阶段时钟、路由、KV 命中、入批表四个目录和任务名，`--private` 指向本地暂存目录。[时间轴信号](repro/pp-handoff/perreq/pp_signal.py)、[实际调度时刻](repro/pp-handoff/perreq/pp_admission_signal.py)、[有界排序回放](repro/pp-handoff/perreq/pp_service_replay.py) 分别读取每场独立的 `.demand.npz`。只发布代码、合成测试和汇总。
 
+## 25. 逐批对齐后，接收乘法主要在等什么
+
+在 [MR76](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-46409184-3ad5-4ca4-9984) 的 1,229 秒记录中，Perfetto 的八条 P 轨道共有 166,192 个完整的 `tt_jit_mul`，累计 1,110.14 设备秒。中间六站每两次 forward 之间稳定出现四次。根据[交接顺序](https://github.com/alisachen-google/sglang-torchtpu/blob/873237429ae68002a86e45aaaf1d0d2f5b0a94a5/sglang_tpu/pp_buffered.py)，前两次处理本批送出的隐藏状态和草稿输入，后两次处理下一批收到的同类数据。第一站只有发送，最后一站只有接收。
+
+用同一主机的 PJRT 开始、完成日志按 FIFO 重建时间。每站从末端反向匹配批次，核对各站的新 token 数和实际图的桶编号。只取 PP0 提交和接收方 forward 完成都在计时段内的同批连接。下面是七条连接累计的**第一条接收乘法**，单位为设备秒，列之间互斥。不同站会同时等同一个上游，不能把各列换算成端到端可省秒数。
+
+| 任务 | 对齐的批次数（含预热） | 计时内连接 | 上一站还没提交本批 | 已提交，仍在排队 | 上一站已开始 forward，尚未完成 | 上一站完成至发出张量备好 | 备好之后仍占用 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [BR76](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-8c91f227-403c-450d-aa13) | 8,760 | 39,634 | 5.81 | 336.72 | 545.08 | 8.10 | 52.07 |
+| MR76 | 9,106 | 41,538 | 3.52 | 396.89 | 610.50 | 7.62 | 52.33 |
+
+MR76 里上游 forward 完成前占 94.40%，BR76 为 93.65%。另外四次相同并发的短测（BM、MM、BL、ML）范围为 93.33%–94.28%。六次的连接均未出现接收完成明显早于对应发出张量备好。FIFO 的开始按提交与前一个程序完成两者的较晚者计算，包括运行时的阻塞。备好后的余量也包括调度、网络、布局和回调。把第一条乘法移进计算图后，要同时看后续程序、连续批次间隔、整条请求和端到端吞吐。单个事件消失不能作为省时证据。
+
+[草稿 #142](https://github.com/alisachen-google/sglang-torchtpu/pull/142) 将主激活的布局转换移入编译图，保留单独的 BF16 草稿特征。[#116](https://github.com/alisachen-google/sglang-torchtpu/pull/116) 和 [#140](https://github.com/alisachen-google/sglang-torchtpu/pull/140) 之前解决的是发送多少与常驻多少。对照 [PU](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-ba81b12e-f5a6-4601-957b) 和 [PV](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-268ef198-bd68-472d-8345)，下表是首次本地预算。两者最终均限为 999,936 FULL、167,936 SWA（对齐前 168,960），所以看不到增加容量的命中收益。
+
+| 站 | PV 加载主模型时的增量 GB | PU 的 FULL 预算 | PV 的 FULL 预算 |
+|---|---:|---:|---:|
+| 0 | 60.47 | 5,360,896 | **5,374,464** |
+| 1 | 51.47 | 6,531,584 | 6,780,928 |
+| 2 | 51.47 | 6,448,896 | 6,698,240 |
+| 3 | 51.47 | 6,172,928 | 6,422,272 |
+| 4 | 51.47 | 5,979,904 | 6,228,992 |
+| 5 | 51.47 | 5,896,960 | 6,146,304 |
+| 6 | 51.47 | 5,703,936 | 5,953,024 |
+| 7 | 47.80，另加载草稿 9.36 | **5,192,448** | 5,398,272 |
+
+即使 PP1–6 加载主模型的增量相同，从前向后传的草稿捕获层数也会增加，预留的收发空间不同。PP0 没有输入落地缓冲，PV 中主模型本身少用约 0.06 GB，不能把它的微小容量变化归到移除输入残差。共同上限提升 3.51%，瓶颈转移到 PP0。
+
+[事件统计](repro/pp-handoff/perreq/pp_wire_cost.py) 读取压缩后的平铺 Perfetto 事件数组和两个显式 UTC 时间戳。[交接对齐](repro/pp-handoff/perreq/pp_wire_overlap.py) 依赖同一自然日的 [PJRT 解析](repro/pp-handoff/perreq/ppstep_parse.py) 结果。更改布局后用实测每端乘法数指定 `--parts`。不同桶使用不同数量时，核对未覆盖数量。
+
+```bash
+n=ex31-ppmr76-1
+python3 "$PERREQ/pp_wire_cost.py" "stall/$n.trace.json.gz" 2026-12-31T18:37:57Z 2026-12-31T18:58:26Z
+python3 "$PERREQ/ppstep_parse.py" "stall/$n.prefill.gz" "$OUT/$n"
+python3 "$PERREQ/pp_wire_overlap.py" "$OUT/$n" 67077 68306
+```
+
 ## 复现
 
 [聚合脚本](repro/pp-handoff/perreq/kvpaths31.py) 读取私有服务端事件和计数，输出无提示词、会话键和请求号的汇总。用 `--interval 18:46:31 19:44:08` 得到 CC64 同时段事件与分钟日志，省略参数则用每条任务的测量期。加 `--all-events` 只改变事件范围。客户端对齐用 [matched_runs30.py](repro/pp-handoff/perreq/matched_runs30.py)，每条请求只在完成时计一次产出，使用同一时段的正速率第 10 百分位表示 P90 交互速度。原始日志仅保留在受控环境。
