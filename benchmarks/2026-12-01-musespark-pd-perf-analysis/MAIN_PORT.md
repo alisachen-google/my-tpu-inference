@@ -22497,3 +22497,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Equal volume PP8 factorial, original layout and stage-local KV allocation alone. Eight chips each.
 * ex31-mxe-1 j-cb82aaae-86e0-42f0-816e 084090e7ad
 * ex31-mxf-1 j-9ee17a3f-3999-4274-a9c2 54c5fb127a
+
+### Dec 31 11:29 UTC · ex31-static-myb receipts
+
+* Equal volume PP8 factorial. Free duplicate dense weights alone, then combine with stage-local allocation. Eight chips each.
+* ex31-mya-1 j-06752d06-4107-4bbe-ae12 f3e45a21e0
+* ex31-myb-1 j-656586b6-e847-4875-88d9 7add9d53bb
