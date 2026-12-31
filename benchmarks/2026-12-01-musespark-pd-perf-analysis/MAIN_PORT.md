@@ -22313,3 +22313,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Exos 1P1D static long recall, 8 chips each. C timing control and D early H2D gate. Rechecked heads.
 * ex31-mwc-1 j-55b9bd84-55f0-4cf2-82b4 cf56e22635
 * ex31-mwd-1 j-9d2dd036-044a-4d1d-9ab1 e124b9e8f0
+
+### Dec 31 08:43 UTC · preserve old host windows
+
+* [Draft #118](https://github.com/alisachen-google/sglang-torchtpu/pull/118#issuecomment-8249142586) 8803ffa6a3 and integrated 75ab04f8e7 use the same patch. A driver asks for newly evicted tokens. Reserving an eight-token window when six slots were already free discarded both two-token host leaves on the unmodified deferred and copy-ahead paths. Asking for two slots saves the new window and preserves the remaining hit in both paths. With the first leaf pinned, the other can be evicted. A three-window fixture verifies each independent pool's demand.
+* 246 CPU tests, 154 subtests passed and one skip on each branch. The additional host and queue checks passed 79 tests and 58 subtests with three skips on the draft. CUDA-only transfers could not run in the CPU harness. The regression uses real tree operations with simulated transfers. The pressurized static validation will measure actual freed FULL and SWA volumes before drawing a performance conclusion.
