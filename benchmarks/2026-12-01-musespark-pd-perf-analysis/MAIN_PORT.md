@@ -22386,3 +22386,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * ex31-auxbit-1 j-8ebaaefd-b7f3-4138-9683 on cc0462ab15, four Exos chips. No job was issued while its name or capacity guard could fail.
 * Held 4,096 Raiden blocks and 98 GB Raiden host pool, 8,192 prefill chunk, 1P2D cap4 q8 extra16 copy24, baseline session affinity, simulated AL4.05 in both hourly AgentX arms. When 24 chips are free inside the 64-chip Exos guard, run ex31-ppmh76-1 and ex31-spepmh76-1. Same 51a37490d8 (#83 short queries affects PP only), original BF16 draft, TP8 target 1b3631cb057, #3020 f76f47395f, decode prefix offload in both, only required prefill and corresponding transfer differences. Both dry renders passed and all differing configuration keys were checked. Reproduce the CC70 comparison one load higher at CC76, expected near 330. Verify overlapping intervals, client results, PP tier sources, transfer counts and Perfetto. No unvalidated memory changes in the pair.
+
+### Dec 31 09:42 UTC · ex31-mh76 receipts
+
+* Exos synchronized CC76 1P2D AgentX with PP short-query mapping and SP+EP on the identical source. 12 effective TPU7x chips per arm.
+* ex31-ppmh76-1 j-e026b008-647e-4a6c-a5e7 51a37490d8
+* ex31-spepmh76-1 j-bceb47b8-36a2-4ab6-be33 51a37490d8
