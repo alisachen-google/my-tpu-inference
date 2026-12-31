@@ -22307,3 +22307,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Exos j-2ff9311b-bd5b-4243-bc18 and j-24efe9e2-5157-457f-bde8, 287 and 289 files archived including both full traces (the second arrived after its first file listing). Verified and released. Both source series on d-98daa381-510e-4d1f-8641 and d-f6d68140-0323-4133-aca9 verified once after rechecking the SP tag after release. VR200 source rechecked at 08:24, still the same six December 19 points. Refreshed the [47-point PP cost view](PP8_VR200_DEC30_ZH.md). New PP P90 338.96, 31,339.45 total per chip, 10.79% under same-speed interpolation.
 * [Comparison](PP8_KV_MOVES_DEC31_ZH.md). In 3,505.99 s of simultaneous profiling, +1.89% total, +3.81% output, −2.14% P90 against SP+EP, matched 648 disjoint episodes. 578 D to P recalls, 3.00% known overlap in FULL tokens. Checked a streaming rank parser against both previously captured CC64 decoders with identical arrays. [#83 result](https://github.com/alisachen-google/sglang-torchtpu/pull/83#issuecomment-8248761271) concerns the stack, not the isolated effect of this kernel. The PP control was rescheduled. A PP-only batch parser has no PP0 events on SP+EP, so its PP queue analysis is only used for PP.
 * [Draft #117](https://github.com/alisachen-google/sglang-torchtpu/pull/117#issuecomment-8248698411) on #115. Public db617f5f18, port f90df17438 on 084090e7ad, stable diff 0f3517e2fb82b429a56141592f6642bc3134a694. Both tested with 152 CPU tests and 53 subtests, including two device nodes competing for one host slot, 16 reclaimed tokens and eight committed again.
+
+### Dec 31 08:39 UTC · ex31-static-mwt receipts
+
+* Exos 1P1D static long recall, 8 chips each. C timing control and D early H2D gate. Rechecked heads.
+* ex31-mwc-1 j-55b9bd84-55f0-4cf2-82b4 cf56e22635
+* ex31-mwd-1 j-9d2dd036-044a-4d1d-9ab1 e124b9e8f0
