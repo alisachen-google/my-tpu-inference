@@ -6,11 +6,13 @@ that suffix visible to another request. Replacement selects whole unlocked
 leaves. Neither copying nor real-time admission is simulated.
 """
 
+import argparse
+import json
 from collections import Counter
 from pathlib import Path
-import json
-import argparse
-from retention53 import PAGE, CAP
+
+from page_events98 import CAP
+from page_events98 import REAL as PAGE
 
 
 class Node:
