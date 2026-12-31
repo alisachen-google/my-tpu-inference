@@ -22486,3 +22486,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * TP8 paired depth-two tail check in baseline then candidate order. Four chips.
 * ex31-dt12-1 j-bca59883-ebb5-4dcf-91a2 061d48bbf7
+
+### Dec 31 11:27 UTC · ex31-dt21 receipts
+
+* TP8 paired depth-two tail check in reversed order. Four chips.
+* ex31-dt21-1 j-c6b24af6-c35d-4e2b-84f3 061d48bbf7
