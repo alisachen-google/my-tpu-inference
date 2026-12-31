@@ -22335,3 +22335,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Exos, 8 chips per endpoint pair. First ex31-static-mwv with ex31-mwh-1 edf3c1f2bf and ex31-mwi-1 7313a7595d. Testing #118 against the same instrumented control. Second ex31-static-mww after combined CPU validation and available capacity, ex31-mwj-1 76091c670b and ex31-mwk-1 82e5d25911. Same two arms with #113 and #114. All include #115, #117 and #119. Checked patch identity against the published versions, rendered and compared every serving, routing and client option in each pair. No serving kernels changed.
 * Static diagnostic only. Preserve the default static FULL host budget of 12.6 decimal GB and P device cap 1,000,000. Reduce host window budget from 5.4 GB to 0.4 GB, equivalent to roughly 32,768 window tokens, to exercise eviction among 24 long and short documents. Six rounds, PP8 1P1D, q8 cap4 BF16 draft weights and inherited target KV, real acceptance and verification. Confirm capacities from all stages, evictions by component, recalls, actual landing and success, field accuracy, paired uncertainty, phase timings, traces and queue behavior. Exclude static points from AgentX comparisons.
 * Initial broad tests in parallel hit the host memory reserve in a separate DCP test. Packed older diagnostic files with readback checks. Sequential #118 on the instrumented build passed 1,250 tests and 524 subtests with seven skips. Static baseline / repair / combined tests completed earlier. The combined run logged five stale prefix fallbacks that need investigation before any serving claim.
+
+### Dec 31 08:54 UTC · ex31-static-mwv receipts
+
+* Exos 1P1D static pressure on H and I, 8 chips per arm, with and without #118 on the same measurements. Checked heads.
+* ex31-mwh-1 j-9b37d865-3939-43c1-8c8c edf3c1f2bf
+* ex31-mwi-1 j-c9d25dc1-0c61-4c65-ab15 7313a7595d
