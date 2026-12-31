@@ -42,7 +42,7 @@ def events(rows):
         yield end, i, 3, last
 
 
-def replay(group, full, window, collapse, ps, limit, check):
+def replay(group, full, window, collapse, ps, limit, check, *, placement=None):
     if full % REAL or window % (REAL * 8) or min(full, window, ps) < 1:
         raise ValueError("expected aligned positive pools and page size")
     sizes, rows = group
@@ -55,6 +55,8 @@ def replay(group, full, window, collapse, ps, limit, check):
     storage.tree_sub_pool.return_value = "swa"
     cache._window_slot_sub_pools = {SW: "swa"}
     starts = list(accumulate(sizes, initial=1))
+    if placement is not None:
+        placement.bind(cache, full // REAL, ps)
     stats = Counter()
     page_cap = full // REAL
     win_cap = window // REAL
@@ -123,8 +125,11 @@ def replay(group, full, window, collapse, ps, limit, check):
             component_evicted_seqlens={SW: cursor * ps},
         )
         result = cache.insert(params)
-        if not finished:
+        if placement is not None or not finished:
             kept = cache.path_device_indices(result.last_device_node)
+            if placement is not None:
+                placement.adopt(x, kept, prev)
+        if not finished:
             assert len(kept) == n * ps and len(kept) >= prev * ps
             x["slots"][: n * ps] = kept
             cache.unlock(x["lock"])
@@ -170,10 +175,13 @@ def replay(group, full, window, collapse, ps, limit, check):
                 lock = cache.lock(match.last_device_node)
                 if held:
                     cache.release_swa(lock)
-                slots = torch.arange(
-                    next_slot, next_slot + final * ps, dtype=torch.int64
-                )
-                next_slot += len(slots) + ps
+                if placement is not None:
+                    slots = torch.zeros((final + 2) * ps, dtype=torch.int64)
+                else:
+                    slots = torch.arange(
+                        next_slot, next_slot + final * ps, dtype=torch.int64
+                    )
+                    next_slot += len(slots) + ps
                 if held:
                     slots[: held * ps] = cache.path_device_indices(
                         match.last_device_node
@@ -207,7 +215,18 @@ def replay(group, full, window, collapse, ps, limit, check):
                 x = live.pop(i)
                 insert(x, final, max(a, final - 8), a, True)
                 cache.unlock(x["lock"])
+            if placement is not None and kind == 3:
+                placement.release(x, final)
             trim()
+            if placement is not None:
+                if kind != 3:
+                    x = live[i]
+                    placement.extend(x, total if kind == 0 else a + x["full"])
+                if kind == 1:
+                    placement.visit(i, x, p, o)
+                placement.assert_occupancy(
+                    full_count() + sum(x["full"] for x in live.values())
+                )
             if kind == 3 and stats["requests"] % 128 == 0:
                 # Release CPU test-double call records, never serving data.
                 storage.reset_mock()
@@ -218,6 +237,8 @@ def replay(group, full, window, collapse, ps, limit, check):
         assert cache.full_protected_size() == cache.window_protected_size("swa") == 0
         cache.evict(cp.EvictParams(num_tokens=full_count() * ps + ps))
         assert not cp.tree_nodes(cache) and win_count() == full_count() == 0
+        if placement is not None:
+            placement.assert_occupancy(0)
         assert cp.host_is_untouched(cache)
     if collapse is False:
         assert stats["collateral"] == 0
