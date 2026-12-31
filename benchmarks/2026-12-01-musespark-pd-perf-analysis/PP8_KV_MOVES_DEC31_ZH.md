@@ -461,6 +461,20 @@ python3 "$PERREQ/pp_paired_decode.py" "$EVENTS" "$RANK_CACHE" ex31-{ppbj,spepmj}
 python3 "$PERREQ/pp_fixed_streams.py" "$EVENTS" "$OUT" ex31-{ppbj,spepmj}76-1 --start 55515.955 --stop 59054.514 --rows 4
 ```
 
+## 23. CC76 新栈同场中断前的计数
+
+[PP8](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-fd39ca7c-e0fa-4f7a-bb5e) 在 19:48:53.962 UTC 开始正式发压，约 34 分钟后进入重排。[SP+EP](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-723bf7f6-20a9-429c-8728) 从 19:47:50.103 开始。同一集群、同源 fa35cc2074、1P2D、CC76、q8、每 D 4 路另加 16 槽、D 的 SWA/FULL 1/64、复制块 24 MiB。PP 采用分站存储给 60 GiB 加本地 6 GiB，SP+EP 为本地 66 GiB。
+
+只取第一次执行的客户端累计计数，交集为 19:49:02.590 至 20:22:35.999，共 2,013.409 秒。PP 有 58 个采样，SP+EP 有 62 个。若窗口边界落在两次报告中间，则结束时较小的累计值减开始时较大的累计值给出下界，反过来得到上界。计算前先检查计数单调且无报错。上下界来自采样时刻的分辨率，未包含运行波动。
+
+| 同一窗口 | PP8 | SP+EP | PP8 相对差 |
+|---|---:|---:|---:|
+| 完成数 | 4,835 | 4,001–4,158 | +16.28% 至 +20.84% |
+| 总 token/s/有效芯片 | 30,331.66 | 26,397.28–27,074.66 | +12.03% 至 +14.90% |
+| 输出 token/s/有效芯片 | 216.41 | 173.43–179.37 | +20.65% 至 +24.78% |
+
+再去掉开头五分钟，下界分别为总吞吐 +16.04%、输出吞吐 +26.77%。[计算及回滚保护](repro/pp-handoff/perreq/pp_report_bounds.py)仅使用同一执行的累计值。报告里没有所需的慢端交互速度分位数。这个区间不足一小时，不能证明整条曲线领先，不作为正式点。自动重排后的成绩单独记录，不能与之前的计数拼接。
+
 ## 复现
 
 [聚合脚本](repro/pp-handoff/perreq/kvpaths31.py) 读取私有服务端事件和计数，输出无提示词、会话键和请求号的汇总。用 `--interval 18:46:31 19:44:08` 得到 CC64 同时段事件与分钟日志，省略参数则用每条任务的测量期。加 `--all-events` 只改变事件范围。客户端对齐用 [matched_runs30.py](repro/pp-handoff/perreq/matched_runs30.py)，每条请求只在完成时计一次产出，使用同一时段的正速率第 10 百分位表示 P90 交互速度。原始日志仅保留在受控环境。
