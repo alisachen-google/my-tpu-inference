@@ -22566,3 +22566,10 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Exos ex31-static-myg and ex31-static-myi completed on their recorded revisions, archived both roles and the trace of each, verified and released. [#124 lower immediate reclaim, higher transfers and −5.46% throughput](https://github.com/alisachen-google/sglang-torchtpu/pull/124#issuecomment-8254348652) and [#126 +11.55% throughput subject to visit-five variance](https://github.com/alisachen-google/sglang-torchtpu/pull/126#issuecomment-8254431066). [Paired results](PP8_EXPERIMENTS_DEC31_ZH.md#固定工作量复测主机回收和提前就绪). Every response was cut. No accuracy or production claim.
 * cloud-tpu-inference-test s30-og8-1 j-81bc8734-8369-4ff4-8ef6 submitted on fefe1f2755. The #109 arm s30-oh8-1 remains conditional on placement and idle capacity. Both dry renders passed again. The old s30 labels are from the approved test plan.
 * Before Exos ex31-static-myt, ex31-myr-1 and ex31-mys-1 are independent serial greedy controls 084090e7ad and ex31-myt-1 is f3e45a21e0, the same build plus #128. All 144 long prompts with concurrency one, six visits, unforced output length and real acceptance. Warmup stays at eight. PP8 1P1D, q8, BF16 draft weights with original KV dtype, .92 P uncapped, cap 4, 16 extra slots, original affinity and remote store. Eight chips each. Compare control vs control before interpreting output differences. Rechecked #3020 and v3 f76f47395f, #3010 283a92b782 and #3178 42aba2837e. The three renders matched after normalizing names and build salt.
+
+### Dec 31 13:03 UTC · ex31-static-myt receipts
+
+* Two independent serial controls and one serial release run, 1P1D, 8 chips per run. cloud-tpu-inference-test s30-oh8-1 j-4a60f865-829e-4c9c-8845 also submitted for the concurrent greedy #109 trial on a26a767f9e.
+* ex31-myr-1 j-425bdd96-73e2-4c68-a1a4 084090e7ad
+* ex31-mys-1 j-6cb5e261-872c-4a32-8b4e 084090e7ad
+* ex31-myt-1 j-fcf879fb-21d1-4fe5-b8d6 f3e45a21e0
