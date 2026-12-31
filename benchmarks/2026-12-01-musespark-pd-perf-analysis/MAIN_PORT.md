@@ -22628,3 +22628,10 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * s30-ol8-1 j-8550c5dc-35c5-4643-87a0 fefe1f2755 mapped upload matches 6,506 files. Await capacity for its matched #133 arm. ex31-myv-1 was preempted by ExosRunnerStopped after client completion. The CDK retry is the same job. First attempt client rows are separate and its missing traces exclude the attempt from performance claims.
 * [Serial PP8 evidence](PP8_EXPERIMENTS_DEC31_ZH.md) includes the ex31-myr-1 / ex31-mys-1 / ex31-myt-1 cross-check, page reuse, device intervals, regression on P90 and the [eight-stage CPU probe](repro/pp-handoff/perreq/pp_verdict_cpu.py). Raw page verification can dominate applying a backup decision.
 * Prelog ex31-static-mzf when capacity permits. ex31-mzd-1 084090e7ad baseline, ex31-mze-1 f3e45a21e0 #128, ex31-mzf-1 854634fc60 #133. Three matching 8-chip uncapped PP8 1P1D renders, serial natural generation q8 cap4 extra16, tracing retained, disable only page recording from the serial workload. Read client and profile, inspect actual control overlap, avoid using the checked results to infer unchecked speed.
+
+### Dec 31 14:05 UTC · ex31-static-mzf receipts
+
+* Three 8-chip serial jobs with natural generation and page recording off. Compare #128 and #133 separately to the same PP parent.
+* ex31-mzd-1 j-fefd5aae-96fc-4cbd-b020 084090e7ad
+* ex31-mze-1 j-7fcd7a9c-ef25-42ed-bc66 f3e45a21e0
+* ex31-mzf-1 j-0869a682-0c16-42f2-bf93 854634fc60
