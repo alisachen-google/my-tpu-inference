@@ -22672,3 +22672,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Isolate the active-piece scan with identical occupancy diagnostics. 1,200s non-publishable Exos pilots at CC76, 12 chips each.
 * ex31-ppmk76-1 j-2b414277-fb2e-46ff-bec4 a464beb7d1
 * ex31-ppbk76-1 j-44b5aab1-e76e-4267-8198 84041927a1
+
+### Dec 31 14:50 UTC · No-check timing controls complete
+
+* Verified terminal Exos archives, mapped revisions, both server roles and Perfetto for ex31-mzd-1 j-fefd5aae-96fc-4cbd-b020, ex31-mze-1 j-7fcd7a9c-ef25-42ed-bc66, ex31-mzf-1 j-0869a682-0c16-42f2-bf93. Released all three. No dashboard tags.
+* Stage 0 write bytes −91.3% with #128. #133 saw 82 nonempty post-send apply intervals totaling 1.518 s. No repeatable end-to-end inference from either pair given different generation lengths. Published both detailed PR conversations.
+* s30-ol8-1 j-8550c5dc-35c5-4643-87a0 completed and verified, released. Wait for the other three timing arms and its matched verification arm.
