@@ -22616,3 +22616,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * ex31-mza-1 j-49b2dabb-a98e-422a-99df f3e45a21e0
 * ex31-mzb-1 j-9e18577a-d14c-41a2-9fa6 84041927a1
 * ex31-mzc-1 j-766e5190-b175-421f-b29d 84041927a1
+
+### Dec 31 13:55 UTC · Check the order of the offload verdict
+
+* [#133](https://github.com/alisachen-google/sglang-torchtpu/pull/133) public 863834702b, integrated a85590f445, 854634fc60 and f96c310c80. Stable patch 46dcc47aec6ad733c64977755ed162381e97e7db on all four trees. 482 tests plus 255 subtests and 488 plus 257 on each integration. PP8 scheduler CPU probe with buffered handoff, 16 MiB synthetic page recording, adjacent overlap 0 → 84 of 84. Unchecked CPU results vary in sign.
+* Prelog s30-ol8-1 parent fefe1f2755 and s30-om8-1 a85590f445 on test. One pair, 8 chips per job, same pressure recipe as s30-oj8-1, byte verification on, cap of 1M on P, D cap 4 q8, 24 clients, natural greedy generation on 144 requests. Verify control traffic, push latency, recall bytes and answer quality before interpreting speed. Earlier jobs and new ones may overlap only with free hosts and no pending jobs.
+* ex31-static-myt complete, archived, verified and released. R and T have 144 identical outputs. Promote the weight release to an unchecked AgentX comparison as a candidate, not a measured improvement on that workload. See the [control report](https://github.com/alisachen-google/sglang-torchtpu/pull/128#issuecomment-8255783493).
