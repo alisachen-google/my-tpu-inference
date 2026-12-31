@@ -22598,3 +22598,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * ex31-static-myq completed, archived, checked and released. #128 +5.39% total, −9.76% output and large output length spread, +0.48% total over first five visits. #129 −1.12% total and −2.77% static P90. See [evidence and per-PR links](PP8_EXPERIMENTS_DEC31_ZH.md). No remote recalls in these four runs.
 * [#131](https://github.com/alisachen-google/sglang-torchtpu/pull/131) 3d9f5a0404, integrated 246347030d, patch fb3f28b5d09d1a17fe1d8bb8cdf064483fd53962. Both passed CPU and handler checks. Prelog s30-oj8-1 parent fefe1f2755 and s30-ok8-1 246347030d on cloud-tpu-inference-test, 8 chips each as availability permits. Same greedy static 144 turns and page verification, PP8 1P1D q8 cap4, P 1M, BF16 draft, inherited KV. Sanitized settings checked against #3020 f76f47395f and #3010 283a92b782. Hold for actual archived packed push activity, matching mapped files and a clean page and output audit.
 * #109 parent s30-og8-1 j-81bc8734-8369-4ff4-8ef6 archived, verified, released. Mapped archives of both #109 arms matched all 6,506 checked serving, benchmark and TPU source files on the corresponding trees.
+
+### Dec 31 13:39 UTC · #131 static comparison receipts
+
+* s30-oj8-1 j-936d4053-0cdd-4644-a489 parent fefe1f2755, s30-ok8-1 j-0cdc786a-b5d7-4a8c-9652 integrated 246347030d. Both on test, two hosts apiece, natural greedy, q8, cap 4, concurrency 24, byte checks on. Matched all 6,506 serving, test-client and TPU files from each mapped upload to its checked-out revision.
+* s30-oh8-1 j-4a60f865-829e-4c9c-8845 collected, verified and released. Review output lengths before attributing changes to #109.
