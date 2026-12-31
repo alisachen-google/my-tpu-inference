@@ -22546,3 +22546,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * ex31-myk-1 j-7e3b13fd-270b-4a36-a8d1 084090e7ad
 * ex31-myl-1 j-69000b87-4bae-474b-8d07 f3e45a21e0
 * ex31-mym-1 j-f4278eac-f67d-441b-8e8b 54c5fb127a
+
+### Dec 31 12:32 UTC · mirrored output checks and preflight
+
+* ex31-static-mye was verified at all three revisions. All three jobs rescheduled during startup, before the sidecar started a client. Retain both archived host sets and checksums, accept only the two final successful pods for each run. All three released. Natural stopping 712 / 692 / 702 out of 864. Details and confidence intervals in PP8_EXPERIMENTS_DEC31_ZH.md.
+* Before Exos ex31-static-myq, repeat ex31-myn-1 084090e7ad and ex31-myo-1 f3e45a21e0. Add ex31-myp-1 2f4eef7275 for #129 alone on the first control and ex31-myq-1 75092d949f with #51 and #19 on that poll change. Eight chips each, PP8 real acceptance, uncapped, 24 clients, same 144 inputs and six scored answers at natural stops, source page verifier on. Check the new landing counter for actual exposure and both final host logs. CPU coverage, patch IDs, source archives and sanitized renders checked. Draft #129 d11ffbc0fa.
+* Conditional Exos ex31-mj76 preflight only. Three simultaneous 3600 s CC76, 12-chip 1P2D arms. ex31-ppbj76-1 084090e7ad, ex31-ppmj76-1 and ex31-spepmj76-1 f3e45a21e0. Isolate #128 with the same PP kernel first, then PP vs SP+EP on the same SHA. PP source subtree 2314e242067d, decode TP 1b3631cb057. q8, four generating rows, 16 extra handoff slots, 24 MiB reads, BF16 draft weights, no debug digest path. All three renders and complete service argument comparisons passed. Hold until the recall and timing controls support advancing this version. All waves require a fresh capacity and job check before submitting.
