@@ -22392,3 +22392,10 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Exos synchronized CC76 1P2D AgentX with PP short-query mapping and SP+EP on the identical source. 12 effective TPU7x chips per arm.
 * ex31-ppmh76-1 j-e026b008-647e-4a6c-a5e7 51a37490d8
 * ex31-spepmh76-1 j-bceb47b8-36a2-4ab6-be33 51a37490d8
+
+### Dec 31 · TPU payload check and next two-pool recall experiment
+
+* ex31-auxbit-1 j-8ebaaefd-b7f3-4138-9683 cc0462ab15 completed. Verified the ownership, archive and complete pod, eight per-rank reports, 64 exact record checks and 502 passing tensor comparisons before release. For four synthetic shapes in one eight-rank host, baseline and live carry 12,331,253,760 and 7,751,073,792 bytes over all edges (−37.14%). This tests #116 relay payload only. It does not measure network counters, KV bytes, serving speed or task accuracy.
+* #122 6058be13f5 changes landing order when both pools are needed and SWA is short. CPU reproduction retained 256 unrelated FULL tokens instead of zero. Three tests cover both partial-failure orders and successful allocation.
+* Planned Exos ex31-static-mwz with ex31-mwp-1 32464cf5e4 then ex31-mwq-1 6539e9fbff adding only #122. Two 8-chip 1P1D static diagnostics, PP8 and TP8, session affinity, target E4M3 KV, real acceptance BF16 draft q8 cap4 extra16. Same 144 requests, 864 scoring opportunities, FULL host 12.6 GB and deliberately tight SWA 0.4 GB, one million token device cap. Include #120 and #121 in both. Verify CPU and capacity first. Inspect full bytes read and written, allocation counters, page checks, TTFT, correctness and caps. No publication to frontier dashboards.
+* Pressure pairs H through K are archived. Retired startup-only pod logs for ex31-mwj-1 were verified independently of both successful serving pods before release. Local older derived results are also preserved in a private compressed archive with a verified working copy.
