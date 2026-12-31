@@ -1002,3 +1002,24 @@ python3 "$PERREQ/pp_branch_gaps.py" stall ex31-pp{bj,bk,bl,bm,bn,bo,br,bv,mh,mj,
 | [再保持原始 K 分块和 fold 顺序](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-64f20d6d-338d-4eea-a636) | 64/64 | +0.999 µs |
 
 前两组的第 0 层状态、第 1 层新增 KV 就出现差异。第三组所有输入、输出与新增 KV 都相符，六对中五对较慢。第三组同时保留了分块和顺序，尚不能把差异进一步归因给其中一个。本组只测试临时副本，保持当前线上路径。
+
+## 给落后的 D 提前排一次队
+
+[对照](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-24fc70e9-ae86-468b-86c2)和[候选](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-0fbc5986-a11f-47ba-84d6)采用 Exos 1P2D，12 颗芯片，24 个并发客户端，D 各有 4 个活跃行、16 个额外槽，P 使用原生容量，q8，真实贪心生成。只在候选上启用 [#141 的调度改动](https://github.com/alisachen-google/sglang-torchtpu/pull/141#issuecomment-8266876691)。PP0 根据此前分配给两台 D 的工作，在长度相近、尚未入批的候选中调整顺序。八个阶段均记录到第 192 次调整，日志每 64 次才报一次。这个数是下界，调整次序也不保证立刻入批。
+
+| 144 条输入，含首次和五轮重复 | 对照 | 调整次序 |
+|---|---:|---:|
+| 总 token/s/芯片 | 6,465.81 | 6,508.55 |
+| 输出 token/s/芯片 | 13.23 | 12.30 |
+| 实际输出 token | 38,997 | 36,032 |
+| 平均 TTFT（秒） | 15.39 | 15.53 |
+| 答对 | 698/864 | 695/864 |
+| 完全相同的生成 / 相同的提取答案 | 两组间 | 4/144，63/144 |
+
+两组均无截断。总吞吐高 0.66%，输出吞吐低 7.03%，生成总长短了 7.60%。按输入配对的答对率变化 −0.347 个百分点，95% 区间 [−2.894, +2.083]。确认触发，未确认有收益或输出等价。用 AgentX 固定接受长度做下一步负载测试。
+
+客户端的流式窗口过短。[两机时钟检查](repro/pp-handoff/perreq/pp_replica_cycles.py)分别对齐每台 D 的 8 个 TP 线程，验证调用点相同、每条线程的本地编译序号偏移恒定、次数相等。每步计入最早至最晚启动时刻之间的任意交叠。两端各扩 20 ms，再多给两步并假设每步都吐 8 个 token。允许请求选择更快的一台 D，对照和候选仍分别有 69/144、80/144 条解释不了输出长度。即使把两机所有步骤都让给同一条请求，仍有 56/144、71/144 条。因此不以该静态 P90 判断在线交互。
+
+```bash
+PYTHONPATH="$P/../static" python3 "$P/pp_replica_cycles.py" --width 8 ex31-{rj8,rk8}-1
+```
