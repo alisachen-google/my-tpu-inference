@@ -22323,3 +22323,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * [Draft #119](https://github.com/alisachen-google/sglang-torchtpu/pull/119#issuecomment-8249238343) f8fdfddb80 on #117 and edf3c1f2bf on its integrated port. On a real tree a two-token window eviction released four window and four FULL slots in a host leaf. A subsequent FULL request for six released only four of each. The counters use the original tracker and cover window-triggered FULL release, FULL-triggered window release and the requested quantities. Release is distinct from transfer, reuse and recomputation. Each build passed 255 tests and 151 subtests with one skip.
 * NAP had 256 nominal free chips at 08:46 UTC. The real node check found no eligible 2×2×4 pools, one unbound workload and only warm-tainted two-host pools. No NAP launch. No special reservation or scheduling bypass.
+
+### Dec 31 08:52 UTC · ex31-static-mwu receipts
+
+* Exos 1P1D static long recall, 8 chips per arm. F serves as the local control for G with live draft captures. Rechecked heads.
+* ex31-mwf-1 j-44e089c9-cc38-429a-9081 084090e7ad
+* ex31-mwg-1 j-ce62399d-ff8a-4053-9ef8 54c5fb127a
