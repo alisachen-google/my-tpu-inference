@@ -22462,3 +22462,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * ex31-mxk-1 j-803f6c1d-5a62-4d0e-9f38 40f3467686
 * ex31-mxl-1 j-a8035bb3-5b0e-44d8-8c5c d0303af3a7
 * ex31-mxm-1 j-a0cb902d-de7c-4680-bb2d 058a8e50b3
+
+### Dec 31 · Five completed static comparisons, archived and released
+
+* P ex31-mwp-1 j-4ce1bd82-bfb1-4eb6-a0fe 32464cf5e4, Q ex31-mwq-1 j-a3ab6c15-ed96-4005-823f 6539e9fbff, R ex31-mwr-1 j-5479f348-c92b-43ac-9c41 2f81f18c9a. #122 + #123 reduced host evictions under forced SWA pressure. P to R +4.14% overall, +1.05% on repeats with one extra length stop. No recall landed. No promotion.
+* XA ex31-mxa-1 j-eebfb6d2-b9ff-43dc-9189 084090e7ad, XB ex31-mxb-1 j-f05f93c2-e35b-4c21-85cb 54c5fb127a. #116 increased FULL capacity 7.87% and reduced stage-zero queued host writes 54.68%. Total throughput −2.98%, fields 699 to 690. One long completion in XB outlasted its entire group by 23.68 seconds. Measure fixed lengths separately.
+* All five completed with verified source, logs, profiles and scoring, then released. See PP8_KV_MOVES_DEC31_ZH §§17–18 for per-arm details. Both the pull request descriptions and conversations have the results.
