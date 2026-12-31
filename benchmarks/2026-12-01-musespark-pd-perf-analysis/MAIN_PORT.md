@@ -22738,3 +22738,11 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * DC s30-pb8-1 j-487052b3-4d4c-43b2-a284 and s30-pc8-1 j-16252275-35aa-4364-b6da on 84041927a1 after 8 and 10 free hosts. Mapped files matched 6,506/6,506 on each. Same checks and natural generation as prelogged. PB changes only D copy limit to 16 MiB. PC changes only D host staging budget to 40 GiB. Count effective slots on all ranks before interpreting PC.
 * Verified archive, source, trace, scores and release of our completed DC s30-ox8-1. Grouped READY on eight PP ranks. OQ→OX 6,681.26→6,847.05 total tokens/s/chip and P90 527.10→477.83. Removing long5 from both because one control reached 32,768 output tokens retains +2.70% total but P90 −7.21%. OX had no recall page checks. Await the independent OY/OZ pair without verification before deciding.
 * Verified and released the completed Exos ex31-spepmj76-1 after preserving all 291 nonempty objects, source and 192,170,851 bytes of compressed trace. Verified the SP+EP series tag readback. The companion PP control has a complete trace and is under review. The restarted PP candidate is separate.
+
+### Dec 31 16:40 UTC · Second concurrent CC76 comparison and transfer-size experiment
+
+* ex31-ppbj76-1 j-2c60d89b-49ac-4cc6-ac99 084090e7ad passed source, archive, safety, 282 nonempty objects and 196,657,477 bytes of compressed Perfetto checks. Released our completed job, then verified the PP8 series tag. 9,233 / 0, 3,629.90 s, 31,709.03 / 224.30 per effective chip at 329.76 vs SP+EP 8,596 / 0, 3,629.97 s, 30,643.67 / 212.03 at 343.27. Both use 12 chips and simulated acceptance. The restarted ex31-ppmj76-1 remains separate.
+* Verified all six VR200 points again against the latest InferenceX feed at 16:39. Updated chart and CSV (52 valid PP points at 250–450). This PP point remains 11.11% below the same-speed interpolation. Need +12.50% holding speed.
+* Upstream v3/#3020 f76f47395f, #3010 283a92b782, #3178 42aba2837e rechecked. Exos was 36/64 running with no waiting jobs. Submitted the prelogged single-factor 1,200 s pair at 16:39, total 60/64 with both new jobs, both 84041927a1.
+* ex31-ppmm76-1 j-764862c8-f295-4390-b2f7 16 MiB
+* ex31-ppbm76-1 j-3c3c6f2f-cc1c-479c-a154 24 MiB
