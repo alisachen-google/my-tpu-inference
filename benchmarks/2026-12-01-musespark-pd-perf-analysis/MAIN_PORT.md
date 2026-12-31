@@ -22508,3 +22508,10 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * ex31-mxc-1 and ex31-mxd-1 recorded four equal substitutions across all stages retaining 152,576 positions at selection. A capped request in the control accounted for 16.14 seconds of the 26.94 second gap. Lower P90 and differing generation lengths prevent a speed claim.
 * ex31-mxk-1, ex31-mxl-1 and ex31-mxm-1 showed 13 ballot attempts and 13 settlement rechecks when active. Both changes together gained 1.84% total throughput, lost 16.60% in static interactivity and scored 699 vs 714 of 864. Hold out of AgentX. All five jobs verified with full logs and two serving hosts, then released. See PP8_KV_MOVES_DEC31_ZH.md sections 19–20 and the draft PR evidence log.
+
+### Dec 31 11:41 UTC · ex31-static-mye receipts
+
+* Natural stopping accuracy control, dense release alone, and release with stage-local handoff. Same 24 long inputs per round, eight chips per job.
+* ex31-myc-1 j-b5a1c852-4f4a-43a3-a97e 084090e7ad
+* ex31-myd-1 j-2331ee4b-c955-4445-bc3a f3e45a21e0
+* ex31-mye-1 j-1ea89052-3781-4b58-ab16 7add9d53bb
