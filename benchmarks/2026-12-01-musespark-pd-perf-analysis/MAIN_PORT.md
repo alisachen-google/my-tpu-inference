@@ -22295,3 +22295,10 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * [Draft #116 and CPU impact](https://github.com/alisachen-google/sglang-torchtpu/pull/116#issuecomment-8248298319). Public 07e380a897, port cc0462ab15 on fefe1f2755. Both 233 tests + 80 subtests. Both unmodified bases reproduced four stale fixture errors, fixed by initializing missing PP members in the test doubles. Eight-stage exactness checks include empty, out-of-order and repeated capture slots. Additional CPU check of 256 layouts compared every stage output to the same captures in full draft order. The five-slot example goes from 6,272 to 4,096 MiB across the seven boundaries per full batch, 1.5 GiB less worst-case reservation at the first stage for depth two. This is activation traffic and memory arithmetic, separate from KV transfer counters.
 * Before ex31-static-mwu, Exos 1P1D PP8/TP8, two jobs on 8 chips each. ex31-mwf-1 084090e7ad vs ex31-mwg-1 54c5fb127a. Changed lines are exactly #116 (patch 82108ce2a058); both include #115, fused PP 3adf07f62c, target 1b3631cb057, BF16 draft and inherited KV. Combined CPU 380 + 133 subtests on candidate. Same long 24 × 6 static fixture, real acceptance, cap4 q8 extra16, route trace and page verification. Both renders verified, subject to live capacity including pending. #3020 and v3 still f76f47395f, #3010 283a92b782, #3178 42aba2837e. Predict lower posted bytes, greater KV capacity if the first stage still binds. Reject if no matching per-stage shapes, reload verification, output quality or no gain under real load.
+
+### Dec 31 08:13 UTC · ex31-static-mwr receipts
+
+* Exos 1P1D static long recall, 8 chips each. A common logging control, B window-only restore, E additional suffix restore. 60 chips total counting pending. Verified heads unchanged.
+* ex31-mwa-1 j-3e073f2b-eb0c-4b94-8353 084090e7ad
+* ex31-mwb-1 j-ca76c6d2-4805-4ac5-b04e 79dc09d455
+* ex31-mwe-1 j-19053e79-9275-41b8-81e5 e88cc3db3a
