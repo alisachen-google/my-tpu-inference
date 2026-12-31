@@ -22647,3 +22647,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * s30-oj8-1 and s30-ok8-1 verified and released. [#131](https://github.com/alisachen-google/sglang-torchtpu/pull/131#issuecomment-8256450701) +5.02% total, −2.62% P90 on 144 long requests. Only the parent pulled remote pages. See [the replay and draft sensitivity](PP8_EXPERIMENTS_DEC31_ZH.md) for the limitations. Five synthetic timing checks pass.
 * Prelog s30-on8-1 fefe1f2755 control, s30-oo8-1 246347030d #131, s30-op8-1 a85590f445 #133 on test, each 8 chips when capacity permits. Six visits with 24 concurrent long requests, natural greedy completion, BF16 draft weights, q8 cap4, 1P1D as in the pair above. Disable the expensive page checks on all three to isolate serving behavior. Keep the existing validation arms for correctness. No promotion from a timing-only experiment.
 * Rendered workloads match the prior 24-concurrent control except for the page check. Checked upstream #3020 f76f47395f, #3010 283a92b782, #3178 42aba2837e and v3 f76f47395f again. PP tree 2314e242067d and TP decode 1b3631cb057 remain fixed.
+
+### Dec 31 14:29 UTC · Admission and cost checks
+
+* Test timing controls s30-on8-1 j-af9f31a5-4cda-4a96-8b2d fefe1f2755 and s30-oo8-1 j-860bdb7b-c42c-4d8d-88c3 246347030d each matched all 6,506 mapped files. Await a free pair of hosts and no pending job before op8.
+* Exos ex31-mza-1 / mzb / mzc verified, archived and released. [#132](https://github.com/alisachen-google/sglang-torchtpu/pull/132#issuecomment-8256619117) showed just 0.124 versus 0.224 seconds full with demand across 960 admissions each. Keep 98 GiB and distinguish the generated lengths and the single cap from tracing overhead.
+* At 14:27 UTC the 84 tagged PP entries contain 51 qualifying one-hour jobs. Included four omitted verified measurements in the repo, with no re-tagging. The six VR measurements still match the dashboard. See the [cost comparison](PP8_VR200_DEC30_ZH.md).
