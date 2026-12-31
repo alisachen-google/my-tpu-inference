@@ -1,10 +1,10 @@
 # PP8 P/D 与 VR200 在 P90 250–450 的每美元性能
 
-**截至 2026 年 12 月 31 日 17:52 UTC，PP8 在目标区间内的 53 个一小时测点均未超过 VR200 的同速成本曲线。** [West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4ca4689d-ae00-402f-8248) 在 P90 250.39 时达到 38,340 token/s/有效芯片，按有效芯片计最接近插值线，差 6.71%。若吞吐不降，需要提到 284.54 才能打平。原 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 的 P90 为 253.69，差 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时差 8.95%。
+**截至 2026 年 12 月 31 日 20:02 UTC，PP8 在目标区间内的 54 个一小时测点均未超过 VR200 的同速成本曲线。** [West8 CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-4ca4689d-ae00-402f-8248) 在 P90 250.39 时达到 38,340 token/s/有效芯片，按有效芯片计最接近插值线，差 6.71%。若吞吐不降，需要提到 284.54 才能打平。原 [CC80](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-a5022a69-466a-45a4-aadc) 的 P90 为 253.69，差 9.01%。[CC66](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e4580164-fa3c-4703-a0d6) 在 P90 334.10 时差 8.95%。
 
 ![横轴 P90 交互速度，纵轴每美元百万总 token。VR200 参考曲线和 PP8 实测点](PP8_PD_COST_DEC30.png)
 
-[Exos CC76](PP8_KV_MOVES_DEC31_ZH.md#22-cc76-第二轮匹配上下文后还差多少) 在第二次同场对照中，PP8 每芯片总吞吐比 SP+EP 高 3.48%，P90 低 3.94%。在 329.76 这一速度，PP8 需要再提高 12.50% 吞吐才能追平 VR200 的插值。下表列出五个新 PP 点，1P2D 均申请和使用 12 颗芯片。总吞吐以每有效芯片 token/s 计，每美元用百万总 token。同速打平值按 VR200 的相邻原始点做线性插值。
+[Exos CC76](PP8_KV_MOVES_DEC31_ZH.md#22-cc76-第二轮匹配上下文后还差多少) 在第二次同场对照中，PP8 每芯片总吞吐比 SP+EP 高 3.48%，P90 低 3.94%。在 329.76 这一速度，PP8 需要再提高 12.50% 吞吐才能追平 VR200 的插值。下表列出部分近期 PP 点，1P2D 均申请和使用 12 颗芯片。总吞吐以每有效芯片 token/s 计，每美元用百万总 token。同速打平值按 VR200 的相邻原始点做线性插值。
 
 | CDK 任务 | P90 | 总吞吐 | 每美元 | 同速打平值 | 距离打平线 | 从当前点需提高 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -14,6 +14,9 @@
 | [CC76 重启后](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-187adf00-c9b1-4f5b-9575) | 330.29 | 30,769 | 107.54 | 35,641 | −13.67% | +15.83% |
 | [CC76](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-e026b008-647e-4a6c-a5e7) | 330.75 | 31,137 | 108.83 | 35,614 | −12.57% | +14.38% |
 | [CC70](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-de5c49b1-1f87-44cf-9be3) | 335.34 | 31,606 | 110.47 | 35,343 | −10.57% | +11.83% |
+| [CC62](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-5b90ba69-8e88-4826-9255) | 350.98 | 27,139 | 94.85 | 34,420 | −21.15% | +26.83% |
+
+[CC62 的 D 端分解](PP8_EXPERIMENTS_DEC31_ZH.md#三条请求时的主模型计算)显示，慢端样本中主模型占生成周期的 90.23%。在 P90 350.98，VR200 插值为每美元 120.30 百万总 token，PP8 每芯片还差 7,282 token/s。已有另一时段的 1P3D 点同时达到 361.59 和 27,221。CC62 可用于定位问题，不能据此认定 1P2D 比 1P3D 慢。
 
 CC76 的 PP 任务被抢占后自动重跑，最终 8,937 条请求全部成功，输出吞吐 218.42 token/s/芯片，平均 TTFT 20.63 秒。该次计时从 16:36:38 UTC 开始，晚于本轮两组对照的结束时间。这里仅展示独立测点，不用于估计代码收益。
 
