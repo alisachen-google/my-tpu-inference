@@ -22410,3 +22410,10 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Add ex31-mwr-1 2f81f18c9a as a third simultaneous arm to ex31-mwp-1 32464cf5e4 and ex31-mwq-1 6539e9fbff. All three effective role and client settings matched. P→Q adds #122 only. Q→R adds #123 only. The preflight for P and Q previously passed 1,065 CPU tests and 384 subtests on Q with six skips. The #123 component suites passed 145 tests plus 53 subtests per build, and 156 plus 53 on the combined stack. The blocked host fixture dropped three SWA eviction calls to one and kept the four-token successful transfer. Shared pool fallback remains supported.
 * NAP first check at launch saw 0 of 256 chips available. Neither data uploads nor job submissions took place. Keep the matched idle-only plan pending. No admission to a new NAP booking.
+
+### Dec 31 10:03 UTC · ex31-static-mwz receipts
+
+* Exos PP8 1P1D static window pressure with all-stage page checks. P is the protected-vote control. Q adds #122 and R adds #123 on top of Q. Verified capacity before creating the three jobs.
+* ex31-mwp-1 j-4ce1bd82-bfb1-4eb6-a0fe 32464cf5e4
+* ex31-mwq-1 j-a3ab6c15-ed96-4005-823f 6539e9fbff
+* ex31-mwr-1 j-5479f348-c92b-43ac-9c41 2f81f18c9a
