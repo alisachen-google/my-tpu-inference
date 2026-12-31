@@ -22573,3 +22573,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * ex31-myr-1 j-425bdd96-73e2-4c68-a1a4 084090e7ad
 * ex31-mys-1 j-6cb5e261-872c-4a32-8b4e 084090e7ad
 * ex31-myt-1 j-fcf879fb-21d1-4fe5-b8d6 f3e45a21e0
+
+### Dec 31 13:11 UTC · Separate page inspection from throughput
+
+* ex31-static-mym J/K/L/M all archived, verified, released. Same code checks on/off +6.09%. Against K, #128 L −0.81%, #116 M −0.36% on fixed truncated work. Do not count the previous gain. Natural and independent serial controls in flight.
+* CC76 joint CRI and Perfetto measurements and first-placement counterfactual are in [the experiment record](PP8_EXPERIMENTS_DEC31_ZH.md). Reproduced the matched results and verified 5 unit checks. High transfer with a concurrent backup is associated with +0.369 ms per step, two or more with +0.624 ms. No causal claim.
+* [#130](https://github.com/alisachen-google/sglang-torchtpu/pull/130) 96c2503098, serving 3c3b104cb3 over fefe1f2755, repeated receiver scan 25.07 → 7.49 µs per leader poll of 24 pieces on CPU. Serving performance unmeasured.
