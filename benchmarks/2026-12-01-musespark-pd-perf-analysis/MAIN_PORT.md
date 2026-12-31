@@ -22851,3 +22851,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * #96 reverse order ex30-wp21-1 verified and released. Both orders matched all 56 output arrays and new K/V row digests. No primary shape gain. #103, #104 and #105 were all active on 8 P + 8 D ranks of s30-pm8-1, verified and released. The control had two capped responses and the group none. 96 remaining inputs gave 495/576 vs 495/576 and +0.88% total. No individual inference. Updated all four conversations and bodies.
 * The pending s30-pn8-1 volume bound at 18:45:55 UTC. After both DC predecessors were running and 14 hosts free, submitted s30-pl8-1 j-150bb8e1-b86e-437e-9701 dc HEAD 048e106066 with 6506/6506 source files verified. Filtered #100 static against PK.
+
+### Dec 31 19:04 UTC · Same-stack reference pair and memory control
+
+* Exos ex31-ppms76-1 j-fd39ca7c-e0fa-4f7a-bb5e and ex31-spepms76-1 j-723bf7f6-20a9-429c-8728 both fa35cc2074 launched after MR completed. 60 chips total, five running workloads. Both at 1/64, one hour, same PP-independent parameters. Upstream refs unchanged at 19:03.
+* Short MR finished. All 2865 and 2957 client records accounted for. Both native traces arrived after the first fetch. Recollected, 3 servers each. At fixed fa35cc2074 and CC76, 1/16 → 1/64 gave 28,867.48 → 29,891.81 total, 201.24 → 204.38 output tokens/s/chip and 344.82 → 348.76 P90. Mechanism and repeatability under review.
+* DC s30-pk8-1 verified and released. Its filtered path has only 38 waves with the greedy draft label, none in four of six measured windows. Do not compute per-turn draft speed from that label. s30-pq8-1 j-c5b29981-4e1c-4684-8bb2 dc HEAD 048e106066 launched with both PN and PL running.
