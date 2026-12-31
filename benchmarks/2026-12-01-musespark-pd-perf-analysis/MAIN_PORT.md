@@ -22609,3 +22609,10 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * [#109 natural comparison](PP8_EXPERIMENTS_DEC31_ZH.md) has a sign reversal when omitting the visit with two long completions. Keep out of the serving stack pending further evidence. All 144 serial output hashes matched from R to T on #128, against 49/144 for the independent R/S controls. No remote page verification coverage on this workload.
 * [#132](https://github.com/alisachen-google/sglang-torchtpu/pull/132) 9a099b0ff9, integrations 02215e5d58 and 84041927a1. Same patch cb806e6ed0b135d8facf36391746f438c945e5fc, 381/386/410 CPU tests, 6 skips each. Keep the existing observer setting. A changing occupancy sequence must have no gaps before it is used for timing.
 * ex31-static-mzc, 3 × 8 chips. ex31-mza-1 f3e45a21e0, ex31-mzb-1 84041927a1 with staging trace, ex31-mzc-1 84041927a1 and D staging budget 68 GiB instead of 98 GiB. Check actual slots per rank and other pool sizes. Matched dry renders except job names, code salt and this D budget. Greedy, q8 cap4 plus 16, 24 clients, D copy 24 MiB, 4096 blocks, uncapped P, assistant weights BF16, page checks on. Separate observer overhead from slot changes. These are diagnostics.
+
+### Dec 31 13:47 UTC · ex31-static-mzc receipts
+
+* Three matched 8-chip jobs with #128 on all arms. Measure the trace cost, then vary only the decode staging budget.
+* ex31-mza-1 j-49b2dabb-a98e-422a-99df f3e45a21e0
+* ex31-mzb-1 j-9e18577a-d14c-41a2-9fa6 84041927a1
+* ex31-mzc-1 j-766e5190-b175-421f-b29d 84041927a1
