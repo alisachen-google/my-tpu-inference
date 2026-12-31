@@ -22635,3 +22635,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * ex31-mzd-1 j-fefd5aae-96fc-4cbd-b020 084090e7ad
 * ex31-mze-1 j-7fcd7a9c-ef25-42ed-bc66 f3e45a21e0
 * ex31-mzf-1 j-0869a682-0c16-42f2-bf93 854634fc60
+
+### Dec 31 14:12 UTC · Verdict and receive checks
+
+* s30-om8-1 j-21f08e49-0757-4f55-a398 a85590f445. Matched the submitted parent settings on test, 6,506/6,506 source files match the intended commit. The queued and running jobs fit the cap. No other launch pending on this cluster when submitted.
+* ex31-myu-1 / myw / myx each completed 144 requests and passed the start and archive checks before release. #129 vs control changed total tokens/chip/s by −0.48% and P90 by −0.71%. Both #129 and #130 together changed them by −2.45% and +0.48%. Neither enters the release curve from this test. The #130 standalone job is retrying automatically under its original ID. Withhold that comparison until the final attempt is archived.
+* Added a staging timeline audit for #132. Three CPU tests pass, including the distinction between all slots occupied and waiting demand. No TPU result inferred from those tests.
