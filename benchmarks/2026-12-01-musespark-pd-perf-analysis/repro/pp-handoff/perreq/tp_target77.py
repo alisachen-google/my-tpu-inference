@@ -110,8 +110,7 @@ def main():
             for eq in x.eqns:
                 primitive = str(eq.primitive)
                 if "ex_p4" in str(eq.source_info.name_stack):
-                    if primitive in ("get", "swap", "add", "min", "dot_general", "sub"):
-                        counts[caller + "." + primitive] += 1
+                    counts[caller + "." + primitive] += 1
                     if primitive == "dot_general":
                         dots[str(tuple(a.aval.shape for a in eq.invars))] += 1
                 for key, val in eq.params.items():
