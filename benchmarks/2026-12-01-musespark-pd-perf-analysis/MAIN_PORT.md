@@ -22481,3 +22481,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * ex31-static-myb, ex31-mya-1 f3e45a21e0 and ex31-myb-1 7add9d53bb. Coordinate with ex31-static-mxf to test the full 2 × 2 matrix on fixed-volume generation. Same 0.92 and no artificial cap. Cross-rendered environment differences limited to benchmark name and compiled cache key.
 * ex31-static-mye, ex31-myc-1 084090e7ad, ex31-myd-1 f3e45a21e0, ex31-mye-1 7add9d53bb. Natural completions and real speculative acceptance in all three arms. Require actual stage-level release, aligned capacity, byte counts, profiles and accuracy before consideration for AgentX.
 * Both plans dry-checked and unsubmitted. Wait for verified terminal collection and sufficient free capacity. Log all receipts.
+
+### Dec 31 11:27 UTC · ex31-dt12 receipts
+
+* TP8 paired depth-two tail check in baseline then candidate order. Four chips.
+* ex31-dt12-1 j-bca59883-ebb5-4dcf-91a2 061d48bbf7
