@@ -22527,3 +22527,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 * Equal volume PP8 bounded FULL victim comparison, eight chips per run.
 * ex31-myf-1 j-124cae7a-b117-4222-baed 32464cf5e4
 * ex31-myg-1 j-f21255d5-0537-485f-8ae6 6f56c0cd2a
+
+### Dec 31 12:06 UTC · ex31-static-myi receipts
+
+* Equal volume standalone reservation recheck against parent, eight chips per run.
+* ex31-myh-1 j-1ac037e7-74f6-4d92-83e0 40f3467686
+* ex31-myi-1 j-2cb66019-1b42-417d-b0d9 40306e3d91
