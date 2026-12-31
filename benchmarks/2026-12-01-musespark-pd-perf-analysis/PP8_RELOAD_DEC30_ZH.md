@@ -1,5 +1,7 @@
 # D 的 KV 放在哪里，哪些值得留在 HBM
 
+12 月 31 日补测见[解码端的滑窗锁、两池淘汰与 P90](PP8_WINDOWS_DEC31_ZH.md)。包括 CC70 基准归因、1/32 与 1/64 的页数和提前解锁的 CPU 代价。
+
 2026-12-30 UTC。主样本是 [Exos CC70，PP8 1P2D](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-c01f6e21-7008-4dea-b9d9)，fefe1f2755，D TP8，cap 4，额外 16 个槽，单次 FULL 拷贝上限 24 MiB/TP rank。12 颗有效芯片，一小时 AgentX，9,262 个请求，P90 336.49 token/s/用户，每芯片 32,019.76 token/s。这里的吞吐含输入和输出，模拟接受长度 4.05，只用于开发。真实生成的静态结果另列。代码链接指向公开分支中相应逻辑，集成版行号有差别。
 
 **主要机会在于保住 D 已经接收过的 prompt FULL 页。** D 的本地树既能接收 P 的 prompt KV，也能收录 D 生成时已经提交的 KV。D 主机内存另有一个专门替 P 保管数据的池。两种用途需要分开计数。
