@@ -20,11 +20,10 @@ from pp_blocked_tail import (
     swa,
 )
 from pp_logical_paths import PAGE, WIDTH, paths
+from pp_resident_replay import Slots, select_ready
 from sglang.srt.mem_cache.hybrid_cache.hybrid_pool_assembler import (
     _evict_swa_for_device_alloc,
 )
-
-from pp_resident_replay import Slots, select_ready
 
 WINDOW = 8 * WIDTH
 
@@ -160,7 +159,19 @@ class Moves(h._FakeRaidenController):
         return out
 
 
-def run(data, d, sw, host, ws, copy, mode, policy="lru", settings=None):
+def run(
+    data,
+    d,
+    sw,
+    host,
+    ws,
+    copy,
+    mode,
+    policy="lru",
+    settings=None,
+    *,
+    before_access=None,
+):
     policy, _, tier = policy.partition("@")
     cache, a = build(d, sw, policy, settings)
     if tier:
@@ -229,6 +240,8 @@ def run(data, d, sw, host, ws, copy, mode, policy="lru", settings=None):
             timed = True
         if seq % 1000 == 0:
             print("step", seq, mode, file=sys.stderr, flush=True)
+        if before_access is not None:
+            before_access(seq, cache)
         n = len(ids) * WIDTH
         v = torch.tensor(ids, dtype=torch.long).repeat_interleave(WIDTH)
         key = h.RadixKey(array("q", v.tolist()))

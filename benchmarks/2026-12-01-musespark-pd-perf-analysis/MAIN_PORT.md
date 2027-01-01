@@ -23389,3 +23389,22 @@ Local config isolation passed. CDK failed at agent-letter, no submission, no rec
 * Test the existing 4-row max, 2-row floor and 1,048,576 prompt budget for the middle point. 262,144 and 327,680 need much lower pressure for the fast point. Maintain no-budget controls. Do not change the default or move the new trace-derived numbers into runtime code.
 * At 1.5× the recorded arrival rate and three D, keeping all modeled service gaps, W16 and cap4 still miss the dated cost reference by 8.6–9.0% on MU84/MS76/NC70. Higher prompt locality can lose D balance. Ordering chains by similar estimated batch work delays these three PP tails, so defer this policy.
 * 13 numerical checks passed. Replayed all seven tables a second time and compared byte for byte. No new hardware submission, accuracy result or dashboard point. Still waiting for renewed ADC.
+
+### Jan 1 2027 19:12 UTC • Bootstrap LRU recency and synchronous key copies
+
+[Queue validation, cache replay, CPU costs and code](PP8_TOUCH_JAN01_ZH.md). Posted measured impact on [#185](https://github.com/alisachen-google/sglang-torchtpu/pull/185#issuecomment-8288495815), [#186](https://github.com/alisachen-google/sglang-torchtpu/pull/186#issuecomment-8288639379), and a corrected [#184 FIFO control](https://github.com/alisachen-google/sglang-torchtpu/pull/184#issuecomment-8288496614). 34,004 exact P links and 68,453 observed batches. At 1/48, 9.52% less modeled FULL reload and 8.09% less FULL write for #185, at the cost of 29,382 incremental walks. #186 reduced hot 131k shared lookup from 405 to 260 µs and matched all 32 replay rows. Tested on integrated efb04ef476 and 81902e4308 before adding the diagnostics. Keep LRU for this workload. No accelerator performance claim.
+
+### Jan 1 2027 19:12 UTC • Pre-submit 36-session static cache pressure suites
+
+The 24-session set may fit without replacement. Original 144 deterministic prompts and expected answers verified unchanged, 72 extra requests, 216 × 6 answers in total. Sidecar 92be49923bbe377e9bf2c39c44510a82d27b45029bd00afc1bc115102b8e1c48, template 687c506e3e7d172767b09a6a7d76f9fef786ffb5ab6afd684bcf1a8c27894139. Exos spare only. Each suite uses four separate 12-chip 1P2D arms CC24 cap4 q8 PP8/TP8 extra16, P every-page validation, D 1/64, BF16 draft with inherited KV, real acceptance. Compare label accuracy, same clock perf, cache activity and trace. No readout of a new path unless it actually fires.
+
+| Names | SHA | Difference |
+|---|---|---|
+| ex31-sga8-1, ex31-sgb8-1 | ecfa59df98 | P LRU / FIFO, SWA 1/16 |
+| ex31-sgc8-1, ex31-sgd8-1 | ecfa59df98 | P LRU / FIFO, SWA 1/48 |
+| ex31-spa8-1 | b053b35792 | #175, #177, #120 control |
+| ex31-spb8-1 | 6dd4c990a7 | add #183 timings only |
+| ex31-spc8-1 | a3d8ce7df2 | #183 control plus #181 |
+| ex31-spd8-1 | 46b320958c | #183 control plus #182 separately |
+
+Local configuration and archive checks passed. Render stopped at CDK agent-letter. ADC refresh reports reauthentication required. No selection, submission or job receipt. Run at most one suite at a time within the shared cap counting pending and other jobs. Recheck existing names, prior jobs, capacity, refs and immutable dry-render digests before launch. Stop new submissions of these plans by Jan 2 at 11:00 UTC.
