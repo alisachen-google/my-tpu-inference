@@ -311,7 +311,10 @@ def reference(pool, pf, q, k, v, pos, out, c, width, swa):
 def run(a):
     c = config(a.q, a.dynamic, a.swa)
     extras = extra_config(c, a.q, a.batch) if a.batch else {}
-    rng = np.random.default_rng(19696)
+    edge = getattr(a, "ring_edges", False)
+    if edge and a.swa:
+        raise ValueError("The ring edges are for global attention")
+    rng = np.random.default_rng(20270101 if edge else 19696)
     pool = jnp.asarray(rng.normal(0, 0.6, size=(384, *c.sal_block)), dtype=c.kv_dtype)
     q, k, v = [
         jnp.asarray(rng.normal(0, 0.6, size=(c.rows, w)), dtype=jnp.float32)
@@ -325,6 +328,18 @@ def run(a):
         [32767, 32768, 32769, 51203],
         [101997, 72553, 8533, 87901],
     ]
+    if edge:
+        shapes = [
+            [12280, 13304, 14328, 14329, 14336],
+            [14336, 14337, 16377, 18432, 18433],
+            [32760, 32761, 34809, 35839, 35840],
+            [45056, 46073, 47104, 51199, 53249],
+            [65536, 131071, 150000, 150003, 196609],
+            [4000, 122880, 131060, 98765, 65543],
+            [79920, 14336, 20000, 48888, 60000],
+            [14327, 67611, 1, 31111, 92000],
+            [98304, 118911, 145680, 38472, 9000],
+        ]
     if a.swa:
         shapes.extend(
             [
@@ -368,4 +383,9 @@ if __name__ == "__main__":
     p.add_argument("--dynamic", action="store_true")
     p.add_argument("--q", type=int, choices=[4, 8], default=8)
     p.add_argument("--count", type=int, default=8)
+    p.add_argument(
+        "--ring-edges",
+        action="store_true",
+        help="Use nine global cases across refill and wrap boundaries, including partially live batches.",
+    )
     run(p.parse_args())

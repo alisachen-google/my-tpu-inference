@@ -2,15 +2,16 @@
 
 Run from the source checkout under test with its JAX test dependencies and
 libtpu. Only abstract arguments are supplied. The output is a compiler
-schedule of the main custom call. No hardware executes and the separate
-cache scatter and other parts of a serving step are outside this graph.
+schedule of the main custom call. No hardware executes and by default the cache
+scatter is outside this graph. --scatter uses the actual decode and KV
+write body, including donated cache pools. Other serving logic is excluded.
 Use a separate empty report directory per invocation.
 """
 
+import argparse
 import os
 import resource
 import runpy
-import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,12 +36,33 @@ os.environ.update(
     }
 )
 os.environ["SGLANG_TPU_MK_TRACE_REGIONS"] = "0"
-if len(sys.argv) not in (3, 4):
-    raise SystemExit("Usage: tp_aot109.py QUERY REQUESTS [REPORT_DIR]")
-q_width, batch = map(int, sys.argv[1:3])
-if q_width not in (4, 8) or not 1 <= batch <= 12:
-    raise SystemExit("Expected Q4 or Q8 and 1 to 12 requests")
-report = Path(sys.argv[3] if len(sys.argv) > 3 else "/report").resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("query", type=int, choices=(4, 8))
+parser.add_argument("requests", type=int, choices=range(1, 13))
+parser.add_argument("report", type=Path, nargs="?", default=Path("/report"))
+parser.add_argument(
+    "--unified",
+    action="store_true",
+    help="Model shared physical KV pools and multiple SWA page groups.",
+)
+parser.add_argument(
+    "--aligned-swa-input",
+    action="store_true",
+    help="Supply already aligned groups when the kernel streams SWA page windows. Diagnostic only.",
+)
+parser.add_argument(
+    "--scatter",
+    action="store_true",
+    help="Include the KV write and donate cache inputs.",
+)
+parser.add_argument(
+    "--no-vmem-msa",
+    action="store_true",
+    help="Offline sensitivity check only. Disable compiler VMEM assignment for surrounding HLO.",
+)
+opts = parser.parse_args()
+q_width, batch = opts.query, opts.requests
+report = opts.report.resolve()
 if any(ch.isspace() for ch in str(report)):
     raise SystemExit("Use a path without whitespace")
 report.mkdir(parents=True, exist_ok=True)
@@ -77,6 +99,9 @@ os.environ["LIBTPU_INIT_ARGS"] += (
     f" --xla_jf_dump_static_llo_profile_to={report}/stat"
     " --xla_jf_dump_llo_pass_label_regex=.*(final_bundles|hlo-details).*"
 )
+if opts.no_vmem_msa:
+    os.environ["LIBTPU_INIT_ARGS"] += " --xla_gf_vmem_memory_space_assignment=false"
+    print("OFFLINE control: disabled VMEM memory-space assignment", flush=True)
 import jax  # noqa: E402
 import jax.numpy as j  # noqa: E402
 from jax.sharding import Mesh  # noqa: E402
@@ -104,11 +129,19 @@ def shapes(c):
     H, He, Il = c.hidden, c.expert_hidden, c.inter_local
     hq, hk = c.q_heads, c.kv_heads
     dim = c.n_pages_entries
+    from sglang_tpu.megakernels.muse_megakernel.common.tables import (
+        table_entries_padded,
+    )
+
+    if opts.aligned_swa_input and not c.swa_window_table:
+        raise ValueError("Aligned control only applies to a streamed SWA page table")
+    stride = table_entries_padded(c) if opts.aligned_swa_input else dim
+    print("SWA", c.swa_window_table, c.n_swa_groups, dim, stride, flush=True)
     shapes = [
         T((2,), U),
         T((R,), U),
         T((dim,), U),
-        T((c.n_swa_groups * dim,), U),
+        T((c.n_swa_groups * stride,), U),
         T((R, H), B),
     ]
     by_name = dict(
@@ -137,7 +170,7 @@ def shapes(c):
     shapes.extend(
         T(
             (
-                (25840 if i in c.global_layers else 1609),
+                (25840 if opts.unified or i in c.global_layers else 1609),
                 c.kv_heads * 2,
                 D // 4,
                 4,
@@ -153,7 +186,7 @@ def shapes(c):
 def main():
     q, n = q_width, batch
     ops = defs["ops"]
-    # Five hidden-state captures, one shared SWA table, 256 tokens per page.
+    # Five hidden-state captures and 256 tokens per page.
     geo = defs["_GEOMETRY"]
     kinds = defs["_KINDS"]
     mk = SimpleNamespace(
@@ -176,6 +209,7 @@ def main():
         capture=(1, 16, 30, 44, 59),
         kv_sal=True,
         kv_sal_fp8=True,
+        unified_kv=opts.unified,
     ).validate()
     print(
         "RUNTIME",
@@ -192,7 +226,21 @@ def main():
     )
     assert c.n_layers == 62 and c.page_size == 256 and c.pages_per_seq == 4098
     args = shapes(c)
-    f = kernel.megakernel_call(c)
+    n_out = 3
+    if opts.scatter:
+        from unittest.mock import patch
+
+        # Intercept only the Torch export wrapper. Keep the production body,
+        # including both Pallas calls, their page table handling and I/O order.
+        with patch.object(ops, "_export_program", lambda body, **kw: (body, kw)):
+            f, desc0 = ops._build_callable(c, c.tp)
+        assert desc0["n_args"] == len(args) and desc0["tp"] == c.tp
+        assert desc0["kv0"] == len(args) - c.n_kv_buffers
+        n_out = desc0["n_out"]
+        assert n_out == 2 + c.n_kv_buffers
+        print("BODY", desc0["tag"], desc0["kv0"], n_out, flush=True)
+    else:
+        f = kernel.megakernel_call(c)
     from jax.experimental import mesh_utils, topologies
     from jax.sharding import NamedSharding
 
@@ -213,10 +261,10 @@ def main():
         f,
         mesh=mesh,
         in_specs=(P("model"),) * len(args),
-        out_specs=(P("model"),) * 3,
+        out_specs=(P("model"),) * n_out,
         check_vma=False,
     )
-    assert len(args) == 99 and len(desc.devices) == c.tp
+    assert len(args) == 37 + c.n_kv_buffers and len(desc.devices) == c.tp
 
     def stamp(what, start):
         print(
@@ -243,14 +291,27 @@ def main():
     print("JAX", jax.__version__, flush=True)
     start = time.perf_counter()
     with jax.set_mesh(mesh):
-        lowered = jax.jit(shard).lower(*global_args)
+        if opts.scatter:
+
+            def fn(*xs):
+                return tuple(shard(*xs))
+
+            program = jax.jit(
+                fn,
+                donate_argnums=tuple(range(desc0["kv0"], len(args))),
+                keep_unused=True,
+                out_shardings=(NamedSharding(mesh, P("model")),) * n_out,
+            )
+        else:
+            program = jax.jit(shard)
+        lowered = program.lower(*global_args)
         start = stamp("lowered", start)
         compiled = lowered.compile()
         stamp("compiled", start)
         print("MEMORY", compiled.memory_analysis(), flush=True)
         print("NOTE", "Use compile status and static bundle counts only", flush=True)
         hlo = compiled.as_text()
-        assert hlo.count("tpu_custom_call") == 1
+        assert hlo.count("tpu_custom_call") == (2 if opts.scatter else 1)
         print("CUSTOM", len(hlo), hlo.count("tpu_custom_call"), flush=True)
 
 
