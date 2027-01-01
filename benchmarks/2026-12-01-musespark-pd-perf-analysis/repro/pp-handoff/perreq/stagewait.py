@@ -5,7 +5,37 @@ Transfer between stages is not separated from service. 'host launch late' counts
 the last line counts only what is lost, launch after both input and device: 20 ms on odd and 50 to 60 ms on even stages while results
 travel a step late (relaysim.py), about 5 ms once they are passed on at once (branch muse-main-pd-pp-relay)."""
 import sys,re,gzip,collections
-f,a,b=sys.argv[1:4]; sec=lambda s:int(s[:2])*3600+int(s[3:5])*60+float(s[6:]); A,B=sec(a),sec(b); W=B-A
+f, a, b = sys.argv[1:4]
+
+
+def clock_seconds(value):
+    return int(value[:2])*3600 + int(value[3:5])*60 + float(value[6:])
+
+
+A, B = clock_seconds(a), clock_seconds(b)
+if not 0 < B - A < 43200:
+    raise ValueError("Use a same-day UTC measurement window shorter than 12 hours")
+W = B - A
+
+
+def sec(value):
+    """Place log times on the day nearest this short, same-day benchmark.
+
+    Startup/compilation may be on the preceding day. A raw 23:xx completion
+    would otherwise stop the forward-only matching cursor at midnight.
+    The short jobs inspected here fit within 12 hours of the window center.
+    Do not round ordinary timestamps or discard the previous batch.
+    """
+    t = clock_seconds(value)
+    delta = t - (A + B) / 2
+    if delta > 43200:
+        return t - 86400
+    if delta < -43200:
+        return t + 86400
+    return t
+
+
+
 ORDER=['0x0x0_TC0','0x0x0_TC1','0x1x0_TC0','0x1x0_TC1','1x1x0_TC0','1x1x0_TC1','1x0x0_TC0','1x0x0_TC1']
 rx=re.compile(r'I\d{4} (\d\d:\d\d:\d\d\.\d+)\s+\d+ tpu_pjrt_client.cc:\d+\] \((\dx\dx\d_TC\d)\)Executables(Start|Complete)(?:\(([^)]*)\))?')
 Q=collections.defaultdict(collections.deque); F=collections.defaultdict(list); BL=[]
