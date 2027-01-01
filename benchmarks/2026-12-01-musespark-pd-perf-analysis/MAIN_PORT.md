@@ -23408,3 +23408,20 @@ The 24-session set may fit without replacement. Original 144 deterministic promp
 | ex31-spd8-1 | 46b320958c | #183 control plus #182 separately |
 
 Local configuration and archive checks passed. Render stopped at CDK agent-letter. ADC refresh reports reauthentication required. No selection, submission or job receipt. Run at most one suite at a time within the shared cap counting pending and other jobs. Recheck existing names, prior jobs, capacity, refs and immutable dry-render digests before launch. Stop new submissions of these plans by Jan 2 at 11:00 UTC.
+
+### Jan 1 2027 19:39 UTC • Hook parity and a four-arm static preflight
+
+Under [#185](https://github.com/alisachen-google/sglang-torchtpu/pull/185), refreshing again when the same rows become ready saved at best 0.24% more logical FULL reads while increasing write waits 8,763 → 8,823. Touching each new ready row increased traffic from 7,870,564 to 7,882,975 pages. Keep only arrival refresh. [All 40 simulated alternatives](repro/pp-handoff/perreq/pp_lru_ready_jan01.csv) use pp_touch_handoff.py on the unmodified scheduler with visible queue indices.
+
+Registered [#70](https://github.com/alisachen-google/sglang-torchtpu/pull/70#issuecomment-8288997829) in isolation on top of #185/#186. Full cache slot and event checks matched over 6,538,919 comparisons per build. [Summary and per-stream integrity checks](repro/pp-handoff/perreq/pp_lru_view_hook_jan01.csv). Comparison counts include both pool ratios together per stream. Run pp_touch_hooks.py with numeric hook selector 0 or 1 followed by the same positional args as pp_touch_replay.py, then --ratios 48 16 --arms lru,route,0. CPU-only. No accuracy or device result.
+
+Pre-submit for Exos spare only, 48 chips combined. The progressive 216-request set and 1,296 answers, full-page checks and all safeguards are identical to the previous two suites. Here P uses LRU and SWA 1/48 throughout. D keeps SWA 1/64, CC24 cap4, 1P2D PP8/TP8, q8, BF16 draft, inherited KV precision and real acceptance. Four independently verified source archives. Each CPU suite had one accelerator skip.
+
+| Name | SHA | Variant | CPU pass count |
+|---|---|---|---:|
+| ex31-sza8-1 | c258d02625 | #177 + #120 + #183 diagnostics | 622 |
+| ex31-szb8-1 | 4f298c2b36 | add #185 arrival recency | 626 |
+| ex31-szc8-1 | 5a25073e96 | also add #186 borrowed key views | 629 |
+| ex31-szd8-1 | cb026312b8 | also add #70 vector comparison | 705 |
+
+All service and client fields match apart from build salt and names. Render stopped at CDK agent-letter as before. No selection, submission, dashboard change or receipt. Require refreshed ADC, prior-job reconciliation, live spare capacity with all pending jobs counted and clean upstream/render checks. Do not overlap the three suites beyond capacity. Submission cutoff Jan 2 11:00 UTC.

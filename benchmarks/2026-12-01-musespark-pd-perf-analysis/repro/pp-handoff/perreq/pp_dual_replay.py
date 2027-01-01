@@ -3,6 +3,8 @@ No model execution. The active allocation and tree implementations are real.
 """
 
 import argparse
+import hashlib
+import struct
 import csv
 import logging
 import sys
@@ -171,6 +173,7 @@ def run(
     settings=None,
     *,
     before_access=None,
+    verify_steps=False,
 ):
     policy, _, tier = policy.partition("@")
     cache, a = build(d, sw, policy, settings)
@@ -213,6 +216,10 @@ def run(
     counts = c.counts
     timed = False
 
+    if verify_steps:
+        sequence = hashlib.sha256()
+        payloads = hashlib.sha256()
+
     def lookup(key):
         return cache.match_prefix(h.MatchPrefixParams(key=key))
 
@@ -220,6 +227,9 @@ def run(
         slots = cache.path_device_indices(hit.last_device_node)
         n = hit.device_prefix_len
         assert len(slots) == n
+        if verify_steps:
+            payloads.update(struct.pack("<q", n))
+            payloads.update(slots.numpy().tobytes())
         if n:
             assert torch.equal(c.cache_kv[0][slots.long()], values[:n]), (
                 "full",
@@ -227,6 +237,8 @@ def run(
                 n,
             )
             w = a.translate_loc_from_full_to_swa(slots[-WINDOW:])
+            if verify_steps:
+                payloads.update(w.numpy().tobytes())
             assert w.min() >= WIDTH, ("missing", seq, n, w.min())
             assert torch.equal(
                 c.cache_kv[1][w.long()], values[max(0, n - WINDOW) : n]
@@ -318,10 +330,35 @@ def run(
             cache.full_evictable_size(),
             a.full_available_size(),
         )
+        if verify_steps:
+            sequence.update(
+                struct.pack(
+                    "<14q",
+                    seq,
+                    int(profile),
+                    n,
+                    resident,
+                    total,
+                    a.full_available_size(),
+                    a.swa_available_size(),
+                    len(c.waits),
+                    counts["reads"],
+                    counts["full_read"],
+                    counts["window_read"],
+                    counts["writes"],
+                    counts["full_written"],
+                    counts["window_written"],
+                )
+            )
     counts["waits"] = len(c.waits)
     counts["sync"] = counts["full_written"] - counts["ahead"]
     return dict(
         mode=mode,
+        **(
+            dict(sequence=sequence.hexdigest(), payload_slots=payloads.hexdigest())
+            if verify_steps
+            else {}
+        ),
         **{
             k: counts[k]
             for k in "requests prompt server_hit hit device reads full_read window_read writes full_written window_written ahead sync waits declined reclaims only_window with_window window_only_writes".split()
