@@ -162,3 +162,5 @@ Checked the head revision, draft state, ownership and comment links on Dec 29 at
 | [#159](https://github.com/alisachen-google/sglang-torchtpu/pull/159) | 按可恢复前缀给 PP 分块计费，补跑后收益不稳 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/159#issuecomment-8273878091) |
 | [#160](https://github.com/alisachen-google/sglang-torchtpu/pull/160) | 补齐调度和主机淘汰测试桩的两个字段，仅测试 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/160#issuecomment-8274359758) |
 | [#161](https://github.com/alisachen-google/sglang-torchtpu/pull/161) | D 按输入长度选择保证放行的请求，共用总上下文预算和插队额度 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/161#issuecomment-8274378005) |
+| [#162](https://github.com/alisachen-google/sglang-torchtpu/pull/162) | 统一前缀树按偏移走边，省掉每段剩余键的复制 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/162#issuecomment-8274767736) |
+| [#163](https://github.com/alisachen-google/sglang-torchtpu/pull/163) | 主机回载按需建哈希，页对齐快照只拷一次 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/163#issuecomment-8274890337) |
