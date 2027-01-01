@@ -23449,3 +23449,20 @@ Exos spare only. ex31-ey12-1 and ex31-ey21-1 each use four chips, two build orde
 [PP0 diagnostic joins, PJRT overlap, 144 replay rows and how to reproduce](PP8_REMOTE_JAN01_ZH.md). Four existing hours. No new jobs or production scores. The control includes branch reinsertion, mid-prompt checkpoints, the local host-pool split, a real prefill cache and the observed D offers with modeled arrival and pin lifetime. FULL read/write volumes differ from PP0 by +0.96%/−2.49% in aggregate. 231 of 6,799 linked long recomputes report a deeper FULL boundary. Only 35.13% of their gap volume overlaps the modeled per-turn gaps, so withhold any per-request speed estimate.
 
 [candidate #185](https://github.com/alisachen-google/sglang-torchtpu/pull/185), c258d02625 → 4f298c2b36, reduces logical FULL reads 7.90% at 1/16 and 8.15% at 1/48. Changing only P to 1/48 reduces them 13.44%. Combined reduction 20.50%, range 19.64%–20.50% across seven assumptions. Additional [#118](https://github.com/alisachen-google/sglang-torchtpu/pull/118) on top of 4f298c2b36 has no per-request change at host fraction 0.30. Unit rerun passed 90 tests plus 41 subtests, with one skip. Keep the planned static gates before interpreting these as hardware improvements.
+
+## Jan 1 2027 23:02 UTC • Pre-submit test of coverage and refresh, ex31-static-syd8
+
+[Draft #189](https://github.com/alisachen-google/sglang-torchtpu/pull/189#issuecomment-8293045681), f4ea46eef3 and d6e467fad3, integrated as 14ae4b75d5 and aab05ddde3 on fa35cc2074. Offload suites passed 469/475 tests, 253/255 subtests on draft/integration. The initial regression had zero covered pages in place of two. Retain the earlier validated ancestor if the last FULL segment has no usable window. Include the first coverage check in the trace. The listener may drop the offer before the second evaluation. Main 0436fb454afa, v3/3020 f76f47395f, 3010 283a92b782, 3178 42aba2837e.
+
+Four-way experiment at the same P window ratio 1/48. The controls all include #177, #120 and #183. Same replay, topology, BF16 draft, inherited target KV, 1P2D, PP8 depth 5, CC24, cap4, 16 extra, q8, P 0.92, D 0.95, D window ratio 1/64, D copy 24. Natural acceptance and all-stage page checks, 36 sessions with 216 inputs, six short generations per input. Each branch passed 268 subtests plus the indicated test count in the same CPU suite.
+
+| Job name | Source | Arrival refresh #185 | Local coverage #189 | CPU tests |
+|---|---|---|---|---:|
+| ex31-sya8-1 | c258d02625 | off | off | 528 |
+| ex31-syb8-1 | 4c87f25398 | off | on | 530 |
+| ex31-syc8-1 | 4f298c2b36 | on | off | 532 |
+| ex31-syd8-1 | de1d11eb74 | on | on | 534 |
+
+Expect fewer D→P FULL reads in both comparisons and verify SWA, wait and local read changes separately. A useful activation requires the new recall_window_hit boundary to cover an actual offer above the old device plus host length and admission to preserve it. Count PP stages once. Confirm identical page labels, agreement, output parity and complete requests. No activation, missing logs or partially matched service windows are inconclusive. Any KV error, lost output, extra host pressure without an offsetting benefit or throughput and P90 regressions block adoption. Compare TTFT as a separate tradeoff.
+
+Verified source archives, argument equality, fixed template and dataset locally. CDK dry render stopped at agent-letter. No submissions. Recheck prior job ownership and releases, credentials, all source refs, spare capacity, immutable render digest, stop file and duplicate guards before use. Exos only, 12 chips per arm, 48 total under the 64-chip shared cap including other active or pending jobs. Use `agent-jobs,alisachen`. Keep this a static check. No serving claims or dashboard changes from the check.
