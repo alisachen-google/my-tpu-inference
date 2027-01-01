@@ -24,6 +24,29 @@ class TestRoomClocks(unittest.TestCase):
         self.assertEqual((room, ev, t - stamp), ("55", "admit", 0.5))
         self.assertEqual(fields, dict(prompt="4096", device="1024", host="2048"))
 
+    def test_join_is_tp_zero_only(self):
+        line = (
+            STAMP
+            + b"TP0 PID12] [dram-offload-trace] ev=decode_join room=4 arrival=5 prompt=128 join_ns=1000000 transfer_us=50 wait_us=10 running=3 admitted=1 waiting=2"
+        )
+        room, ev, _, _, fields = record(line)
+        self.assertEqual((room, ev), ("4", "decode_join"))
+        self.assertEqual(
+            fields,
+            dict(
+                arrival="5",
+                prompt="128",
+                join_ns="1000000",
+                transfer_us="50",
+                wait_us="10",
+                running="3",
+                admitted="1",
+                waiting="2",
+            ),
+        )
+        for old in (b"TP1", b"PP0"):
+            self.assertIsNone(record(line.replace(b"TP0", old)))
+
     def test_rank_and_role(self):
         self.assertIsNone(record(STAMP + ENTRY.replace(b"PP0", b"PP1")))
         self.assertIsNone(record(STAMP + ENTRY.replace(b"PP0", b"TP0")))

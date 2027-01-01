@@ -14,12 +14,19 @@ import json
 from pathlib import Path
 import re
 
-EVENTS = ("store_offer", "bootstrap", "admit", "recall_decision", "recall_done")
+EVENTS = (
+    "store_offer",
+    "bootstrap",
+    "admit",
+    "recall_decision",
+    "recall_done",
+    "decode_join",
+)
 STAMP = re.compile(
     rb"^(\S+) (?:stdout|stderr) F \[([0-9-]+ [0-9:]+) (PP0|TP0) PID\d+\] \[dram-offload-trace\] ev=(\w+) "
 )
 FIELDS = re.compile(
-    rb"\b(room|host|device|prompt|offered_pages|pages|recalled|decision)=(\S+)"
+    rb"\b(room|host|device|prompt|offered_pages|pages|recalled|decision|join_ns|transfer_us|wait_us|running|arrival|admitted|waiting)=(\S+)"
 )
 
 
@@ -30,7 +37,7 @@ def record(line):
     cri, log, rank, ev = (v.decode("ascii") for v in m.groups())
     if ev not in EVENTS:
         return
-    if (rank == "TP0") != (ev == "store_offer"):
+    if (rank == "TP0") != (ev in ("store_offer", "decode_join")):
         return
     fields = dict((k.decode(), v.decode()) for k, v in FIELDS.findall(line))
     room = fields.pop("room", None)
