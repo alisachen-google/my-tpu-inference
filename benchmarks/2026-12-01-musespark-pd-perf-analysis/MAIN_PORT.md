@@ -23082,3 +23082,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * DC s30-qm8-1 j-e70c0699-bf9a-4451-8913 9ad0d03af9, started warmup at 23:55:00 UTC and measured phases at 23:55:19. At 23:58:52 still only 18/24 of round 3 of 6. Saved and checked the partial client record (SHA-256 prefix 17c7c89d2d18), interrupted this run before midnight, confirmed Deleted. No result. After three free hosts, submitted s30-qp8-1 j-77afb027-227f-4b03-a829 9ad0d03af9 per 443910d, 8 chips. 6,506/6,506 mapped files verified.
 * At 00:00:00 UTC both Exos ex31-rh8-1 j-a7b4daca-7674-4653-b1ad and ex31-ri8-1 j-10d1e78f-504b-44aa-9a9e had not started warmup. Keep both, no replacement jobs.
+
+### 2027-01-01, one-factor target scheduling probe
+
+* Before ex31-em12-1 on Exos, 4 spare chips (60 allocated, 0 pending). 5 requests × q8, TP8 with 40 live / 48 padded rows, six context shapes, 3 and 4 requests as unmodified controls. In a temporary test harness only, increase expert staging depth from 5 to 7 with KV ring depth 3, same relay, capture, arithmetic and serving-size page tables. Look for a repeatable device-time decrease beyond untouched controls and wall jitter. Discard on any change in input, output, auxiliary states or new KV, VMEM spill, no material gain, or failure to compile. Do not infer serving impact.
+* Eight CPU checks covering both capture layouts passed, scratch estimate 51,851,264 → 58,241,024 bytes within 66,060,288. Verified source archive, command syntax and render. fa35cc2074 PP 2314e242067d and D TP 1b3631cb057, upstream main 0b9f6dce35, v3/#3020 f76f47395f, #3010 283a92b782 and #3178 42aba2837e.
