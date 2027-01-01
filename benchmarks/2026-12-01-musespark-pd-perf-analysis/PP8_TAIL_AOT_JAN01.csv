@@ -1,0 +1,4 @@
+type,rows,groups,schedule,attention
+full,1024,2,1,2
+full,8192,8,1,8
+window,8192,8,1,8

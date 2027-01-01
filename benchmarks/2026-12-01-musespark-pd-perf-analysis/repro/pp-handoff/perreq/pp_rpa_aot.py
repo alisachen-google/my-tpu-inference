@@ -11,6 +11,12 @@ import time
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("rows", type=int)
+parser.add_argument(
+    "--groups",
+    type=int,
+    default=1,
+    help="Adjacent four-head groups sharing one KV argument",
+)
 parser.add_argument("--swa", action="store_true")
 parser.add_argument("--head0", type=int, default=0)
 parser.add_argument("--pages", type=int, default=19648)
@@ -117,12 +123,41 @@ def main():
         skip_zero_roll_stitch=True,
         out_head_norm_eps=1e-5,
     )
+    if opts.groups < 1 or opts.head0 + 4 * opts.groups > 32:
+        raise ValueError("KV groups outside the layer")
+    if opts.groups > 1:
+        one = fn
+
+        def grouped(q, kvn, kv, kl, pages, cu, d, *more):
+            # Independent query / incoming KV per group, one donated KV store.
+            inputs = (q, kvn, *more)
+            output = []
+            for i in range(opts.groups):
+                oq, kv = one(
+                    inputs[2 * i],
+                    inputs[2 * i + 1],
+                    kv,
+                    kl,
+                    pages,
+                    cu,
+                    d,
+                    head0=opts.head0 + 4 * i,
+                )
+                output.append(oq)
+            return (*output, kv)
+
+        fn = grouped
+        args = (*args, *(args[:2] * (opts.groups - 1)))
     start = time.perf_counter()
     with jax.set_mesh(mesh):
-        model = jax.jit(fn, donate_argnums=(2,), out_shardings=(spec, spec))
+        model = jax.jit(
+            fn, donate_argnums=(2,), out_shardings=(spec,) * (1 + opts.groups)
+        )
         lo = model.lower(*args)
         print("TIME lowered", round(time.perf_counter() - start, 3), flush=True)
         lo_text = lo.as_text()
+        if opts.groups > 1:
+            (report / "lower.hlo").write_text(lo_text)
         obj = lo.compile()
         text = obj.as_text()
         (report / "output.hlo").write_text(text)
