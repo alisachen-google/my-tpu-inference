@@ -23159,3 +23159,7 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * DC s30-qu8-1 j-2a8e52ad-c2f7-48fe-9eb9 87b66c575f per a3680f0, segmented LRU. Six eligible hosts free, 32 chips held before submission. All 6,506 mapped files verified. The existing s30-qo8-1 restarted. Keep metadata and successful server logs from the final attempt only for metrics.
 * [Decode clock reader](repro/pp-handoff/perreq/pp_decode_joins.py) preserves the signed gap between the first P checkpoint and D wait entry. Reject duplicate room events, inconsistent counts and invalid clocks. Nineteen synthetic admission, phase and queue tests pass. No runtime result yet.
+
+* Exos ex31-ppbf76-1 j-f857a9e3-4c94-495b-a97c fa35cc2074 and ex31-ppnf76-1 j-66b6c779-d194-42d9-9be9 711d4d9a5e verified and released with full logs and traces. [Both comparisons](PP8_EXPERIMENTS_DEC31_ZH.md#两轮把-d-的欠供给反馈给-p). Repeat 29,328.33/204.96 → 29,614.93/208.97 total/output per effective chip, P90 351.20 → 350.81. Drain cancellations 0 → 34. Total changes in the first 1,200 seconds of each arm, +1.73% then +1.43%.
+* Exos ex31-ppar38-1 j-c6fc27aa-f6eb-4558-b5ab, ex31-ppnr76-1 j-bd52f731-0899-4d8c-872f and ex31-ppcr114-1 j-f96b9cc6-4842-479f-b5e9 per ea4cb35, all on 2ea1dd78e7. 24 active before adding 36 chips.
+* DC s30-qr8-1 j-d7354a97-50c9-40e6-b9d3 fa35cc2074 verified and released. LFU reference 131/144 cold, 618/720 on repeats with 7,076.23 total tok/s/chip. Waiting for the corrected counts and LRU comparisons.
