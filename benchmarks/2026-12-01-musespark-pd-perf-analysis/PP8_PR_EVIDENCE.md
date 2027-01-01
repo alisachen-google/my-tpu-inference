@@ -150,3 +150,4 @@ Checked the head revision, draft state, ownership and comment links on Dec 29 at
 | [#147](https://github.com/alisachen-google/sglang-torchtpu/pull/147) | [HiCache] Count write-back prefix visits for frequency-based FULL eviction | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/147#issuecomment-8268322690) |
 | [#148](https://github.com/alisachen-google/sglang-torchtpu/pull/148) | Separate decode transfer and admission time in offload traces | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/148#issuecomment-8269882033) |
 | [#149](https://github.com/alisachen-google/sglang-torchtpu/pull/149) | D 按在跑请求学习组批目标，七组回放 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/149#issuecomment-8270265716) |
+| [#150](https://github.com/alisachen-google/sglang-torchtpu/pull/150) | D 在登记 KV 时回报在跑和就绪请求数 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/150#issuecomment-8270588245) |
