@@ -27,6 +27,7 @@ def exercise(
     startup=1.0,
     replicas=2,
     root_cap=None,
+    gates=None,
 ):
     size = len(x)
     roots = plan.roots
@@ -69,6 +70,16 @@ def exercise(
     counts = [0] * replicas
     priorities = [None] * size
 
+    def release_ready(j):
+        if gates is not None:
+            prev = gates.after[j]
+            if prev >= 0:
+                if end[prev] < 0:
+                    return
+                ready[j] = max(ready[j], end[prev] + gates.turn[j])
+        assert submit[j] >= 0 and ready[j] >= actual_route[j]
+        heappush(event, (ready[j], 1, actual_route[j], j))
+
     def issue(j, t):
         assert submit[j] < 0 and degree[j] == 0
         submit[j] = t + plan.gap[j] / pressure
@@ -76,7 +87,9 @@ def exercise(
         actual_route[j] = submit[j] + max(0.0, through_route[j]) * startup
         assert submit[j] <= actual_route[j] <= ready[j]
         heappush(event, (actual_route[j], 0, actual_route[j], j))
-        heappush(event, (ready[j], 1, actual_route[j], j))
+        if gates is not None:
+            ready[j] = max(actual_route[j], ready[j] - gates.reclaim[j])
+        release_ready(j)
 
     def launch_roots(t):
         nonlocal total_roots, due_root, open_roots
@@ -92,6 +105,10 @@ def exercise(
         nonlocal finished, open_roots
         assert end[j] < 0 and first[j] >= 0
         end[j] = t
+        if gates is not None:
+            for child in gates.children[j]:
+                if submit[child] >= 0:
+                    release_ready(child)
         finished += 1
         root = roots[j]
         remaining[root] -= 1
