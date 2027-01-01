@@ -74,3 +74,33 @@ PYTHONPATH="$TRIAL:$TRIAL/python:$TRIAL/$tests" python3 -BP "$PERREQ/pp_hidden_t
 ```
 
 排序敏感性组 solo 仅保留单独发起，noguard 使用 0 与 0.05 秒，guard 使用 0.05 与 0.5 秒，guard2 使用 0.1 与 1 秒。boot、offer 切换到达序号的时间来源，early、old 采用 0.25 与 1 秒上报有效期。合批主值筛选 lag=0.25、unique=1、scope=all。certain、bounded、spare 分别对应上表三行。empty 使用发起时刻的实际 D 记录再做选择，线上不能预知。
+
+## 用真实缓存验证合批
+
+上一轮调度回放假设主机回载能成功。这轮改用 CPU 张量、Python 统一前缀树、写回模式和共享 FULL/SWA 分配器，走实际的匹配、排队、回载、完成确认和释放代码。测试用的 stream 不计时，主机页没有锁定。先写入有标记的 K 和 V，驱逐后另分配 64 行并写入不同标记，再回载，防止误读旧槽里的有效数据。
+
+| 每个版本各 64 例 | 仅 #159 合批 | #159 加 #168 合批 |
+| --- | ---: | ---: |
+| 普通主机命中 | 28/28 | 28/28 |
+| 只需从主机补一部分，补完能继续使用设备上的 FULL | 0/36 | 27/36 |
+
+其余 9 例所需空间超过一个调度粒度，保留在队列里。新增的 27 次合批共复用 1,728 行 FULL，其中 1,272 行已经在设备上，队列实际传输 456 行 FULL 和 216 行 SWA。这里不能把 1,272 行记成对照组多传的量，对照组可能在后续步骤复用同样的行。
+
+候选组 55 个入批请求逐行比对 3,960 行的 K 和 V，释放后锁计数清零，64 例全部通过分配器和缓存一致性检查。合并测试发现 D 的两项准入测试失败，原因是部分返回值不含可选长度字段。修正后缺字段回到原来的估算，每次重新匹配还会清除上一次的长度。[#159 的修复](https://github.com/alisachen-google/sglang-torchtpu/pull/159#issuecomment-8277407165) 和 [#168 的复测](https://github.com/alisachen-google/sglang-torchtpu/pull/168#issuecomment-8277407188) 已更新。两个公开分支分别通过 1,029 和 1,045 项测试，各有 551 项子测试通过、3 项跳过。集成代码与公开代码结果相同。修复前后 [逐行结果](PP8_JOIN_ROWS_JAN01.csv) 和 1,092 次调度回放的汇总文件逐字节一致。调度回放含相同请求在多种策略下的重复计数。
+
+### 为什么加一组返回原分支的静态输入
+
+[23 次已有静态测试](PP8_STATIC_ACTIVATION_JAN01.csv) 在 PP0 日志中有 3,312 对请求，统计时去掉长度小于 1,024 的预热。以首次 admit 记录的缓存量计算，1,896 次剩余输入小于 4,096 token，其中 908 次有主机命中，和 bootstrap 相比没有一次总命中长度增长。另有 5 次主机计数不变且额外出现设备命中的记录，都是长尾。这是日志筛查，两个时点之间缓存会变，不能当作实际触发次数。
+
+为此准备 6 轮各 24 个请求，分三波运行。每轮先送 5、6 或 7 个原文，全部结束后送对应的分叉，再送一批包含冷请求和带短附录的原文。分叉从第 12,000 或 15,500 个合成条目开始，不是 tokenizer 的 token 位置。原文、分叉、返回和冷请求各 36 个，共 864 个可核验字段。24 是并发上限，实际波次宽度取决于轮次。客户端离线验证了三波的顺序和每次输入的摘要。
+
+三组依次为基线、仅 #159、#159 加 #168。三组记录同样的回载页校验与 PP0 合批计数。先比输入、输出和 K/V，再确认是否命中分支并统计耗时。若没有额外合批，计为未激活。单次计时不能说明 AgentX 曲线提升。
+
+```bash
+tests=test/registered/unit/hardware_backend/tpu
+mem=test/registered/unit/mem_cache
+export SGLANG_UNIFIED_RADIX_TREE_CORE_BACKEND=python
+PYTHONPATH="$BASE:$BASE/python:$BASE/$tests:$BASE/$mem" python3 -BP "$PERREQ/pp_join_rows.py" --control
+PYTHONPATH="$TRIAL:$TRIAL/python:$TRIAL/$tests:$TRIAL/$mem" python3 -BP "$PERREQ/pp_join_rows.py"
+python3 -B "$PERREQ/pp_static_activation.py" "$LOGS"/*.prefill.gz
+```
