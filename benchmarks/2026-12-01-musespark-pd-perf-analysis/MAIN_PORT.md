@@ -23207,3 +23207,9 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 Measured four one-hour full-batch samples with a held-out decoder and at least eight consecutive device cycles per window. Total prompt length detected 76.78–89.35% of the slow windows. Most recent first-token input detected 29.98–37.45%. Of the 25 actual four-to-five joins in MU84, 22 had greater aggregate step work at five. Keep filling slots.
 
 The 18 usable timing fits contain 76,462 routed turns. In a separate nine-run validation subset, modeled P90 interactivity at automatic bypass 12 was +5.66 / +9.18 / +9.14 tokens/s over LPF depending on release assumptions. Little modeled throughput benefit, longer waits. Check #148 observations before promoting. Keep the existing #149 implementation and test the existing bound first. Rejected further weighted accounting for now. See PP8_EXPERIMENTS_DEC31_ZH.md and #149 evidence. CPU only, no new devices claimed. The ADC refresh is still pending.
+
+### Jan 1 03:47 UTC — paired expert payloads, global attention and a correction
+
+Rechecked the Q8 probability shape on a 62-layer TPU7x offline compile and counted 21,348 refill markers across the 21 original Q8 device profiles. The dispatched shared loop uses twelve chunks. The earlier tail estimate used the Q4 six-chunk path. Updated the five Q8 samples, #127 body and conversation. The corrected paired share is 1.005–1.052% of cached chunks, 0.531–0.709% in slow streams. No device times or equivalence checks changed.
+
+Using the two profile cores together, inferred FP4 expert payload over interval was 6.81 / 6.84 TB/s (four / five at 150K). Incremental global KV payload over elapsed time was ~3.01 TB/s between 65536 and 524288, 8.78% of the time difference inside refill markers. Computed byte counts do not replace hardware counters. See PP8_EXPERIMENTS_DEC31_ZH.md. No CDK changes.
