@@ -164,3 +164,4 @@ Checked the head revision, draft state, ownership and comment links on Dec 29 at
 | [#161](https://github.com/alisachen-google/sglang-torchtpu/pull/161) | D 按输入长度选择保证放行的请求，共用总上下文预算和插队额度 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/161#issuecomment-8274378005) |
 | [#162](https://github.com/alisachen-google/sglang-torchtpu/pull/162) | 统一前缀树按偏移走边，省掉每段剩余键的复制 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/162#issuecomment-8274767736) |
 | [#163](https://github.com/alisachen-google/sglang-torchtpu/pull/163) | 主机回载按需建哈希，页对齐快照只拷一次 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/163#issuecomment-8274890337) |
+| [#164](https://github.com/alisachen-google/sglang-torchtpu/pull/164) | D 回收重复 SWA 窗口时保留回退距离过长的恢复点 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/164#issuecomment-8275388272) · [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/164#issuecomment-8275457888) |

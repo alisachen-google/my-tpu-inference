@@ -1813,3 +1813,7 @@ do
   python3 "$PERREQ/pp_host_keys_bench.py" "$PARENT" "$PRIVATE"/ex31-pp{mu84,ms76,nc70,mt62}-1.sizes.json --seed "$seed"
 done
 ```
+
+## 追踪 PP 高峰和 D 的滑窗回退
+
+[四组实测、分段方法、重算上限、#164 回放和静态压力设计](PP8_PEAKS_JAN01_ZH.md)。D 留有 FULL 而缺少合适窗口的部分在 P 接单时还剩 7,544,320 / 202,001,216 个 token。大缺口集中在少量回合。回收重排的模拟收益主要来自一次极长分叉，目前没有 TPU 上的新增曲线点。先做有压力的输出和机制验证，再判断是否值得进入正式对照。
