@@ -13,7 +13,7 @@
 | [76](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-fd39ca7c-e0fa-4f7a-bb5e) | 333.91 | 31,612.94 | 223.19 | 35,427.21 | 12.07% |
 | [84](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-7c5ec4c6-9d82-4f2f-a22a) | 297.57 | 33,707.83 | 246.67 | 37,571.69 | 11.46% |
 
-[SP+EP CC76](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-723bf7f6-20a9-429c-8728) 独立完整小时为 27,008.37 / 183.35、P90 351.89、平均 TTFT 24.316 秒，PP CC76 为 20.215 秒。同 CC 的 PP 多 17.05% 总吞吐，交互速度低 5.11%。这是独立小时，不能当成同时段胜负。
+[SP+EP CC76](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/?tab=jobs&job=j-723bf7f6-20a9-429c-8728) 独立完整小时为 27,008.37 / 183.35、P90 351.89、平均 TTFT 24.316 秒，PP CC76 为 20.215 秒。两组时间不同，仅用于复核各自记录。需要同一集群同时段重跑才能比较。
 
 CC76 的 PP0 在 3,543 秒可用报告里等待写回确认 80.416 秒。假设这些等待串行、能完全去掉，且工作量和其余耗时保持不变，直接收益约为 3,543 / (3,543 − 80.416) − 1 = 2.32%。PP7 对应 87.582 / 3,542，约 2.54%。不能把八站时间加起来。该估计没有包含流量变化对排队和 D 的间接影响。想补上 12.07% 的吞吐缺口，还需要在关键路径其他部分找到增量。
 

@@ -29,7 +29,7 @@ from pp_resident_replay import Slots, select_ready
 WINDOW = 8 * WIDTH
 
 
-def build(d, sw):
+def build(d, sw, policy="lru", settings=None):
     h.set_global_server_args_for_scheduler(
         h.ServerArgs(model_path="dummy", page_size=WIDTH)
     )
@@ -67,6 +67,8 @@ def build(d, sw):
             sliding_window_size=WINDOW,
             tree_slots=h.tree_slots_of((FULL, SWA), window=WINDOW),
             tree_core_backend="python",
+            eviction_policy=policy,
+            eviction_policy_config=settings,
         )
     )
     return c, a
@@ -158,8 +160,25 @@ class Moves(h._FakeRaidenController):
         return out
 
 
-def run(data, d, sw, host, ws, copy, mode):
-    cache, a = build(d, sw)
+def run(data, d, sw, host, ws, copy, mode, policy="lru", settings=None):
+    policy, _, tier = policy.partition("@")
+    cache, a = build(d, sw, policy, settings)
+    if tier:
+        # Diagnostic ablation only. Both walks are reachable with the same
+        # visit bookkeeping. Change the Full order on exactly one tier.
+        assert tier in ("host", "device")
+        from sglang.srt.mem_cache.evict_policy import LRUStrategy
+
+        core = cache.tree_core
+        comp = cache.components[FULL]
+        assert not core.session_orders_device and not cache.enable_session_radix_cache
+        if policy in ("lfu", "slru"):
+            assert core._frequency_eviction
+        if tier == "device":
+            comp.session_ref_eviction_strategy = LRUStrategy().get_priority
+        else:
+            comp.session_ref_eviction_strategy = core.eviction_strategy.get_priority
+            core.eviction_strategy = LRUStrategy()
     c = h._attach_write_back(
         cache,
         host_capacity=host,
