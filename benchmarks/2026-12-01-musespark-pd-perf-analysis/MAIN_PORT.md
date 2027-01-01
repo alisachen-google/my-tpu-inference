@@ -23366,3 +23366,18 @@ On eight PP8 runs, 43,055 observed assignments and 37,549 pinned decisions. Inco
 
 * No submissions yet. Retrieve BZ76/MZ76 results and verify their control first. When the prior run, identity, dry render, current chip and acceptance checks permit, use spare Exos chips only, 12 each, 36 total subject to available capacity and a 64-chip shared cap including other owned jobs. Tags `agent-jobs,alisachen`. No changed code. Same serving tree fa35cc2074 and pinned PP 3adf07f62c, upstream #3020 f76f47395f at preparation. Timed 1,200 s CC76 q8 simulated acceptance 4.05, BF16 draft and inherited KV. Collect timing, traces and all terminal receipts.
 * 1P2D, PP8 P depth 5, memory 0.92, copy 32768, TP8 D cap 4 extra 16 SWA 1/64 copy 24. Only P swa_full_tokens_ratio changes. `ex31-ppns76-1` 1/32, `ex31-ppnt76-1` 1/48, `ex31-ppnu76-1` 1/64. Check actual per-rank pools, failures, window lock pressure, restored and computed pages, write stalls, D empty slots, matched-window total and output per chip, interactivity and TTFT before drawing conclusions. No dashboard promotion from a short screen.
+
+### Jan 1 2027 17:26 UTC • routing sensitivity and paired config plan NV76
+
+Added [calibrated MiniLB and PP/D dependency study](PP8_ROUTE_FEEDBACK_JAN01_ZH.md) and sanitized reproducer. Eight logs, 43,055 timed decisions. A migration multiplier of 1.50 has fewer received pages in all seven feedback models, with more work on the busiest decode replica. Single-session perturbations also affect the entire replay. Additional D receive slots alone cover 73.5 of 4,945.55 vacant row-seconds after propagating through the eight ranks. No new TPU result. Keep the #145 static regression visible. Follow-ups posted on #145 and #171.
+
+After feature and static correctness gates, plan a 2×2 config comparison on spare Exos, 48 chips together incl pending against the cluster cap of 64. Use current verified fa35cc2074 only if upstream provenance still matches. Four 1P2D PP8 q8 CC76 runs with the same config, 1200s, affinity 1.25 / cooldown 60, P mem .92 SWA 1/16 D mem .95 SWA 1/64, cap4 copy24, sim4.05, Perfetto and offload trace on. Every D has the specified number of receiving slots.
+
+| alias | async depth | extra slots |
+|---|---:|---:|
+| ex31-ppnv76-1 | 5 | 16 |
+| ex31-ppnw76-1 | 5 | 20 |
+| ex31-ppnx76-1 | 6 | 16 |
+| ex31-ppny76-1 | 6 | 20 |
+
+Local config isolation passed. CDK failed at agent-letter, no submission, no receipt. Recheck prior jobs, availability, ADC, upstream refs, sanitized render, manifest, stop file and duplicate guards before use. Compare each change in both backgrounds and the interaction, matched steady windows, both token rates per effective chip, P90, TTFT, allocation, handshakes, stalls, errors and outputs. No dashboard promotion from diagnostics.
