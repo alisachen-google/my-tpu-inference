@@ -1,5 +1,7 @@
 # PP8 在长请求中间补入短请求的机会
 
+更新见[八站执行拆分](PP8_STAGES_JAN01_ZH.md)。本页 34,146 条记录能对应已知的计算步骤，其中 34,004 条也能唯一核对首块起点与末块终点。加入后一个条件的敏感性检查支持相同的优化方向。
+
 2027-01-01 UTC。四组 1P2D AgentX 一小时实测日志均来自修改前的系统。P90 分别为 MU84 的 297.57、MS76 的 333.91、NC70 的 340.30 和 MT62 的 350.98 token/s。原始点与成本口径见[实验记录](PP8_EXPERIMENTS_DEC31_ZH.md)和[长请求分析](PP8_PEAKS_JAN01_ZH.md)。
 
 **当前选择**　先用已有的常规合批顺序。只有本来要单跑一个长块时才尝试补一条或多条完整尾段，给它们的额外空间合计最多一个调度粒度。这里每个粒度为 1,024 token。下一步需在 TPU 上检查长请求变慢、回载冲突和真实吞吐变化。本文的候选数、时长重叠和代价模型都不能代替端到端 A/B。
@@ -57,7 +59,7 @@
 
 ## 如何复查
 
-在隔离的本地工作区运行。前置数据沿用 pp_restore_inputs.py、pp_restore_tracks.py、pp_peak_work.py 和 pp_prefill_demand.py 的四个共同实验。只在临时目录写请求形状和时间数组，仓库保留聚合结果。W150、W152、W167 分别为对应集成分支，BOTH 为 #167 加 #152 的相同文件合成。ROWS 与 TRACKS 分别存放逐步归属和 PP8 各站结束时间。DIAG 存放长请求诊断，TRIAL 为候选版本。
+在隔离的本地工作区运行。前置数据沿用 pp_restore_inputs.py 及其 tracks 函数、pp_peak_work.py 和 pp_prefill_demand.py 的四个共同实验。只在临时目录写请求形状和时间数组，仓库保留聚合结果。W150、W152、W167 分别为对应集成分支，BOTH 为 #167 加 #152 的相同文件合成。ROWS 与 TRACKS 分别存放逐步归属和 PP8 各站结束时间。DIAG 存放长请求诊断，TRIAL 为候选版本。
 
 ```bash
 export PYTHONPATH="$PERREQ:$BASE:$BASE/python"
