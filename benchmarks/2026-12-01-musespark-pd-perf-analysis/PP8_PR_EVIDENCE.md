@@ -154,3 +154,4 @@ Checked the head revision, draft state, ownership and comment links on Dec 29 at
 | [#151](https://github.com/alisachen-google/sglang-torchtpu/pull/151) | D 按实际缺口在最老的几个 FULL 叶中择优回收 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/151#issuecomment-8271081249) |
 | [#152](https://github.com/alisachen-google/sglang-torchtpu/pull/152) | P 在目标 D 有空位时优先传输量至少减半的请求 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/152#issuecomment-8271322935) |
 | [#153](https://github.com/alisachen-google/sglang-torchtpu/pull/153) | 按可回收页数减少 D 端的小额回收 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/153#issuecomment-8271497486) |
+| [#154](https://github.com/alisachen-google/sglang-torchtpu/pull/154) | 合并小批量 TP8 专家循环的远端接收组 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/154#issuecomment-8271750030) · [Report 2](https://github.com/alisachen-google/sglang-torchtpu/pull/154#issuecomment-8271842291) |
