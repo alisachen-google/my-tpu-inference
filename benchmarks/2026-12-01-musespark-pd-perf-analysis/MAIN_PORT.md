@@ -23381,3 +23381,11 @@ After feature and static correctness gates, plan a 2×2 config comparison on spa
 | ex31-ppny76-1 | 6 | 20 |
 
 Local config isolation passed. CDK failed at agent-letter, no submission, no receipt. Recheck prior jobs, availability, ADC, upstream refs, sanitized render, manifest, stop file and duplicate guards before use. Compare each change in both backgrounds and the interaction, matched steady windows, both token rates per effective chip, P90, TTFT, allocation, handshakes, stalls, errors and outputs. No dashboard promotion from diagnostics.
+
+### Jan 1 2027 18:03 UTC • PP8 cap and ratio feedback through the trace
+
+[Service study with code and observed cycle detail](PP8_SERVICE_JAN01_ZH.md). Updated [#24](https://github.com/alisachen-google/sglang-torchtpu/pull/24#issuecomment-8287346797). This is an offline screen. Preserved 35,287 measured requests and matched 1,728,569 stable cycles in total. Exact timing reconstruction is an identity check. Holding out each D in turn gave P90 6.5–13.1 lower than observed. Relative results require paired hardware validation.
+
+* Test the existing 4-row max, 2-row floor and 1,048,576 prompt budget for the middle point. 262,144 and 327,680 need much lower pressure for the fast point. Maintain no-budget controls. Do not change the default or move the new trace-derived numbers into runtime code.
+* At 1.5× the recorded arrival rate and three D, keeping all modeled service gaps, W16 and cap4 still miss the dated cost reference by 8.6–9.0% on MU84/MS76/NC70. Higher prompt locality can lose D balance. Ordering chains by similar estimated batch work delays these three PP tails, so defer this policy.
+* 13 numerical checks passed. Replayed all seven tables a second time and compared byte for byte. No new hardware submission, accuracy result or dashboard point. Still waiting for renewed ADC.
