@@ -8,6 +8,7 @@ than the request. Durations are CPU harness costs, never TPU latency estimates.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import gc
 import json
 from contextlib import ExitStack
@@ -53,7 +54,7 @@ class Shortfall(WindowOrder):
 
         if self.arm != "stock":
             install(type(comp), "_evict_device_next_node", hooks._decode_next_leaf)
-        if self.arm == "fit":
+        if self.arm in ("fit", "parent"):
             install(type(cache), "evict_pool_shortfalls", hooks._decode_pool_shortfalls)
 
         start_size = 0
@@ -94,6 +95,14 @@ class Shortfall(WindowOrder):
 def run(group, params, arm, base):
     with ExitStack() as stack:
         policy = Shortfall(arm, stack)
+        if arm == "parent":
+            from sglang_tpu.disaggregation.decode_dram_offload.decode_leaf_order import (
+                DecodeLeafOrder,
+            )
+
+            stack.enter_context(
+                patch.object(DecodeLeafOrder, "select", params.original.select)
+            )
         gc.callbacks.append(policy._collection)
         stack.callback(gc.callbacks.remove, policy._collection)
         stats, rows = replay(
@@ -138,16 +147,33 @@ def main():
     p.add_argument("--ps", type=int, default=4)
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--rounds", type=int, default=1)
+    p.add_argument(
+        "--parent",
+        type=Path,
+        help="trusted prior checkout with identical allocator and wrappers",
+    )
     p.add_argument("--check-direct", action="store_true")
     p.add_argument("--check-quota", action="store_true")
     params = p.parse_args()
+    baseline = "stock"
+    if params.parent:
+        assert not params.check_quota
+        path = (
+            params.parent
+            / "sglang_tpu/disaggregation/decode_dram_offload/decode_leaf_order.py"
+        )
+        spec = importlib.util.spec_from_file_location("previous_order", path)
+        old = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(old)
+        params.original = old.DecodeLeafOrder
+        baseline = "parent"
     torch.set_num_threads(1)
     fixture.set_global_server_args_for_scheduler(
         fixture.ServerArgs(model_path="dummy", page_size=params.ps)
     )
     for worker, group in enumerate(json.loads(params.data.read_bytes())):
         ref = {}
-        arms = ["stock", "fit"]
+        arms = [baseline, "fit"]
         if params.check_quota:
             arms.append("quota")
         if params.check_direct:
@@ -155,7 +181,7 @@ def main():
         for cycle in range(params.rounds):
             stats = {}
             for arm in arms if not cycle % 2 else reversed(arms):
-                result, costs = run(group, params, arm, ref.get("stock"))
+                result, costs = run(group, params, arm, ref.get(baseline))
                 assert ref.setdefault(arm, costs) == costs
                 stats[arm] = result
             if params.check_quota:

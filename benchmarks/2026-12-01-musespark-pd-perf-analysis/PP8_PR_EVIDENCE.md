@@ -153,3 +153,4 @@ Checked the head revision, draft state, ownership and comment links on Dec 29 at
 | [#150](https://github.com/alisachen-google/sglang-torchtpu/pull/150) | D 在登记 KV 时回报在跑和就绪请求数 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/150#issuecomment-8270588245) |
 | [#151](https://github.com/alisachen-google/sglang-torchtpu/pull/151) | D 按实际缺口在最老的几个 FULL 叶中择优回收 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/151#issuecomment-8271081249) |
 | [#152](https://github.com/alisachen-google/sglang-torchtpu/pull/152) | P 在目标 D 有空位时优先传输量至少减半的请求 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/152#issuecomment-8271322935) |
+| [#153](https://github.com/alisachen-google/sglang-torchtpu/pull/153) | 按可回收页数减少 D 端的小额回收 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/153#issuecomment-8271497486) |
