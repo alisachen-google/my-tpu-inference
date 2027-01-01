@@ -26,6 +26,7 @@ from pp_touch_replay import (
     verify,
 )
 from sglang.srt.environ import envs
+from sglang.srt.mem_cache.base_prefix_cache import InsertResult
 from sglang_tpu.disaggregation.decode_dram_offload import radix_host_ops as ro
 
 import pp_dual_replay as dual
@@ -65,6 +66,7 @@ class Remote(Refresh):
         assert len(self.ix) == len(keep)
         self.sizes = np.zeros((len(keep), 12), dtype=np.int64)
         self.pins = {}
+        self.predicted = {}
         self.last = 0
 
     def after_match(self, seq, n, resident, total, counts, full_depth):
@@ -77,6 +79,10 @@ class Remote(Refresh):
         rd = counts["full_read"] - self.last
         self.last = counts["full_read"]
         assert 0 <= resident <= total <= full_depth <= n
+        expected = self.predicted.get(id(ids))
+        if expected and total < expected:
+            self.totals["lost"] += 1
+            self.totals["lost_pages"] += expected - total
         self.sizes[j] = [
             n,
             resident,
@@ -129,16 +135,118 @@ class Remote(Refresh):
         def lookup(k):
             return cache.match_prefix(h.MatchPrefixParams(key=k))
 
+        def covers(m, phase):
+            hit = m.device_prefix_len + m.host_hit_length
+            joint = sum(
+                len(part.key)
+                for part in ro.path_nodes(
+                    cache, cache.tree_core.node_by_id(m.best_match_node)
+                )
+            )
+            assert hit <= joint <= m.full_kv_hit_length
+            # Oracle is an independent, unconditional logical path walk.
+            if "joint" in self.variant:
+                assert joint == ro.resumable_prefix_len(cache, m)
+            assert joint % WIDTH == 0
+            if joint > hit:
+                assert any(m.window_host_hit_lengths.values())
+                a["gap"] += 1
+            if hit < amount <= joint:
+                # Counts are probes before filtering. The diagnostic can fire
+                # twice on one offer if the first probe doesn't reject it.
+                a["joint"] += 1
+                a["tip"] += int(m.best_match_node == m.last_visited_node_id)
+                a["joint_pages"] += pages
+                a["joint_ok"] += int(self.offers[id(ids)][1] == 1)
+                a["joint_ok_pages"] += pages * int(self.offers[id(ids)][1] == 1)
+                a["joint_deeper"] += int(joint > amount)
+                a["joint_zero"] += int(hit == 0)
+                if (
+                    "joint" in self.variant
+                    or phase in self.variant
+                    or (
+                        "exact" in self.variant
+                        and m.last_visited_node_id == m.best_match_node
+                    )
+                ):
+                    if "pin" in self.variant:
+                        assert id(ids) not in self.pins
+                        a["holds"] += 1
+                        self.pins[id(ids)] = (
+                            m.best_match_node,
+                            cache.inc_host_lock_ref(m.best_match_node).to_dec_params(),
+                        )
+                    if "split" in self.variant:
+                        tipkey = key[:amount]
+                        other = lookup(tipkey)
+                        a["extra_lookup"] += 1
+                        a["subwindow"] += int(
+                            ro.resumable_prefix_len(cache, other) >= amount
+                        )
+                    self.predicted[id(ids)] = pages
+                    return True
+            return hit >= amount
+
         m = lookup(key)
-        if m.device_prefix_len + m.host_hit_length >= amount:
+        if covers(m, "filter"):
             a["covered"] += 1
             return
         key = key[:amount]
         m = lookup(key)
         node, have, parts = ro.host_backed_prefix(cache, key, amount, WIDTH)
-        if m.device_prefix_len + m.host_hit_length >= amount:
+        if covers(m, "eval"):
             a["held"] += 1
             return
+        window = min(amount, dual.WINDOW)
+        local = m.full_kv_hit_length == amount and m.last_visited_node_id is not None
+        current = int(self.offers[id(ids)][1])
+        if local:
+            a["local"] += 1
+            a["in_cache"] += pages
+            if current == 1:
+                a["settled_local"] += 1
+                a["settled_pages"] += pages
+            if have >= amount:
+                a["whole_host"] += 1
+                a["whole_host_pages"] += pages
+            if "window" in self.variant:
+                need = window - c.swa_host.available_size()
+                if need > 0:
+                    cache.evict_host(need, dual.SWA)
+                if c.swa_host.available_size() < window:
+                    a["no_room"] += 1
+                    return
+                swa = c.swa_host.alloc(window)
+                assert swa is not None and len(swa) == window
+                c.labels[1][swa] = torch.tensor(
+                    key.token_ids[-window:], dtype=torch.long
+                )
+                a["remote_win"] += window // WIDTH
+                # Mirror settlement-time revalidation in the stage receiver.
+                verify = lookup(key)
+                got = verify.last_visited_node_id
+                if verify.full_kv_hit_length != amount or got is None:
+                    c.swa_host.free(swa)
+                    a["stale"] += 1
+                    return
+                ro.attach_window_to_path(
+                    cache,
+                    InsertResult(
+                        prefix_len=amount, total_len=amount, inserted_host_node=got
+                    ),
+                    full_pages=pages,
+                    swa_indices=swa,
+                    page_size=WIDTH,
+                )
+                a["ok"] += 1
+                a["repaired"] += 1
+                if self.early:
+                    assert id(ids) not in self.pins
+                    self.pins[id(ids)] = (
+                        got,
+                        cache.inc_host_lock_ref(got).to_dec_params(),
+                    )
+                return
         if have >= amount:
             a["redundant"] += pages
             node, have, parts = cache.tree_core.root_node, 0, []
@@ -177,6 +285,10 @@ class Remote(Refresh):
             )
             if got is None:
                 a["dropped"] += 1
+                a["dropped_pages"] += pages
+                a["dropped_local"] += int(local)
+                a["dropped_settled"] += int(current == 1)
+                a["dropped_settled_pages"] += int(current == 1) * pages
             else:
                 a["ok"] += 1
                 if self.early:
@@ -247,7 +359,7 @@ class Remote(Refresh):
             **r,
             **{
                 k: self.totals[k]
-                for k in "seen covered held ok dropped no_room pulled remote_win adopted_backup_tokens redundant branch mid".split()
+                for k in "seen covered held ok dropped no_room pulled remote_win adopted_backup_tokens redundant branch mid local in_cache settled_local settled_pages whole_host whole_host_pages repaired stale dropped_local dropped_pages dropped_settled dropped_settled_pages gap tip joint joint_pages joint_ok joint_ok_pages joint_deeper joint_zero lost lost_pages holds extra_lookup subwindow".split()
             },
         )
 
@@ -285,6 +397,24 @@ def main():
             "latereuse",
             "readyskip",
             "readysettled",
+            "readywindow",
+            "readyeval",
+            "readyfilter",
+            "readyexact",
+            "latejoint",
+            "latejointsettled",
+            "readyjointwindowsettled",
+            "readyjointwindowreusesettled",
+            "readyjoint",
+            "readyjointsplit",
+            "readyjointpin",
+            "readyjointpinsplit",
+            "readyjointwindowreuse",
+            "readyjointwindow",
+            "readyjointsettled",
+            "readyjointreuse",
+            "readywindowreuse",
+            "readywindowsettled",
             "latesettled",
         )
         d, w = pools(device, 419840, int(ratio))

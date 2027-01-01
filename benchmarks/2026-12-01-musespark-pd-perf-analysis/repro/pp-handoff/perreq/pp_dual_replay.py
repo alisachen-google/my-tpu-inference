@@ -270,6 +270,11 @@ def run(
             )
         counts["ahead"] += counts["full_written"] - b
         hit = lookup(key)
+        node0 = cache.tree_core.node_by_id(hit.best_match_node)
+        validated_len = 0
+        while node0 is not cache.tree_core.root_node:
+            validated_len += len(node0.key)
+            node0 = node0.parent
         resident = hit.device_prefix_len
         full_depth = hit.full_kv_hit_length
         first_branch = (
@@ -286,6 +291,7 @@ def run(
             hit = lookup(key)
         prev = check(hit, v)
         total = len(prev)
+        assert total == validated_len, (total, validated_len)
         if before_access is not None and hasattr(before_access, "after_match"):
             before_access.after_match(
                 seq,
