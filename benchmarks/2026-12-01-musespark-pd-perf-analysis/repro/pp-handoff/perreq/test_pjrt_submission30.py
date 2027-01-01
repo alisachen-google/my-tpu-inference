@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from pjrt_submission29 import align_launches, normalized
+from pjrt_submission29 import align_launches, normalized, order_pjrt
 
 
 def pack(times, ids=(1, 1, 1, 2)):
@@ -53,3 +53,47 @@ def test_discard_neighbors(tmp_path):
     *_, valid = normalized(stub)
     np.testing.assert_array_equal(valid, [True, False, True, True])
     np.testing.assert_array_equal(valid[1:] & valid[:-1], [False, False, True])
+
+
+def test_midnight_scheduling(tmp_path):
+    # The first draft starts during pre-measurement compilation and ends
+    # the next day. Raw sorting shifts all four starts by one.
+    stub = str(tmp_path / "midnight")
+    day = 86_400_000_000
+    d = np.array([4, 20, 32, 40])
+    tr = np.zeros((4, 8, 4), dtype=np.int64)
+    for lane, header, ends in [(1, "pjrt29", d), (3, "tgt29", d + 4)]:
+        tr[:, :, lane - 1] = (ends - 2)[:, None]
+        tr[:, :, lane] = (ends - 1)[:, None]
+        events = {}
+        for rank in range(8):
+            for k in range(3):
+                stamps = ends + k - 2
+                if k == 0 and lane == 1:
+                    stamps[0] = day - 4
+                events[f"r{rank}_{k}"] = pack(stamps)
+        np.savez(stub + "." + header + ".npz", **events)
+    np.save(stub + ".rank29.npy", tr)
+    _, start, stop, ids, *_, valid = normalized(stub)
+    assert valid.all()
+    np.testing.assert_array_equal(start[:, 0], [-4, 18, 30, 38])
+    np.testing.assert_array_equal(stop[:, 0], [3, 19, 31, 39])
+    np.testing.assert_array_equal(ids, [1, 1, 1, 2])
+
+
+def test_after_midnight_cleanup():
+    day = 86_400_000_000
+    values = pack([day - 20, day - 17, day - 9, 8])
+    np.testing.assert_array_equal(
+        order_pjrt(values, day - 800), pack([day - 20, day - 17, day - 9, day + 8])
+    )
+    np.testing.assert_array_equal(
+        order_pjrt(pack([3, 1, 2, 4]), 11), pack([1, 2, 3, 4])
+    )
+
+
+def test_malformed_clocks():
+    with pytest.raises(ValueError):
+        order_pjrt(pack([3, 1, 2, -1]), 4)
+    with pytest.raises(ValueError):
+        order_pjrt(pack([3, 1, 2, 6]), -1)

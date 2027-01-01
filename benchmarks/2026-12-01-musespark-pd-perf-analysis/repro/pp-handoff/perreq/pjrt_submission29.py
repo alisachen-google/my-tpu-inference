@@ -129,6 +129,27 @@ def align_launches(starts, finishes, completions):
     return out
 
 
+def order_pjrt(values, center_us):
+    """Order the encoded PJRT events relative to the measured device interval.
+
+    The host markers use time of day in microseconds with a split ID in
+    the low four decimal digits. A launch late on the previous day can
+    finish after midnight. Sorting each marker type by raw time would
+    then pair starts to the wrong finishes. Use the nearest day to a
+    single, short measurement for all three series. Never infer a missing
+    timestamp or shift the split ID.
+    """
+    span = 86_400_000_000 * 10_000
+    center = int(center_us) * 10_000
+    if not 0 <= center < span:
+        raise ValueError("Expected a within-day device measurement")
+    if not np.issubdtype(values.dtype, np.signedinteger) or np.any(
+        (values < 0) | (values >= span)
+    ):
+        raise ValueError("Invalid host event encoding")
+    return np.sort((values - center + span // 2) % span - span // 2 + center)
+
+
 def normalize(stub, tr, target=False, *, missing_start=None):
     header = "tgt29" if target else "pjrt29"
     data = np.load(stub + "." + header + ".npz")
@@ -136,7 +157,11 @@ def normalize(stub, tr, target=False, *, missing_start=None):
     assert len(keys) == 8
     out = []
     for i, k in enumerate(keys):
-        js, jf, jc = (np.sort(data[k + "_" + str(j)]) for j in range(3))
+        device = tr[:, i, 1]
+        if np.ptp(device) >= 43_200_000_000:
+            raise ValueError("Need one unambiguous device interval")
+        center_us = (int(np.min(device)) + int(np.max(device))) // 2
+        js, jf, jc = (order_pjrt(data[k + "_" + str(j)], center_us) for j in range(3))
         p = jc // 10000
         y = tr[:, i, 3 if target else 1]
         idx = np.searchsorted(p, y + 1)
