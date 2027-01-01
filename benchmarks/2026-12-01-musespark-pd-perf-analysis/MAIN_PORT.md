@@ -23077,3 +23077,8 @@ The first and final planned five minutes averaged 9.49 and 34.98 in flight with 
 
 * Only if a preceding run is interrupted at midnight, repeat the exact pressure probe under a new name. S30-QP8 (s30-qp8-1) repeats s30-qm8-1, 8 DC chips, demote entries with unusable SWA, 131,072 stride. Prediction and falsifiers per 16f5789. Exos ex31-rs8-1 / ex31-rt8-1 repeat ex31-rh8-1 / ex31-ri8-1, 24 chips together, same retention and routing thresholds, extra4. Look for actual queued assignments and less D idle time without recall or P90 regressions. Reject zero activation, additional transfer stalls, or a drop in real recall.
 * All three rendered afresh, byte-identical to their originals after substituting the new names, including 55 / 105 / 105 environment keys. PP8 2314e242067d, D 1b3631cb057, BF16 draft q8 greedy real acceptance CC24, unmodified code revisions 9ad0d03af9 and fade4f8698 / 76ad1e652d. Checked main 0b9f6dce35, #3020/v3 f76f47395f, #3010 283a92b782, #3178 42aba2837e. No duplicate launches. Exclude interrupted static samples from throughput and score.
+
+### 2027-01-01 UTC, date boundary
+
+* DC s30-qm8-1 j-e70c0699-bf9a-4451-8913 9ad0d03af9, started warmup at 23:55:00 UTC and measured phases at 23:55:19. At 23:58:52 still only 18/24 of round 3 of 6. Saved and checked the partial client record (SHA-256 prefix 17c7c89d2d18), interrupted this run before midnight, confirmed Deleted. No result. After three free hosts, submitted s30-qp8-1 j-77afb027-227f-4b03-a829 9ad0d03af9 per 443910d, 8 chips. 6,506/6,506 mapped files verified.
+* At 00:00:00 UTC both Exos ex31-rh8-1 j-a7b4daca-7674-4653-b1ad and ex31-ri8-1 j-10d1e78f-504b-44aa-9a9e had not started warmup. Keep both, no replacement jobs.
