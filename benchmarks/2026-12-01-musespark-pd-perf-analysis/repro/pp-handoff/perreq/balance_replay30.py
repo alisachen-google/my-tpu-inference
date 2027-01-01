@@ -35,10 +35,14 @@ def load_helper(root):
     return ns[func.name]
 
 
-def worker(rows, cfg, timing, select, target, window, lpf):
+def worker(rows, cfg, timing, select, target, window, lpf, *, observed=None):
     # Intake order on one D is approximated by the client request start.
     # From that order LPF subtracts a penalty per intervening arrival.
-    rank = {id(t): i for i, t in enumerate(sorted(rows, key=lambda r: r.start))}
+    if observed is not None:
+        assert not window
+        rank = {id(t): observed[id(t)][0] for t in rows}
+    else:
+        rank = {id(t): i for i, t in enumerate(sorted(rows, key=lambda r: r.start))}
     queue = [
         SimpleNamespace(
             rid=str(i),
@@ -49,8 +53,11 @@ def worker(rows, cfg, timing, select, target, window, lpf):
         )
         for i, t in enumerate(rows)
     ]
-    # sorted by observed first token at the client. Keep the clocks small.
-    releases = [t.start + t.ttft for t in rows]
+    # Use the caller's actual queue clock when available. Older traces
+    # have only the observed first token at the client.
+    releases = [
+        observed[id(t)][1] if observed is not None else t.start + t.ttft for t in rows
+    ]
     assert releases == sorted(releases)
     releases = [r - releases[0] for r in releases]
     live, pending, rates, waits = [], [], [], []
