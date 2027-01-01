@@ -35,7 +35,11 @@ if any(x.name != "stat" for x in report.iterdir()):
 (report / "stat").mkdir(exist_ok=True)
 if any((report / "stat").iterdir()):
     raise ValueError("Nonempty profile directory")
-if opts.rows % 1024 or opts.head0 not in range(0, 32, 4) or opts.rows <= 0:
+if (
+    (opts.rows != 512 and opts.rows % 1024)
+    or opts.head0 not in range(0, 32, 4)
+    or opts.rows <= 0
+):
     raise ValueError("Invalid PP shape")
 os.environ.update(
     TPU_ACCELERATOR_TYPE="tpu7x-8",
@@ -119,7 +123,7 @@ def main():
         num_q_heads=16,
         sm_scale=64**-0.5,
         sliding_window=2048 if opts.swa else None,
-        blocks=(512 if opts.swa else 1024, 1024),
+        blocks=(512 if opts.swa or n == 512 else 1024, 1024),
         skip_zero_roll_stitch=True,
         out_head_norm_eps=1e-5,
     )
