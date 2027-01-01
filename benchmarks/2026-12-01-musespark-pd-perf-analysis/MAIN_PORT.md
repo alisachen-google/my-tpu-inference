@@ -23425,3 +23425,7 @@ Pre-submit for Exos spare only, 48 chips combined. The progressive 216-request s
 | ex31-szd8-1 | cb026312b8 | also add #70 vector comparison | 705 |
 
 All service and client fields match apart from build salt and names. Render stopped at CDK agent-letter as before. No selection, submission, dashboard change or receipt. Require refreshed ADC, prior-job reconciliation, live spare capacity with all pending jobs counted and clean upstream/render checks. Do not overlap the three suites beyond capacity. Submission cutoff Jan 2 11:00 UTC.
+
+## 2027-01-01 19:56 UTC — D admission, moving client arrivals
+
+[Feedback checks and reproducible tables](PP8_FEEDBACK_JAN01_ZH.md) for the existing #24 budget. No new device run. Preserving concurrent roots and serial turns materially changes the prior fixed-arrival waiting estimates. In MS76 the 655,360 budget adds 25.15 s of modeled P90 admission wait but moves later client releases by 1,011 s at P90. Within the original horizon the modeled point is 377.36 / 27,046 total / 179.6 output tokens/s/effective chip. At 375–380 a proportional schedule improves median total throughput 0.74% over a separately retuned flat schedule, but all three objectives improve on only 9 of 24 dependent tests. Keep the control, retain the flat budget as a diagnostic, and defer proportional scheduling. All 21 synthetic and existing service tests passed. No output accuracy or accelerator speed claim. No new submission or dashboard point.
