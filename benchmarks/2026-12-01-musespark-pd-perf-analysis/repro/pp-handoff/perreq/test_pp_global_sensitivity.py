@@ -55,3 +55,12 @@ def test_two_decoders_are_held_out():
     for row in stats:
         assert row["ms_per_million"] == pytest.approx(2.8)
         assert row["mae50_ms"] == pytest.approx(0.125)
+
+
+def test_joint_complete_turns():
+    x = np.arange(0, 200000, 257)
+    x = np.r_[x, [0, 8191, 8192, 8193, 16384, 16385, 24576, 24577, 1048576]]
+    chunks = (x + 1023) // 1024
+    expected = 8 * np.maximum((chunks + 7) // 8 - 2, 0)
+    np.testing.assert_array_equal(work(x, joint=True), expected)
+    assert np.all(expected * 1024 <= x)

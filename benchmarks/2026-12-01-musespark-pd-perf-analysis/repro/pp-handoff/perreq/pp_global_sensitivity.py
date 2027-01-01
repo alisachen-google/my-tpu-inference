@@ -18,11 +18,15 @@ from stable30 import routed
 from target_mix import p90
 
 
-def work(lengths):
-    """Prompt tokens in completed 12-chunk turns, ignoring partial tails."""
+def work(lengths, joint=False):
+    """Complete unmasked chunks in the wide loop, ignoring the tail."""
     x = np.asarray(lengths, dtype=np.int64)
     if (x < 0).any():
         raise ValueError("Negative prompt")
+    if joint:
+        # The joint-head program rounds up to eight chunks, with a
+        # prologue and masked tail outside the repeating clean loop.
+        return 8 * np.maximum(0, (x + 8191) // 8192 - 2)
     return ((np.maximum(0, (x + 1023) // 1024 - 3)) // 12) * 12
 
 
@@ -80,13 +84,19 @@ def calibration(data, count):
     return out
 
 
-def summarize(name, routes, stable, clocks, layer_us=0.17427, layers=16):
+def summarize(name, routes, stable, clocks, layer_us=0.17427, layers=16, joint=False):
     with redirect_stdout(sys.stderr):
         groups, zero = routed(name, routes, timed_routes=True)
     g = np.load(stable / (name + ".stable.npy"), allow_pickle=False)
     cap = int(max(g[:, 2]))
     if cap not in (3, 4, 5) or layers <= 0 or not (0 < layer_us < 1):
         raise ValueError("Expected the measured Q8 settings")
+    if joint:
+        # Estimate the slope on a separate D at the same active count.
+        params = calibration(g, 3)
+        cost = {z["test"]: z["ms_per_million"] * 1024 / 1000 for z in params}
+        if set(cost) != set(groups):
+            raise ValueError("No other-worker calibration")
     rates = p90([t for v in groups.values() for t in v])
     cycles = {
         i: np.load(
@@ -109,11 +119,11 @@ def summarize(name, routes, stable, clocks, layer_us=0.17427, layers=16):
     for rank, turns in sorted(groups.items()):
         z = g[g[:, 0] == rank]
         live, a, b, s, e, *_ = onsets(turns, zero, z)
-        weights = work([t.prompt for t in live])
+        weights = work([t.prompt for t in live], joint)
         turns = amount_at(a, weights, s) - amount_at(b, weights, s)
         assert np.all(turns >= 0) and np.all(turns * 1024 <= z[:, 3])
-        eligible = z[:, 2] >= 4
-        scale = layer_us * layers
+        eligible = z[:, 2] == 3 if joint else z[:, 2] >= 4
+        scale = cost[rank] if joint else layer_us * layers
         device_us = turns * eligible * scale
         target_us = z[:, 5] * 1000
         # A small number of cycle annotations place almost everything in
@@ -145,7 +155,8 @@ def summarize(name, routes, stable, clocks, layer_us=0.17427, layers=16):
         run=name,
         cap=cap,
         p90=rates,
-        layer_us=layer_us,
+        layer_us=None if joint else layer_us,
+        joint_calibration=params if joint else None,
         layers=layers,
         measured=int(cut.sum()),
         slow=int(slow.sum()),
@@ -183,9 +194,21 @@ def main():
         default=0.17427,
         help="Measured incremental microseconds per 1024 tokens and global layer",
     )
+    p.add_argument(
+        "--joint-three",
+        action="store_true",
+        help="Use only three-request Q8 batches. Estimate the length slope on the opposite decoder.",
+    )
     args = p.parse_args()
     for name in args.names:
-        out = summarize(name, args.routes, args.stable, args.clocks, args.layer_us)
+        out = summarize(
+            name,
+            args.routes,
+            args.stable,
+            args.clocks,
+            args.layer_us,
+            joint=args.joint_three,
+        )
         print(json.dumps(out), flush=True)
 
 
