@@ -271,6 +271,10 @@ def run(
         counts["ahead"] += counts["full_written"] - b
         hit = lookup(key)
         resident = hit.device_prefix_len
+        full_depth = hit.full_kv_hit_length
+        first_branch = (
+            hit.swa_branching_seqlen if hasattr(before_access, "checkpoints") else None
+        )
         if hit.host_hit_length or any(hit.window_host_hit_lengths.values()):
             assert cache.load_back(hit.last_host_node), (
                 "load",
@@ -282,6 +286,15 @@ def run(
             hit = lookup(key)
         prev = check(hit, v)
         total = len(prev)
+        if before_access is not None and hasattr(before_access, "after_match"):
+            before_access.after_match(
+                seq,
+                n // WIDTH,
+                resident // WIDTH,
+                total // WIDTH,
+                counts,
+                full_depth // WIDTH,
+            )
         counts.update(
             requests=1,
             prompt=n // WIDTH,
@@ -289,10 +302,21 @@ def run(
             device=resident // WIDTH,
             server_hit=prior // PAGE,
         )
-        if n > total:
+        stops = [n] if n > total else []
+        if (
+            stops
+            and before_access is not None
+            and hasattr(before_access, "checkpoints")
+        ):
+            stops = before_access.checkpoints(total, n, first_branch, full_depth)
+        for bound in stops:
+            assert total < bound <= n and bound % WIDTH == 0
             lock = cache.inc_lock_ref(hit.last_device_node).to_dec_params()
-            missing = n - total
-            tail = min(missing, WINDOW)
+            missing = bound - total
+            extra = 0
+            if bound == n and hasattr(before_access, "extra_end"):
+                extra = before_access.extra_end(n)
+            tail = min(missing, WINDOW + extra)
             need = max(0, missing - a.full_available_size())
             wneed = max(0, tail - a.swa_available_size())
             if need or wneed:
@@ -303,26 +327,32 @@ def run(
             win = a.swa_attn_allocator.alloc(tail)
             assert out is not None and win is not None, ("room", seq, need, wneed)
             a.set_full_to_swa_mapping(out[-tail:], win)
-            c.cache_kv[0][out.long()] = v[total:]
-            c.cache_kv[1][win.long()] = v[-tail:]
-            cache.insert(
+            c.cache_kv[0][out.long()] = v[total:bound]
+            c.cache_kv[1][win.long()] = v[bound - tail : bound]
+            result = cache.insert(
                 h.InsertParams(
-                    key=key,
+                    key=key if bound == n else key[:bound],
+                    swa_branching_seqlen=first_branch
+                    if first_branch == bound
+                    else None,
                     value=torch.cat([prev, out]),
                     prev_prefix_len=total,
-                    component_evicted_seqlens={SWA: max(0, n - WINDOW)},
+                    component_evicted_seqlens={SWA: max(0, bound - WINDOW - extra)},
                 )
             )
             cache.dec_lock_ref(hit.last_device_node, lock)
-            post = lookup(key)
-            assert post.device_prefix_len == n, (
+            if bound == first_branch:
+                assert result.swa_branch_inserted
+            post = lookup(key if bound == n else key[:bound])
+            assert post.device_prefix_len == bound, (
                 "post",
                 seq,
                 n,
                 post.device_prefix_len,
                 total,
             )
-            check(post, v)
+            prev = check(post, v[:bound])
+            total, hit = bound, post
         assert cache.full_evictable_size() + a.full_available_size() == d, (
             "full",
             seq,
