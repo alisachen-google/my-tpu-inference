@@ -152,3 +152,4 @@ Checked the head revision, draft state, ownership and comment links on Dec 29 at
 | [#149](https://github.com/alisachen-google/sglang-torchtpu/pull/149) | D 按在跑请求学习组批目标，七组回放 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/149#issuecomment-8270265716) |
 | [#150](https://github.com/alisachen-google/sglang-torchtpu/pull/150) | D 在登记 KV 时回报在跑和就绪请求数 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/150#issuecomment-8270588245) |
 | [#151](https://github.com/alisachen-google/sglang-torchtpu/pull/151) | D 按实际缺口在最老的几个 FULL 叶中择优回收 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/151#issuecomment-8271081249) |
+| [#152](https://github.com/alisachen-google/sglang-torchtpu/pull/152) | P 在目标 D 有空位时优先传输量至少减半的请求 | [Report 1](https://github.com/alisachen-google/sglang-torchtpu/pull/152#issuecomment-8271322935) |
