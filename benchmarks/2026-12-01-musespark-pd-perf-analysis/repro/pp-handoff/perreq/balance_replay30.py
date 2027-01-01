@@ -35,7 +35,7 @@ def load_helper(root):
     return ns[func.name]
 
 
-def worker(rows, cfg, timing, select, target, window, lpf, *, observed=None):
+def worker(rows, cfg, timing, select, target, window, lpf, *, observed=None, progress=None, clamp=False):
     # Intake order on one D is approximated by the client request start.
     # From that order LPF subtracts a penalty per intervening arrival.
     if observed is not None:
@@ -102,7 +102,11 @@ def worker(rows, cfg, timing, select, target, window, lpf, *, observed=None):
         assert 0 < n <= cfg.cap
         step = min(row[2] for row in live)
         tokens = sum(len(row[0].origin_input_ids) for row in live)
-        seconds = step / cfg.al * cost(timing, n, tokens) * 0.001
+        fitted = tokens
+        if clamp:
+            lo, hi = timing[n][2:]
+            fitted = min(max(fitted, lo * 1e6), hi * 1e6)
+        seconds = step / cfg.al * cost(timing, n, fitted) * 0.001
         if not timing[n][2] <= tokens / 1e6 <= timing[n][3]:
             overflow += seconds
         busy += seconds * n
@@ -116,6 +120,9 @@ def worker(rows, cfg, timing, select, target, window, lpf, *, observed=None):
                 if done.rate > 0:
                     rates.append(max(1, done.output - 1) / (elapsed - start))
         live = carry
+        # Optional sensitivity test. Only pass completed work, after it ran.
+        if progress is not None:
+            progress(n, tokens, step)
     assert max(r.decode_join_bypasses for r in queue) <= cfg.bypasses
     if window and not lpf and not target:
         reference = saturated(rows, timing, cfg.cap, cfg.cap, 0, 0, cfg.al)
