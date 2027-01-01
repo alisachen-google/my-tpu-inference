@@ -14,9 +14,8 @@ from collections import Counter
 
 import test_hicache_write_back_copy_ahead as h
 import torch
-from sglang.srt.mem_cache.allocator import PagedTokenToKVPoolAllocator
-
 from pp_logical_paths import PAGE, WIDTH, paths
+from sglang.srt.mem_cache.allocator import PagedTokenToKVPoolAllocator
 
 
 def full_cache(
@@ -174,6 +173,257 @@ def select_ready(cache, mode):
     full = cache.components[h.FULL]
     key = full._device_eviction_key
     evict = cache._evict
+    mode = mode.removeprefix("late")
+    guard = re.fullmatch(r"(age|ageOnly|cold|coldOnly|span|spanOnly)([0-9]+)", mode)
+    if guard:
+        frac = int(guard[2]) / 100
+        if not guard[1].endswith("Only"):
+            select_ready(cache, "preferFresh")
+
+        def guarded(params, **kw):
+            if params.num_tokens <= 0 or not core.evictable_device_leaves:
+                return evict(params, **kw)
+            ages = [n.last_access_time for n in core.evictable_device_leaves]
+            if guard[1].startswith("age"):
+                lo = min(ages)
+                limit = lo + (max(ages) - lo) * frac
+            elif guard[1].startswith("span"):
+                limit = min(ages) + int(guard[2])
+            else:
+                limit = sorted(ages)[int((len(ages) - 1) * frac)]
+
+            def priority(n):
+                ok = (
+                    n.last_access_time <= limit
+                    and n.backuped
+                    and n.write_through_pending_id is None
+                    and not core.needs_incremental_component_backup(n.id)
+                )
+                return (not ok, key(n))
+
+            full._device_eviction_key = priority
+            try:
+                return evict(params, **kw)
+            finally:
+                full._device_eviction_key = key
+
+        cache._evict = guarded
+        return
+    if mode.startswith(("recall", "recalled", "inclsplit", "allbut", "hint")):
+        how, setting = mode.split("_")
+        ca = cache._write_back_copy_ahead
+        commit0 = full.commit_hicache_transfer
+        split0 = full.redistribute_on_node_split
+        evict0 = full.evict_component
+
+        def meta(n):
+            return n.component_data[h.FULL].metadata
+
+        def commit(node, phase, transfers=(), **kwargs):
+            commit0(node, phase, transfers, **kwargs)
+            if phase.name == "BACKUP_HOST" and transfers:
+                meta(node).pop("loaded", None)
+            if phase.name == "LOAD_BACK" and transfers:
+                for nid in transfers[0].nodes_to_load or ():
+                    meta(core.node_by_id(nid))["loaded"] = True
+
+        def split(new_parent, child):
+            split0(new_parent, child)
+            if how == "inclsplit" and new_parent.backuped:
+                meta(new_parent)["loaded"] = True
+            elif how != "recall" and meta(child).get("loaded"):
+                meta(new_parent)["loaded"] = True
+
+        def reevict(node, *a, **kw):
+            result = evict0(node, *a, **kw)
+            meta(node).pop("loaded", None)
+            return result
+
+        full.commit_hicache_transfer = commit
+        full.redistribute_on_node_split = split
+        full.evict_component = reevict
+
+        def ready(n):
+            return (
+                n.backuped
+                and not n.write_back_queued
+                and n.write_through_pending_id is None
+                and n.load_back_pending_id is None
+                and not core.needs_incremental_component_backup(n.id)
+            )
+
+        def ranked(n):
+            if how == "allbut":
+                use = bool(n.children) or meta(n).get("loaded")
+            elif how == "hint":
+                use = bool(n.children) and meta(n).get("loaded")
+            else:
+                use = meta(n).get("loaded")
+            return (not (use and ready(n)), key(n))
+
+        full._device_eviction_key = ranked
+        prior = ca._cover_full
+
+        def ahead(**kwargs):
+            full._device_eviction_key = key
+            try:
+                return prior(**kwargs)
+            finally:
+                full._device_eviction_key = ranked
+
+        ca._cover_full = ahead
+        return
+    if mode.startswith(("ancestor", "run", "deep", "branch", "spanready", "tail")):
+        how, setting = mode.split("_")
+        ca = cache._write_back_copy_ahead
+
+        def ready(n):
+            return (
+                n.backuped
+                and not n.write_back_queued
+                and n.write_through_pending_id is None
+                and n.load_back_pending_id is None
+                and not core.needs_incremental_component_backup(n.id)
+            )
+
+        def use(n):
+            if how.startswith("tail"):
+                return len(n.key) >= int(how[4:]) * cache.page_size
+            if how.startswith("spanready") and how[9:]:
+                return bool(n.children) or len(n.key) >= int(how[9:]) * cache.page_size
+            if how == "ancestor":
+                return bool(n.children)
+            if how == "branch":
+                return len(n.children) == 1
+            if how == "run":
+                return (
+                    full._evict_device_last_node is not None
+                    and full._evict_device_last_node.parent is n
+                )
+            if how == "deep":
+                return bool(n.children) and len(n.key) >= 8 * cache.page_size
+            return bool(n.children) or len(n.key) >= 8 * cache.page_size
+
+        def ranked(n):
+            return (not (use(n) and ready(n)), key(n))
+
+        def fresh(n):
+            return (ready(n), key(n))
+
+        full._device_eviction_key = ranked
+        prior = ca._cover_full
+
+        def ahead(**kwargs):
+            full._device_eviction_key = fresh if setting == "mix" else key
+            try:
+                return prior(**kwargs)
+            finally:
+                full._device_eviction_key = ranked
+
+        ca._cover_full = ahead
+        return
+    if mode.startswith(("new", "loaded", "untouched", "seen")):
+        how, setting = mode.split("_")
+        ca = cache._write_back_copy_ahead
+        original = full.commit_hicache_transfer
+        touched = {}
+
+        def commit(node, phase, transfers=(), **kwargs):
+            original(node, phase, transfers, **kwargs)
+            if phase.name == "BACKUP_HOST" and transfers:
+                touched[node.id] = node.last_access_time
+            if phase.name == "LOAD_BACK" and transfers:
+                for nid in transfers[0].nodes_to_load or ():
+                    touched.pop(nid, None)
+
+        full.commit_hicache_transfer = commit
+
+        def ready(n):
+            return (
+                n.backuped
+                and not n.write_back_queued
+                and n.write_through_pending_id is None
+                and n.load_back_pending_id is None
+                and not core.needs_incremental_component_backup(n.id)
+            )
+
+        def ranked(n):
+            ok = ready(n)
+            if ok and how == "new":
+                ok = n.id in touched
+            elif ok and how == "untouched":
+                ok = n.last_access_time == touched.get(n.id)
+            elif ok and how == "loaded":
+                ok = n.id not in touched
+            elif ok and how == "seen":
+                ok = n.id in touched and n.last_access_time != touched[n.id]
+            return (not ok, key(n))
+
+        def fresh(n):
+            return (ready(n), key(n))
+
+        full._device_eviction_key = ranked
+        prior = ca._cover_full
+
+        def ahead(**kwargs):
+            full._device_eviction_key = fresh if setting == "mix" else key
+            try:
+                return prior(**kwargs)
+            finally:
+                full._device_eviction_key = ranked
+
+        ca._cover_full = ahead
+        return
+    if mode.startswith("prefer"):
+        ca = cache._write_back_copy_ahead
+
+        def wanted(n):
+            return (
+                n.backuped
+                and n.write_through_pending_id is None
+                and not core.needs_incremental_component_backup(n.id)
+            )
+
+        def ranked(n):
+            ok = wanted(n)
+            if ok and mode in ("preferBare", "preferBareOnly", "preferBareBoth"):
+                ok = n.component_data[h.SWA].value is None
+            if ok and mode in ("preferLarge", "preferLargeOnly"):
+                ok = len(n.key) >= ca._caps[False]
+            return (not ok, key(n))
+
+        def fresh(n):
+            return (wanted(n), key(n))
+
+        if mode in (
+            "preferEvict",
+            "preferBoth",
+            "preferMixed",
+            "preferBare",
+            "preferBareOnly",
+            "preferBareBoth",
+            "preferLarge",
+            "preferLargeOnly",
+        ):
+            full._device_eviction_key = ranked
+        if ca is not None:
+            prior = ca._cover_full
+
+            def ahead(**kwargs):
+                orig = full._device_eviction_key
+                if mode in ("preferMixed", "preferFresh", "preferBare", "preferLarge"):
+                    full._device_eviction_key = fresh
+                elif mode in ("preferBoth", "preferCopy", "preferBareBoth"):
+                    full._device_eviction_key = ranked
+                else:
+                    full._device_eviction_key = key
+                try:
+                    return prior(**kwargs)
+                finally:
+                    full._device_eviction_key = orig
+
+            ca._cover_full = ahead
+        return
     if mode == "backed":
         full._device_eviction_key = lambda n: (not n.backuped, key(n))
         return
@@ -254,7 +504,9 @@ def run(data, plan, dsize, hsize, tail, copy):
         if len(x.key) < before:
             counts.update(splits=1, kept=(before - len(x.key)) // WIDTH)
 
-    if plan.startswith(("head", "free", "wide", "late")):
+    if plan.removeprefix("late").startswith("prefer"):
+        select_ready(cache, plan)
+    elif plan.startswith(("head", "free", "wide", "late")):
         widen(cache, counts, plan)
     elif plan.startswith(("backed", "near", "tight", "match")):
         select_ready(cache, plan)
@@ -374,6 +626,7 @@ if __name__ == "__main__":
                 "free",
                 "wide",
                 "late",
+                "prefer",
                 "backed",
                 "near",
                 "tight",
