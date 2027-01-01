@@ -21,10 +21,10 @@ DMA = re.compile(r"dma.hbm_to_vmem [^;]*?size_in_granules=\*/(\d+)")
 STRIDED = re.compile(r"= vld \[vmem:[^;]*?ss:\$2 sm:")
 
 
-def read(path):
+def read(path, pattern="*muse_megakernel*-final_bundles.txt"):
     files = [
         p
-        for p in path.glob("*muse_megakernel*-final_bundles.txt")
+        for p in path.glob(pattern)
         if "schedule-analysis" not in p.name
     ]
     if len(files) != 1:
