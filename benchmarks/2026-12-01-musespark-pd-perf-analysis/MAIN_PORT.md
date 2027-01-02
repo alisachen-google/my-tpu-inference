@@ -23485,3 +23485,19 @@ Verified source archives, argument equality, fixed template and dataset locally.
 * Before Exos ex31-ppno76-1, ex31-spepno76-1, ex31-pptz76-1 and ex31-speptz76-1. No earlier NO submission. Rendered two pairs with P SWA fractions 1/16 and 1/32 respectively. Current #3020 and v3 f76f47395f, #3010 283a92b782, #3178 42aba2837e, main 0436fb454afa. Each uses the same fa35cc2074 archive, PP 3adf07f62c tree 2314e242067d or SP+EP, D TP 1b3631cb057, BF16 draft q8 simulated 4.05, CC76 cap four, 1P2D, extra 16, D SWA 1/64, 24 MiB copy. Four one-hour AgentX runs, 12 effective chips each, Perfetto on. Verified server and sidecar environments across fractions, only the fraction, run name and unused compilation cache key change. Render SHA prefixes f5fc4001d7ca b897e1a5474e 4a6a95b4d227 b95811e9ba23. Count assigned and pending toward the Exos ceiling of 64.
 * Hypothesis. Raising the FULL share reduces P spills enough to improve chip throughput without reducing slow-turn interactivity. Falsify on higher window misses with no net change in actual transfers or a loss of either serving metric. Compare matched measurement intervals and full hours separately. Report output, total, P90, TTFT, errors and per-stage traffic. Do not infer a causal effect from unmatched windows. The 1/32 SP+EP arm is a separate control for backend interaction.
 * Replace the unsubmitted EW comparison with ex31-tf12-1 and only after exact agreement ex31-tf21-1. Q8 four-request lowering with global layers 1,5 did not trace the paired inline refill. With layers 1,7 it traces both the dynamic and inline sites. Compare 380c07a490 against fff52122f9 to isolate #157. The separate ex31-tg12-1 and conditional ex31-tg21-1 compare 7ebc1eb6e1 against effea61100 with global layers 1,5,7, testing whole-page KV on top of the paired schedules. Four spare Exos chips each. Expect less CPU-independent chip time on long contexts for TG and shorter terminal global attention for TF. Reject a mismatch in outputs, layer states or KV. Check the actual compiled path and timings before attributing a gain. No claim of AgentX benefit from microbenchmarks.
+
+### 2027-01-02 UTC • CC76 comparison receipts and isolated attention runs
+
+All Exos, under the shared ceiling including pending work. Each PP and SP+EP pair is on fa35cc2074, 1P2D, 12 chips per arm. The pairs measure P SWA/FULL 1/16 and 1/32 with D fixed at 1/64. Rechecked all four service jobs and initial compilation. The two previously queued West8 jobs are unchanged. No new performance result from these jobs yet.
+
+| Run | Job | Test |
+|---|---|---|
+| ex31-ppno76-1 | j-4e39228b-c0b5-4fa6-b460 | PP 1/16 |
+| ex31-spepno76-1 | j-cd51cd14-b3bf-42a0-8366 | SP+EP 1/16 |
+| ex31-pptz76-1 | j-02e21bc9-c0d2-49e3-b5cd | PP 1/32 |
+| ex31-speptz76-1 | j-23033755-9354-4f86-b6c0 | SP+EP 1/32 |
+| ex31-te12-1 | j-b2f38fb0-45d7-479f-8c37 | PP page edges, 4af9d678b9 |
+| ex31-tf12-1 | j-322228be-d18a-47e6-a8f5 | TP refill, fff52122f9 |
+| ex31-tg12-1 | j-ac57ceda-8f0c-4f26-b71d | TP whole-page combination, effea61100 |
+
+Four chips each for TE, TF, TG. Counted 48, 52, 56 chips before each respective submission. Require identical outputs and KV plus verified receipts before any reverse check. Separate micro results from the serving curve.
