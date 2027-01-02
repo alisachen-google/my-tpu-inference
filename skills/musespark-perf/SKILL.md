@@ -13,6 +13,12 @@ Keep Muse Spark-specific deployment and benchmark recipes in `sgl-project/sglang
 
 Do not create or distribute standalone patches. Do not inject replacement code, modules, wheels or edits into a benchmark image. CDK may configure and launch a pinned image through documented interfaces. Record the actual image digest, upstream revision, approved exceptions if any, published recipe coverage and evaluation evidence. A passing harness flag alone does not establish submission readiness. Keep diagnostic runs separate from formal results and leave unverified options disabled.
 
+## Choosing the PP8 code to review
+
+Use the owner's 2027-01-02 curve rule for PR selection. Refresh the PP8 P/D sheet, keep scored full runs and group them by unrounded P90 interactivity in 50 token/s intervals, including the lower endpoint and excluding the upper. Within each interval keep the best one or two measured jobs by total tokens per effective chip. Leave empty intervals empty. Preserve job IDs, cluster, P/D roles, exact code trees, launch settings and actual paths. Use the [Jan 2 snapshot and ranking check](https://github.com/alisachen-google/my-tpu-inference/pull/2) as an example. Recompute when the curve changes.
+
+Prioritize changes used by the selected jobs with independent serving evidence. List required dependencies and combined effects separately. Exclude unused paths, disabled switches and redundant variants from the performance list. A commit in the build alone does not show that a feature ran. Keep historical measurements with the PR, including counterexamples. Use same-cluster matched runs for attribution.
+
 ## Mandatory placement for Muse P/D experiments
 
 Owner instruction, 2027-01-02. Run the complete experiment on **one cluster**. Use the same CDK cluster for every P, every D and the control and candidate jobs being compared. Keep the physical placement local too. On Exos a common CDK cluster name alone can hide a cross-region KV transfer.
