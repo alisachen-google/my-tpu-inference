@@ -6,6 +6,8 @@
 
 [SP+EP 的历史收益和 15 个高吞吐点](SPEP_PR_DECISIONS_JAN02_ZH.md)单独记录。下表和 226 个 PR 的分级只回答 PP8 的复现需求。例如 #3116 与 SP+EP 的每个入选点有关，在 PP8 的清单里仍然排除。
 
+[入选点的批次分布、同步写出和验证顺序](PP8_SHAPE_MIX_JAN02_ZH.md)
+
 ## 哪些点决定取舍
 
 在看板的 `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` 数据源里，按原始 P90 速度划分左闭右开的 50 token/s 区间。每档按每有效芯片总吞吐降序取前两名，总量相同先取 P90 较高者，再按作业 ID 排序。按看板同一 TPU7x 单价计算，每美元吞吐的排序相同。只比较 PP8 P/D，不混入 AGG、SP+EP、静态回放或短测。
