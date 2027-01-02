@@ -6,7 +6,7 @@
 
 [SP+EP 的历史收益和 15 个高吞吐点](SPEP_PR_DECISIONS_JAN02_ZH.md)单独记录。下表和 226 个 PR 的分级只回答 PP8 的复现需求。例如 #3116 与 SP+EP 的每个入选点有关，在 PP8 的清单里仍然排除。
 
-[入选点的批次分布、同步写出和验证顺序](PP8_SHAPE_MIX_JAN02_ZH.md)
+[入选点的批次分布、同步写出和验证顺序](PP8_SHAPE_MIX_JAN02_ZH.md)　·　[候选镜像与验证](PP8_IMAGES_JAN02_ZH.md)
 
 ## 哪些点决定取舍
 

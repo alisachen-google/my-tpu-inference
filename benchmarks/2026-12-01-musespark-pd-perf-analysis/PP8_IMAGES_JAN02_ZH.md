@@ -1,0 +1,31 @@
+# PP8 提交候选镜像与验证记录
+
+2027-01-02 UTC · [PP8 入选代码](PP8_PR_DECISIONS_JAN02_ZH.md) · [SP+EP 入选代码](SPEP_PR_DECISIONS_JAN02_ZH.md) · [配方验证记录](https://github.com/sgl-project/sglang-torchtpu/pull/3281#issuecomment-8303111825)
+
+**当前结论**　工作镜像和独立 MiniLB 镜像均已构建。修正后的配方通过镜像内命令测试。要确认正式提交资格，还要跑真实接受、输出正确性和同集群 AgentX 服务对照。这里不增加任何端到端曲线点。
+
+## 如何选择
+
+- `7d625e9483` 用来复现已计分的 PP8 组合，包含 [#63](https://github.com/alisachen-google/sglang-torchtpu/pull/63) 与 [#17](https://github.com/alisachen-google/sglang-torchtpu/pull/17)。这里从源码新构建，历史测量只属于原作业。
+- [#3020](https://github.com/sgl-project/sglang-torchtpu/pull/3020) 的 `56a65c7891` 用作新基线和单机注意力诊断。没有把该分支的全部改动归给一个 PR。
+- [#3281](https://github.com/sgl-project/sglang-torchtpu/pull/3281) 的 `06c3e35d92` 是 Muse 专有配方。默认 FCFS。启用调优模式需要单独核验 [#3156](https://github.com/sgl-project/sglang-torchtpu/pull/3156) 和 [#3280](https://github.com/sgl-project/sglang-torchtpu/pull/3280)，以及网关支持。BF16 draft 权重保持原样，尚无 FP8 精度结论。
+
+## 镜像清单
+
+使用源码树内的 `docker/tpu-base.Dockerfile`、`docker/tpu.Dockerfile` 和 `docker/gateway.Dockerfile`。按摘要固定镜像，运行时不替换源码。基础环境使用 torch_tpu 0.3.0、torch 2.13、libtpu 0.0.50 和 JAX 0.11.2。
+
+| 用途与源码版本 | 构建 ID | 镜像 SHA-256 |
+|---|---|---|
+| TPU 基础 `7d625e948363` | `b2149626-ca54-4eb1-bffe-ccb5e489ebfa` | `9aa78bb1688ad5be686338fce2d30352f613282644b5041cae2c90dab6cc230d` |
+| 历史组合 `7d625e948363` | `144752dc-12a6-4669-9163-27aae55bd7fa` | `9843896fbedd64beac02d8e37c3f11507a48f06f9ceeae5aa34711cbcbd1e00a` |
+| 分支基线 `56a65c7891de` | `212114c7-9af4-4504-af83-04bfedffef62` | `ee95453cba28933cd1b0ff5ddd57bded1c5d94d3e7ffa0d71ad7ccbd37492ecc` |
+| 初版配方，停用 `2a5702cc22f2` | `b78ce9cf-8bd0-4545-b4f3-f843a11cf944` | `9b20445bb7f2a65058a07425f64feef62852e5ac3ba75e427f64662bf7f75d16` |
+| 修正后配方 `06c3e35d92f8` | `4de2624a-8c4a-42c2-a89d-c9961f671049` | `788b4a07d69b0d2e052d074d4d9bcd13a726fa149e590178bdf93b8d293d3b5b` |
+| 独立网关 `2a5702cc22f2` | `97377e40-ec24-4173-94e4-104c9a5beb34` | `3fb8cc69b8fa58118363a1e4f41b71ae9f430dced8b55e62ff4cf960d16d52d2` |
+
+## 通过和失败的检查
+
+1. 初测 `245c8f5c-4508-4666-ab66-2f750bc5d0c5` 允许独立步骤失败。外层状态为成功，逐步核对发现初版配方有 8 个子用例失败。测试记录器指定了镜像内不存在的 `/usr/bin/python3`。另两份工作镜像的服务器帮助命令通过，基线注意力测试入口也通过。
+2. 改用当前 Python 解释器并补充网关示例测试。复测 `46bb89f1-3dda-47c4-bfb6-c534d5e77ece` 在新镜像里通过全部 6 项测试、服务器和注意力入口检查。仍可复现自带 PyPI 路由包缺少会话策略参数。
+3. 单独构建源码内网关，其源码及 Dockerfile 在两版配方之间无变化。镜像 `--help` 明确列出 `--mini-lb-policy {random,session_affinity}`。上线前仍需做实际会话固定和端到端路由验证。
+4. 分支基线的 CPU 注意力测试有 1,079 项通过、2 项失败。BKV 2048 和 4096 的分片大小预期与代码不一致。保留失败记录，TPU 首轮只比较 1024 和 1536。不能据此确认模型精度。

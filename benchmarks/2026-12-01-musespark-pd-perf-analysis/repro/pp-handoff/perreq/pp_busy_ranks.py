@@ -86,7 +86,9 @@ def archive(path, suffix):
     packed = Path(str(path) + suffix)
     if not packed.is_file():
         raise FileNotFoundError(path)
-    with subprocess.Popen(["zstd", "-dc", "--", str(packed)], stdout=subprocess.PIPE) as proc:
+    with subprocess.Popen(
+        ["zstd", "-dc", "--", str(packed.resolve(strict=True))], stdout=subprocess.PIPE
+    ) as proc:
         try:
             yield proc.stdout
         finally:
@@ -131,6 +133,18 @@ def replica(field):
 
 def resolve_process(process, num_prefill, indexed):
     fields = process.split("/")
+    if indexed and len(fields) < 2:
+        raise ValueError("Missing indexed pod name")
+    if indexed == "paired":
+        # Two Job replicas, each with two completions. The launcher uses
+        # GIDX = replica * 2 + completion. The fourth host stays idle.
+        m = re.search(r"-sglang-server-([01])-([01])-[a-z0-9]+$", fields[1])
+        if not m or num_prefill != 1 or not fields[0].endswith("-sglang-server-" + m[1]):
+            raise ValueError("Expected the paired 1P2D recipe")
+        pos = 2 * int(m[1]) + int(m[2])
+        if pos == 3:
+            raise ValueError("Unexpected trace from the idle fourth host")
+        return ("P0", "D0", "D1")[pos]
     if indexed:
         # The historical four-host recipe orders the three active servers
         # as P, D, D within one Job. The spare host cannot be a server.
@@ -234,7 +248,8 @@ def series(x, off, nb):
 def queue(n, lo, hi, index=0):
     sample = defaultdict(list)
     path = Path("stall", n + ".prefill" + (str(index) if index else "") + ".gz")
-    with archive(path, ".__stall49.zst") as raw, io.TextIOWrapper(raw, errors="replace") as f:
+    suffix = ".__stall168.zst" if Path(str(path) + ".__stall168.zst").is_file() else ".__stall49.zst"
+    with archive(path, suffix) as raw, io.TextIOWrapper(raw, errors="replace") as f:
         for line in f:
             if "Prefill batch" not in line or (
                 " PP0 " not in line[:48] and " TP0 " not in line[:48]
@@ -258,7 +273,7 @@ def queue(n, lo, hi, index=0):
     return result
 
 
-def show(n, out, num_prefill=1, indexed=False):
+def show(n, out, num_prefill=1, indexed=False, timeline=False):
     lo, hi = edges(n)
     dur = (hi - lo) / 1e6
     data, ops = parse(n, lo, hi, num_prefill, indexed)
@@ -311,6 +326,16 @@ def show(n, out, num_prefill=1, indexed=False):
     assert pns and pns == list(range(len(pns)))
     queues = np.array([queue(n, lo // 1000000, hi // 1000000, i) for i in pns])
     combined = np.where(np.min(queues, axis=0) < 0, -1, queues.sum(axis=0))
+    if timeline:
+        # The time series is for local joins with private scheduler logs.
+        # Drop both boundary bins. No request or process identifiers are saved.
+        vals = {role + "_" + k: np.mean(v, axis=0)[1:-1] for (role, k), v in S.items()}
+        np.savez_compressed(
+            out / (n + ".seconds.npz"),
+            utc=np.arange(lo // 1000000 + 1, hi // 1000000),
+            queue=combined[1:-1],
+            **vals,
+        )
     fields = "forward busy target draft helper mul other empty overlap".split()
     qrows = []
     for role in sorted(set(r["role"] for r in rows)):
@@ -348,7 +373,11 @@ if __name__ == "__main__":
     arg.add_argument("out", type=Path)
     arg.add_argument("runs", nargs="+")
     arg.add_argument("--num-prefill", type=int, default=1)
-    arg.add_argument("--indexed-1p2d", action="store_true")
+    arg.add_argument("--timeline", action="store_true")
+    group = arg.add_mutually_exclusive_group()
+    group.add_argument("--indexed-1p2d", action="store_true")
+    group.add_argument("--paired-1p2d", action="store_true")
     a = arg.parse_args()
     for n in a.runs:
-        show(n, a.out, a.num_prefill, a.indexed_1p2d)
+        layout = "paired" if a.paired_1p2d else a.indexed_1p2d
+        show(n, a.out, a.num_prefill, layout, a.timeline)
