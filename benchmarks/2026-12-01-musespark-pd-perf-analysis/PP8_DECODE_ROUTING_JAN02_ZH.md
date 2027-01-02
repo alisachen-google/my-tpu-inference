@@ -61,3 +61,24 @@
 [策略回放](PP8_DECODE_REPLAY_JAN02.csv)。沿用[原路由反馈方法](PP8_ROUTE_FEEDBACK_JAN01_ZH.md)，先用关闭状态复现原始选择。再用新分支的真实选路代码，重算工作集、迁移冷却、未确认派发和已改派的活跃驻留量。固定历史服务时间和 TP0 采样。模拟 500 ms 轮询，两个相位下分别有 89、97 次新会话选择了更高分的 D。后续迁移从原来的 994 次变为 1,328、1,270 次。每场取累计生成流秒较多的一侧，再对 8 场求和，分别变化 +0.53%、−0.42%。首选变化引起后续连锁变化，缺少队列和真实 KV 反馈，回放不能证明收益。实机对照要检查实际触发率、迁移、P 重算和两台 D 的出词流，最终看每芯片输出、总量和 P90。
 
 [分流统计程序](repro/pp-handoff/perreq/pp_decode_gap.py)　·　[新策略回放程序](repro/pp-handoff/perreq/pp_new_pin_gap.py)　·　[完整作业及后续预登记](MAIN_PORT.md)。使用私有日志目录和已对齐的离线表，所有公开输出仅含聚合值。
+
+## 为什么分配更多请求的 D0 在积压秒反而更空
+
+用上述 CC76 短测的 91 个服务日志分卷核验 [D 与 P 的时间线](PP8_DECODE_CLOCKS_JAN02.csv)。按对象版本和 MD5 核对压缩后的 386,379,752 字节。先用会话键和客户端时间窗唯一匹配路由，再按房间关联 P、D 的首个事件并核对长度与 worker。全场严格单调时间链 2,967 / 2,971，缺标记 2 条，时钟逆序 2 条。放宽 10 ms 后有 2,969 条。下表只看**路由决定发生在 P 队列至少 5 条时**的 536 条，全部通过严格核对。
+
+| 从上一个事件到下一个事件 | D0 组均值 / P90 秒 | D1 组均值 / P90 秒 |
+|---|---:|---:|
+| 决定分流 → D 报告可供前缀 | 2.71 / 5.38 | 1.92 / 6.02 |
+| D 报告 → P 握手 | 1.45 / 2.76 | 1.52 / 2.66 |
+| P 握手 → P 首个缓存检查点 | 9.60 / 22.11 | 7.43 / 7.67 |
+| P 首个检查点 → 客户端首 token | 1.42 / 6.45 | 2.72 / 9.31 |
+| 从客户端发起的总 TTFT | 15.18 / 40.62 | 13.60 / 27.81 |
+
+D0 和 D1 共享同一台 P。表里的 D 编号只标明请求的去向。[D 的 store_offer](https://github.com/alisachen-google/sglang-torchtpu/blob/fa35cc207491fb2b12719487badf0e6d38aababd/sglang_tpu/disaggregation/decode_dram_offload/decode_stage_branches.py#L780-L795) 也会报告无可用页的原因。[P 的 bootstrap](https://github.com/alisachen-google/sglang-torchtpu/blob/fa35cc207491fb2b12719487badf0e6d38aababd/sglang_tpu/disaggregation/decode_dram_offload/prefill_dram_victim_pusher.py#L135) 到 [admit](https://github.com/alisachen-google/sglang-torchtpu/blob/fa35cc207491fb2b12719487badf0e6d38aababd/sglang_tpu/disaggregation/decode_dram_offload/dram_offload_hooks.py#L783-L811) 截止于第一次缓存检查点，可能包含排队、回载和已执行的前向。余下区间仍可含后续分块、KV 交接和 D 等待。这些主机事件无法单独计出 DMA 时长。请求可并发，累计请求秒可能超过墙钟。各段 P90 也不能相加。
+
+- 以 15 秒拆分 P 这一段来观察长尾。D0 组 38 / 275 条超过 15 秒，共 1,760.35 请求秒。D1 组 22 / 261 条，共 1,071.53 请求秒。各自剩余请求均值为 3.72 和 3.63 秒。D0 组的长尾请求平均需要新算约 25.8k token，其余只有 2.9k。整个积压派发组 D0 新算 1.68M，D1 新算 1.84M，总量无法反映尖峰的时序。
+- [LPF](https://github.com/alisachen-google/sglang-torchtpu/blob/fa35cc207491fb2b12719487badf0e6d38aababd/python/sglang/srt/managers/schedule_policy.py#L226-L259) 按到达序号乘以让步系数再减去完整输入长度排序。D 预分配与收齐 KV 后的入场也用此规则。输入长度相近的请求，未缓存工作仍可相差很大。
+- [一对一配对敏感性](PP8_DECODE_SIBLINGS_JAN02.csv) 只匹配相同 P，优先获得最多配对，再最小化标度化距离。路由时间差不超过 5 秒、输入相差不超过 32,768 token 的 148 对，D0 减 D1 的 P 段平均差 +1.69 秒，中位差 +41 ms。额外限制新算差不超过 2,048 token，重新配成 113 对，平均差 +0.50 秒，中位差 +9 ms，整段 TTFT 平均差 +0.59 秒，中位差 −82 ms。不同条件选出的样本不同，且新算量在选路后才能观测，这个变化不能用来归因或预测收益。
+- 换成首 token 落在积压秒的 267 / 281 条，两边平均 TTFT 为 13.16 / 14.85 秒。全场严格关联样本为 9.27 / 11.74 秒。三个口径都要保留。调整新会话放置时要同时检查拿到 KV 前的延迟与拿到 KV 后的供给，固定上调 D0 的权重可能把堵点转给 D1。
+
+[五个间隔的生成程序](repro/pp-handoff/perreq/pp_decode_clocks.py)　·　[配对方法](repro/pp-handoff/perreq/pp_sibling_delays.py)。输入的房间日志需要按成功尝试的角色编号补充 `ordinal`。关闭容差是主口径。

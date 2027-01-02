@@ -23592,3 +23592,7 @@ The five short pilots have been collected and released. Preserved client rows, a
 
 * [PP8 two-D split and first-pin sensitivity](PP8_DECODE_ROUTING_JAN02_ZH.md). For ex02-pe12x-1, 230.42 of 868.55 vacant client stream-seconds coincide with the peer nearly full and holding runnable work during P queue >=5. This is temporal overlap, not a recoverable budget. The direction changes in other runs. Look for a gain in completed output or P90 at comparable total throughput.
 * The 261 history candidates drop to 219 with an empty preallocation queue proxy. Two 500ms poll scenarios for #192 using the integrated code produce 89 and 97 direct higher-score choices, with opposite signs on heavier-worker generation seconds after changing subsequent decisions. Keep behind the flag. Evaluate only after actual controls and cache checks. Source and job checks for both pairs are recorded above.
+
+### Jan 2 UTC • Client, D and P clocks for the two-way split
+
+* All 536 arrivals routed with P queue at least five have ordered host markers on ex02-pe12x-1. Among the 275 and 261 requests, 38 and 22 spent over 15s from P bootstrap through first cache checkpoint. Remaining means are 3.72s and 3.63s. [Full timing and matched sensitivity](PP8_DECODE_ROUTING_JAN02_ZH.md). No isolated DMA attribution. The tail changes with cohort selection. Keep whole-run throughput, P90 and accuracy as the decision metrics.
