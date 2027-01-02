@@ -11,6 +11,8 @@ reviewers already covered so nothing is repeated.
 
 [Report in Chinese](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_OPTIMIZATION_JAN02_ZH.md) · [PR evidence and main compatibility](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_PRODUCTION_JAN02_ZH.md) · [Kernel, KV and engine measurements](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_KERNEL_ENGINE_JAN02_ZH.md)
 
+[PP8 pipeline bubbles, KV and stage balance](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_BUBBLES_JAN02_ZH.md) · [West8 SP+EP comparison](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_WEST92_JAN02_ZH.md) · [routing pilot](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_SPILL_JAN02_ZH.md) · [real-model accuracy](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_ACCURACY_JAN02_ZH.md)
+
 [Jan 2 priorities, external designs and test status](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_PRIORITIES_JAN02_ZH.md) · [Four simultaneous hours and the routing analysis](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_CC76_JAN02_ZH.md)
 
 The report traces PP8 and SP+EP changes from the original bottlenecks to 82 hour-long AgentX runs.

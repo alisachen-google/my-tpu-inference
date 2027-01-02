@@ -10,7 +10,10 @@ import re
 from pp_pilot_windows import events
 
 
-def measure(root, name):
+def measure(root, name, prefill_index=0, num_decode=2):
+    """Measure one P replica. Client totals refer to the whole run."""
+    assert num_decode > 0 and prefill_index >= 0
+    suffix = str(prefill_index) if prefill_index else ""
     z = events(root / "perreq" / (name + ".jsonl"))
     start = min(row[0] for row in z)
     end = max(row[1] for row in z)
@@ -19,8 +22,9 @@ def measure(root, name):
     # Exclude partial wall seconds. Keep clock coverage explicit.
     wall = right - left - 1
     calls = new = hits = hbm = host = hot = small = 0
+    large_calls = large_tokens = 0
     capacity = None
-    with gzip.open(root / "stall" / (name + ".prefill.gz"), "rb") as f:
+    with gzip.open(root / "stall" / (name + ".prefill" + suffix + ".gz"), "rb") as f:
         for line in f:
             if b" PP0 " not in line[:48] and b" TP0 " not in line[:48]:
                 continue
@@ -37,6 +41,9 @@ def measure(root, name):
             tokens = int(values[b"new-token"])
             calls += 1
             new += tokens
+            if tokens >= 4096:
+                large_calls += 1
+                large_tokens += tokens
             small += int(tokens < 1024)
             hot += int(int(values[b"queue-req"]) >= 5)
             hits += int(values[b"cached-token"])
@@ -55,9 +62,10 @@ def measure(root, name):
                 P_new_per_s=new/wall, P_host_per_s=host/wall,
                 P_new_per_call=new/calls, P_queue5_calls=hot, P_below1024_calls=small,
                 P_uncached_fraction=new/(new+hits), after_first_s=after_first,
-                client_streams_per_D=after_first/(sec*2),
+                client_streams_per_D=after_first/(sec*num_decode),
                 post_first_rate=generated/after_first, first_tokens=out-generated,
                 covered_input_per_output=prompt/out)
+    data.update(P_large_calls=large_calls, P_large_tokens=large_tokens)
     return {k: round(v, 8) if isinstance(v, float) else v for k, v in data.items()}
 
 

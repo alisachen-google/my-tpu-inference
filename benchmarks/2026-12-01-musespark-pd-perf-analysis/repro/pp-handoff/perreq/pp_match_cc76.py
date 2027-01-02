@@ -26,7 +26,7 @@ def read(path):
     return data
 
 
-def evaluate(runs, names, horizon, rows):
+def evaluate(runs, names, horizon, rows, chips=None):
     a, b = [runs[n] for n in names]
     times = [min(z[0] for z in r.values()) for r in (a, b)]
     lo = max(times)
@@ -48,7 +48,7 @@ def evaluate(runs, names, horizon, rows):
             ("equal_lengths", [q[k] for k in matched], None),
         ):
             assert seq
-            val = stats(seq, sec or 1, 12)
+            val = stats(seq, sec or 1, 12 if chips is None else chips[name])
             if sec is None:
                 # Isolate interactivity on a fixed set. No shared service denominator.
                 del val["total"], val["output"]

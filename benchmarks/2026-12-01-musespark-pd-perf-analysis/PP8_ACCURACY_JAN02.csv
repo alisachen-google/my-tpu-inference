@@ -1,0 +1,6 @@
+name,job,workload,sha
+ex02-za19-1,j-31b38307-f9e7-4210-83e0,SPEED-Bench / GSM8K,fa35cc2074
+ex02-zb19-1,j-98dad5e1-912d-4717-9074,SPEED-Bench / GSM8K,4af9d678b9
+ex02-zc19-1,j-d71e5b81-a6fa-4e3d-924a,Long,fa35cc2074
+ex02-zd19-1,j-9b41b474-5b05-470e-b9ed,Long,4af9d678b9
+ex02-ze19-1,j-53826c43-7c74-45de-a200,Long,fa35cc2074

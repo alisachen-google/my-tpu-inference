@@ -8,12 +8,15 @@ mutually exclusive. Timing of commands in flight at the host is separate.
 """
 
 import argparse
+from contextlib import contextmanager
+import subprocess
 from array import array
 from collections import defaultdict, Counter
 from pathlib import Path
 import csv
 import datetime as dt
 import gzip
+import io
 import json
 import re
 import statistics as st
@@ -73,9 +76,28 @@ ORDER = (
 )
 
 
+@contextmanager
+def archive(path, suffix):
+    """Read original or losslessly recompressed raw event bytes."""
+    if path.exists():
+        with (gzip.open(path, "rb") if path.suffix == ".gz" else path.open("rb")) as src:
+            yield src
+        return
+    packed = Path(str(path) + suffix)
+    if not packed.is_file():
+        raise FileNotFoundError(path)
+    with subprocess.Popen(["zstd", "-dc", "--", str(packed)], stdout=subprocess.PIPE) as proc:
+        try:
+            yield proc.stdout
+        finally:
+            proc.stdout.close()
+        if proc.wait():
+            raise ValueError(f"Incomplete archive {packed}")
+
+
 def edges(n):
     raw = []
-    with Path("perreq", n + ".jsonl").open("rb") as f:
+    with archive(Path("perreq", n + ".jsonl"), ".__cold135.zst") as f:
         for line in f:
             m = orjson.loads(line)["metadata"]
             if m["benchmark_phase"] == "profiling" and not m["was_cancelled"]:
@@ -98,22 +120,46 @@ def bucket(k):
     return "other_forward"
 
 
-def parse(n, lo, hi):
+def replica(field):
+    # In indexed jobs the ordinal is the job index. With a replicated
+    # job per role the ordinal is instead part of the role name.
+    match = re.search(r"(?:^|-)(decode|prefill)(\d*)-(\d+)$", field)
+    if not match or (match[2] and int(match[3])):
+        raise ValueError(f"Unexpected server role {field!r}")
+    return ("P" if match[1] == "prefill" else "D") + str(int(match[2] or match[3]))
+
+
+def resolve_process(process, num_prefill, indexed):
+    fields = process.split("/")
+    if indexed:
+        # The historical four-host recipe orders the three active servers
+        # as P, D, D within one Job. The spare host cannot be a server.
+        m = re.search(r"-sglang-server-0-([0-2])-[a-z0-9]+$", fields[1])
+        if not m or num_prefill != 1:
+            raise ValueError("Expected the indexed 1P2D recipe")
+        return ("P0", "D0", "D1")[int(m[1])]
+    worker = re.search(r"-worker-(\d+)$", fields[0])
+    if worker:
+        ix = int(worker[1]) + 1
+        if num_prefill <= 1:
+            raise ValueError("Specify the prefill count for indexed workers")
+        return f"P{ix}" if ix < num_prefill else f"D{ix-num_prefill}"
+    return replica(fields[0])
+
+
+def parse(n, lo, hi, num_prefill=1, indexed=False):
     tracks = {}
     sources = {}
     owners = {}
     intervals = defaultdict(lambda: defaultdict(lambda: array("q")))
     ops = Counter()
     labels = {}
-    with gzip.open(Path("stall", n + ".trace.json.gz"), "rb") as f:
+    with archive(Path("stall", n + ".trace.json.gz"), ".__stall49.zst") as f:
         for block in pieces(f):
             for x in block:
                 if x.get("ph") == "M":
                     if x["name"] == "process_name" and (str(x["pid"]).startswith("sglang-server") or str(x["pid"]).endswith("/sglang-server")):
-                        field = x["args"]["name"].split("/")[0]
-                        g = re.search(r"(decode|prefill)-(\d+)$", field)
-                        assert g
-                        sources[x["pid"]] = ("P" if g[1] == "prefill" else "D") + g[2]
+                        sources[x["pid"]] = resolve_process(x["args"]["name"], num_prefill, indexed)
                     elif x["name"] == "thread_name" and x["args"]["name"].startswith(
                         "tpu-execution:"
                     ):
@@ -147,6 +193,10 @@ def parse(n, lo, hi):
         assert key not in owners and tid in intervals
         owners[key] = intervals[tid]
     assert all((r, i) in owners for r in sources.values() for i in range(8))
+    expected = {f"P{i}" for i in range(num_prefill)}
+    assert {r for r in sources.values() if r.startswith("P")} == expected
+    if indexed:
+        assert set(sources.values()) == {"P0", "D0", "D1"}
     return owners, ops
 
 
@@ -181,9 +231,10 @@ def series(x, off, nb):
     return y
 
 
-def queue(n, lo, hi):
+def queue(n, lo, hi, index=0):
     sample = defaultdict(list)
-    with gzip.open(Path("stall", n + ".prefill.gz"), "rt", errors="replace") as f:
+    path = Path("stall", n + ".prefill" + (str(index) if index else "") + ".gz")
+    with archive(path, ".__stall49.zst") as raw, io.TextIOWrapper(raw, errors="replace") as f:
         for line in f:
             if "Prefill batch" not in line or (
                 " PP0 " not in line[:48] and " TP0 " not in line[:48]
@@ -207,10 +258,10 @@ def queue(n, lo, hi):
     return result
 
 
-def show(n, out):
+def show(n, out, num_prefill=1, indexed=False):
     lo, hi = edges(n)
     dur = (hi - lo) / 1e6
-    data, ops = parse(n, lo, hi)
+    data, ops = parse(n, lo, hi, num_prefill, indexed)
     off = lo % 1000000
     nb = hi // 1000000 - lo // 1000000 + 1
     rows = []
@@ -254,7 +305,12 @@ def show(n, out):
         rows.append(row)
         S[role, "forward"].append(series(fw, off, nb))
         S[role, "busy"].append(series(allx, off, nb))
-    periods = queue(n, lo // 1000000, hi // 1000000)
+    # With multiple P replicas, the queue for a D rank has no unique
+    # owner. For D only, group by the sum when all P queues are known.
+    pns = sorted({int(r["role"][1:]) for r in rows if r["role"][0] == "P"})
+    assert pns and pns == list(range(len(pns)))
+    queues = np.array([queue(n, lo // 1000000, hi // 1000000, i) for i in pns])
+    combined = np.where(np.min(queues, axis=0) < 0, -1, queues.sum(axis=0))
     fields = "forward busy target draft helper mul other empty overlap".split()
     qrows = []
     for role in sorted(set(r["role"] for r in rows)):
@@ -267,6 +323,7 @@ def show(n, out):
             *(f"{k}={st.mean(t[k] for t in r) * 100 / dur:.3f}" for k in fields),
             flush=True,
         )
+        periods = queues[int(role[1:])] if role.startswith("P") else combined
         for tag, mask in [
             ("0-4", (periods >= 0) & (periods < 5)),
             ("5+", periods >= 5),
@@ -290,6 +347,8 @@ if __name__ == "__main__":
     arg = argparse.ArgumentParser(description=__doc__)
     arg.add_argument("out", type=Path)
     arg.add_argument("runs", nargs="+")
+    arg.add_argument("--num-prefill", type=int, default=1)
+    arg.add_argument("--indexed-1p2d", action="store_true")
     a = arg.parse_args()
     for n in a.runs:
-        show(n, a.out)
+        show(n, a.out, a.num_prefill, a.indexed_1p2d)
