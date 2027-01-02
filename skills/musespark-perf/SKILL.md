@@ -5,6 +5,12 @@ description: Performance tuning of Muse Spark P/D serving on TPU7x (PP8 prefill,
 
 # Muse Spark P/D perf tuning on TPU7x
 
+## AgentX and InferenceX submission workflow
+
+Owner instruction, 2027-01-02. Use the **alisachen-google** GitHub account. Put every serving, routing, recipe, documentation and validation change intended for AgentX or InferenceX submission in a reviewable **draft pull request** against its owning repository. Link matching open upstream PRs as dependencies. Keep the change, tests, measured impact and limitations together. Never merge or mark ready without an owner request.
+
+Do not create or distribute standalone patches. Do not inject replacement code, modules, wheels or edits into a benchmark image. CDK may configure and launch a pinned image through documented interfaces. Record the actual image digest, upstream revision, approved exceptions if any, published recipe coverage and evaluation evidence. A passing harness flag alone does not establish submission readiness. Keep diagnostic runs separate from formal results and leave unverified options disabled.
+
 ## Mandatory placement for Muse P/D experiments
 
 Owner instruction, 2027-01-02. Run the complete experiment on **one cluster**. Use the same CDK cluster for every P, every D and the control and candidate jobs being compared. Keep the physical placement local too. On Exos a common CDK cluster name alone can hide a cross-region KV transfer.
