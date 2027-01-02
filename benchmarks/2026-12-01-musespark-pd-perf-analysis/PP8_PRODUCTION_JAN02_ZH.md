@@ -1,5 +1,7 @@
 # PP8 P/D 上线评审清单与单点收益
 
+**2027-01-02 选点更新**　[每 50 档保留吞吐前两名的代码清单](PP8_PR_DECISIONS_JAN02_ZH.md) · [12 个作业的配置](PP8_CURVE_STACKS_JAN02.csv)。本文保留其他单点与旧评审记录。当前是否纳入以新清单为准。
+
 **1 月 2 日补充**　[四个 CC76 整小时与长前缀路由](PP8_CC76_JAN02_ZH.md)　·　[对照、外部经验与实验顺序](PP8_PRIORITIES_JAN02_ZH.md)。四组作为独立附表。PP 的 1/16 实测 32,137 @335.03，较同时 SP+EP 总量 +14.39%、输出 +19.61%、P90 −4.38%。
 
 2027-01-02 UTC　·　[优化复盘](PP8_OPTIMIZATION_JAN02_ZH.md)　·　[设备拆解与实测](PP8_KERNEL_ENGINE_JAN02_ZH.md)　·　[82 条长跑](PP8_HOURS_JAN02.csv)　·　[每条代码树](PP8_TREES_JAN02.csv)

@@ -1,5 +1,7 @@
 # PP8 draft experiments
 
+2027-01-02 · [Selected PP8 stacks by P90 interval](PP8_PR_DECISIONS_JAN02_ZH.md) · [Current decisions for 226 drafts](PP8_PR_DECISIONS_JAN02.csv). The historical observations below include experiments outside the selected set.
+
 The table links to the measured impact or validation status in each managed draft. The PR body includes the test setup and caveats. A comment can describe an early gate such as CPU behavior, an inactive treatment or an inconclusive pilot. See [static results](PP8_STATIC_RESULTS.md) and [end-to-end diagnostic comparisons](PP8_AGG_DEC29.md) for interpretation.
 
 Checked the head revision, draft state, ownership and comment links on Dec 29 at 15:35 UTC through #48, then #48–51 at 17:34 UTC. The first three drafts are upstream. The remaining drafts are on the fork.
