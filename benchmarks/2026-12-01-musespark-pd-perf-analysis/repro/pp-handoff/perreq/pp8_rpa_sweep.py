@@ -1,6 +1,6 @@
 """Extract aggregate TPU timings from archived single-host diagnostic stdout.
 
-Use --reference for the corrected benchmark. The original benchmark exited
+Use --mode reference for the corrected benchmark. The original benchmark exited
 successfully even when the SPTP kernel failed. Keep this particular error
 as a missing value in historical data. Reject it on a corrected build.
 """

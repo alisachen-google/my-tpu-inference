@@ -84,3 +84,5 @@
 python3 "$scripts/pp_busy_ranks.py" "$out" --paired-1p2d --timeline f29-pp66-4 f29-pp66-3
 python3 "$scripts/pp8_wait_profile.py" "$out" "$out/PP8_CC66_WAIT_JAN02.csv" f29-pp66-4 f29-pp66-3
 ```
+
+[同机单组注意力和八组调用结果](PP8_RPA_JAN02_ZH.md)已回填。1,536 静态展开退化，循环候选的整组收益待测。
