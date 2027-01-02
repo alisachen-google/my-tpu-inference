@@ -137,6 +137,14 @@ was evicted once on the default cluster before that request was added. Not seen 
 | Node pools | named pools, spot and non-spot | slices cut from 64-chip cubes by a slice controller; no spot label |
 | Topologies with nodes | `2x2x1` single hosts | `2x2x1`, `2x2x2`, `2x2x4`, `2x4x4`, `4x4x4`, `4x4x8`, `8x8x16` |
 
+### GSC PHX dynamic sub-slices, verified 2027-01-02
+
+Use the current booking ledger for both pools first. A live LocalQueue can appear before the TPU quota. Check the reservation ClusterQueue's actual `tpu7x-flavor-v2` nominal quota, reservations, pending work and conditions. A successful personal ADC check does not validate a Pod's workload identity. In r-a86db the CPU probe could not list the model bucket. Keep credential files out of jobs.
+
+For a one-host kernel test on a normal booking, use `multislice-queue`, explicit parallelism and completions of one, four TPU chips, and a name of at most 20 characters. Put `cloud.google.com/gke-tpu-slice-topology: 2x2x1` on the JobSet and the pod template. Select the TPU7x accelerator and require healthy partitions. Let the controller configure the slice. Filtering for an already configured `gke-tpu-topology` skips healthy unconfigured partitions. See [GKE dynamic slicing with Kueue](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/use-gke-dynamic-slicing).
+
+Reconstruct reservations before counting a host as free. On Kueue v1beta2 inspect `status.admission.podSetAssignments[].topologyAssignment.slices` for every unfinished workload, including reservations awaiting admission. For a hostname level, decode `valuesPerLevel` as either a universal value or individual prefix, roots and suffix. Check domain counts, TPU requests, pod occupancy, taints, CPU and memory, and the physical partition. Do not treat a missing legacy `domains` array as an empty assignment. After admission verify actual UIDs, assignment, zone, physical block, slice health and absence of reclaim events again before timing. Check that a released JobSet, its Jobs, Pods and Workload are gone before a replacement attempt.
+
 ## 5. After the job: results and logs
 
 Two things a job gets for free on the default cluster are missing on gsc.
