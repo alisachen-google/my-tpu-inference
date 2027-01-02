@@ -8,6 +8,18 @@
 
 [入选点的批次分布、同步写出和验证顺序](PP8_SHAPE_MIX_JAN02_ZH.md)　·　[候选镜像与验证](PP8_IMAGES_JAN02_ZH.md)
 
+## 13:25 UTC 再核对的 11 个草稿
+
+[当前头提交、目标分支和各 PR 的实测评论](PP8_REVISION_CHECK_JAN02.csv)。复核了原清单内的 8 个 PR，另列之后的 #194、#3282 和 #3283。原来 226 行的快照和 12 个入选点保持不变。当前分支头不等于历史实际运行代码。0 个入选点表示这批点的复现不依赖该改动，不能证明在其他配置上没有价值。
+
+| 用途 | 现在的取舍 | 可归因的证据 |
+|---|---|---|
+| 性能候选 | 先看 [#63](https://github.com/alisachen-google/sglang-torchtpu/pull/63) 和 [#17](https://github.com/alisachen-google/sglang-torchtpu/pull/17) | 分别有交互速度和吞吐改善的单项对照，反例与适用条件见下文 |
+| 服务依赖和实验 | [#32](https://github.com/alisachen-google/sglang-torchtpu/pull/32) 保留作对照。下一组只切换到 [#45](https://github.com/alisachen-google/sglang-torchtpu/pull/45)。[分段估算迁移成本的 #194](https://github.com/alisachen-google/sglang-torchtpu/pull/194) 排第二 | [#32 和 #45 的镜像及 HTTP 决策](PP8_IMAGES_JAN02_ZH.md)已验证。[#194 的离线选择](PP8_COLD_RETURN_JAN02_ZH.md)比 #45 多改变 20 次，仅多碰到 1 次原目的地零命中 |
+| 本轮跳过 | #47、#145、#171 | [相同负载回放](PP8_REHOME_JAN02.csv)中改动更多，对原目的地零命中的覆盖接近或少于 #45 |
+| 提交配方 | [#3281](https://github.com/sgl-project/sglang-torchtpu/pull/3281) 保留在 Muse 专用目录 | [单机合成回载](PP8_IMAGES_JAN02_ZH.md)通过。真实接受、输出与端到端吞吐仍待验证 |
+| 诊断 | [#3282](https://github.com/sgl-project/sglang-torchtpu/pull/3282) 和 [#3283](https://github.com/sgl-project/sglang-torchtpu/pull/3283) 只用于测试 | [完整八组结果](PP8_RPA_LOOP_JAN02_ZH.md)包含正负两类样本。尚无需要为性能合入的服务路径 |
+
 ## 哪些点决定取舍
 
 在看板的 `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` 数据源里，按原始 P90 速度划分左闭右开的 50 token/s 区间。每档按每有效芯片总吞吐降序取前两名，总量相同先取 P90 较高者，再按作业 ID 排序。按看板同一 TPU7x 单价计算，每美元吞吐的排序相同。只比较 PP8 P/D，不混入 AGG、SP+EP、静态回放或短测。
