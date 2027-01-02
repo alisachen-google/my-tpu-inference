@@ -23714,3 +23714,8 @@ The five short pilots have been collected and released. Preserved client rows, a
 
 * [Four requests across four runs](PP8_COLD_RETURN_JAN02_ZH.md#四个大额缺失的直接日志证据). For the largest PP8 misses at CC66 the four matched PP0 logs report zero FULL hit, promised host, loaded host and prefix. The difference in new tokens for these selected requests was 2,473,985 more on PP8. It is larger than the matched net difference of 1,188,131. No causal speed estimate.
 * Three gaps measure 300.007 to 300.284 seconds from previous completion, consistent with the documented AgentX idle cap. Repeats also show hits after the same gaps. One initial route had a zero hit on the prior tree worker, another retained a 525,312-token prefix despite changing workers in a repeat. Do not use trace or tree labels in production routing. Treat whole-host eviction counts as context only.
+
+### 2027-01-02 13:15 UTC · Recheck before ra86db-write-2
+
+* The admitted host of ra86db-write-1 was healthy at inspection but outside the 846 previously clear partitions. Released the owned UID at 13:14:33 during the startup hold, with no measurement and no observed reclaim. At 13:15:33 the prior JobSet, Workload, Jobs and Pods were all gone.
+* Recheck a fresh inventory in the same GSC booking. The rendered manifest is identical apart from the replacement name, hash prefix b5e03a819a747135. Require the same checks and save the preflight state of excluded partitions for diagnosis. No placement override.
