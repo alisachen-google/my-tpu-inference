@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="760" viewBox="0 0 1120 760">
+<title>Muse AgentX PP8 • TPU7x P/D vs VR200</title>
+<rect width="1120" height="760" fill="#fff"/>
+<g font-family="Arial, sans-serif">
+<text x="40" y="44" fill="#102444" font-size="28" text-anchor="start" font-weight="700">Muse Spark  /  PP8 prefill + TP8 decode</text>
+<text x="40" y="77" fill="#465a76" font-size="18" text-anchor="start" font-weight="400">Million total tokens per USD  ·  active chips</text>
+<circle cx="546.00" cy="70.00" r="6" fill="#058275" stroke="white" stroke-width="1"><title></title></circle>
+<text x="559" y="76" fill="#058275" font-size="16" text-anchor="start" font-weight="700">Exos</text>
+<circle cx="660.00" cy="70.00" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title></title></circle>
+<text x="673" y="76" fill="#246ab8" font-size="16" text-anchor="start" font-weight="700">West8</text>
+<circle cx="792.00" cy="70.00" r="6" fill="#b64b23" stroke="white" stroke-width="1"><title></title></circle>
+<text x="805" y="76" fill="#b64b23" font-size="16" text-anchor="start" font-weight="700">VR200  /  linear reference</text>
+<rect x="86.0" y="405.2" width="960.0" height="1" fill="#dce5ed"/>
+<text x="70" y="411.25" fill="#465a76" font-size="15" text-anchor="end" font-weight="400">70</text>
+<rect x="86.0" y="334.2" width="960.0" height="1" fill="#dce5ed"/>
+<text x="70" y="340.25" fill="#465a76" font-size="15" text-anchor="end" font-weight="400">90</text>
+<rect x="86.0" y="263.2" width="960.0" height="1" fill="#dce5ed"/>
+<text x="70" y="269.25" fill="#465a76" font-size="15" text-anchor="end" font-weight="400">110</text>
+<rect x="86.0" y="192.2" width="960.0" height="1" fill="#dce5ed"/>
+<text x="70" y="198.25" fill="#465a76" font-size="15" text-anchor="end" font-weight="400">130</text>
+<rect x="86.0" y="121.2" width="960.0" height="1" fill="#dce5ed"/>
+<text x="70" y="127.25" fill="#465a76" font-size="15" text-anchor="end" font-weight="400">150</text>
+<text x="142.5" y="446" fill="#465a76" font-size="15" text-anchor="middle" font-weight="400">250</text>
+<text x="283.75" y="446" fill="#465a76" font-size="15" text-anchor="middle" font-weight="400">275</text>
+<text x="425.0" y="446" fill="#465a76" font-size="15" text-anchor="middle" font-weight="400">300</text>
+<text x="566.25" y="446" fill="#465a76" font-size="15" text-anchor="middle" font-weight="400">325</text>
+<text x="707.5" y="446" fill="#465a76" font-size="15" text-anchor="middle" font-weight="400">350</text>
+<text x="848.75" y="446" fill="#465a76" font-size="15" text-anchor="middle" font-weight="400">375</text>
+<text x="990.0" y="446" fill="#465a76" font-size="15" text-anchor="middle" font-weight="400">400</text>
+<circle cx="115.37" cy="237.29" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-66c1b7c7-1266-4b5b-a5fa</title></circle>
+<circle cx="119.37" cy="228.15" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-7389d4b2-607f-46ea-ba7e</title></circle>
+<circle cx="132.29" cy="211.14" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-3b274de1-33df-4495-8da9</title></circle>
+<circle cx="139.12" cy="193.35" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-b07c9ecd-d79b-48e6-ae0c</title></circle>
+<circle cx="142.76" cy="219.15" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-88842075-75e3-4a46-8f68</title></circle>
+<circle cx="144.60" cy="206.47" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-8c7db1f6-5f8a-42c0-9ec6</title></circle>
+<circle cx="144.68" cy="178.03" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-4ca4689d-ae00-402f-8248</title></circle>
+<circle cx="147.87" cy="219.99" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-e5d4814c-4074-4ab3-a20f</title></circle>
+<circle cx="148.73" cy="191.85" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-746f5b14-1280-4f3b-9867</title></circle>
+<circle cx="149.38" cy="239.24" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-acc720f7-1f42-4788-8ffa</title></circle>
+<circle cx="150.91" cy="258.36" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-95cb3356-67bf-47cd-a202</title></circle>
+<circle cx="163.36" cy="193.28" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-a5022a69-466a-45a4-aadc</title></circle>
+<circle cx="173.56" cy="228.74" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-a16e3e03-d3e2-45db-b4bd</title></circle>
+<circle cx="284.63" cy="255.39" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-d1ad23bf-da30-4174-8156</title></circle>
+<circle cx="285.74" cy="252.75" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-77a466b4-b242-4304-8c4b</title></circle>
+<circle cx="327.82" cy="341.08" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-6818f349-8cf9-4c85-a501</title></circle>
+<circle cx="379.20" cy="243.11" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-62be0a8c-7236-4bef-9782</title></circle>
+<circle cx="390.63" cy="253.50" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-7eb64d63-e5f4-4321-a7c7</title></circle>
+<circle cx="411.25" cy="235.51" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-7c5ec4c6-9d82-4f2f-a22a</title></circle>
+<circle cx="412.72" cy="242.97" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-971d4666-07b6-4e6b-a48a</title></circle>
+<circle cx="412.95" cy="248.39" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-e23d273d-7958-4a10-b1e7</title></circle>
+<circle cx="458.95" cy="292.42" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-71ffa4d6-d9a8-418b-9be2</title></circle>
+<circle cx="466.45" cy="281.76" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-e3c843cc-ad7c-41e8-94d2</title></circle>
+<circle cx="522.93" cy="276.34" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-f3c34eba-f703-48e9-9d0c</title></circle>
+<circle cx="527.30" cy="268.46" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-f7decc79-843d-4ca2-b2e6</title></circle>
+<circle cx="539.49" cy="262.36" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-8468b37c-cebd-4f1b-8241</title></circle>
+<circle cx="569.70" cy="265.69" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-ca4e4401-ff38-4940-9e1a</title></circle>
+<circle cx="578.90" cy="265.72" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-1455a36f-9077-4a59-8318</title></circle>
+<circle cx="592.48" cy="264.75" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-a5877775-d2d5-4eae-810f</title></circle>
+<circle cx="594.06" cy="264.07" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-a808cf8c-15ca-42d2-aa2a</title></circle>
+<circle cx="594.87" cy="265.30" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-e973c59b-46a1-4c1d-b016</title></circle>
+<circle cx="596.17" cy="271.97" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-187adf00-c9b1-4f5b-9575</title></circle>
+<circle cx="598.73" cy="267.41" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-e026b008-647e-4a6c-a5e7</title></circle>
+<circle cx="615.34" cy="331.28" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-7aa5c929-a7c2-41c8-a293</title></circle>
+<circle cx="616.61" cy="261.50" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-fd39ca7c-e0fa-4f7a-bb5e</title></circle>
+<circle cx="617.68" cy="253.63" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-e4580164-fa3c-4703-a0d6</title></circle>
+<circle cx="624.66" cy="261.59" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-de5c49b1-1f87-44cf-9be3</title></circle>
+<circle cx="631.15" cy="256.46" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-c01f6e21-7008-4dea-b9d9</title></circle>
+<circle cx="632.43" cy="250.20" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-78a3aea2-ff4b-4d0b-b1bf</title></circle>
+<circle cx="634.88" cy="259.77" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-0403cf00-1bf0-471b-822c</title></circle>
+<circle cx="636.40" cy="260.69" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-db0e37cf-89b7-4349-9a0f</title></circle>
+<circle cx="640.44" cy="270.73" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-65bfa064-9f89-4b7c-b547</title></circle>
+<circle cx="641.24" cy="287.66" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-e917c363-5108-4a7f-a4f5</title></circle>
+<circle cx="645.11" cy="264.90" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-2ff9311b-bd5b-4243-bc18</title></circle>
+<circle cx="650.26" cy="265.96" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-2152f013-c773-48c7-b9c1</title></circle>
+<circle cx="652.69" cy="259.80" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-d820cea8-c5a9-4b32-a47f</title></circle>
+<circle cx="653.03" cy="268.18" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-2e57e01e-02f5-4379-968e</title></circle>
+<circle cx="689.70" cy="385.80" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-a62adcee-3682-47d9-bf07</title></circle>
+<circle cx="690.19" cy="272.36" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-188c5088-3c58-4e6e-bd98</title></circle>
+<circle cx="690.20" cy="323.86" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-a93afa22-d45a-49bf-8b79</title></circle>
+<circle cx="693.13" cy="317.91" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-19c0ace5-474e-452e-a48c</title></circle>
+<circle cx="702.89" cy="324.04" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-7193c9e7-d65d-472f-9d53</title></circle>
+<circle cx="706.05" cy="328.77" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-2afd9aea-57bf-4408-a61c</title></circle>
+<circle cx="713.03" cy="317.02" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-5b90ba69-8e88-4826-9255</title></circle>
+<circle cx="773.01" cy="316.00" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-0111413c-03e3-4bd5-bb6a</title></circle>
+<circle cx="781.57" cy="333.71" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-4e38ba21-ea7e-4aa9-a4f2</title></circle>
+<circle cx="884.03" cy="392.84" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-6220cd54-8d69-468b-b8de</title></circle>
+<circle cx="927.54" cy="351.26" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-70a68afd-1219-49f5-886a</title></circle>
+<circle cx="973.03" cy="393.59" r="4.3" fill="#b6c4d6" stroke="white" stroke-width="1"><title>j-c3f05618-31d4-4d5b-a63c</title></circle>
+<polyline points="86.0,131.6 261.2,168.1 1046.5,269.9" fill="none" stroke="#b64b23" stroke-dasharray="8 5" stroke-width="2.8"/>
+<circle cx="261.17" cy="168.12" r="6.5" fill="#b64b23" stroke="white" stroke-width="1"><title></title></circle>
+<text x="271.15" y="157.12254797750694" fill="#b64b23" font-size="15" text-anchor="start" font-weight="400">271.0 measured</text>
+<circle cx="144.60" cy="206.47" r="6" fill="#058275" stroke="white" stroke-width="1"><title>ex30-pp5a80-1 · j-8c7db1f6-5f8a-42c0-9ec6</title></circle>
+<circle cx="144.68" cy="178.03" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title>f29-pp80-6 · j-4ca4689d-ae00-402f-8248</title></circle>
+<circle cx="147.87" cy="219.99" r="6" fill="#058275" stroke="white" stroke-width="1"><title>ex30-ppkv880-1 · j-e5d4814c-4074-4ab3-a20f</title></circle>
+<circle cx="148.73" cy="191.85" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title>f29-pp80-8 · j-746f5b14-1280-4f3b-9867</title></circle>
+<circle cx="163.36" cy="193.28" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title>f29-pp80-1 · j-a5022a69-466a-45a4-aadc</title></circle>
+<circle cx="173.56" cy="228.74" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title>f29-pp76-1 · j-a16e3e03-d3e2-45db-b4bd</title></circle>
+<circle cx="411.25" cy="235.51" r="6" fill="#058275" stroke="white" stroke-width="1"><title>ex31-ppmu84-1 · j-7c5ec4c6-9d82-4f2f-a22a</title></circle>
+<text x="422.25168549999995" y="228.51108455000002" fill="#058275" font-size="16" text-anchor="start" font-weight="700">MU84  117.81</text>
+<circle cx="412.72" cy="242.97" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title>f29-pp74-3 · j-971d4666-07b6-4e6b-a48a</title></circle>
+<circle cx="412.95" cy="248.39" r="6" fill="#058275" stroke="white" stroke-width="1"><title>ex30-pp3a76-1 · j-e23d273d-7958-4a10-b1e7</title></circle>
+<circle cx="631.15" cy="256.46" r="6" fill="#058275" stroke="white" stroke-width="1"><title>ex30-ppkc24-1 · j-c01f6e21-7008-4dea-b9d9</title></circle>
+<circle cx="632.43" cy="250.20" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title>f29-pp66-4 · j-78a3aea2-ff4b-4d0b-b1bf</title></circle>
+<circle cx="634.88" cy="259.77" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title>f29-pp72-8 · j-0403cf00-1bf0-471b-822c</title></circle>
+<circle cx="652.69" cy="259.80" r="6" fill="#058275" stroke="white" stroke-width="1"><title>ex31-ppnc70-1 · j-d820cea8-c5a9-4b32-a47f</title></circle>
+<text x="663.6874855000001" y="252.79740845000003" fill="#058275" font-size="16" text-anchor="start" font-weight="700">NC70  110.97</text>
+<circle cx="653.03" cy="268.18" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title>f29-pp66-8 · j-2e57e01e-02f5-4379-968e</title></circle>
+<circle cx="690.19" cy="272.36" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title>f29-pp66-5 · j-188c5088-3c58-4e6e-bd98</title></circle>
+<circle cx="693.13" cy="317.91" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title>f29-pp60-8 · j-19c0ace5-474e-452e-a48c</title></circle>
+<circle cx="773.01" cy="316.00" r="6" fill="#058275" stroke="white" stroke-width="1"><title>ex30-pp3b80-1 · j-0111413c-03e3-4bd5-bb6a</title></circle>
+<circle cx="781.57" cy="333.71" r="6" fill="#246ab8" stroke="white" stroke-width="1"><title>f29-pp72-3 · j-4e38ba21-ea7e-4aa9-a4f2</title></circle>
+<circle cx="927.54" cy="351.26" r="6" fill="#058275" stroke="white" stroke-width="1"><title>ex30-j4on62-1 · j-70a68afd-1219-49f5-886a</title></circle>
+<text x="938.540154" y="344.2557922" fill="#058275" font-size="16" text-anchor="start" font-weight="700">CC62  85.21</text>
+<text x="566" y="474" fill="#465a76" font-size="16" text-anchor="middle" font-weight="400">P90 interactivity  ·  tokens/s/user</text>
+<text x="40" y="519" fill="#102444" font-size="22" text-anchor="start" font-weight="700">Chip time per total token</text>
+<rect x="390.0" y="506.0" width="13.0" height="13" fill="#246ab8"/>
+<text x="409" y="519" fill="#465a76" font-size="14" text-anchor="start" font-weight="400">P forward</text>
+<rect x="533.0" y="506.0" width="13.0" height="13" fill="#91b7dc"/>
+<text x="552" y="519" fill="#465a76" font-size="14" text-anchor="start" font-weight="400">P other</text>
+<rect x="655.0" y="506.0" width="13.0" height="13" fill="#058275"/>
+<text x="674" y="519" fill="#465a76" font-size="14" text-anchor="start" font-weight="400">D target</text>
+<rect x="784.0" y="506.0" width="13.0" height="13" fill="#5eb2a1"/>
+<text x="803" y="519" fill="#465a76" font-size="14" text-anchor="start" font-weight="400">D other</text>
+<rect x="906.0" y="506.0" width="13.0" height="13" fill="#e3e9f0"/>
+<text x="925" y="519" fill="#465a76" font-size="14" text-anchor="start" font-weight="400">Outside programs</text>
+<text x="40" y="572" fill="#102444" font-size="17" text-anchor="start" font-weight="700">MU84</text>
+<rect x="125.0" y="546.0" width="154.1" height="39" fill="#246ab8"/>
+<text x="202.3405924" y="571" fill="white" font-size="14" text-anchor="middle" font-weight="700">5.8</text>
+<rect x="279.7" y="546.0" width="29.7" height="39" fill="#91b7dc"/>
+<text x="294.8311846" y="571" fill="#102444" font-size="14" text-anchor="middle" font-weight="700">1.1</text>
+<rect x="310.0" y="546.0" width="451.4" height="39" fill="#058275"/>
+<text x="535.9915206" y="571" fill="white" font-size="14" text-anchor="middle" font-weight="700">16.9</text>
+<rect x="762.0" y="546.0" width="47.0" height="39" fill="#5eb2a1"/>
+<text x="785.781872" y="571" fill="#102444" font-size="14" text-anchor="middle" font-weight="700">1.8</text>
+<rect x="809.6" y="546.0" width="109.9" height="39" fill="#e3e9f0"/>
+<text x="864.81467" y="571" fill="#102444" font-size="14" text-anchor="middle" font-weight="700">4.1</text>
+<text x="931.0674528" y="572" fill="#102444" font-size="16" text-anchor="start" font-weight="700">29.67 μs</text>
+<text x="40" y="630" fill="#102444" font-size="17" text-anchor="start" font-weight="700">NC70</text>
+<rect x="125.0" y="604.0" width="163.9" height="39" fill="#246ab8"/>
+<text x="207.26266700000002" y="629" fill="white" font-size="14" text-anchor="middle" font-weight="700">6.1</text>
+<rect x="289.5" y="604.0" width="30.3" height="39" fill="#91b7dc"/>
+<text x="304.99826040000005" y="629" fill="#102444" font-size="14" text-anchor="middle" font-weight="700">1.2</text>
+<rect x="320.5" y="604.0" width="464.5" height="39" fill="#058275"/>
+<text x="553.0338014000001" y="629" fill="white" font-size="14" text-anchor="middle" font-weight="700">17.4</text>
+<rect x="785.6" y="604.0" width="52.6" height="39" fill="#5eb2a1"/>
+<text x="812.1849104" y="629" fill="#102444" font-size="14" text-anchor="middle" font-weight="700">2.0</text>
+<rect x="838.8" y="604.0" width="129.7" height="39" fill="#e3e9f0"/>
+<text x="903.9275414000001" y="629" fill="#102444" font-size="14" text-anchor="middle" font-weight="700">4.9</text>
+<text x="980.0816780000001" y="630" fill="#102444" font-size="16" text-anchor="start" font-weight="700">31.50 μs</text>
+<text x="40" y="691" fill="#465a76" font-size="15" text-anchor="start" font-weight="400">Colored dots mark non-dominated hours within each cluster. Grey dots are other PP8 hours. TPU7x $1.03/h, VR200 $3.61/h.</text>
+<text x="40" y="718" fill="#465a76" font-size="15" text-anchor="start" font-weight="400">MU84 and NC70 use 12 of 12 chips. A West8 12-of-16 allocation costs 33% more per token if all 16 chips are billed.</text>
+</g></svg>

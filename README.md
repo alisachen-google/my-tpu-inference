@@ -7,6 +7,14 @@ Snapshot taken 2026-10-21 (heads as listed in each note). Each note has a recomm
 findings ordered by severity with ready-to-paste comment text, questions, nits, and a list of threads other
 reviewers already covered so nothing is repeated.
 
+## Muse Spark P/D optimization and production review (2027-01-02)
+
+[Report in Chinese](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_OPTIMIZATION_JAN02_ZH.md) · [PR evidence and main compatibility](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_PRODUCTION_JAN02_ZH.md) · [Kernel, KV and engine measurements](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_KERNEL_ENGINE_JAN02_ZH.md)
+
+The report traces PP8 and SP+EP changes from the original bottlenecks to 82 hour-long AgentX runs.
+It includes gains at individual operating points, conflicting windows, correctness holds and code still needed on upstream main.
+[Measured fronts](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_FRONT_JAN02.csv) and [the cost chart](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_CURVE_JAN02.svg) use separate cluster frontiers.
+
 ## Start here: Muse Spark P/D with a PP prefill (handoff, 2026-12-25)
 
 [handoff/muse-pp-prefill-2026-12-25.md](handoff/muse-pp-prefill-2026-12-25.md) is the current handoff for the ongoing P/D optimization,

@@ -1,5 +1,7 @@
 # PP8 注意力边界优化和复现记录
 
+> **2027-01-02 TPU7x 补测**　[八个形状](PP8_PP_MICRO_JAN02.csv)中，4,096 行、65,792 前缀时墙钟快 3.55%，但五个奇数页形状未通过逐位校验。已停止反序与线上验证。[设备诊断](PP8_KERNEL_ENGINE_JAN02_ZH.md) · [PR 记录](https://github.com/alisachen-google/sglang-torchtpu/pull/190#issuecomment-8296487064)。下文保留上机前的预测。
+
 2027-01-02 UTC。代码和验证结果见[草稿 #190](https://github.com/alisachen-google/sglang-torchtpu/pull/190#issuecomment-8293953970)。本次使用既有设备记录、CPU Pallas 解释器和 TPU7x 离线编译。尚无新版本的设备时间、AgentX 吞吐、P90、TTFT 或固定答案结果。
 
 ## 为何先做滑窗
