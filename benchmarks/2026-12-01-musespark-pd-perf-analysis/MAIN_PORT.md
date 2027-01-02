@@ -23698,3 +23698,8 @@ The five short pilots have been collected and released. Preserved client rows, a
 
 * ra86db-dma-1 passed Kueue admission but the selected host was outside the preflight inventory of healthy unassigned partitions. The UID-specific release was accepted at 12:50:18 before the startup hold ended. No measurement and no preemption event. At 12:52:08 verified the old JobSet, Jobs, Pods and Workload had all been removed.
 * Use a fresh physical inventory and the same checks for ra86db-dma-2, hash prefix a8fff0e4f4351c5a. Change the job name only. The concurrent RPA test uses an independent, verified host. No model-dependent job was submitted from this reservation. The CPU probe ended with the previously observed model mount denial.
+
+### 2027-01-02 12:58 UTC · Verify real HTTP routing and the hybrid Raiden write/restore path
+
+* Verified ra86db-dma-2 completed on the expected single us-west8-a host in the GSC booking. The pinned image digest starts with cc974950e22e, rendered SHA-256 prefix a8fff0e4f4351c5a, complete log SHA-256 prefix 9b93a9dfc9d37a2b. Exit 0. Both on-device tests passed. FULL, SWA and draft pools recovered the expected pages exactly in the synthetic hybrid test. A single-rail fallback warning limits conclusions about cross-host traffic.
+* Next, time a real 182 s idle period between two HTTP turns, with the [gateway harness](repro/pp-handoff/perreq/pp8_gateway_http.py) outside the serving process. Compare unchanged pinned #32 and #45 gateways, one P and two D simulators, normal policy and correlation header. Verify bootstrap pairing and forced reroute above the hard waiting limit. This tests the API and guardrails only.
