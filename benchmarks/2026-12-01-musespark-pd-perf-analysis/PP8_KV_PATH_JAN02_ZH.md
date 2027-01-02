@@ -42,3 +42,5 @@ python3 "$scripts/pp8_transfer_counters.py" engine.csv dram.csv
 ```
 
 先取共同的 3533 个整秒，再在窗口内取每场全部角色与 rank 共有的首尾计数样本。中段先收窄客户端窗口再取样。每个计时使用 sum 增量除以 count 增量，按观测次数合并各 rank。PP8 同时段 P 各 rank 实测 8369–8373 次，SP+EP 各 8769 次。FULL 回载和备份按 8 个 rank 取均值，D 端汇总两台，SWA 独立保存。日志只取 PP0 或 TP0，按 `log_offload_stats` 省略零值的行为解读，起止时间单列。跨窗进行中的存取可能在本窗完成。脚本拒绝计数回退、缺失必需的计时、无有效共同窗口和无效分母。只发布聚合结果。
+
+[后续按微批和两台 D 对齐的结果](PP8_STAGE_OCCUPANCY_JAN02_ZH.md)显示，中段共同缺流更集中在重批次占满八站的时段。孤立观察长交接间隔会高估其优先级。
