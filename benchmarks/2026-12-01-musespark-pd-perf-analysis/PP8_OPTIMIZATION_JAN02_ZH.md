@@ -1,5 +1,7 @@
 # Muse Spark AgentX 在 TPU7x 上的 P/D 优化复盘
 
+**1 月 2 日补充**　[四个 CC76 整小时与长前缀路由](PP8_CC76_JAN02_ZH.md)　·　[对照、外部经验与实验顺序](PP8_PRIORITIES_JAN02_ZH.md)。四组作为独立附表。PP 的 1/16 实测 32,137 @335.03，较同时 SP+EP 总量 +14.39%、输出 +19.61%、P90 −4.38%。
+
 2027-01-02 UTC　·　PP8 和 SP+EP prefill　·　TP8 decode　·　面向性能与上线评审
 
 [生产代码与单点收益](PP8_PRODUCTION_JAN02_ZH.md)　·　[设备时间、外部方案与一天内的实验](PP8_KERNEL_ENGINE_JAN02_ZH.md)　·　[按集群的前沿](PP8_FRONT_JAN02.csv)　·　[82 条长跑](PP8_HOURS_JAN02.csv)　·　[CDK 成本图](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-98daa381-510e-4d1f-8641)　·　[PP 与 SP+EP](https://cloud-devkit-portal-oeg7kpsrqa-uc.a.run.app/dash/d-f6d68140-0323-4133-aca9)

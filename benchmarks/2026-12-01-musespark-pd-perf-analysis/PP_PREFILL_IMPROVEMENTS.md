@@ -1,5 +1,9 @@
 # Muse Spark P/D with a pipeline-parallel (PP8) prefill: what was improved, where it stands, what is left
 
+[Jan 2 priorities, external designs and test status](PP8_PRIORITIES_JAN02_ZH.md) · [Four simultaneous hours and the routing analysis](PP8_CC76_JAN02_ZH.md)
+
+Exos 1/16 PP8 reached 32,137 total and 227.11 output tokens/s/chip at P90 335.03. Relative to the simultaneous SP+EP arm, total +14.39%, output +19.61%, P90 −4.38%. Four new hours are a supplement to the earlier 82-hour sample.
+
 Historical baseline as of 2026-12-24 01:30 UTC. See the December 27 pilot below. Day-by-day detail, predictions and falsifiers: [MAIN_PORT.md](MAIN_PORT.md).
 Kernel comparison with GLM: [GLM_PD_COMPARISON.md](GLM_PD_COMPARISON.md) section 8.
 

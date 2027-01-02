@@ -231,6 +231,10 @@ def show(n, out):
         allx = union(np.concatenate(list(groups.values())))
         totals = {k: seconds(union(x)) for k, x in groups.items()}
         span = seconds(allx)
+        # Same-category program events can be nested within a rank.
+        raw_overlap = sum(seconds(x) for x in groups.values()) - span
+        if raw_overlap > 1e-5:
+            print(n, role, rank, "raw duplicate seconds", raw_overlap, flush=True)
         row = dict(
             name=n,
             role=role,
@@ -244,7 +248,7 @@ def show(n, out):
             draft=totals.get("draft", 0),
             helper=totals.get("other_forward", 0),
             mul=totals.get("mul", 0),
-            overlap=sum(seconds(x) for x in groups.values()) - span,
+            overlap=sum(totals.values()) - span,
         )
         assert abs(row["overlap"]) < 1e-5, "program categories overlap"
         rows.append(row)

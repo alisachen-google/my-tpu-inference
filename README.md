@@ -11,6 +11,8 @@ reviewers already covered so nothing is repeated.
 
 [Report in Chinese](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_OPTIMIZATION_JAN02_ZH.md) · [PR evidence and main compatibility](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_PRODUCTION_JAN02_ZH.md) · [Kernel, KV and engine measurements](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_KERNEL_ENGINE_JAN02_ZH.md)
 
+[Jan 2 priorities, external designs and test status](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_PRIORITIES_JAN02_ZH.md) · [Four simultaneous hours and the routing analysis](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_CC76_JAN02_ZH.md)
+
 The report traces PP8 and SP+EP changes from the original bottlenecks to 82 hour-long AgentX runs.
 It includes gains at individual operating points, conflicting windows, correctness holds and code still needed on upstream main.
 [Measured fronts](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_FRONT_JAN02.csv) and [the cost chart](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_CURVE_JAN02.svg) use separate cluster frontiers.

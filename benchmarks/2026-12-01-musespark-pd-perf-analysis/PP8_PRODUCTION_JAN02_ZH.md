@@ -1,5 +1,7 @@
 # PP8 P/D 上线评审清单与单点收益
 
+**1 月 2 日补充**　[四个 CC76 整小时与长前缀路由](PP8_CC76_JAN02_ZH.md)　·　[对照、外部经验与实验顺序](PP8_PRIORITIES_JAN02_ZH.md)。四组作为独立附表。PP 的 1/16 实测 32,137 @335.03，较同时 SP+EP 总量 +14.39%、输出 +19.61%、P90 −4.38%。
+
 2027-01-02 UTC　·　[优化复盘](PP8_OPTIMIZATION_JAN02_ZH.md)　·　[设备拆解与实测](PP8_KERNEL_ENGINE_JAN02_ZH.md)　·　[82 条长跑](PP8_HOURS_JAN02.csv)　·　[每条代码树](PP8_TREES_JAN02.csv)
 
 报告保留**任一工作点出现的收益**。部署决策另看三件事。第一，实际改变的是代码、开关还是组合。第二，快了多少，另一个指标和更公平的对照如何。第三，能否在 [sgl-project/sglang-torchtpu 的 main 快照](https://github.com/sgl-project/sglang-torchtpu/tree/0436fb454afa59c377eeaff8287bcee322eddb12) 正确运行。以下数据来自实验集成分支。截至核查时，没有一项同时完成这个 main 上的独立 AgentX 对照、输出验收和上游 CI。
