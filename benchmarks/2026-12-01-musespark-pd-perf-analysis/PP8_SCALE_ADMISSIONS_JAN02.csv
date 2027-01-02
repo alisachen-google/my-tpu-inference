@@ -1,0 +1,10 @@
+name,group,admitted_after_wait,min_s,mean_s,max_s
+ex02-pq12x-1,before,12,464.338,525.488,598.76
+ex02-pq12x-1,measured,0,,,
+ex02-pq12x-1,after,0,,,
+ex02-pr24x-1,before,15,381.446,384.405933,388.846
+ex02-pr24x-1,measured,0,,,
+ex02-pr24x-1,after,0,,,
+ex02-pk25x-1,before,36,482.622,616.007889,700.272
+ex02-pk25x-1,measured,0,,,
+ex02-pk25x-1,after,0,,,
