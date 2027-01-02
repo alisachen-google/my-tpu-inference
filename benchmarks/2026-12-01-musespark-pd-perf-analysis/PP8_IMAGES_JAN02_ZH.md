@@ -50,3 +50,15 @@
 - `533ebbe6-f23c-49b5-a1de-90d9a4fe8263` 使用上表的两个不可变镜像。两版安装的策略文件分别与提交逐字节一致，均能从 CLI 选择会话亲和性。固定第一次选 A，第二次 A、B 的负载为 160 万、100 万，估算输入 20 万。间隔 181 秒时 #32 选 B，#45 留在 A。若 A 上等待数为 129，超过硬上限 128，两版都选 B。间隔 90 秒时也都选 B。
 - [#3281 最新测试](https://github.com/sgl-project/sglang-torchtpu/pull/3281#issuecomment-8306960312) `4503dc4f-e5ba-4fa2-8921-977612fa4c2f` 在工作镜像 `cc974950e22e` 内先核对五个文件，再直接运行配方与 TPU 分块调度器原有的 CPU 测试。29.40 秒内 159 项通过，另有 17 个子测试通过，15 条警告。包括首个短请求加入、注意力容量不足和 KV 分配失败的路径。
 - 下一轮对照使用相同工作镜像、默认 FCFS、相同集群与同一物理单元。只改变网关。两个独立网关均有单 P 等待逻辑，未启用 `--tuned`。只有通过实际 TPU、真实接受和输出验证后，才能评定生产价值。
+
+## 13:02 UTC 补充验证
+
+- [配方 #3281](https://github.com/sgl-project/sglang-torchtpu/pull/3281#issuecomment-8307392540) 在固定镜像 `cc974950e22e` 上通过两项原有的 TPU 实机检查。GSC 单主机四颗芯片，八个逻辑设备，任务 `ra86db-dma-2`。稳定缓冲区在设备第 4、5 页读回 101 和 102，主机池按页分配与释放通过。另一个合成测试把 FULL 三页、SWA 两页和 draft 三页恢复到新位置，分别覆盖两层、一层和一层。恢复的 BF16 张量全部相等。该测试的草稿是 EAGLE 风格。它没覆盖生产 KV 精度、Muse DFlash2、跨主机传输和准确率。日志出现单通道回退警告。跨机服务测试要核对实际网卡。
+- [#32](https://github.com/alisachen-google/sglang-torchtpu/pull/32#issuecomment-8307463210) 和 [#45](https://github.com/alisachen-google/sglang-torchtpu/pull/45#issuecomment-8307463856) 的同组网关验证构建为 `e06fde81-9975-4bb4-beee-d9dec6b7cd8a`。[测试脚本](repro/pp-handoff/perreq/pp8_gateway_http.py) 启动镜像里的 MiniLB 并用 HTTP 请求验证。网关轮询三台模拟后端。每次都发同一个会话标识、80 万字符。首次请求选 A，真实等待 182 秒后，A 和 B 分别报告 160 万与 100 万驻留 token。第二次用流式请求，#32 选 B，#45 留在 A。第三次把已选机器的队列设为 129，#32 切到 A，#45 切到 B。六次请求的 P、D 引导房间号、端口和会话头全部通过检查。这项结果只确认路由决策和 HTTP 链路。
+
+在各自镜像中执行以下命令，参数为对应 PR 号和已安装策略的 SHA-256。
+
+```bash
+python3 pp8_gateway_http.py 32 1bd84b52b48a80ef4b7b716aaac45a52507d8aca4fb4e23be78655f5ca2429fe
+python3 pp8_gateway_http.py 45 a5e4516f2277fbdd06cffbd21a0ae8a877dd5426cc5421100044584bae2f8a67
+```
