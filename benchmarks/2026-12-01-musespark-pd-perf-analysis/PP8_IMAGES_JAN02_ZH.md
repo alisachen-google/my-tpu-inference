@@ -1,6 +1,6 @@
 # PP8 提交候选镜像与验证记录
 
-2027-01-02 UTC · [PP8 入选代码](PP8_PR_DECISIONS_JAN02_ZH.md) · [SP+EP 入选代码](SPEP_PR_DECISIONS_JAN02_ZH.md) · [配方验证记录](https://github.com/sgl-project/sglang-torchtpu/pull/3281#issuecomment-8303111825)
+2027-01-02 UTC　·　[八组循环的计时与 KV 检查](PP8_RPA_LOOP_JAN02_ZH.md) · [PP8 入选代码](PP8_PR_DECISIONS_JAN02_ZH.md) · [SP+EP 入选代码](SPEP_PR_DECISIONS_JAN02_ZH.md) · [配方验证记录](https://github.com/sgl-project/sglang-torchtpu/pull/3281#issuecomment-8303111825)
 
 **当前结论**　工作镜像和独立 MiniLB 镜像均已构建。修正后的配方通过镜像内命令测试。要确认正式提交资格，还要跑真实接受、输出正确性和同集群 AgentX 服务对照。这里不增加任何端到端曲线点。
 

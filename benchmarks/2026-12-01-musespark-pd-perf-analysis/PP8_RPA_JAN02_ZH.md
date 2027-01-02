@@ -1,6 +1,6 @@
 # PP8 长前缀注意力实测与取舍
 
-2027-01-02 UTC · [实际工作负载和 Perfetto](PP8_SHAPE_MIX_JAN02_ZH.md) · [镜像](PP8_IMAGES_JAN02_ZH.md) · [生产 PR 筛选](PP8_PR_DECISIONS_JAN02_ZH.md)
+2027-01-02 UTC　·　[八组循环的计时与 KV 检查](PP8_RPA_LOOP_JAN02_ZH.md) · [实际工作负载和 Perfetto](PP8_SHAPE_MIX_JAN02_ZH.md) · [镜像](PP8_IMAGES_JAN02_ZH.md) · [生产 PR 筛选](PP8_PR_DECISIONS_JAN02_ZH.md)
 
 **保留默认分块 1,024，暂不开启双流融合。** 单组 PP 注意力在相同 KV 头数下与 SP 的单核参考接近。对 1,536 分块，循环处理 KV 头能避免静态展开的严重退化。与当前 1,024 基线相比，循环版只节省约 1% 的单组时间。尚未证明整层、整站或每芯片吞吐会改善。
 
