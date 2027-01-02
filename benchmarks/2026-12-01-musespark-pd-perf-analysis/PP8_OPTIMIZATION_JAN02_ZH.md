@@ -1,6 +1,6 @@
 # Muse Spark AgentX 在 TPU7x 上的 P/D 优化复盘
 
-**新增分析**　[PP8 在途数、回载、层分配与相邻批气泡](PP8_BUBBLES_JAN02_ZH.md)　·　[SP+EP 低延迟点拆解](PP8_WEST92_JAN02_ZH.md)　·　[路由单点收益](PP8_SPILL_JAN02_ZH.md)　·　[页边界精度复测](PP8_ACCURACY_JAN02_ZH.md)
+**新增分析**　[两台 D 的分流与就绪差距](PP8_DECODE_ROUTING_JAN02_ZH.md)　·　[PP8 在途数、回载、层分配与相邻批气泡](PP8_BUBBLES_JAN02_ZH.md)　·　[SP+EP 低延迟点拆解](PP8_WEST92_JAN02_ZH.md)　·　[路由单点收益](PP8_SPILL_JAN02_ZH.md)　·　[页边界精度复测](PP8_ACCURACY_JAN02_ZH.md)
 
 **1 月 2 日补充**　[四个 CC76 整小时与长前缀路由](PP8_CC76_JAN02_ZH.md)　·　[对照、外部经验与实验顺序](PP8_PRIORITIES_JAN02_ZH.md)。四组作为独立附表。PP 的 1/16 实测 32,137 @335.03，较同时 SP+EP 总量 +14.39%、输出 +19.61%、P90 −4.38%。
 
