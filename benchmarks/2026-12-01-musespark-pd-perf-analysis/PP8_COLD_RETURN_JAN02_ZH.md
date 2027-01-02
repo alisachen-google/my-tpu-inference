@@ -61,3 +61,5 @@ West8 CC66 采用 1P2D、每台 D 最多四路、相同目标解码内核、BF16
 在授权的 profile 根目录准备 `perreq/<别名>.jsonl` 和 `stall/<别名>.router.log`。West8 别名按脚本顺序对应同场 PP8、两场 PP8 重复、同场 SP+EP。四个 Exos 别名依次是 `exos-mt62`、`exos-nc70`、`exos-ms76`、`exos-mu84`，对应 `j-5b90ba69-8e88-4826-9255`、`j-d820cea8-c5a9-4b32-a47f`、`j-fd39ca7c-e0fa-4f7a-bb5e`、`j-7c5ec4c6-9d82-4f2f-a22a`。同一作业若有重启，选与实际客户端时间窗重叠的 router 日志。
 
 按脚本的 `sources` 表用 `git show <提交>:sgl-model-gateway/bindings/python/src/sglang_router/mini_lb_policy.py` 取六个完整文件，按表中名称放在单独目录。脚本校验每个文件的摘要再加载。用 Python 3.12 安装 orjson、aiohttp 等原策略依赖，执行 `python3 pp8_rehome_replay.py <策略目录> <输出目录>`。仓库只保存汇总，不含原始请求、对话标识和日志。
+
+[继续看同命中请求的排队、Perfetto 和实际组批](PP8_TTFT_OVERLAP_JAN02_ZH.md)
