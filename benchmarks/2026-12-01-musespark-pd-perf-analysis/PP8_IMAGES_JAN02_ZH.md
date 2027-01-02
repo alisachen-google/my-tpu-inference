@@ -37,3 +37,16 @@
 7. [同机 TPU7x 复测](PP8_RPA_JAN02_ZH.md)的 120 项均有有效计时。修复的脚本不会改变线上服务路径。
 
 8. [#3283](https://github.com/sgl-project/sglang-torchtpu/pull/3283#issuecomment-8305607945) 单独保留八组输出，检测分块和 KV 循环的影响。源码 `3b448fb97693`，构建 `1476de19-c04a-4566-b39f-5066497d0e1f`，摘要 `sha256:ec161ff6c86309d203ff240290ea5fb40218b5e8c922a2ac7ccee338fd1f74a1`。27 组 CPU 形状检查和异常检测通过。诊断镜像不进入生产代码清单。
+
+## 12:35 UTC 补充验证
+
+新网关使用各自 Git 提交内的 `docker/gateway.Dockerfile`。两版构建输入的源码差异仅在 MiniLB 策略和会话亲和性测试。[路由回放](PP8_COLD_RETURN_JAN02_ZH.md)和[同命中请求排队](PP8_TTFT_OVERLAP_JAN02_ZH.md)解释候选选择。
+
+| 网关和提交 | 构建 ID | 镜像 SHA-256 |
+|---|---|---|
+| [#32](https://github.com/alisachen-google/sglang-torchtpu/pull/32#issuecomment-8306947339) `57f1213424c5` | `47a36459-7601-4bd1-8fd8-440070c5bc4d` | `52a43e456caadb3176b5fafec88e53641abdc6cde0dfa50edc9c5143c743e105` |
+| [#45](https://github.com/alisachen-google/sglang-torchtpu/pull/45#issuecomment-8306947970) `40881369a555` | `6068ff98-4a21-4194-b71e-cc7a1aafde73` | `2ea3bbd305e11caec2094b1dc3684a80669ee64025ac2d33aff1f48cf1249221` |
+
+- `533ebbe6-f23c-49b5-a1de-90d9a4fe8263` 使用上表的两个不可变镜像。两版安装的策略文件分别与提交逐字节一致，均能从 CLI 选择会话亲和性。固定第一次选 A，第二次 A、B 的负载为 160 万、100 万，估算输入 20 万。间隔 181 秒时 #32 选 B，#45 留在 A。若 A 上等待数为 129，超过硬上限 128，两版都选 B。间隔 90 秒时也都选 B。
+- [#3281 最新测试](https://github.com/sgl-project/sglang-torchtpu/pull/3281#issuecomment-8306960312) `4503dc4f-e5ba-4fa2-8921-977612fa4c2f` 在工作镜像 `cc974950e22e` 内先核对五个文件，再直接运行配方与 TPU 分块调度器原有的 CPU 测试。29.40 秒内 159 项通过，另有 17 个子测试通过，15 条警告。包括首个短请求加入、注意力容量不足和 KV 分配失败的路径。
+- 下一轮对照使用相同工作镜像、默认 FCFS、相同集群与同一物理单元。只改变网关。两个独立网关均有单 P 等待逻辑，未启用 `--tuned`。只有通过实际 TPU、真实接受和输出验证后，才能评定生产价值。
