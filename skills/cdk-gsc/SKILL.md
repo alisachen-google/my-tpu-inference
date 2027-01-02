@@ -5,6 +5,19 @@ description: Run cdk jobs on the gsc shared-capacity TPU cluster (bodaborg-tpu7x
 
 # cdk on bodaborg-tpu7x-gsc
 
+## Mandatory placement for Muse P/D experiments
+
+Owner instruction, 2027-01-02. Run the complete experiment on **one cluster**. Use the same CDK cluster for every P, every D and the control and candidate jobs being compared. Keep the physical placement local too. On Exos a common CDK cluster name alone can hide a cross-region KV transfer.
+
+1. Before submitting, check the cluster, rendered topology, expected hosts, queue and shared capacity. Request joint placement. On Exos the grouping policy for two linked-runner pod sets requires one singleton. For multiple P and D, use one head plus indexed workers with explicit role assignment. Do not force controller-managed node selectors.
+2. Before measuring, read the actual admitted placement and every live server pod. Require the expected number of hosts, a single metro and a single physical cell for the P and D fleet. Record these checks again after requeue or restart. A submitted annotation alone does not prove co-location.
+3. If placement is unknown, hold the comparison. If the fleet spans clusters or cells, stop only the affected job that you own after verifying its receipt. Preserve evidence, correct placement through the normal submission path, and verify that no duplicate is active. Never use a split placement to rank ratios, publish a curve or claim a speedup.
+4. A controlled comparison also requires matching cell, recipe, workload and overlapping measurement time, with only the declared variable changed. Label historical results from other clusters as context only.
+
+**Check reservations before each capacity query.** Owner instruction, 2027-01-02. Check the accepted booking ledger and any available owner booking feed for **both NAP and GSC** before looking at general capacity in either pool or a fallback cluster. On this VM run `python3 -B ~/muse-setup/reserve_first501.py --chips N --minutes M --before-shared` with actual allocated chips and the complete runtime including startup, warmup, drain and collection. Exit 23 means an active booking is usable or needs verification. Resolve it first. The local ledger is `~/muse-setup/reservations.tsv`. Add new accepted windows in UTC, keep consecutive namespaces distinct and update cancellations. The ledger cannot discover future bookings never supplied to the VM.
+
+Use an eligible reservation first. Check live ownership, queue readiness, remaining quota including pending work, access and remaining time in that individual namespace. Distinguish CDK booking queues from normal namespaces. Plan the next wave for upcoming windows. If no reservation fits, record why before checking shared capacity. Recheck at submission and after requeue. Do not split an experiment across pools or let a booking run past its own end.
+
 Written 2026-12-01 from the first Muse Spark P/D runs on gsc. Everything under "Verified" was observed on that
 day; the rest is marked.
 
