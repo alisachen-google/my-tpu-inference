@@ -8,7 +8,7 @@
 
 - `7d625e9483` 用来复现已计分的 PP8 组合，包含 [#63](https://github.com/alisachen-google/sglang-torchtpu/pull/63) 与 [#17](https://github.com/alisachen-google/sglang-torchtpu/pull/17)。这里从源码新构建，历史测量只属于原作业。
 - [#3020](https://github.com/sgl-project/sglang-torchtpu/pull/3020) 的 `56a65c7891` 用作新基线和单机注意力诊断。没有把该分支的全部改动归给一个 PR。
-- [#3281](https://github.com/sgl-project/sglang-torchtpu/pull/3281) 的 `06c3e35d92` 是 Muse 专有配方。默认 FCFS。启用调优模式需要单独核验 [#3156](https://github.com/sgl-project/sglang-torchtpu/pull/3156) 和 [#3280](https://github.com/sgl-project/sglang-torchtpu/pull/3280)，以及网关支持。BF16 draft 权重保持原样，尚无 FP8 精度结论。
+- [#3281](https://github.com/sgl-project/sglang-torchtpu/pull/3281) 的 `5f399e06a5` 是 Muse 专有配方。默认 FCFS。启用调优模式需要单独核验 [#3156](https://github.com/sgl-project/sglang-torchtpu/pull/3156) 和 [#3280](https://github.com/sgl-project/sglang-torchtpu/pull/3280)，以及网关支持。BF16 draft 权重保持原样，尚无 FP8 精度结论。
 
 ## 镜像清单
 
@@ -20,8 +20,10 @@
 | 历史组合 `7d625e948363` | `144752dc-12a6-4669-9163-27aae55bd7fa` | `9843896fbedd64beac02d8e37c3f11507a48f06f9ceeae5aa34711cbcbd1e00a` |
 | 分支基线 `56a65c7891de` | `212114c7-9af4-4504-af83-04bfedffef62` | `ee95453cba28933cd1b0ff5ddd57bded1c5d94d3e7ffa0d71ad7ccbd37492ecc` |
 | 初版配方，停用 `2a5702cc22f2` | `b78ce9cf-8bd0-4545-b4f3-f843a11cf944` | `9b20445bb7f2a65058a07425f64feef62852e5ac3ba75e427f64662bf7f75d16` |
-| 修正后配方 `06c3e35d92f8` | `4de2624a-8c4a-42c2-a89d-c9961f671049` | `788b4a07d69b0d2e052d074d4d9bcd13a726fa149e590178bdf93b8d293d3b5b` |
+| 解释器修正，已替换 `06c3e35d92f8` | `4de2624a-8c4a-42c2-a89d-c9961f671049` | `788b4a07d69b0d2e052d074d4d9bcd13a726fa149e590178bdf93b8d293d3b5b` |
 | 独立网关 `2a5702cc22f2` | `97377e40-ec24-4173-94e4-104c9a5beb34` | `3fb8cc69b8fa58118363a1e4f41b71ae9f430dced8b55e62ff4cf960d16d52d2` |
+| 当前候选配方 `5f399e06a566` | `9a44fcf1-ea0c-4d57-9f59-254be32f2063` | `cc974950e22e92f311867d59d0879af36289746d52aef63e9a11411fa9f6e030` |
+| SP 参考测试修正 `4664b420d0fb` | `8b74c662-b3b1-423e-a98f-5f08aaf81ca6` | `bfd2a124138d1e6c9673e0f9679266ee73da31059f01a709d58b89f784d6442c` |
 
 ## 通过和失败的检查
 
@@ -29,3 +31,5 @@
 2. 改用当前 Python 解释器并补充网关示例测试。复测 `46bb89f1-3dda-47c4-bfb6-c534d5e77ece` 在新镜像里通过全部 6 项测试、服务器和注意力入口检查。仍可复现自带 PyPI 路由包缺少会话策略参数。
 3. 单独构建源码内网关，其源码及 Dockerfile 在两版配方之间无变化。镜像 `--help` 明确列出 `--mini-lb-policy {random,session_affinity}`。上线前仍需做实际会话固定和端到端路由验证。
 4. 分支基线的 CPU 注意力测试有 1,079 项通过、2 项失败。BKV 2048 和 4096 的分片大小预期与代码不一致。保留失败记录，TPU 首轮只比较 1024 和 1536。不能据此确认模型精度。
+5. 两端原有的时钟覆盖与交接要求冲突。`5f399e06a5` 改用平台时钟，为回放和真实服务同时检查。镜像内复测 `309ddbdf-0123-4464-9729-f0a841a33314`，6 项测试、注意力入口和服务入口均通过。此前版本仅用于检查命令，不能当作待提交工作镜像。
+6. [#3282](https://github.com/sgl-project/sglang-torchtpu/pull/3282#issuecomment-8304570208) 单独修复手工对照脚本的 dtype 和失败退出码，未改动服务代码。它不进入为复现曲线筛选的生产收益清单。
