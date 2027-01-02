@@ -4,6 +4,8 @@
 
 **评审先看 [#63](https://github.com/alisachen-google/sglang-torchtpu/pull/63#issuecomment-8303451720) 和 [#17](https://github.com/alisachen-google/sglang-torchtpu/pull/17#issuecomment-8303450632)。** 这两项在入选点上实际使用，且各自有单项服务对照支持至少一个性能指标。另有 27 项涉及基础实现、移植或依赖，逐一核对目标分支后取缺少的部分。其余 197 项按这次复现目标排除。没有单项改动能直接认领整条曲线的收益。
 
+[SP+EP 的历史收益和 15 个高吞吐点](SPEP_PR_DECISIONS_JAN02_ZH.md)单独记录。下表和 226 个 PR 的分级只回答 PP8 的复现需求。例如 #3116 与 SP+EP 的每个入选点有关，在 PP8 的清单里仍然排除。
+
 ## 哪些点决定取舍
 
 在看板的 `alisachen-muse-tpu7x-pd-frontier-pp8-prefill` 数据源里，按原始 P90 速度划分左闭右开的 50 token/s 区间。每档按每有效芯片总吞吐降序取前两名，总量相同先取 P90 较高者，再按作业 ID 排序。按看板同一 TPU7x 单价计算，每美元吞吐的排序相同。只比较 PP8 P/D，不混入 AGG、SP+EP、静态回放或短测。

@@ -11,6 +11,8 @@ reviewers already covered so nothing is repeated.
 
 [Two fastest PP8 runs per 50-token/s P90 interval](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_PR_DECISIONS_JAN02_ZH.md) · [12 measured stacks](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_CURVE_STACKS_JAN02.csv) · [Decisions on 226 drafts](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_PR_DECISIONS_JAN02.csv)
 
+[SP+EP results and historical PR impact](benchmarks/2026-12-01-musespark-pd-perf-analysis/SPEP_PR_DECISIONS_JAN02_ZH.md) · [15 SP+EP code stacks](benchmarks/2026-12-01-musespark-pd-perf-analysis/SPEP_CURVE_STACKS_JAN02.csv)
+
 [Report in Chinese](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_OPTIMIZATION_JAN02_ZH.md) · [PR evidence and main compatibility](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_PRODUCTION_JAN02_ZH.md) · [Kernel, KV and engine measurements](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_KERNEL_ENGINE_JAN02_ZH.md)
 
 [PP8 pipeline bubbles, KV and stage balance](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_BUBBLES_JAN02_ZH.md) · [West8 SP+EP comparison](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_WEST92_JAN02_ZH.md) · [routing pilot](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_SPILL_JAN02_ZH.md) · [real-model accuracy](benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_ACCURACY_JAN02_ZH.md)
