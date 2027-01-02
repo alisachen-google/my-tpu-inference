@@ -35,3 +35,5 @@
 6. [#3282](https://github.com/sgl-project/sglang-torchtpu/pull/3282#issuecomment-8304570208) 单独修复手工对照脚本的 dtype 和失败退出码，未改动服务代码。它不进入为复现曲线筛选的生产收益清单。
 
 7. [同机 TPU7x 复测](PP8_RPA_JAN02_ZH.md)的 120 项均有有效计时。修复的脚本不会改变线上服务路径。
+
+8. [#3283](https://github.com/sgl-project/sglang-torchtpu/pull/3283#issuecomment-8305607945) 单独保留八组输出，检测分块和 KV 循环的影响。源码 `3b448fb97693`，构建 `1476de19-c04a-4566-b39f-5066497d0e1f`，摘要 `sha256:ec161ff6c86309d203ff240290ea5fb40218b5e8c922a2ac7ccee338fd1f74a1`。27 组 CPU 形状检查和异常检测通过。诊断镜像不进入生产代码清单。
