@@ -72,3 +72,5 @@ West8 同一时段 1P2D、CC66、每 D 上限 4，双方相同的目标解码内
 - 路由日志按会话标识与“请求开始到首 token”时间窗匹配，允许 5 ms 时钟偏差。同一个 room 不重复归属。两场入选 PP8 分别有 5、7 条，同时段 PP8 和 SP+EP 分别有 4、3 条无法唯一归属，解码时长全为零。所有出词区间都能归属到唯一 D，按两台 D 相加与不分 D 的客户端积分逐段相同。
 - 通过 Pod 的两个编号区分主机。PP8 同时段对照的首个上传日志来自 D1。按文件上传顺序命名 D0 会颠倒该场两台 D。四场共 96 条设备轨道，配对两场的 48 条与[此前存档](PP8_WEST92_RANKS_JAN02.csv)逐项一致。
 - 在私有数据目录，用 [pp_busy_ranks.py](repro/pp-handoff/perreq/pp_busy_ranks.py) 的 `--paired-1p2d --timeline` 处理两个入选点，用 `--indexed-1p2d --timeline` 处理同时段对照。将输出放在 `timeline/`，再运行 `python3 "$scripts/pp8_decode_supply.py" timeline/dispatch.csv`。脚本只发布汇总，原始请求和逐条路由留在受控环境。
+
+[继续看各 rank 的发送、D 预分配和三类主机缓存计数](PP8_KV_PATH_JAN02_ZH.md)。
