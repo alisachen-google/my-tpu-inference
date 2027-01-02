@@ -7,7 +7,9 @@ description: Performance tuning of Muse Spark P/D serving on TPU7x (PP8 prefill,
 
 ## AgentX and InferenceX submission workflow
 
-Owner instruction, 2027-01-02. Use the **alisachen-google** GitHub account. Put every serving, routing, recipe, documentation and validation change intended for AgentX or InferenceX submission in a reviewable **draft pull request** against its owning repository. Link matching open upstream PRs as dependencies. Keep the change, tests, measured impact and limitations together. Never merge or mark ready without an owner request.
+Owner instruction, 2027-01-02. Use the **alisachen-google** GitHub account. Commit and merge evidence, reports, analysis scripts and skill updates for **alisachen-google/my-tpu-inference** directly to its default branch. The owner does not require a draft or review in that repository. Verify the upstream head, preserve concurrent commits, run the applicable checks and verify the pushed result.
+
+For other repositories, put each AgentX or InferenceX serving, routing, recipe, documentation and validation change in a reviewable **draft pull request** against its owning repository. Link matching upstream PRs as dependencies. Keep the change, tests, measured impact and limitations together. For those repositories do not merge or mark ready without an owner request.
 
 Keep Muse Spark-specific deployment and benchmark recipes in `sgl-project/sglang-torchtpu/benchmark/tpu/recipe/configs/muse_spark/`. Use a Muse-specific base branch (currently `musespark_submission_v3`). Do not target `sgl-project/sglang:main` or a generic main branch with these changes. Put generally applicable engine changes in their own drafts. Keep the evidence and per-PR decisions in `my-tpu-inference`. Add measured results to each draft's Conversation, including regressions, accuracy checks, attribution limits and a link to the experiment when available. A missing test or a bundled improvement does not justify a standalone speed claim.
 
@@ -15,7 +17,7 @@ Do not create or distribute standalone patches. Do not inject replacement code, 
 
 ## Choosing the PP8 code to review
 
-Use the owner's 2027-01-02 curve rule for PR selection. Refresh the PP8 P/D sheet, keep scored full runs and group them by unrounded P90 interactivity in 50 token/s intervals, including the lower endpoint and excluding the upper. Within each interval keep the best one or two measured jobs by total tokens per effective chip. Leave empty intervals empty. Preserve job IDs, cluster, P/D roles, exact code trees, launch settings and actual paths. Use the [Jan 2 snapshot and ranking check](https://github.com/alisachen-google/my-tpu-inference/pull/2) as an example. Recompute when the curve changes.
+Use the owner's 2027-01-02 curve rule for PR selection. Refresh the PP8 P/D sheet, keep scored full runs and group them by unrounded P90 interactivity in 50 token/s intervals, including the lower endpoint and excluding the upper. Within each interval keep the best one or two measured jobs by total tokens per effective chip. Leave empty intervals empty. Preserve job IDs, cluster, P/D roles, exact code trees, launch settings and actual paths. Use the [Jan 2 snapshot and ranking check](https://github.com/alisachen-google/my-tpu-inference/pull/2) as an example. Recompute when the curve changes. Keep PP8 first. Track SP+EP in its own 50-token/s bins and preserve its historical gains separately, including positive configurations outside those bins. Do not transfer a measured gain from one prefill implementation to the other.
 
 Prioritize changes used by the selected jobs with independent serving evidence. List required dependencies and combined effects separately. Exclude unused paths, disabled switches and redundant variants from the performance list. A commit in the build alone does not show that a feature ran. Keep historical measurements with the PR, including counterexamples. Use same-cluster matched runs for attribution.
 
