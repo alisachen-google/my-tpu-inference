@@ -34,6 +34,8 @@ Owner instruction, 2027-01-02. Run the complete experiment on **one cluster**. U
 
 Use an eligible reservation first. Check live ownership, queue readiness, remaining quota including pending work, access and remaining time in that individual namespace. Distinguish CDK booking queues from normal namespaces. Plan the next wave for upcoming windows. If no reservation fits, record why before checking shared capacity. Recheck at submission and after requeue. Do not split an experiment across pools or let a booking run past its own end.
 
+**Avoid involuntary displacement on normal booking queues.** A NAP second placement pass on 2027-01-02 reclaimed a borrowed workload even with 367 chips of cohort headroom, no queued work, a very-low priority Pod with preemption disabled, and a successful capacity provisioning check. Kueue reclaim and Pod preemption are independent. Check all eligible reserved and fallback pools before giving up. For a reclaim-enabled queue, verify that enough matching nodes already exist, are ready, schedulable and tolerate the workload, with no conflicting reservations, assignments, TPU pods or taints. Check the full topology, host resources and placement again at admission. A configured autoscaling ceiling cannot prove this. Monitor workload events for reclaim separately. If a job displaces another workload, stop the owned experiment using verified receipts, preserve evidence and re-evaluate the pool. Never manipulate the displaced job.
+
 Written 2026-12-03 from entries 1 to 61 of
 [JOURNAL.md](../../benchmarks/2026-12-01-musespark-pd-perf-analysis/JOURNAL.md) (this repo at `27b9eadd`) and five
 Anvil rounds run the same day. Numbers in brackets are journal entries. Kernel facts were read on the fork
