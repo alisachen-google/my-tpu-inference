@@ -23719,3 +23719,9 @@ The five short pilots have been collected and released. Preserved client rows, a
 
 * The admitted host of ra86db-write-1 was healthy at inspection but outside the 846 previously clear partitions. Released the owned UID at 13:14:33 during the startup hold, with no measurement and no observed reclaim. At 13:15:33 the prior JobSet, Workload, Jobs and Pods were all gone.
 * Recheck a fresh inventory in the same GSC booking. The rendered manifest is identical apart from the replacement name, hash prefix b5e03a819a747135. Require the same checks and save the preflight state of excluded partitions for diagnosis. No placement override.
+
+### 2027-01-02 13:18 UTC · Refresh all topology claims at submission
+
+* The second write test was admitted on a 2x2x1 host that still had an older 2x2x2 assignment in the inventory. The owned UID was released at 13:17:09 during startup. No reclaim event was recorded. No timing or KV check ran. Verified all four owned resource kinds gone at 13:18:27.
+* Before ra86db-write-3 (manifest hash prefix 0a56c19900da760b), refresh node labels and compressed TAS assignments a second time at final quota verification. Require 64 or more fully eligible hosts in common, confirm the assigned node belongs to the fresh set and verify the live host. Same digest, test arguments and limits. At 13:18 the shared NAP fallback had zero unassigned hosts of this shape. All 48 default CDK TPU7x hosts were in use. Both existing West8 CC74 jobs were queued.
+* [Original 18-case result](https://github.com/sgl-project/sglang-torchtpu/pull/3283#issuecomment-8307714902) posted to draft #3283. The failed ragged KV comparison excludes the faster 1536 results from serving.
