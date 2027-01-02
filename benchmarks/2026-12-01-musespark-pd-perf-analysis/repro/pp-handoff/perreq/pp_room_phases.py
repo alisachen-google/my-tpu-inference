@@ -13,7 +13,6 @@ from pathlib import Path
 
 import numpy as np
 
-from pp_matched_landing import data
 from pp_route_bracket import bounded_routes
 
 MARKERS = ("store_offer", "bootstrap", "admit")
@@ -47,6 +46,8 @@ def events(path):
 
 
 def build(name, folders, tol):
+    from pp_matched_landing import data
+
     clocks, routes, scratch = folders
     turns, obs = data(name, routes, scratch, 256)
     mapping = bounded_routes(
