@@ -9,6 +9,8 @@ description: Performance tuning of Muse Spark P/D serving on TPU7x (PP8 prefill,
 
 Owner instruction, 2027-01-02. Use the **alisachen-google** GitHub account. Put every serving, routing, recipe, documentation and validation change intended for AgentX or InferenceX submission in a reviewable **draft pull request** against its owning repository. Link matching open upstream PRs as dependencies. Keep the change, tests, measured impact and limitations together. Never merge or mark ready without an owner request.
 
+Keep Muse Spark-specific deployment and benchmark recipes in `sgl-project/sglang-torchtpu/benchmark/tpu/recipe/configs/muse_spark/`. Use a Muse-specific base branch (currently `musespark_submission_v3`). Do not target `sgl-project/sglang:main` or a generic main branch with these changes. Put generally applicable engine changes in their own drafts. Keep the evidence and per-PR decisions in `my-tpu-inference`. Add measured results to each draft's Conversation, including regressions, accuracy checks, attribution limits and a link to the experiment when available. A missing test or a bundled improvement does not justify a standalone speed claim.
+
 Do not create or distribute standalone patches. Do not inject replacement code, modules, wheels or edits into a benchmark image. CDK may configure and launch a pinned image through documented interfaces. Record the actual image digest, upstream revision, approved exceptions if any, published recipe coverage and evaluation evidence. A passing harness flag alone does not establish submission readiness. Keep diagnostic runs separate from formal results and leave unverified options disabled.
 
 ## Mandatory placement for Muse P/D experiments
