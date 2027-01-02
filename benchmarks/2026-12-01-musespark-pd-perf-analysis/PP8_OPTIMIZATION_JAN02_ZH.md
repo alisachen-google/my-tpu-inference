@@ -46,13 +46,15 @@ PP8 把 62 层分为 8/8/8/8/8/8/8/6，八个 stage 处理不同的层。一条�
 
 同一行内先写 PP，再写 SP+EP。总与输出吞吐单位为 token/s/有效芯片，P90 为 token/s/用户，TTFT 为平均秒数。每行是独立实验。共同时间窗和整小时分开标注，跨行变化不能归因给某个 PR。
 
-| 集群与配置 | 总吞吐 | 输出吞吐 | P90 | TTFT | 解读 |
-|---|---:|---:|---:|---:|---|
-| West8 1P2D CC80 cap12，整小时 | 37,671 / 37,774 | 294.5 / 284.3 | 178.53 / 192.38 | 8.21 / 9.35 | 总吞吐已差不到 0.3%，慢端仍落后 |
-| Exos 1P2D CC70 cap4，重叠 3,506 秒 | 31,594 / 31,009 | 218.62 / 210.61 | 339.16 / 346.57 | 14.78 / 17.83 | PP 平均每 D 多服务 0.188 条流，单流更慢。PP 带短查询分组 |
-| Exos 1P2D CC76 cap4，同源整小时 | 31,137 / 31,465 | 220.49 / 215.32 | 330.75 / 343.26 | 19.85 / 21.03 | PP 多完成 279 条，但输入更短 |
-| West8 1P3D CC36 cap1，整小时 | 14,173 / 14,948 | 89.18 / 93.28 | 599.60 / 578.82 | 7.40 / 7.03 | PP 的 P90 更高，总吞吐少 5.19% |
+| 集群与配置 | 总吞吐 | 输出吞吐 | P90 | TTFT | 解读 | PP 总量 / P90 增幅 |
+|---|---:|---:|---:|---:|---| ---: |
+| 默认集群 1P2D CC96 cap12，整小时 | 37,880 / 35,776 | 303.1 / 267.8 | 172.45 / 190.48 | 13.03 / 20.27 | 高负载下 PP 的输出更多 | +5.88% / −9.47% |
+| West8 1P2D CC80 cap12，整小时 | 37,671 / 37,774 | 294.5 / 284.3 | 178.53 / 192.38 | 8.21 / 9.35 | 总吞吐已差不到 0.3%，慢端仍落后 | −0.27% / −7.20% |
+| Exos 1P2D CC70 cap4，重叠 3,506 秒 | 31,594 / 31,009 | 218.62 / 210.61 | 339.16 / 346.57 | 14.78 / 17.83 | PP 平均每 D 多服务 0.188 条流，单流更慢。PP 带短查询分组 | +1.89% / −2.14% |
+| Exos 1P2D CC76 cap4，同源整小时 | 31,137 / 31,465 | 220.49 / 215.32 | 330.75 / 343.26 | 19.85 / 21.03 | PP 多完成 279 条，但输入更短 | −1.04% / −3.65% |
+| West8 1P3D CC36 cap1，整小时 | 14,173 / 14,948 | 89.18 / 93.28 | 599.60 / 578.82 | 7.40 / 7.03 | PP 的 P90 更高，总吞吐少 5.19% | −5.19% / +3.59% |
 
+* **默认集群 CC96**　`j-d06fabfb-4556-4e66-a22d` / `j-8447ae01-e3d3-418f-8bb4`。重叠 2,779 秒总量 37,462 / 37,042（+1.13%），P90 173.70 / 190.96（−9.04%）。[记录](https://github.com/alisachen-google/my-tpu-inference/blob/b5081bb752b5e8edcede3edb3fcddca7a47390fc/benchmarks/2026-12-01-musespark-pd-perf-analysis/PP_PREFILL_IMPROVEMENTS.md?plain=1#L13-L23)
 * **West8 CC80**　`b541bcecd9`，`j-d6c8d249-b9db-4f3e-aac3` / `j-a440ed52-ad77-4e92-a811`。[设备与长短输出](https://github.com/alisachen-google/my-tpu-inference/blob/b5081bb752b5e8edcede3edb3fcddca7a47390fc/benchmarks/2026-12-01-musespark-pd-perf-analysis/PP_PREFILL_IMPROVEMENTS.md?plain=1#L26-L38)
 * **Exos CC70**　`j-2ff9311b-bd5b-4243-bc18` / `j-24efe9e2-5157-457f-bde8`。原 PP 对照被重排，不能直接把收益记给 #83。[共同窗口](https://github.com/alisachen-google/my-tpu-inference/blob/b5081bb752b5e8edcede3edb3fcddca7a47390fc/benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_KV_MOVES_DEC31_ZH.md?plain=1#L94-L114)
 * **Exos CC76**　两边都是 `51a37490d8`，`j-e026b008-647e-4a6c-a5e7` / `j-bceb47b8-36a2-4ab6-be33`。共同窗口 3,580.68 秒，按完成计总吞吐 31,309 / 31,704，输出 220.86 / 217.54。保留同会话、同轮且两端输入输出都等长的 1,347 条，P90 为 331.37 / 345.27。按会话重采样得到 PP 减 SP+EP 的 95% 区间 −17.93 至 −8.05 token/s，仅反映这场样本的变动。[逐请求复核](https://github.com/alisachen-google/my-tpu-inference/blob/b5081bb752b5e8edcede3edb3fcddca7a47390fc/benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_KV_MOVES_DEC31_ZH.md?plain=1#L377-L408)

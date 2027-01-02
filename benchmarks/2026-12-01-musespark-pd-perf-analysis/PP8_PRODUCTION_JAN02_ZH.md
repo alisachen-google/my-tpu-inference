@@ -48,7 +48,9 @@
 | [#21](https://github.com/alisachen-google/sglang-torchtpu/pull/21#issuecomment-8226950260)，D 落地拷贝预算，CC70 | 同栈 32 → 24 → 16 MiB，整小时总量 30,869 → 32,020（**+3.73%**）→ 31,254。输出 214.11 → 221.81 → 216.74，P90 338.13 → 336.49 → 339.87 | 24 MiB 在三方重叠的 2,674 秒总量 +0.69%，两方重叠的 3,006 秒 −3.61%。16 MiB 的 P90 最高，拷贝调用也最多。保留两种配方。任务依次为 `j-65bfa064-9f89-4b7c-b547`、`j-c01f6e21-7008-4dea-b9d9`、`j-2152f013-c773-48c7-b9c1` |
 | [#93](https://github.com/alisachen-google/sglang-torchtpu/pull/93)，D 的 SWA/FULL 预算 | `fa35cc2074` 固定，CC76 20 分钟，1/16 → 1/64，28,867 → 29,892 **+3.55%**，输出 +1.56%，P90 344.82 → 348.76，TTFT 12.15 → 9.97 秒 | FULL 7,658,240 → 8,849,664，SWA 477,184 → 137,216，实测峰值 54,784，未采到回退。两边共用原有配置能力。#93 为预算规划工具，不能认领该增量。`j-8c91f227-403c-450d-aa13` → `j-46409184-3ad5-4ca4-9984` |
 | P 的 SWA/FULL 预算，CC76 | 另一次只动 P，1/16 → 1/32，29,203 → 30,062 **+2.94%**，输出 **+5.52%**，P90 348.40 → 350.02，TTFT 11.48 → 9.99 秒，HBM 命中 +7.19 个百分点 | 共同 912.75 秒按完成计总量 **−14.74%**，P90 343.83 → 352.76。保留为单点候选，不能合并两条 SWA 实验的增量。[逐窗口结果](PP8_PILOT_WINDOWS_JAN02.csv) |
-| [#128](https://github.com/alisachen-google/sglang-torchtpu/pull/128#issuecomment-8257208154) 和 [#60](https://github.com/alisachen-google/sglang-torchtpu/pull/60)，P 打包后与 D 替换后释放原权重 | #128 静态 P 的 FULL 4,022,528 → 5,029,888，写出 −91.3%，总量 5,157 → 5,491 **+6.47%**。组合在线 28,945 → 30,160 **+4.2%**，P90 347.15 → 347.36 | #128 静态输出 19.34 → 10.74，698 → 696 /864，独立在线被抢占。#60 独测 30,161 → 28,953 **−4.00%**，P90 350.44 → 348.37。只在所有替代路径齐全时释放。组合 `j-c7a13c22-5330-4441-aa01` → `j-944ad1f8-e501-4be3-928b`。独测 `j-55f0c7d5-41be-46c5-a4a0` → `j-784a7d8b-652a-423f-9744` |
+| [#128](https://github.com/alisachen-google/sglang-torchtpu/pull/128#issuecomment-8257208154)，P 打包后释放原权重 | 静态 P 的 FULL 4,022,528 → 5,029,888，写出 −91.3%，总量 5,157 → 5,491 **+6.47%** | 输出 19.34 → 10.74，698 → 696 /864。单项在线被抢占。另两次独立静态测量见下表 |
+| [#60 配 D 的 SWA/FULL 1/64](https://github.com/alisachen-google/sglang-torchtpu/pull/60#issuecomment-8260814441)，CC76 | 两边 P 均已启用 #128，`f3e45a21e0` → `fa35cc2074` 同时释放 D 权重并调整 D 的 SWA/FULL，28,945 → 30,160 **+4.20%**，输出 204.67 → 211.10，P90 347.15 → 347.36 | `j-c7a13c22-5330-4441-aa01` → `j-944ad1f8-e501-4be3-928b`。不能归给 #128、#60 或预算工具 #93 中的任何单项 |
+| [#60 单独释放 D 权重](https://github.com/alisachen-google/sglang-torchtpu/pull/60#issuecomment-8262345733)，CC76 | P 已有 #128，两边 D 均为 1/16。总量 30,161 → 28,953 **−4.00%**，P90 350.44 → 348.37 | `j-55f0c7d5-41be-46c5-a4a0` → `j-784a7d8b-652a-423f-9744`。作为组合对照保留，不能列作独立性能改进 |
 | [#76](https://github.com/alisachen-google/sglang-torchtpu/pull/76#issuecomment-8225061382) 配 [#79](https://github.com/alisachen-google/sglang-torchtpu/pull/79)，BF16 七个提议的融合 draft | 真实 SPEED-Bench，温度 1、top-p 0.95，输出 1,251.96 → 1,286.21 **+2.74%**，draft 调用 −40.33%，平均周期 −6.27%，接受长度 4.122 → 4.124 | `j-def24dd1-86a2-464e-98e0` → `j-e5eaa9dd-f516-47ea-bf36`。贪心 GSM8K 1,290 → 1,289 /1,319，两边均已融合，不能验证 top-p 路径。[#49](https://github.com/alisachen-google/sglang-torchtpu/pull/49) 为 KV 布局适配，权重仍是 BF16。单独跨时段总量 −3.02%，P90 +0.23%。[精度范围](PP8_SA_DRAFT_KV_DEC30_ZH.md) |
 | [#3116](https://github.com/sgl-project/sglang-torchtpu/pull/3116)，SP+EP 固定专家表 | 连续放置 → 路由表，8k forward 439.0 → 363.9 ms，**−17.1%**，4k **−9.9%** | SP+EP 专用。重新核对专家分布。整组约 +1.5% 是相对 SP+TP，基线不同 |
 | [#3157](https://github.com/sgl-project/sglang-torchtpu/pull/3157)，长短传输分槽 | 历史 1P1D CC64/72 八对提高 **5.3%** | 当时存在传输数量上限。两个新主点未启用。不能直接叠加 |
@@ -70,6 +72,27 @@
 | [#190](https://github.com/alisachen-google/sglang-torchtpu/pull/190#issuecomment-8296487064)，PP 页边界裁剪 | 4,096 查询、65,792 前缀，墙钟 **−3.55%**，SWA **−25.98%** | **禁止接入当前实现**。隐藏状态仅 24/64 一致，KV 仅 232/512 一致。已停反序和线上测试。[逐形状](PP8_PP_MICRO_JAN02.csv) |
 
 [#4](https://github.com/alisachen-google/sglang-torchtpu/pull/4)、[#5](https://github.com/alisachen-google/sglang-torchtpu/pull/5)、[#15](https://github.com/alisachen-google/sglang-torchtpu/pull/15)、[#18](https://github.com/alisachen-google/sglang-torchtpu/pull/18)、[#49](https://github.com/alisachen-google/sglang-torchtpu/pull/49) 等重试、完成投票、主存预算、发送生命周期和布局适配应分别按功能审查。保留在原栈中不构成独立收益。更宽的静态对照包括 #4、#6–10、#13–23 的单项正负变化，见[原表及后续分组](PP8_STATIC_RESULTS.md)。[实验仓库的 190 个 PR](PP8_REVIEWS_JAN02.csv)提供标题、base、head 和 182 个 PR 的 488 条讨论链接，可按编号搜索，链接数量不表示成功次数。
+
+### 早期配置与固定数据中的额外单点
+
+保留初期对照以便回归。下表前七项来自[早期记录](PP_PREFILL_IMPROVEMENTS.md)及[交接文档](../../handoff/muse-pp-prefill-2026-12-25.md)。requests/s 是每秒完成的请求数，会受长度分布影响，不能换算成同百分比的 token 吞吐。
+
+| 代码、设置或对照 | 该工作点的收益 | 约束与代价 |
+|---|---|---|
+| `muse-main-pd-pp-budget` 和 `f2eaf5ec5e` | 按芯片池确定推送距离，可覆盖 12.6M → 约 21M token。另扩 P 主存池至 13.7M 后 CC64 请求率 **+5.2%** | 覆盖量与吞吐来自两次不同的修改 |
+| `comb-g`，`24b407461a` | 在 PP 后面的 D 恢复融合 BF16 草稿，CC64/56 两对请求率 **+7.1% / +5.0%**，PHX 另测 +4.4% | 早期未融合为基线，与最新 #76 的真实采样对照不同 |
+| `comb-ix`，`abc8fe21ce` | PHX 将 D 落地限制到 32 MiB 后每芯片总吞吐 **+8.2%**，请求率 +9.0%，停顿日志行 28% → 8% | 早期单对。上表 #21 是从 32 MiB 再向下试 |
+| `f671554b98`，D 保留已服务 prompt | 1P1D CC64 请求率 **+7.1%**，总吞吐 **+8.2%**。NAP CC40 请求率 +4.8%，P90 **+15.7%**，TTFT 5.1 → 3.6 秒 | HBM 淘汰后不保证 D 有备份。另两次回载检查 532、528 /720，零失败 |
+| `q-kb80 → q-kb80m` | 放宽 D 在传上限并允许 P 跑 32 行，预分配等待 6.8 → 0.2，P90 **+13%**，P50 +8% | 请求率 +1.8%，部分等待移至 P 队列 |
+| `ded96a5168` 内两项独立修正 | 分固定开销与页数估计回载耗时，4 对请求率 **+3.1%**。忽略已覆盖提议，15 对请求率 **+1.6%** | 标准误分别 1.1、1.0 个百分点。后者信号小，需检查实际跳过的提议 |
+| 提前关闭和 `e77de8beb8` 写入保护 | 历史同场一对请求率 **+2.9%** | 单对组合，不能记作 #3174 独立加速 |
+| [#128 单客户端](https://github.com/alisachen-google/sglang-torchtpu/pull/128#issuecomment-8255783493) | R → T，3,766 → 5,190 **+37.80%**，TTFT 3.944 → 2.716 秒，144 份输出哈希相同，698/864 不变 | P90 −0.96%，均有一条触顶。末轮两端设备执行时间接近，主机等待差很大，未触发远端回载。第二个基线 S 只有 49 份输出与 T 一致。不能用于预测在线增幅 |
+| [#128 24 客户端](https://github.com/alisachen-google/my-tpu-inference/blob/b5081bb752b5e8edcede3edb3fcddca7a47390fc/benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_EXPERIMENTS_DEC31_ZH.md?plain=1#L194-L209) | N → O，9,156 → 9,650 **+5.39%**，P90 413.43 → 423.41，701 → 702 /864 | 输出吞吐 −9.76%，输出总量 40,668 → 34,810，单个长答案影响显著 |
+| [#126 提前检查就绪](https://github.com/alisachen-google/sglang-torchtpu/pull/126#issuecomment-8254431066) | 同量输入输出 YH → YI，4,868 → 5,430 **+11.55%**，TTFT 33.35 → 29.30 秒，逐页检查无错 | 50.66 秒中约 43.78 秒来自第五轮，基线多两条编译记录。固定输出均被截断 |
+| [#131 备份摘要](https://github.com/alisachen-google/sglang-torchtpu/pull/131#issuecomment-8256450701) | 逐页核验开启时 6,513 → 6,840 **+5.02%**，关闭后单场 ON → OO **+0.67%** | 前一组 P90 514.36 → 500.90，候选未触发回载。后一组非同时段，P90 448.53 → 408.97 |
+| [#109 首个缺页即停](https://github.com/alisachen-google/my-tpu-inference/blob/b5081bb752b5e8edcede3edb3fcddca7a47390fc/benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_EXPERIMENTS_DEC31_ZH.md?plain=1#L217-L227) | 全轮 6,515.57 → 6,595.48 **+1.23%**，743 → 751 /864 | 先后时段，输出 −63.46%，去掉第五轮后总量 −1.01% |
+| [#45 单项和 #45 配 #47](https://github.com/alisachen-google/my-tpu-inference/blob/b5081bb752b5e8edcede3edb3fcddca7a47390fc/benchmarks/2026-12-01-musespark-pd-perf-analysis/PP8_STATIC_RESULTS.md?plain=1#L643-L660) | Exos 路由压力组，基线 P90 471.65，单项 516.63 **+9.54%**，组合 523.08 **+10.90%** | 基线、单项和组合的总量 5,257 / 4,661 / 5,229。重复轮正确 613 / 609 / 612，路由决定不能归因到每个分支 |
+| [#26 压缩存储](https://github.com/alisachen-google/sglang-torchtpu/pull/26#issuecomment-8201622671) | 实际 payload 约为原先的 84%。重复轮 7,815 → 7,922 **+1.37%**，成功核验 277 页 | 非同时段，P90 322.22 → 297.53。冷轮与重复合计吞吐仅差 0.02%，不作因果归因 |
 
 ## 5. 上游 main 的实际移植检查
 
